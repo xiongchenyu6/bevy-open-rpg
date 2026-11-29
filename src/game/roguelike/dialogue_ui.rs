@@ -1,5 +1,8 @@
 //! Pointer and keyboard presentation for authored dialogue decisions.
-use super::{RunState, event::RunDialogue};
+use super::{
+    RunState,
+    event::{DialogueSource, RunDialogue},
+};
 use crate::game::{
     core::{GameFont, Intent, PlayerStats},
     ui as theme,
@@ -137,13 +140,18 @@ pub fn spawn(commands: &mut Commands, font: &GameFont, scope: impl Bundle) {
 pub fn pointer_input(
     mut dialogue: ResMut<RunDialogue>,
     mut intent: ResMut<Intent>,
+    interactive: Option<Res<crate::game::InteractiveInputState>>,
     buttons: Query<(&Action, &Interaction), Changed<Interaction>>,
 ) {
     if !dialogue.active {
         return;
     }
+    let hover_allowed = interactive.is_none_or(|state| state.pointer_warm_secs > 0.0);
     for (action, interaction) in &buttons {
         if *interaction == Interaction::None {
+            continue;
+        }
+        if *interaction == Interaction::Hovered && !hover_allowed {
             continue;
         }
         match *action {
@@ -151,6 +159,7 @@ pub fn pointer_input(
                 dialogue.selected = index;
                 dialogue.choice_error = None;
                 if *interaction == Interaction::Pressed {
+                    dialogue.choice_guard_secs = 0.0;
                     intent.confirm = true;
                 }
             }
@@ -317,12 +326,33 @@ pub fn update(
             }
             .into(),
             Label::Option(index) => {
+                let raw = dialogue.options.get(index).cloned().unwrap_or_default();
+                let market_shortfall = if matches!(dialogue.source, DialogueSource::Market) {
+                    match index {
+                        0 => stats.gold < 40,
+                        1 => stats.gold < 70,
+                        2 => stats.gold < 60,
+                        _ => false,
+                    }
+                } else {
+                    false
+                };
                 color.0 = if index == dialogue.selected {
-                    theme::GOLD
+                    if market_shortfall {
+                        Color::srgb(0.88, 0.58, 0.42)
+                    } else {
+                        theme::GOLD
+                    }
+                } else if market_shortfall {
+                    theme::MUTED
                 } else {
                     theme::TEXT
                 };
-                dialogue.options.get(index).cloned().unwrap_or_default()
+                if market_shortfall {
+                    format!("{raw} · 钱财不足")
+                } else {
+                    raw
+                }
             }
         };
     }

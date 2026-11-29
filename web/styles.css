@@ -18,7 +18,7 @@ h1 { font-size:clamp(27px,5vw,58px); letter-spacing:.12em; margin:16px 0; }
 dialog { max-width:min(560px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; background:#181323; color:#f0e6d2; border:1px solid #ceab68; border-radius:12px; padding:24px; }
 dialog::backdrop { background:#000b; }
 dialog button { margin:5px; }
-#settings-entry { position:fixed; z-index:20; right:max(10px,env(safe-area-inset-right)); top:max(10px,env(safe-area-inset-top)); width:44px; padding:0; }
+#settings-entry { position:fixed; z-index:20; right:max(14px,env(safe-area-inset-right)); top:max(18px,env(safe-area-inset-top)); width:44px; padding:0; }
 #touch-controls { position:fixed; inset:0; pointer-events:none; z-index:10; }
 #move-zone { position:absolute; left:max(6px,env(safe-area-inset-left)); bottom:max(6px,env(safe-area-inset-bottom)); width:28vw; height:34vh; pointer-events:auto; touch-action:none; }
 #stick { position:absolute; width:96px; height:96px; border:2px solid #bb9c60aa; border-radius:50%; background:#17132199; transform:translate(-50%,-50%); }
@@ -27,4 +27,4 @@ dialog button { margin:5px; }
 #touch-actions button { width:52px; height:52px; padding:0; background:#181323e8; font-size:16px; }
 #move-zone:not([data-used])::before { content:"滑动移动"; position:absolute; left:20px; bottom:28px; color:#d4c7b1; font-size:13px; padding:8px 12px; background:#171321a8; border-radius:20px; pointer-events:none; }
 @media(max-height:540px) { #loading { padding-top:12px; padding-bottom:12px; } .mark { display:none; } h1 { font-size:28px; margin:6px 0; } #tagline,#status { margin:5px 0; } #language-switch { position:absolute; right:12px; top:12px; } }
-@media (orientation:portrait) and (max-width:600px) { #settings-entry { top:auto; bottom:max(12px,env(safe-area-inset-bottom)); right:calc(50% - 22px); } }
+@media (orientation:portrait) { #settings-entry { top:auto; bottom:max(12px,env(safe-area-inset-bottom)); right:calc(50% - 22px); } }

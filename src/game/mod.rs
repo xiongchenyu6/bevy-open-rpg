@@ -74,13 +74,41 @@ impl Plugin for GamePlugin {
     }
 }
 
+/// Marker resource present only in interactive desktop/web sessions (absent in headless tests/audits).
+#[derive(Resource, Default)]
+pub struct InteractiveInputState {
+    pub pointer_warm_secs: f32,
+}
+
+impl InteractiveInputState {
+    pub fn pointer_active(&self) -> bool {
+        self.pointer_warm_secs > 0.0
+    }
+}
+
 /// Desktop wiring: a windowed camera plus keyboard → [`Intent`] each frame.
 pub struct DesktopInputPlugin;
 
 impl Plugin for DesktopInputPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_camera)
-            .add_systems(PreUpdate, gather_keyboard_intent.after(InputSystems));
+        app.init_resource::<InteractiveInputState>()
+            .add_systems(Startup, spawn_camera)
+            .add_systems(
+                PreUpdate,
+                (track_pointer_motion, gather_keyboard_intent).after(InputSystems),
+            );
+    }
+}
+
+fn track_pointer_motion(
+    time: Res<Time>,
+    mut moved: MessageReader<bevy::window::CursorMoved>,
+    mut state: ResMut<InteractiveInputState>,
+) {
+    if moved.read().count() > 0 {
+        state.pointer_warm_secs = 0.22;
+    } else {
+        state.pointer_warm_secs = (state.pointer_warm_secs - time.delta_secs()).max(0.0);
     }
 }
 
@@ -164,6 +192,10 @@ fn gather_keyboard_intent(
         edge(KeyCode::KeyW, Key::ArrowUp, "w") || (physical && keys.just_pressed(KeyCode::ArrowUp));
     intent.down = edge(KeyCode::KeyS, Key::ArrowDown, "s")
         || (physical && keys.just_pressed(KeyCode::ArrowDown));
+    intent.left = edge(KeyCode::KeyA, Key::ArrowLeft, "a")
+        || (physical && keys.just_pressed(KeyCode::ArrowLeft));
+    intent.right = edge(KeyCode::KeyD, Key::ArrowRight, "d")
+        || (physical && keys.just_pressed(KeyCode::ArrowRight));
 }
 
 #[cfg(test)]

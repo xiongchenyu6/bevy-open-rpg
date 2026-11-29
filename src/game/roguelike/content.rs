@@ -2188,9 +2188,9 @@ pub fn event_portrait(index: usize) -> Option<&'static str> {
 }
 
 /// 灵儿的立绘卡(剧情缘节点、歇脚谈心)。
-pub const PORTRAIT_LINGER: &str = "npcs/ai_linger.png";
+pub const PORTRAIT_LINGER: &str = "npcs/ai_linger_companion.png";
 pub const PORTRAIT_SWORD_SISTER: &str = "npcs/ai_sword_sister.png";
-pub const PORTRAIT_SPIRIT_WITCH: &str = "npcs/ai_spirit_guide.png";
+pub const PORTRAIT_SPIRIT_WITCH: &str = "npcs/ai_nanyao_companion.png";
 pub const PORTRAIT_MERCHANT: &str = "npcs/ai_wandering_merchant.png";
 
 pub fn story_portrait(chapter: usize, roll: usize) -> &'static str {

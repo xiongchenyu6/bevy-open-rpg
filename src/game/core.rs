@@ -51,6 +51,10 @@ pub struct Intent {
     pub up: bool,
     /// Edge: menu cursor down.
     pub down: bool,
+    /// Edge: menu cursor left.
+    pub left: bool,
+    /// Edge: menu cursor right.
+    pub right: bool,
     /// Edge: open/close the inventory (Esc).
     pub cancel: bool,
 }
@@ -61,6 +65,8 @@ impl Intent {
         self.confirm = false;
         self.up = false;
         self.down = false;
+        self.left = false;
+        self.right = false;
         self.cancel = false;
     }
 }

@@ -44,14 +44,23 @@ for name in ['village', 'bamboo', 'cave', 'river', 'plague', 'capital', 'souther
     image = Image.open(root / f'backgrounds/battle-{name}.png')
     assert image.size == (1024, 576), (name, image.size)
 report.append('8 complete 16:9 painted battle environments')
-for name in ['attack', 'guard', 'spell', 'combo', 'item', 'flee']:
+for name in ['attack', 'guard', 'spell', 'combo', 'item', 'flee', 'market', 'camp', 'story', 'event']:
     image = Image.open(root / f'ui/icons/{name}.png').convert('RGBA')
     assert image.size == (64, 64) and image.getchannel('A').getbbox(), name
-for name in ['contact_shadow', 'spell-ring', 'spell-ring-wide', 'spell-shard']:
+for name in [
+    'contact_shadow',
+    'spell-ring',
+    'spell-ring-wide',
+    'spell-shard',
+    'courtyard-plinth',
+    'wet-footprints',
+    'rain-streak',
+    'rain-ripple',
+]:
     image = Image.open(root / f'effects/{name}.png').convert('RGBA')
     alpha = image.getchannel('A')
     assert alpha.getextrema()[0] == 0 and alpha.getbbox(), name
-report.append('6 command icons and 4 alpha-shaded effects')
+report.append('10 command/map icons and 8 alpha-shaded effects')
 assert (root / 'fonts/NotoSansCJKsc-Regular.otf').stat().st_size > 1000000
 assert 'SIL OPEN FONT LICENSE' in (root / 'fonts/OFL.txt').read_text()
 report.append('Noto CJK font and redistributable license present')

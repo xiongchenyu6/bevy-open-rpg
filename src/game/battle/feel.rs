@@ -487,8 +487,14 @@ impl BattleFeel {
         }
     }
 
-    pub(super) fn spike_damage_vignette(&mut self) {
-        self.damage_vignette = 1.0;
+    pub(super) fn spike_damage_vignette(&mut self, damage: i32, weight: Weight) {
+        let scaled = match weight {
+            Weight::Heavy | Weight::Crit => 1.0,
+            Weight::Light if damage <= 3 => 0.22,
+            _ if damage >= 14 => 1.0,
+            _ => (0.28 + damage.max(1) as f32 * 0.045).clamp(0.24, 0.92),
+        };
+        self.damage_vignette = self.damage_vignette.max(scaled);
     }
 
     pub(super) fn queue(&mut self, cue: HitCue) {
@@ -603,8 +609,8 @@ impl BattleFeel {
             self.spike_chroma(chroma);
         }
         if cue.target == Target::Hero {
-            self.spike_damage_vignette();
-            self.spike_chroma(0.018);
+            self.spike_damage_vignette(cue.damage, cue.weight);
+            self.spike_chroma(if cue.damage <= 3 { 0.006 } else { 0.018 });
         }
         self.fired_impacts.push(FiredImpact {
             target: cue.target,

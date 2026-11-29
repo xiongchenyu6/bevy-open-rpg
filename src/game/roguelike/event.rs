@@ -64,6 +64,8 @@ pub struct RunDialogue {
     pub puzzle_hint: Option<&'static str>,
     pub puzzle_solved_line: Option<&'static str>,
     pub puzzle_cleared_after: Option<usize>,
+    /// Brief keyboard anti-misfire window right when prose advances into choices.
+    pub choice_guard_secs: f32,
 }
 
 impl RunDialogue {
@@ -286,6 +288,8 @@ pub fn run_dialogue_input(
     mut stats: ResMut<PlayerStats>,
     run: Option<ResMut<RunState>>,
     mut rng: ResMut<Rng>,
+    time: Option<Res<Time>>,
+    interactive: Option<Res<crate::game::InteractiveInputState>>,
 ) {
     if !dialogue.active {
         return;
@@ -294,17 +298,22 @@ pub fn run_dialogue_input(
         dialogue.active = false;
         return;
     };
+    if let Some(time) = time {
+        dialogue.choice_guard_secs = (dialogue.choice_guard_secs - time.delta_secs()).max(0.0);
+    }
 
     if dialogue.in_choice() {
         if intent.up && dialogue.selected > 0 {
             dialogue.selected -= 1;
             dialogue.choice_error = None;
+            dialogue.choice_guard_secs = 0.0;
         }
         if intent.down && dialogue.selected + 1 < dialogue.options.len() {
             dialogue.selected += 1;
             dialogue.choice_error = None;
+            dialogue.choice_guard_secs = 0.0;
         }
-        if intent.confirm {
+        if intent.confirm && dialogue.choice_guard_secs <= 0.0 {
             let pick = dialogue.selected;
             resolve_choice(&mut dialogue, pick, &mut stats, &mut run, &mut rng);
         }
@@ -316,6 +325,10 @@ pub fn run_dialogue_input(
     if intent.confirm {
         if dialogue.idx + 1 < dialogue.lines.len() {
             dialogue.idx += 1;
+            if interactive.is_some() && dialogue.in_choice() {
+                dialogue.selected = 0;
+                dialogue.choice_guard_secs = 0.24;
+            }
         } else {
             dialogue.active = false;
         }
@@ -383,6 +396,7 @@ pub(crate) fn resolve_choice(
     }
     dialogue.choice_error = None;
     let mut event_succeeded = true;
+    let mut story_vow_note: Option<String> = None;
     let outcome: Outcome = match dialogue.source {
         DialogueSource::Event(index) => {
             let option = &content::EVENTS[index].options[pick];
@@ -412,8 +426,8 @@ pub(crate) fn resolve_choice(
             let vow = RunChapterVow::from_scores(outcome.daoxin, outcome.qingyuan);
             let fresh = run.record_chapter_vow(chapter, vow);
             let state = if fresh { "已立下" } else { "已记录过" };
-            dialogue.lines.push(format!(
-                "【本卷誓记】{} {state}:{}",
+            story_vow_note = Some(format!(
+                "【本卷誓记】{} {state}：{}",
                 vow.name(),
                 vow.record_line()
             ));
@@ -492,49 +506,61 @@ pub(crate) fn resolve_choice(
         }
         DialogueSource::Market => {
             // Purchases keep the stall open; leaving closes it.
+            let mut bought = false;
             let line = match pick {
                 0 => {
                     if stats.spend_gold(40) {
+                        bought = true;
                         stats.potions += 1;
                         format!(
-                            "摊主麻利地包好一瓶药水。(药水 ×{},余 {} 文)",
+                            "摊主麻利地包好一瓶药水。（药水 ×{}，余 {} 文）",
                             stats.potions, stats.gold
                         )
                     } else {
-                        "钱袋一抖,铜板不够。摊主笑而不语。".to_string()
+                        "钱袋一抖，铜板不够。摊主笑而不语。".to_string()
                     }
                 }
                 1 => {
                     if stats.spend_gold(70) {
+                        bought = true;
                         stats.max_hp += 12;
                         stats.hp += 12;
-                        format!("淬体丹入腹,筋骨微热。(气血上限 +12,余 {} 文)", stats.gold)
+                        format!(
+                            "淬体丹入腹，筋骨微热。（气血上限 +12，余 {} 文）",
+                            stats.gold
+                        )
                     } else {
-                        "淬体丹好是好,就是买不起。".to_string()
+                        "淬体丹好是好，就是囊中羞涩。".to_string()
                     }
                 }
                 2 => {
                     if stats.spend_gold(60) {
+                        bought = true;
                         stats.atk += 2;
                         format!(
-                            "就着摊边的水槽把剑磨利了三分。(攻击 +2,余 {} 文)",
+                            "就着摊边的水槽把剑磨利了三分。（攻击 +2，余 {} 文）",
                             stats.gold
                         )
                     } else {
-                        "砺剑石沉手,钱袋更轻,还是算了。".to_string()
+                        "砺剑石沉手，钱袋更轻，还是算了。".to_string()
                     }
                 }
                 _ => {
-                    dialogue
-                        .lines
-                        .push("摊主们拱手相送:「剑客慢走,前路顺风。」".to_string());
+                    let mut exit_lines =
+                        vec!["摊主们拱手相送：「剑客慢走，前路顺风。」".to_string()];
+                    let before_len = dialogue.lines.len();
                     super::scene::settle_route_commission(dialogue, stats, run);
+                    exit_lines.extend(dialogue.lines.drain(before_len..));
+                    dialogue.lines.push(exit_lines.join("\n"));
                     dialogue.resolved = true;
                     dialogue.options.clear();
                     dialogue.idx += 1;
                     return;
                 }
             };
+            if bought && let Some(leave_label) = dialogue.options.get_mut(3) {
+                *leave_label = "收好行装，向摊主告辞".to_string();
+            }
             // Stay in choice mode: append feedback and keep the options up.
             dialogue.lines.push(line);
             dialogue.idx = dialogue.lines.len() - 1;
@@ -567,15 +593,16 @@ pub(crate) fn resolve_choice(
         DialogueSource::Plain | DialogueSource::Puzzle { .. } => return,
     };
 
-    // Narrative prose and mechanical receipts are separate; receipts come
-    // from actual mutations, never from manually maintained text promises.
+    // Consolidate outcome prose and mechanical receipts into one readable result page
+    // instead of forcing 4–6 sequential single-line clicks.
+    let mut page_parts: Vec<String> = Vec::new();
     for line in outcome.lines {
         if !line.is_empty() {
-            dialogue.lines.push(line.to_string());
+            page_parts.push(line.to_string());
         }
     }
     if matches!(dialogue.source, DialogueSource::Event(content::EV_QIN2)) && pick == 0 {
-        dialogue.lines.push(
+        page_parts.push(
             if run.qin_kind > 0 {
                 "苏弦递来写着指法的曲谱：你资助的盘缠让她带难民走到这里，如今她将引魂之术教给你。"
             } else {
@@ -584,11 +611,16 @@ pub(crate) fn resolve_choice(
             .into(),
         );
     }
+    if let Some(vow_note) = story_vow_note {
+        page_parts.push(vow_note);
+    }
     if !paid_receipt.is_empty() {
-        dialogue.lines.push(paid_receipt.clone());
+        page_parts.push(paid_receipt.clone());
     }
     let reward_receipt = narrative::apply_outcome(&outcome, stats, run, rng).unwrap_or_default();
-    dialogue.lines.push(reward_receipt.clone());
+    if !reward_receipt.is_empty() {
+        page_parts.push(reward_receipt.clone());
+    }
     if let Some((kind, _)) = kind_and_cost {
         let title = match kind {
             NarrativeKind::Event(index) => content::EVENTS[index].title,
@@ -608,13 +640,14 @@ pub(crate) fn resolve_choice(
         if let NarrativeKind::Event(index) = kind {
             run.resolve_chain(index, pick, event_succeeded);
             if index == content::EV_FOX2_COLD && run.fox_kind == 2 {
-                dialogue
-                    .lines
-                    .push("【缘事续记】阿狸接受了补救；下一次相逢会以善缘相待。".into());
+                page_parts.push("【缘事续记】阿狸接受了补救；下一次相逢会以善缘相待。".into());
             }
         }
     }
+    let before_commission = dialogue.lines.len();
     super::scene::settle_route_commission(dialogue, stats, run);
+    page_parts.extend(dialogue.lines.drain(before_commission..));
+    dialogue.lines.push(page_parts.join("\n"));
     dialogue.resolved = true;
     dialogue.options.clear();
     dialogue.idx += 1;

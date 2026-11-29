@@ -20,15 +20,41 @@ pub struct TitleUi;
 #[derive(Component)]
 pub(super) struct StartButton;
 
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(super) struct TitleButtonSlot(usize);
+
+#[derive(Resource, Default)]
+pub struct TitleMenuState {
+    pub has_save: bool,
+    pub selected: usize,
+}
+
 pub fn title_pointer_input(
     mut intent: ResMut<Intent>,
+    interactive: Option<Res<crate::game::InteractiveInputState>>,
+    mut menu: Option<ResMut<TitleMenuState>>,
     mut buttons: Query<
-        (&Interaction, &mut BackgroundColor, &mut BorderColor),
+        (
+            &Interaction,
+            Option<&TitleButtonSlot>,
+            &mut BackgroundColor,
+            &mut BorderColor,
+        ),
         (With<StartButton>, Changed<Interaction>),
     >,
 ) {
-    for (interaction, mut background, mut border) in &mut buttons {
+    let pointer_warm = interactive
+        .as_deref()
+        .is_none_or(crate::game::InteractiveInputState::pointer_active);
+    for (interaction, slot, mut background, mut border) in &mut buttons {
         let hovered = *interaction != Interaction::None;
+        if let (Some(slot), Some(menu)) = (slot, menu.as_deref_mut()) {
+            if *interaction == Interaction::Pressed
+                || (*interaction == Interaction::Hovered && pointer_warm)
+            {
+                menu.selected = slot.0;
+            }
+        }
         background.0 = if hovered {
             Color::srgb(0.17, 0.19, 0.16)
         } else {
@@ -54,8 +80,22 @@ fn spawn_screen_backdrop(
     commands.spawn((sprite, Transform::from_xyz(0.0, 0.0, -10.0), scope));
 }
 
-pub fn spawn_title(mut commands: Commands, font: Res<GameFont>, asset_server: Res<AssetServer>) {
+pub fn spawn_title(
+    mut commands: Commands,
+    font: Res<GameFont>,
+    asset_server: Res<AssetServer>,
+    interactive: Option<Res<crate::game::InteractiveInputState>>,
+    mut menu: ResMut<TitleMenuState>,
+) {
     let scope = || DespawnOnExit(AppState::Title);
+    let saved_badge = if interactive.is_some() {
+        super::save::load_saved_run().map(|saved| saved.summary_badge())
+    } else {
+        None
+    };
+    menu.has_save = saved_badge.is_some();
+    menu.selected = 0;
+
     spawn_screen_backdrop(&mut commands, &asset_server, "ui/title_bg.png", scope());
     commands
         .spawn((
@@ -92,31 +132,88 @@ pub fn spawn_title(mut commands: Commands, font: Res<GameFont>, asset_server: Re
                         font.text_font(22.0),
                         TextColor(theme::MUTED),
                     ));
-                    panel.spawn((
-                        Text::new("没有练级,只有抉择:法宝、奇遇与誓言,决定这一世的结局。"),
-                        font.text_font(18.0),
-                        TextColor(Color::srgba(0.82, 0.87, 0.95, 0.8)),
-                    ));
-                    panel
-                        .spawn((
-                            Button,
-                            StartButton,
-                            Node {
-                                padding: UiRect::axes(Val::Px(30.0), Val::Px(12.0)),
-                                border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::all(Val::Px(7.0)),
+                    if let Some(badge) = saved_badge {
+                        panel.spawn((
+                            Text::new(format!("检测到未竟轮回：{badge}")),
+                            font.text_font(17.0),
+                            TextColor(Color::srgb(0.84, 0.91, 0.98)),
+                        ));
+                        panel
+                            .spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                column_gap: Val::Px(18.0),
+                                align_items: AlignItems::Center,
                                 ..default()
-                            },
-                            BackgroundColor(theme::SURFACE),
-                            BorderColor::all(theme::EDGE),
-                        ))
-                        .with_children(|button| {
-                            button.spawn((
-                                Text::new("踏入轮回"),
-                                font.text_font(26.0),
-                                TextColor(theme::GOLD),
-                            ));
-                        });
+                            })
+                            .with_children(|row| {
+                                for (idx, label) in [(0usize, "继续轮回"), (1usize, "踏入新世")]
+                                {
+                                    let active = idx == 0;
+                                    row.spawn((
+                                        Button,
+                                        StartButton,
+                                        TitleButtonSlot(idx),
+                                        Node {
+                                            padding: UiRect::axes(Val::Px(28.0), Val::Px(12.0)),
+                                            border: UiRect::all(Val::Px(if active {
+                                                2.0
+                                            } else {
+                                                1.0
+                                            })),
+                                            border_radius: BorderRadius::all(Val::Px(7.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(if active {
+                                            Color::srgb(0.17, 0.19, 0.16)
+                                        } else {
+                                            theme::SURFACE
+                                        }),
+                                        BorderColor::all(if active {
+                                            theme::GOLD
+                                        } else {
+                                            theme::EDGE
+                                        }),
+                                    ))
+                                    .with_children(|button| {
+                                        button.spawn((
+                                            Text::new(label),
+                                            font.text_font(24.0),
+                                            TextColor(if active {
+                                                theme::GOLD
+                                            } else {
+                                                theme::TEXT
+                                            }),
+                                        ));
+                                    });
+                                }
+                            });
+                    } else {
+                        panel.spawn((
+                            Text::new("没有练级,只有抉择:法宝、奇遇与誓言,决定这一世的结局。"),
+                            font.text_font(18.0),
+                            TextColor(Color::srgba(0.82, 0.87, 0.95, 0.8)),
+                        ));
+                        panel
+                            .spawn((
+                                Button,
+                                StartButton,
+                                Node {
+                                    padding: UiRect::axes(Val::Px(30.0), Val::Px(12.0)),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    border_radius: BorderRadius::all(Val::Px(7.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(theme::SURFACE),
+                                BorderColor::all(theme::EDGE),
+                            ))
+                            .with_children(|button| {
+                                button.spawn((
+                                    Text::new("踏入轮回"),
+                                    font.text_font(26.0),
+                                    TextColor(theme::GOLD),
+                                ));
+                            });
+                    }
                     panel.spawn((
                         Text::new("WASD / 方向键移动 · 空格 / 回车交互 · Esc 行囊"),
                         font.text_font(15.0),
@@ -129,20 +226,88 @@ pub fn spawn_title(mut commands: Commands, font: Res<GameFont>, asset_server: Re
 pub fn title_input(
     mut commands: Commands,
     time: Res<Time>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    interactive: Option<Res<crate::game::InteractiveInputState>>,
+    mut menu: Option<ResMut<TitleMenuState>>,
     mut intent: ResMut<Intent>,
     mut stats: ResMut<PlayerStats>,
     mut quest: ResMut<QuestLog>,
     mut rng: ResMut<Rng>,
     mut next: ResMut<NextState<AppState>>,
+    mut buttons: Query<(
+        &TitleButtonSlot,
+        &mut BackgroundColor,
+        &mut BorderColor,
+        &Children,
+    )>,
+    mut labels: Query<&mut TextColor>,
 ) {
+    let horiz_flip = keys.as_deref().is_some_and(|k| {
+        k.just_pressed(KeyCode::ArrowLeft)
+            || k.just_pressed(KeyCode::KeyA)
+            || k.just_pressed(KeyCode::ArrowRight)
+            || k.just_pressed(KeyCode::KeyD)
+    });
+    if let Some(menu) = menu.as_deref_mut()
+        && menu.has_save
+    {
+        if intent.up || intent.down || horiz_flip {
+            menu.selected = 1 - (menu.selected % 2);
+            intent.up = false;
+            intent.down = false;
+        }
+        for (slot, mut bg, mut border, children) in &mut buttons {
+            let active = slot.0 == menu.selected;
+            bg.0 = if active {
+                Color::srgb(0.17, 0.19, 0.16)
+            } else {
+                theme::SURFACE
+            };
+            *border = BorderColor::all(if active { theme::GOLD } else { theme::EDGE });
+            for child in children.iter() {
+                if let Ok(mut color) = labels.get_mut(child) {
+                    color.0 = if active { theme::GOLD } else { theme::TEXT };
+                }
+            }
+        }
+    }
+
     if !intent.confirm {
         return;
     }
     intent.clear();
+
+    let resume_requested = interactive.is_some()
+        && menu
+            .as_deref()
+            .is_some_and(|m| m.has_save && m.selected == 0);
+    if resume_requested && let Some(saved) = super::save::load_saved_run() {
+        #[cfg(target_arch = "wasm32")]
+        if !crate::game::web_runtime::chapter_ready(saved.run.chapter, false) {
+            return;
+        }
+        *stats = saved.stats;
+        *rng = saved.rng;
+        *quest = QuestLog::default();
+        commands.insert_resource(saved.run);
+        if let Some(scene) = saved.scene {
+            commands.insert_resource(scene);
+            next.set(AppState::RunScene);
+        } else {
+            next.set(AppState::NodeMap);
+        }
+        return;
+    }
+
     #[cfg(target_arch = "wasm32")]
     if !crate::game::web_runtime::chapter_ready(0, false) {
         return;
     }
+
+    if interactive.is_some() {
+        super::save::clear_saved_run();
+    }
+    commands.remove_resource::<super::scene::RunSceneState>();
 
     // Fresh hero, fresh fate. Mix wall-clock entropy into the RNG so each
     // desktop launch rolls a different world (capture presets re-seed after
@@ -197,33 +362,30 @@ pub enum RewardOption {
 impl RewardOption {
     fn label(&self) -> String {
         match self {
-            RewardOption::Relic(r) => format!(
-                "〔{}〕法宝【{}】—— {}",
-                r.grade().name(),
-                r.name(),
-                r.desc()
-            ),
+            RewardOption::Relic(r) => {
+                format!("〔{}〕法宝【{}】——{}", r.grade().name(), r.name(), r.desc())
+            }
             RewardOption::Hex(h) => format!(
-                "〔{}〕妖纹【{}】—— {}",
+                "〔{}〕妖纹【{}】——{}",
                 h.grade().name(),
                 h.name(),
-                h.desc()
+                h.desc().replace(" ◇", "\n◇")
             ),
             RewardOption::Skill(id) => {
                 let def = super::skill::skill(*id);
                 format!(
-                    "〔{}〕仙术「{}」—— {}(灵{})",
+                    "〔{}〕仙术「{}」——{}\n消耗灵力 {}",
                     def.grade.name(),
                     def.name(),
                     def.desc(),
                     def.cost
                 )
             }
-            RewardOption::HealHalf => "疗伤调息 —— 回复五成气血".to_string(),
-            RewardOption::MaxHp(n) => format!("淬体丹 —— 气血上限 +{n}"),
-            RewardOption::Atk(n) => format!("砺剑石 —— 攻击 +{n}"),
-            RewardOption::Potions(n) => format!("行囊补给 —— 药水 ×{n}"),
-            RewardOption::Gold(n) => format!("妖丹换钱 —— {n} 文"),
+            RewardOption::HealHalf => "疗伤调息——回复五成气血".to_string(),
+            RewardOption::MaxHp(n) => format!("淬体丹——气血上限 +{n}"),
+            RewardOption::Atk(n) => format!("砺剑石——攻击 +{n}"),
+            RewardOption::Potions(n) => format!("行囊补给——药水 ×{n}"),
+            RewardOption::Gold(n) => format!("妖丹换钱——铜钱 +{n} 文"),
         }
     }
 }
@@ -395,10 +557,20 @@ pub fn spawn_reward(
                 .with_children(|row| {
                     for (index, option) in choices.options.iter().enumerate() {
                         let icon = match option {
-                            RewardOption::Relic(_) => "guard",
-                            RewardOption::Hex(_) => "combo",
+                            RewardOption::Relic(r) => {
+                                let d = r.desc();
+                                if d.contains("攻") || d.contains("伤") || d.contains("剑") {
+                                    "attack"
+                                } else if d.contains("防") || d.contains("减伤") || d.contains("护") {
+                                    "guard"
+                                } else {
+                                    "story"
+                                }
+                            }
+                            RewardOption::Hex(_) => "event",
                             RewardOption::Skill(_) => "spell",
                             RewardOption::Atk(_) => "attack",
+                            RewardOption::Gold(_) => "market",
                             _ => "item",
                         };
                         row.spawn((
@@ -437,7 +609,7 @@ pub fn spawn_reward(
                     }
                 });
                 p.spawn((
-                    Text::new("↑ ↓ 选择 · 空格拿取 · 点击战利品"),
+                    Text::new("← → / ↑ ↓ 选择 · 空格拿取 · 点击战利品"),
                     font.text_font(14.0),
                     TextColor(theme::MUTED),
                 ));
@@ -453,6 +625,7 @@ pub(crate) fn reward_input(
     mut stats: ResMut<PlayerStats>,
     mut rng: ResMut<Rng>,
     mut next: ResMut<NextState<AppState>>,
+    interactive: Option<Res<crate::game::InteractiveInputState>>,
     interactions: Query<(&RewardCard, &Interaction), Changed<Interaction>>,
     mut cards: Query<(&RewardCard, &mut BackgroundColor, &mut BorderColor)>,
     mut labels: Query<(&RewardCardText, &mut TextColor)>,
@@ -462,18 +635,23 @@ pub(crate) fn reward_input(
         return;
     };
 
+    let hover_allowed = interactive.is_none_or(|state| state.pointer_warm_secs > 0.0);
     for (card, interaction) in &interactions {
-        if *interaction != Interaction::None {
-            choices.selected = card.0;
+        if *interaction == Interaction::None {
+            continue;
         }
+        if *interaction == Interaction::Hovered && !hover_allowed {
+            continue;
+        }
+        choices.selected = card.0;
         if *interaction == Interaction::Pressed {
             intent.confirm = true;
         }
     }
-    if intent.up && choices.selected > 0 {
+    if (intent.left || intent.up) && choices.selected > 0 {
         choices.selected -= 1;
     }
-    if intent.down && choices.selected + 1 < choices.options.len() {
+    if (intent.right || intent.down) && choices.selected + 1 < choices.options.len() {
         choices.selected += 1;
     }
 
@@ -726,7 +904,7 @@ pub fn spawn_ending(
                         });
                 });
             parent.spawn((
-                Text::new("滚轮或翻页键翻阅 · 空格重新开始"),
+                Text::new("↑↓ / 滚轮 / 翻页键翻阅 · 空格重新开始"),
                 font.text_font(14.0),
                 TextColor(theme::TEXT),
                 Node {

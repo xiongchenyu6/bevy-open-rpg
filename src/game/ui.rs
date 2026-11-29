@@ -70,7 +70,7 @@ pub fn contact_shadow(
         .spawn((
             Sprite {
                 image: assets.load("effects/contact_shadow.png"),
-                custom_size: Some(Vec2::new(width, width * 0.28)),
+                custom_size: Some(Vec2::new(width, width * 0.34)),
                 ..default()
             },
             Transform::from_translation(feet),

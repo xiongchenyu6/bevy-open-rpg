@@ -795,8 +795,7 @@ impl MotionId {
     }
 
     pub fn badge_label(self) -> String {
-        let m = self.meta();
-        format!("{} · {}", m.zh_name, m.en_name)
+        self.meta().zh_name.to_string()
     }
 }
 
@@ -2292,6 +2291,58 @@ pub fn spawn_slash_arc_smear(
     }
 }
 
+/// Spawns soft textured mist/dust puffs at character feet when a soft orb texture is available.
+pub fn spawn_soft_dust_puffs(
+    commands: &mut Commands,
+    orb: &Handle<Image>,
+    feet: Vec3,
+    direction: Vec2,
+    count: usize,
+    color: Color,
+    exit_state: AppState,
+) {
+    let dir = direction.normalize_or_zero();
+    let base = if dir == Vec2::ZERO { -Vec2::X } else { -dir };
+    for i in 0..count.max(1) {
+        let spread = (i as f32 - (count as f32 - 1.0) * 0.5) * 0.42;
+        let rot = Vec2::from_angle(spread).rotate(base);
+        let speed = 32.0 + (i % 3) as f32 * 18.0;
+        let vel = Vec2::new(
+            rot.x * speed,
+            rot.y * speed * 0.35 + 18.0 + (i % 2) as f32 * 10.0,
+        );
+        let size = 14.0 + (i % 3) as f32 * 5.0;
+        let p = ImpactParticle2d {
+            age: 0.0,
+            duration: 0.32 + (i % 3) as f32 * 0.05,
+            velocity: vel,
+            drag: 4.8,
+            gravity: -18.0,
+            spin: 0.0,
+            start_scale: Vec2::splat(0.55),
+            end_scale: Vec2::splat(1.35),
+            start_color: color,
+            end_color: color.with_alpha(0.0),
+            battle_synced: exit_state == AppState::Battle,
+            align_to_velocity: false,
+        };
+        commands.spawn((
+            Sprite {
+                image: orb.clone(),
+                color: p.start_color,
+                custom_size: Some(Vec2::new(size * 1.25, size * 0.80)),
+                ..default()
+            },
+            Transform::from_translation(
+                feet + Vec3::new((i as f32 - 1.0) * 4.5, (i % 2) as f32 * 2.0, 0.2),
+            )
+            .with_scale(p.start_scale.extend(1.0)),
+            p,
+            DespawnOnExit(exit_state),
+        ));
+    }
+}
+
 /// Spawns lightweight footstep or skid-stop dust puffs at character feet.
 pub fn spawn_dust_puffs(
     commands: &mut Commands,
@@ -2555,9 +2606,11 @@ mod tests {
         let p1 = state.advance(0.008);
         let target = evaluate_pose(MotionId::HitstunHeavy, state.elapsed, 1.0);
         assert!(p1.offset.x < p0.offset.x && p1.offset.x > target.offset.x);
-        // Badge text appears for charge/ailment/stagger, not calm idle.
+        // Badge text appears for charge/ailment/stagger in clean Chinese (never leaked English), not calm idle.
         state.force(MotionId::BossTelegraph);
-        assert!(state.badge_text().unwrap().contains("Boss Telegraph"));
+        let badge = state.badge_text().expect("boss telegraph has badge");
+        assert_eq!(badge, "首领蓄威");
+        assert!(!badge.chars().any(|c| c.is_ascii_alphabetic()));
         state.force(MotionId::IdleCalm);
         assert!(state.badge_text().is_none());
     }

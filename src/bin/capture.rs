@@ -2753,7 +2753,7 @@ fn drive_skill_showcase(
             font.text_font(30.0),
             TextColor(definition.element.color()),
             TextLayout::justify(Justify::Center),
-            Transform::from_xyz(0.0, 190.0, 6.4),
+            Transform::from_xyz(0.0, 146.0, 6.4),
             DespawnOnExit(AppState::Battle),
         ));
     }

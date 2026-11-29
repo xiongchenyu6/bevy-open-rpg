@@ -65,12 +65,12 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     // a wandering line near the collision edge and cross-fade over a narrow
     // band, so the map reads as painted ground rather than as square cells.
     let wander = vec2<f32>(
-        sin(grid.y * 2.3 + sin(grid.x * 1.1) * 1.9),
-        sin(grid.x * 2.7 + sin(grid.y * 1.3) * 1.7),
-    ) * 0.15 + vec2<f32>(
-        sin(grid.y * 7.1 + grid.x * 3.3),
-        sin(grid.x * 6.3 - grid.y * 2.9),
-    ) * 0.045;
+        sin(grid.y * 2.1 + sin(grid.x * 1.15) * 1.85),
+        sin(grid.x * 2.4 + sin(grid.y * 1.25) * 1.75),
+    ) * 0.20 + vec2<f32>(
+        sin(grid.y * 6.7 + grid.x * 3.1),
+        sin(grid.x * 6.1 - grid.y * 2.7),
+    ) * 0.06;
     let border = grid + wander;
     let corner = vec2<i32>(floor(border));
     let band = material.map.w;
@@ -101,19 +101,24 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         sample_grid.x * 0.966 - sample_grid.y * 0.259,
         sample_grid.x * 0.259 + sample_grid.y * 0.966,
     ) * (material.sample.w / material.sample.z));
-    let floor_color = textureSample(floor_texture, floor_sampler, ground_uv) * material.floor_tint;
-    let grass_color = textureSample(grass_texture, grass_sampler, ground_uv) * material.grass_tint;
+    let macro_mod = 0.94 + 0.06 * sin(grid.x * 0.43 + cos(grid.y * 0.39) * 1.6)
+        * cos(grid.y * 0.37 - grid.x * 0.21);
+    let floor_color = textureSample(floor_texture, floor_sampler, ground_uv) * material.floor_tint * macro_mod;
+    let grass_color = textureSample(grass_texture, grass_sampler, ground_uv) * material.grass_tint * macro_mod;
     let wall_color = textureSample(wall_texture, wall_sampler, texture_uv) * material.wall_tint;
     let water_color = textureSample(water_texture, water_sampler, surface_uv) * material.water_tint;
     var color = floor_color.rgb * weights.x + grass_color.rgb * weights.y
         + wall_color.rgb * weights.z + water_color.rgb * weights.w;
 
-    // Shading lives in the cross-fade itself: a damp, slightly foamy bank
-    // where land meets water and a soft shadow at the foot of a cliff.
-    let grain = 0.85 + 0.15 * sin(grid.x * 29.3 + sin(grid.y * 17.1));
+    // Shading lives in the cross-fade itself: a damp stone bank and pale foam
+    // rim where land meets water, plus soft ambient occlusion at cliff feet.
+    let grain = 0.82 + 0.18 * sin(grid.x * 27.3 + sin(grid.y * 19.1) * 1.8);
     let shore = 4.0 * weights.w * (1.0 - weights.w) * grain;
+    let foam = exp(-pow((weights.w - 0.62) / 0.14, 2.0)) * step(0.05, weights.w) * step(weights.w, 0.95);
+    let grass_curb = 4.0 * weights.x * weights.y * (0.85 + 0.15 * sin(grid.x * 18.7 - grid.y * 14.3));
     let foot = 4.0 * weights.z * (1.0 - weights.z);
-    color = color * (1.0 - shore * 0.30 - foot * 0.22)
-        + vec3<f32>(0.10, 0.17, 0.16) * shore * 0.22;
+    color = color * (1.0 - shore * 0.34 - foot * 0.26 - grass_curb * 0.09)
+        + vec3<f32>(0.14, 0.20, 0.21) * shore * 0.24
+        + vec3<f32>(0.58, 0.72, 0.76) * foam * 0.14 * grain;
     return vec4<f32>(color, 1.0);
 }

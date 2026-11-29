@@ -71,6 +71,7 @@ fn mark_visible_lights(
         &GlobalTransform,
         &PointLight2d,
         &LightHeight,
+        Option<&InheritedVisibility>,
         &mut ViewVisibility,
         &mut VisibilityTimer,
     )>,
@@ -100,7 +101,21 @@ fn mark_visible_lights(
 
     light_rect.0 = Rect::EMPTY;
 
-    for (entity, transform, light, height, mut visibility, mut visibility_timer) in &mut lights {
+    for (
+        entity,
+        transform,
+        light,
+        height,
+        inherited_visibility,
+        mut visibility,
+        mut visibility_timer,
+    ) in &mut lights
+    {
+        if inherited_visibility.is_some_and(|v| !v.get()) {
+            visibility_timer.0.tick(time.delta());
+            continue;
+        }
+
         let pos = transform.translation().truncate() - vec2(0.0, height.0) + light.offset.xy();
 
         let light_aabb = Aabb2d {

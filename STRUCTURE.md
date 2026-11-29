@@ -128,7 +128,15 @@ flows — the presence of the `RunState` resource marks a roguelike battle.
   optional poison/burn/freeze/stun application, and one unique `VfxStyle` each.
   `ALL_SKILLS` is the sole reward/menu/inventory source; the retired 10x10
   generated catalog has no compatibility path.
-- **`screens.rs`** — Title (starts a run: resets `PlayerStats` [+2 atk/+1 def/
+- **`save.rs`** — zero-dependency mid-run checkpoint persistence (`LOVE_RPG_SAVE_V1`,
+  stored in `~/.local/share/love-rpg/run_save_v1.txt` on desktop or `localStorage`
+  key `love-rpg-run-v1` on WebGPU). Auto-saves `PlayerStats`, `Rng`, `RunState`,
+  and the active `RunSceneState` (tiles, fog memory, cleared markers, hero tile)
+  during interactive `RunScene` sessions (`InteractiveInputState`), exposes
+  `继续轮回` / `踏入新世` on the Title screen, and deletes the checkpoint on
+  `AppState::Ending` to preserve roguelike permadeath.
+- **`screens.rs`** — Title (detects active mid-run checkpoints for `继续轮回` or
+  starts a fresh run: resets `PlayerStats` [+2 atk/+1 def/
   +1 potion baseline], reseeds `Rng` with wall clock, inserts `RunState`);
   Reward (three-choice loot post-battle, relics guaranteed on elite/boss;
   boss reward atomically archives the boss-stage main-task receipt and records
@@ -150,6 +158,12 @@ game fills any window) and the capture binary wire those separately. While in
 clamped to the bordered map (`scene::zoom_camera_in/out`, `camera_follow`).
 
 ### `battle.rs` — `BattlePlugin` (shared by run + legacy)
+- `battle/impact_post.rs` (`BattleImpactPostPlugin`) drives the unified `Core2d`
+  `FullscreenMaterial` optical post-processing pass (`assets/shaders/battle_impact_post.wgsl`)
+  attached only during `AppState::Battle`: dormant single-sample fast-path when
+  calm, radial shockwave refraction + chromatic fringe, localized thermal
+  heat-haze, spherical ward/frost lens distortion, Einstein-ring gravitational
+  lensing, color wash, and 1–2 frame stylized Xianxia impact motifs.
 - `battle/feel.rs` owns combat feel (`BattleFeel`). Rules still resolve when a
   command is confirmed; `feel::observe` turns each frame's actual HP loss into a
   contact cue (weight Light/Normal/Heavy/Crit, delay to the visible contact), so
@@ -211,11 +225,16 @@ clamped to the bordered map (`scene::zoom_camera_in/out`, `camera_follow`).
 
 ### `skill_vfx.rs` — `SkillVfxPlugin`
 
-Owns all run-mode skill and status rendering. Each `VfxStyle` dispatches to a
-dedicated three-or-more-beat spawn script built from procedural 2D meshes,
-soft sprites, layered line cores/halos, trails, overshoot, pulsing, flicker and
-colored Firefly lights. `StatusVfxState` mirrors battle status into persistent
-enemy auras; poison/burn/freeze/stun/resist also have separate trigger bursts.
+Owns all AAA stylized combat, skill, melee/guard/ultimate, and status VFX
+rendering via `VfxMaterial` (`Material2d` backed by `assets/shaders/vfx_material.wgsl`,
+specialized for true GPU additive `SrcAlpha/One` emission vs alpha contrast
+backing), startup-baked procedural 4-channel periodic noise & curl-flowmap
+atlases, parametric `ArcRibbon` / `PolarRing` / `TaperedBeam` meshes, 4-stop
+energy ramps, procedural SDF Xianxia runic seals, and 5-beat choreography
+(anticipation → cast burst → travel/channel → contact flash + optical post-pass
+pulse → lingering ember/mist decay) across all 20 `VfxStyle`s, melee slashes,
+guard cupola domes, ultimate sword bursts, 5 `StatusBurstKind`s, and 4
+persistent `StatusAura`s.
 
 ### `explore.rs` / `quest.rs` (legacy campaign, intact)
 Free-roam grid maps, NPC dialogue, and a 41-stage linear quest chain. `QuestLog`
@@ -505,8 +524,21 @@ using46%/36% top panels and44%/44% bottom panels with physical padding. Landscap
 retains its original layout. The camera computes clamp bounds from actual viewport
 aspect. Combat keeps enemy results when companion support resolves; guard/camp
 messages quote actual capped mana restoration. Visible首领 tags remain Chinese.
-Contacts/objectives avoid the projected overhang of architecture, rather than
-appearing to stand on roofs.
+Contacts/objectives avoid the projected overhang of architecture and corner HUD
+safe-area zones, rather than appearing to stand on roofs or behind panels; top-row
+labels flip beneath their icon so they do not clip at the upper border. Market and
+rest markers anchor to the front approach of matching `"market"`, `"inn"`, or hut
+landmarks when present, and every map objective uses a dedicated drawn category
+icon (`market`, `camp`, `story`, `event`, `attack`, `combo`). The hero's warm
+personal light tracks `SceneHero` continuously, lit landmarks carry fog-gated
+warm/mystic lights, isometric diamond plinths and feeder roads connect architecture
+cleanly into terrain (`Village` uses Jiangnan bluestone cobblestones and mossy
+slate borders), miasma hazard cells layer a dark pool + pulsing rune ring + `瘴`
+glyph for readability, and rainy stages (`余杭夜雨`, `白河疫雨`, `梦里客栈`) render
+slanted rain streaks, puddle ripples, and opening-stage wet muddy footprints.
+On `wasm32` landscape viewports, `HudPanel::Chapter` reserves right margin for
+`#settings-entry` at all widths, while portrait viewports dock `#settings-entry`
+at bottom-center.
 
 Occluding architecture temporarily fades while the hero is behind its overhang,
 keeping the player visible without changing collision/depth. Persistent native

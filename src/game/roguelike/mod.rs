@@ -18,6 +18,7 @@ pub mod hex;
 mod inventory_ui;
 pub mod narrative;
 pub mod puzzle;
+pub mod save;
 pub mod scene;
 pub mod screens;
 pub mod skill;
@@ -2442,6 +2443,7 @@ impl Plugin for RoguelikePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<event::RunDialogue>()
             .init_resource::<screens::RewardChoices>()
+            .init_resource::<screens::TitleMenuState>()
             .init_resource::<scene::InventoryOpen>()
             .add_systems(Update, track_run_play_time)
             .add_systems(OnEnter(AppState::Title), screens::spawn_title)
@@ -2478,10 +2480,15 @@ impl Plugin for RoguelikePlugin {
                     scene::sync_run_party_followers,
                     scene::camera_follow,
                     scene::update_architecture_depth,
-                    scene::animate_marker_glyph,
-                    scene::animate_scene_float_text,
+                    (
+                        scene::animate_marker_glyph,
+                        scene::animate_scene_atmosphere,
+                        scene::animate_scene_float_text,
+                    )
+                        .chain(),
                     scene::update_run_hud,
                     dialogue_ui::update,
+                    save::autosave_run_checkpoint,
                 )
                     .chain()
                     .run_if(in_state(AppState::RunScene)),
@@ -2491,7 +2498,10 @@ impl Plugin for RoguelikePlugin {
                 Update,
                 screens::reward_input.run_if(in_state(AppState::Reward)),
             )
-            .add_systems(OnEnter(AppState::Ending), screens::spawn_ending)
+            .add_systems(
+                OnEnter(AppState::Ending),
+                (save::clear_checkpoint_on_ending, screens::spawn_ending).chain(),
+            )
             .add_systems(
                 Update,
                 screens::ending_input.run_if(in_state(AppState::Ending)),

@@ -2,12 +2,14 @@ use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
 mod enemy_animation;
 mod feel;
+mod impact_post;
 #[cfg(test)]
 mod sim_tests;
 mod tactics;
 mod ui;
 pub(crate) use feel::BattleFeel;
 use feel::{Contact, Target};
+pub(crate) use impact_post::BattleOpticalState;
 use tactics::{EnemyStyle, StrikeKind, Tactics};
 
 use super::animation::{self, AnimationAssets, AnimationClip, AnimationSystems, SpriteAnimation};
@@ -596,7 +598,8 @@ pub struct BattlePlugin;
 
 impl Plugin for BattlePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<BattleAutomationView>()
+        app.add_plugins(impact_post::BattleImpactPostPlugin)
+            .init_resource::<BattleAutomationView>()
             .init_resource::<BattleFeel>()
             .init_resource::<feel::BattleStreakState>()
             .insert_resource(feel::BattleLanguage::detect_runtime())
@@ -619,6 +622,7 @@ impl Plugin for BattlePlugin {
                     update_battle_animations,
                     feel::tick_sprite_hit_flashes,
                     update_battle_effects,
+                    animate_battle_rain,
                     update_floating_combat_text,
                     feel::shake_camera,
                     battle_lessons,
@@ -804,7 +808,10 @@ fn spawn_battle(
         bond_bonus,
     });
 
-    spawn_battle_backdrop(&mut commands, &asset_server, &lights, zone);
+    let rainy_night = run.as_ref().is_some_and(|r| {
+        (r.chapter == 0 && r.stage <= 1) || r.chapter == 3 || zone == EncounterZone::PlagueVillage
+    });
+    spawn_battle_backdrop(&mut commands, &asset_server, &lights, zone, rainy_night);
 
     // A single painted body keeps edges intact during breathing and recoil.
     lighting::spawn_light(
@@ -1373,16 +1380,28 @@ fn battle_spell_chapter(quest: &QuestLog, run: Option<&RunState>) -> Chapter {
     }
 }
 
+#[derive(Component)]
+struct BattleRainStreak {
+    speed: f32,
+}
+
 fn spawn_battle_backdrop(
     commands: &mut Commands,
     asset_server: &AssetServer,
     lights: &LightingAssets,
     zone: EncounterZone,
+    rainy_night: bool,
 ) {
     let backdrop = battle_backdrop(zone);
+    let tint = if rainy_night {
+        Color::srgb(0.42, 0.50, 0.70)
+    } else {
+        Color::WHITE
+    };
     commands.spawn((
         Sprite {
             image: asset_server.load(battle_background_path(zone)),
+            color: tint,
             custom_size: Some(Vec2::new(1280.0, 720.0)),
             ..default()
         },
@@ -1394,9 +1413,56 @@ fn spawn_battle_backdrop(
         lights,
         Vec3::new(-100.0, 60.0, -1.8),
         720.0,
-        backdrop.light,
+        if rainy_night {
+            Color::srgba(0.36, 0.56, 0.94, 0.24)
+        } else {
+            backdrop.light
+        },
         AppState::Battle,
     );
+    if rainy_night {
+        // Warm glow on the village roadside lantern & falling night rain streaks
+        lighting::spawn_light(
+            commands,
+            lights,
+            Vec3::new(560.0, 148.0, -1.6),
+            310.0,
+            Color::srgba(1.0, 0.68, 0.26, 0.34),
+            AppState::Battle,
+        );
+        let rain_img = asset_server.load("effects/rain-streak.png");
+        for i in 0..32 {
+            let x = -620.0 + (i as f32 * 137.0).rem_euclid(1240.0);
+            let y = -340.0 + (i as f32 * 89.0).rem_euclid(680.0);
+            commands.spawn((
+                BattleRainStreak {
+                    speed: 520.0 + (i % 5) as f32 * 48.0,
+                },
+                Sprite {
+                    image: rain_img.clone(),
+                    color: Color::srgba(0.76, 0.86, 1.0, 0.28 + (i % 3) as f32 * 0.06),
+                    custom_size: Some(Vec2::new(3.0, 44.0 + (i % 4) as f32 * 10.0)),
+                    ..default()
+                },
+                Transform::from_xyz(x, y, 3.2).with_rotation(Quat::from_rotation_z(-0.24)),
+                DespawnOnExit(AppState::Battle),
+            ));
+        }
+    }
+}
+
+fn animate_battle_rain(time: Res<Time>, mut rain: Query<(&BattleRainStreak, &mut Transform)>) {
+    let dt = time.delta_secs();
+    for (drop, mut tf) in &mut rain {
+        tf.translation.x -= drop.speed * 0.24 * dt;
+        tf.translation.y -= drop.speed * dt;
+        if tf.translation.y < -390.0 {
+            tf.translation.y += 780.0;
+        }
+        if tf.translation.x < -660.0 {
+            tf.translation.x += 1320.0;
+        }
+    }
 }
 
 fn battle_background_path(zone: EncounterZone) -> &'static str {
@@ -1526,11 +1592,34 @@ fn battle_input(
         return;
     }
 
-    // 二十式仙术秘卷子菜单:选式、翻页、施放、返回。
+    // 二十式仙术秘卷子菜单:2列×3行空间导航(↑↓按列走,←→跨列切)且保持全槽可达。
     if state.skill_menu {
         let skills: Vec<super::roguelike::skill::SkillId> =
             run.as_ref().map(|r| r.skills.clone()).unwrap_or_default();
         let total = skills.len() + 1; // 末位是「返回」
+        if intent.left || intent.right {
+            let page = if state.skill_cursor < skills.len() {
+                state.skill_cursor / 5
+            } else {
+                skills.len().saturating_sub(1) / 5
+            };
+            let slot = if state.skill_cursor >= skills.len() {
+                5
+            } else {
+                state.skill_cursor % 5
+            };
+            let peer_slot = (slot + 3) % 6;
+            let candidate = if peer_slot == 5 {
+                skills.len()
+            } else {
+                page * 5 + peer_slot
+            };
+            state.skill_cursor = if candidate < skills.len() || peer_slot == 5 {
+                candidate
+            } else {
+                skills.len()
+            };
+        }
         if intent.up {
             state.skill_cursor = (state.skill_cursor + total - 1) % total;
         }
@@ -1583,6 +1672,10 @@ fn battle_input(
     let run_ref = run.as_deref();
     let run_camp_tactic = state.run_camp_tactic;
 
+    // 2×3 列优先网格(左列 0/1/2,右列 3/4/5):←→横向切对列,↑↓沿列上下走并顺滑衔接全部6格。
+    if intent.left || intent.right {
+        state.menu_index = (state.menu_index + 3) % MENU.len();
+    }
     if intent.up {
         state.menu_index = (state.menu_index + MENU.len() - 1) % MENU.len();
     }
@@ -1623,6 +1716,8 @@ fn battle_input(
                 * hunter_mul
                 * first_mul)
                 .round() as i32;
+            let heavy_slash =
+                state.tactics.riposte || state.tactics.broken || state.tactics.exposed;
             let dmg = tactical_damage(&mut state, dmg, StrikeKind::Sword);
             state.enemy.hp -= dmg;
             state.message = format!(
@@ -1645,6 +1740,14 @@ fn battle_input(
                 state.message.push_str(&line);
             }
             let contact = Contact::of(&state, PlayerAction::Attack);
+            skill_vfx::spawn_melee_vfx(
+                &mut commands,
+                &vfx_assets,
+                &lights,
+                ENEMY_POS,
+                contact.delay,
+                heavy_slash,
+            );
             spawn_weapon_hit(&mut commands, &anims, &lights, ENEMY_POS, contact.delay);
             spawn_damage_text(
                 &mut commands,
@@ -1700,6 +1803,7 @@ fn battle_input(
                 ));
             }
             start_player_acting(&mut state, PlayerAction::Guard);
+            skill_vfx::spawn_guard_vfx(&mut commands, &vfx_assets, &lights, HERO_POS);
             spawn_guard_halo(&mut commands, &lights);
         }
         2 => {
@@ -1827,6 +1931,14 @@ fn battle_input(
                     state.message.push_str(&line);
                 }
                 let contact = Contact::of(&state, PlayerAction::Combo);
+                skill_vfx::spawn_ultimate_burst_vfx(
+                    &mut commands,
+                    &vfx_assets,
+                    &lights,
+                    HERO_POS,
+                    ENEMY_POS,
+                    contact.delay,
+                );
                 spawn_combo_impact(&mut commands, &anims, &lights, contact.delay);
                 spawn_damage_text(
                     &mut commands,
@@ -1867,6 +1979,14 @@ fn battle_input(
                 append_bond_damage_line(&mut state.message, bond_bonus, bond_damage);
                 spawn_combo_party_casts(&mut commands, &anims, &lights, &quest);
                 let contact = Contact::of(&state, PlayerAction::Combo);
+                skill_vfx::spawn_ultimate_burst_vfx(
+                    &mut commands,
+                    &vfx_assets,
+                    &lights,
+                    HERO_POS,
+                    ENEMY_POS,
+                    contact.delay,
+                );
                 spawn_combo_impact(&mut commands, &anims, &lights, contact.delay);
                 spawn_damage_text(
                     &mut commands,

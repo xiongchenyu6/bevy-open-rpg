@@ -20,7 +20,14 @@ fn scroll_panels(
     keyboard: Res<ButtonInput<KeyCode>>,
     touches: Res<Touches>,
     scale: Res<UiScale>,
-    mut panels: Query<(&mut ScrollPosition, &ComputedNode), With<ScrollPanel>>,
+    mut panels: Query<
+        (
+            &mut ScrollPosition,
+            &ComputedNode,
+            Has<crate::game::roguelike::dialogue_ui::DialogueRoot>,
+        ),
+        With<ScrollPanel>,
+    >,
 ) {
     let mut delta = touches
         .iter()
@@ -33,7 +40,7 @@ fn scroll_panels(
                 MouseScrollUnit::Pixel => 1.0,
             };
     }
-    for (mut position, node) in &mut panels {
+    for (mut position, node, is_dialogue) in &mut panels {
         let viewport = node.size().y * node.inverse_scale_factor();
         let range =
             ((node.content_size().y - node.size().y) * node.inverse_scale_factor()).max(0.0);
@@ -43,6 +50,14 @@ fn scroll_panels(
         }
         if keyboard.just_pressed(KeyCode::PageUp) {
             movement -= viewport * 0.8;
+        }
+        if !is_dialogue {
+            if keyboard.just_pressed(KeyCode::ArrowDown) || keyboard.just_pressed(KeyCode::KeyS) {
+                movement += 96.0;
+            }
+            if keyboard.just_pressed(KeyCode::ArrowUp) || keyboard.just_pressed(KeyCode::KeyW) {
+                movement -= 96.0;
+            }
         }
         position.y = (position.y + movement).clamp(0.0, range);
         if keyboard.just_pressed(KeyCode::Home) {

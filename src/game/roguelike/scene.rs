@@ -18,7 +18,7 @@ use bevy::sprite::Text2dShadow;
 use super::super::animation::{self, AnimationAssets, AnimationClip, SpriteAnimation};
 use super::super::battle::{EncounterZone, PendingEncounter};
 use super::super::core::{GameFont, Intent, MAP_H, MAP_W, PlayerStats, Rng, TILE, tile_to_world};
-use super::super::cutout::{COMPANION_OVERWORLD_SIZE, companion_cutout_path};
+use super::super::cutout::{COMPANION_OVERWORLD_SIZE, HERO_OVERWORLD_SIZE, companion_cutout_path};
 use super::super::explore::{
     ExploreAssets, MapData, MapKind, TerrainMaterial, Tile, spawn_terrain_map,
 };
@@ -33,6 +33,15 @@ use super::{dialogue_ui, puzzle};
 use crate::game::state::AppState;
 use crate::game::ui as theme;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ArchitectureRole {
+    Body,
+    Plinth,
+    Shadow,
+    Light,
+    Prop,
+}
+
 #[derive(Component, Clone, Copy)]
 pub struct SceneArchitecture {
     foot_row: i32,
@@ -40,7 +49,7 @@ pub struct SceneArchitecture {
     left_col: i32,
     right_col: i32,
     walkover: bool,
-    shadow: bool,
+    role: ArchitectureRole,
 }
 
 pub fn update_architecture_depth(
@@ -62,17 +71,23 @@ pub fn update_architecture_depth(
         } else {
             Visibility::Hidden
         };
-        transform.translation.z = if building.shadow {
-            1.0
-        } else if !building.walkover && scene.row < building.foot_row {
-            12.0
-        } else {
-            7.0
+        transform.translation.z = match building.role {
+            ArchitectureRole::Plinth => 0.6,
+            ArchitectureRole::Shadow => 1.0,
+            ArchitectureRole::Light => 4.0,
+            ArchitectureRole::Prop => 7.2,
+            ArchitectureRole::Body => {
+                if !building.walkover && scene.row < building.foot_row {
+                    12.0
+                } else {
+                    7.0
+                }
+            }
         };
-        if !building.shadow {
+        if building.role == ArchitectureRole::Body {
             let covers_hero = !building.walkover
                 && scene.row < building.foot_row
-                && scene.row >= building.top_row - 3
+                && scene.row >= building.top_row - 5
                 && (building.left_col..=building.right_col).contains(&scene.col);
             let alpha = if covers_hero { 0.55 } else { 1.0 };
             if sprite.color.alpha() != alpha {
@@ -135,6 +150,27 @@ pub struct RunSceneMap(pub MapData);
 
 #[derive(Component)]
 pub struct SceneHero;
+
+#[derive(Component)]
+pub struct HeroLight;
+
+#[derive(Component)]
+pub struct SceneHazardRing {
+    phase: f32,
+}
+
+#[derive(Component)]
+pub struct SceneRainDrop {
+    seed_x: f32,
+    seed_y: f32,
+    speed: f32,
+}
+
+#[derive(Component)]
+pub struct SceneRainRipple {
+    phase: f32,
+    base_alpha: f32,
+}
 
 #[derive(Component)]
 pub struct RunPartyFollower {
@@ -380,9 +416,9 @@ fn route_contact_dialogue(
         format!("{name}在「{}」附近拦住你,递来一条地方线索。", beat.place),
         format!("「{}」", route_contact_clue(map)),
         format!(
-            "【路人签】{} · {}",
+            "【乡人托付】{}（{}）",
+            beat.title,
             run.route_commission_receipt(),
-            beat.title
         ),
     ];
     if let Some(target) = target {
@@ -487,7 +523,10 @@ fn push_route_commission_completion_feedback(
     if let Some(line) = route_commission_completion_line(stats, run, map, kind) {
         lines.push(line);
         lines.push(format!("【路况照应】{}", run.route_guidance_summary()));
-        lines.push(format!("【累计】路人回声 {}", run.route_contacts_helped));
+        lines.push(format!(
+            "【乡路回音】已助乡人 {} 处（路人回声 {}）",
+            run.route_contacts_helped, run.route_contacts_helped
+        ));
     }
 }
 
@@ -555,12 +594,12 @@ fn grant_route_puzzle_reward(stats: &mut PlayerStats, run: &mut RunState, map: M
 }
 
 const RUN_VISIBLE_RADIUS: f32 = 4.25;
-const RUN_SEEN_FOG_ALPHA: f32 = 0.30;
-const RUN_UNSEEN_FOG_ALPHA: f32 = 0.60;
+const RUN_SEEN_FOG_ALPHA: f32 = 0.34;
+const RUN_UNSEEN_FOG_ALPHA: f32 = 0.78;
 /// Fog texels per map cell; linear filtering turns them into soft edges.
-const RUN_FOG_TEXELS: usize = 4;
+const RUN_FOG_TEXELS: usize = 6;
 /// Width in cells of the fade between the clear area and the fog.
-const RUN_FOG_FEATHER: f32 = 1.9;
+const RUN_FOG_FEATHER: f32 = 2.45;
 /// How quickly the clear area catches up with the hero, per second.
 const RUN_FOG_FOLLOW_RATE: f32 = 9.0;
 const RUN_FOG_COLOR: [u8; 4] = [8, 12, 18, 0];
@@ -791,6 +830,56 @@ pub(super) fn settle_route_commission(
     }
 }
 
+fn stage_has_rain(chapter: usize, stage: usize, map: MapKind) -> bool {
+    (chapter == 0 && stage <= 1)
+        || chapter == 3
+        || matches!(map, MapKind::PlagueVillage | MapKind::PlagueShrinePath)
+        || (chapter == 6 && stage == 6)
+}
+
+fn shortest_walkable_path(map: &MapData, start: (i32, i32), goal: (i32, i32)) -> Vec<(i32, i32)> {
+    if !map.at(start.0, start.1).walkable() || !map.at(goal.0, goal.1).walkable() {
+        return Vec::new();
+    }
+    let mut prev: Vec<Vec<Option<(i32, i32)>>> = vec![vec![None; MAP_W as usize]; MAP_H as usize];
+    let mut visited = vec![vec![false; MAP_W as usize]; MAP_H as usize];
+    let mut queue = std::collections::VecDeque::from([start]);
+    visited[start.1 as usize][start.0 as usize] = true;
+
+    while let Some((c, r)) = queue.pop_front() {
+        if (c, r) == goal {
+            break;
+        }
+        for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let (nc, nr) = (c + dc, r + dr);
+            if !(0..MAP_W).contains(&nc) || !(0..MAP_H).contains(&nr) {
+                continue;
+            }
+            if !visited[nr as usize][nc as usize] && map.at(nc, nr).walkable() {
+                visited[nr as usize][nc as usize] = true;
+                prev[nr as usize][nc as usize] = Some((c, r));
+                queue.push_back((nc, nr));
+            }
+        }
+    }
+
+    if !visited[goal.1 as usize][goal.0 as usize] {
+        return Vec::new();
+    }
+    let mut path = Vec::new();
+    let mut cur = goal;
+    while cur != start {
+        path.push(cur);
+        let Some(parent) = prev[cur.1 as usize][cur.0 as usize] else {
+            break;
+        };
+        cur = parent;
+    }
+    path.push(start);
+    path.reverse();
+    path
+}
+
 /// Multi-source BFS over walkable tiles; sources start at distance 0.
 fn distance_field(map: &MapData, sources: &[(i32, i32)]) -> Vec<Vec<u16>> {
     let mut dist = vec![vec![u16::MAX; MAP_W as usize]; MAP_H as usize];
@@ -821,7 +910,7 @@ fn distance_field(map: &MapData, sources: &[(i32, i32)]) -> Vec<Vec<u16>> {
 }
 
 /// Recompute the steering field: toward uncleared markers, else the portal.
-fn recompute_flow(scene: &mut RunSceneState, map: &MapData) {
+pub(super) fn recompute_flow(scene: &mut RunSceneState, map: &MapData) {
     let targets: Vec<(i32, i32)> = if scene.markers.iter().any(|m| !m.cleared) {
         scene
             .markers
@@ -888,21 +977,28 @@ fn roll_marker_kind(rng: &mut Rng, stage: usize) -> NodeKind {
     }
 }
 
-fn place_marker(
+fn is_hud_corner_occluded(col: i32, row: i32) -> bool {
+    (col <= 7 && row <= 3)
+        || (col >= MAP_W - 8 && row <= 2)
+        || (col <= 10 && row >= MAP_H - 3)
+        || (col >= MAP_W - 10 && row >= MAP_H - 2)
+}
+
+fn try_place_marker_in_pool(
     markers: &mut Vec<SceneMarker>,
-    candidates: &[(i32, i32)],
+    pool: &[(i32, i32)],
     rng: &mut Rng,
     kind: NodeKind,
     min_gap: i32,
 ) -> bool {
-    if candidates.is_empty() {
+    if pool.is_empty() {
         return false;
     }
 
     let gaps = [min_gap, min_gap.min(5), 3, 0];
     for gap in gaps {
         for _ in 0..400 {
-            let pick = candidates[rng.range(0, candidates.len() as i32 - 1) as usize];
+            let pick = pool[rng.range(0, pool.len() as i32 - 1) as usize];
             let spread = markers
                 .iter()
                 .all(|m| (m.col - pick.0).abs() + (m.row - pick.1).abs() >= gap);
@@ -917,7 +1013,7 @@ fn place_marker(
             }
         }
 
-        if let Some(&(col, row)) = candidates.iter().find(|&&(col, row)| {
+        if let Some(&(col, row)) = pool.iter().find(|&&(col, row)| {
             markers
                 .iter()
                 .all(|m| (m.col - col).abs() + (m.row - row).abs() >= gap)
@@ -933,6 +1029,27 @@ fn place_marker(
     }
 
     false
+}
+
+fn place_marker(
+    markers: &mut Vec<SceneMarker>,
+    candidates: &[(i32, i32)],
+    rng: &mut Rng,
+    kind: NodeKind,
+    min_gap: i32,
+) -> bool {
+    if candidates.is_empty() {
+        return false;
+    }
+    let safe_candidates: Vec<(i32, i32)> = candidates
+        .iter()
+        .copied()
+        .filter(|&(col, row)| !is_hud_corner_occluded(col, row))
+        .collect();
+    if try_place_marker_in_pool(markers, &safe_candidates, rng, kind, min_gap) {
+        return true;
+    }
+    try_place_marker_in_pool(markers, candidates, rng, kind, min_gap)
 }
 
 /// Build the next stage into `RunSceneState` and enter the scene.
@@ -982,17 +1099,30 @@ pub fn advance_stage(
     let map = MapData::generated(map_kind, tiles.clone());
     let from_spawn = distance_field(&map, &[spawn]);
 
-    // Portal: the farthest reachable tile becomes the exit gate.
+    // Portal: the farthest reachable tile outside HUD safe-area corners becomes the exit gate
+    // (falling back to unrestricted farthest tile only if every reachable tile lies in a corner).
     let mut portal = spawn;
-    let mut best_d = 0u16;
+    let mut best_safe_d = 0u16;
+    let mut fallback_portal = spawn;
+    let mut best_any_d = 0u16;
     for r in 0..MAP_H {
         for c in 0..MAP_W {
             let d = from_spawn[r as usize][c as usize];
-            if d != u16::MAX && d > best_d {
-                best_d = d;
+            if d == u16::MAX {
+                continue;
+            }
+            if d > best_any_d {
+                best_any_d = d;
+                fallback_portal = (c, r);
+            }
+            if !is_hud_corner_occluded(c, r) && d > best_safe_d {
+                best_safe_d = d;
                 portal = (c, r);
             }
         }
+    }
+    if best_safe_d == 0 {
+        portal = fallback_portal;
     }
     tiles[portal.1 as usize][portal.0 as usize] = Tile::Portal;
 
@@ -1032,6 +1162,23 @@ pub fn advance_stage(
             if kind == NodeKind::Boss {
                 continue;
             }
+            if let Some((col, row)) = places::anchor_tile_for_marker(
+                kind,
+                map_kind,
+                layout_variant,
+                &tiles,
+                &from_spawn,
+                portal,
+                &markers,
+            ) {
+                markers.push(SceneMarker {
+                    kind,
+                    col,
+                    row,
+                    cleared: false,
+                });
+                continue;
+            }
             place_marker(&mut markers, &candidates, &mut rng, kind, 8);
         }
 
@@ -1039,7 +1186,24 @@ pub fn advance_stage(
         // overriding the authored journey pacing.
         if markers.len() < 4 && rng.chance(0.30) {
             let kind = roll_marker_kind(&mut rng, run.stage);
-            place_marker(&mut markers, &candidates, &mut rng, kind, 6);
+            if let Some((col, row)) = places::anchor_tile_for_marker(
+                kind,
+                map_kind,
+                layout_variant,
+                &tiles,
+                &from_spawn,
+                portal,
+                &markers,
+            ) {
+                markers.push(SceneMarker {
+                    kind,
+                    col,
+                    row,
+                    cleared: false,
+                });
+            } else {
+                place_marker(&mut markers, &candidates, &mut rng, kind, 6);
+            }
         }
 
         if route_puzzle_enabled(map_kind) {
@@ -1057,11 +1221,13 @@ pub fn advance_stage(
         }
     }
 
-    // The first story must be visible before a newcomer has learned the map.
+    // The first story must be visible before a newcomer has learned the map,
+    // positioned along the approach toward the inn rather than under top-left HUD.
     if run.chapter == 0 && run.stage == 0 {
         if let Some(index) = markers.iter().position(|m| m.kind == NodeKind::Story) {
-            let nearby = (1..MAP_H - 1)
-                .flat_map(|r| (1..MAP_W - 1).map(move |c| (c, r)))
+            let nearby = (6..=10)
+                .flat_map(|r| (4..MAP_W - 1).map(move |c| (c, r)))
+                .chain((1..MAP_H - 1).flat_map(|r| (1..MAP_W - 1).map(move |c| (c, r))))
                 .find(|&(c, r)| {
                     let distance = from_spawn[r as usize][c as usize];
                     (2..=3).contains(&distance)
@@ -1076,25 +1242,38 @@ pub fn advance_stage(
         }
     }
 
-    // 瘴气毒格:少量散布在可达路面上,可见、可绕。
+    // 瘴气毒格:少量散布在可达路面上,避开地标门前与交互点,且彼此拉开间距。
     let mut hazards: Vec<(i32, i32)> = Vec::new();
     if !run.is_boss_stage() {
-        let want = rng.range(3, 5);
+        let want = if run.chapter == 0 && run.stage == 0 {
+            2
+        } else {
+            rng.range(3, 4)
+        };
         let mut guard = 0;
-        while (hazards.len() as i32) < want && guard < 300 {
+        while (hazards.len() as i32) < want && guard < 360 {
             guard += 1;
-            let c = rng.range(2, MAP_W - 3);
+            let c = rng.range(3, MAP_W - 4);
             let r = rng.range(2, MAP_H - 3);
             let d = from_spawn[r as usize][c as usize];
-            if d == u16::MAX || d < 4 {
+            if d == u16::MAX || d < 5 {
                 continue;
             }
             if tiles[r as usize][c as usize] != Tile::Path {
                 continue;
             }
-            if (c, r) == portal
-                || markers.iter().any(|m| (m.col, m.row) == (c, r))
-                || hazards.iter().any(|&(hc, hr)| (hc, hr) == (c, r))
+            if (c - portal.0).abs() + (r - portal.1).abs() < 3
+                || places::is_landmark_front_anchor(map_kind, layout_variant, c, r)
+                || architecture
+                    .iter()
+                    .any(|building| building.overhang_contains(c, r))
+                || markers
+                    .iter()
+                    .any(|m| (m.col - c).abs() + (m.row - r).abs() <= 2)
+                || hazards
+                    .iter()
+                    .any(|&(hc, hr)| (hc - c).abs() + (hr - r).abs() < 4)
+                || is_hud_corner_occluded(c, r)
             {
                 continue;
             }
@@ -1174,10 +1353,17 @@ pub(crate) fn spawn_run_scene(
     places::spawn(
         &mut commands,
         &asset_server,
+        &lights,
         &scene,
         run.chapter * 16 + run.stage,
     );
 
+    let rainy = stage_has_rain(run.chapter, run.stage, scene.map);
+    let fill_color = if rainy {
+        Color::srgba(0.64, 0.78, 1.0, 0.11)
+    } else {
+        Color::srgba(0.80, 0.86, 1.0, 0.10)
+    };
     // Soft fill lights so the whole map reads clearly.
     for (fx, fy) in [(0.22, 0.28), (0.78, 0.28), (0.22, 0.74), (0.78, 0.74)] {
         let p = tile_to_world((MAP_W as f32 * fx) as i32, (MAP_H as f32 * fy) as i32);
@@ -1186,7 +1372,7 @@ pub(crate) fn spawn_run_scene(
             &lights,
             Vec3::new(p.x, p.y, 3.0),
             TILE * 11.0,
-            Color::srgba(0.80, 0.86, 1.0, 0.10),
+            fill_color,
             AppState::RunScene,
         );
     }
@@ -1206,7 +1392,7 @@ pub(crate) fn spawn_run_scene(
         &anims,
         AnimationClip::HeroIdle,
         Vec3::new(p.x, p.y, 10.0),
-        Vec2::splat(82.0),
+        Vec2::splat(HERO_OVERWORLD_SIZE),
         AppState::RunScene,
     );
     commands
@@ -1215,24 +1401,26 @@ pub(crate) fn spawn_run_scene(
     let shadow = theme::contact_shadow(
         &mut commands,
         &asset_server,
-        Vec3::new(p.x, p.y - 29.0, 8.5),
-        44.0,
+        Vec3::new(p.x, p.y - 25.0, 8.5),
+        42.0,
         AppState::RunScene,
     );
     commands.entity(shadow).insert(theme::ShadowAnchor {
         actor: hero,
-        offset: Vec2::new(0.0, -29.0),
+        offset: Vec2::new(0.0, -25.0),
     });
-    lighting::spawn_light(
+    let hero_light = lighting::spawn_light(
         &mut commands,
         &lights,
         Vec3::new(p.x, p.y, 4.0),
-        TILE * 4.1,
-        Color::srgba(1.0, 0.86, 0.48, 0.36),
+        TILE * 3.8,
+        Color::srgba(1.0, 0.88, 0.56, 0.20),
         AppState::RunScene,
     );
+    commands.entity(hero_light).insert(HeroLight);
 
     // Markers.
+    let layout_variant = run.chapter * 16 + run.stage;
     for (index, marker) in scene.markers.iter().enumerate() {
         if !marker.is_visitable() {
             continue;
@@ -1244,24 +1432,66 @@ pub(crate) fn spawn_run_scene(
             &lights,
             &asset_server,
             &scene,
+            layout_variant,
             index,
             marker,
         );
     }
 
-    // 瘴气毒格:紫雾明示危险,绕不绕路自己掂量。
-    for &(c, r) in &scene.hazards {
+    // 瘴气毒格:深色毒沼底 + 紫翠符环 + 「瘴」字警示,任何地表下都清晰可辨。
+    for (idx, &(c, r)) in scene.hazards.iter().enumerate() {
         let p = tile_to_world(c, r);
+        let vis = run_fog_entity_visibility(&scene, c, r);
         commands.spawn((
             Sprite {
-                image: lights.orb.clone(),
-                color: Color::srgba(0.62, 0.25, 0.85, 0.55),
-                custom_size: Some(Vec2::splat(46.0)),
+                image: asset_server.load("effects/contact_shadow.png"),
+                color: Color::srgba(0.12, 0.02, 0.18, 0.84),
+                custom_size: Some(Vec2::new(42.0, 30.0)),
                 ..default()
             },
             RunFoggedEntity { col: c, row: r },
-            run_fog_entity_visibility(&scene, c, r),
-            Transform::from_xyz(p.x, p.y, 8.0),
+            vis,
+            Transform::from_xyz(p.x, p.y - 2.0, 2.2),
+            scope(),
+        ));
+        commands.spawn((
+            SceneHazardRing {
+                phase: idx as f32 * 1.37,
+            },
+            Sprite {
+                image: asset_server.load("effects/spell-ring-wide.png"),
+                color: Color::srgba(0.70, 0.32, 0.90, 0.68),
+                custom_size: Some(Vec2::splat(34.0)),
+                ..default()
+            },
+            RunFoggedEntity { col: c, row: r },
+            vis,
+            Transform::from_xyz(p.x, p.y, 2.4),
+            scope(),
+        ));
+        commands.spawn((
+            Sprite {
+                image: lights.orb.clone(),
+                color: Color::srgba(0.52, 0.96, 0.74, 0.48),
+                custom_size: Some(Vec2::splat(30.0)),
+                ..default()
+            },
+            RunFoggedEntity { col: c, row: r },
+            vis,
+            Transform::from_xyz(p.x, p.y, 2.5),
+            scope(),
+        ));
+        commands.spawn((
+            Text2d::new("瘴"),
+            font.text_font(12.0),
+            TextColor(Color::srgba(0.95, 0.82, 1.0, 0.92)),
+            Text2dShadow {
+                offset: Vec2::new(1.0, -1.0),
+                color: Color::srgba(0.06, 0.0, 0.10, 0.95),
+            },
+            RunFoggedEntity { col: c, row: r },
+            vis,
+            Transform::from_xyz(p.x, p.y + 1.0, 2.6),
             scope(),
         ));
     }
@@ -1293,6 +1523,104 @@ pub(crate) fn spawn_run_scene(
             RunFoggedEntity { col: c, row: r },
             run_fog_entity_visibility(&scene, c, r),
         ));
+    }
+
+    // Opening stage visual clue: damp muddy footprints leading from the inn
+    // courtyard toward the story guest and the lurking demon encounter.
+    if run.chapter == 0 && run.stage == 0 {
+        let inn_origin = (6..=10)
+            .flat_map(|r| (5..=9).map(move |c| (c, r)))
+            .find(|&(c, r)| map.at(c, r).walkable())
+            .unwrap_or((scene.col, scene.row));
+        let mut seen_tracks = std::collections::HashSet::new();
+        for kind in [NodeKind::Story, NodeKind::Fight] {
+            if let Some(target) = scene.markers.iter().find(|m| m.kind == kind && !m.cleared) {
+                let path = shortest_walkable_path(&map, inn_origin, (target.col, target.row));
+                for window in path.windows(2) {
+                    let (c0, r0) = window[0];
+                    let (c1, r1) = window[1];
+                    if (c0, r0) == (target.col, target.row) || !seen_tracks.insert((c0, r0)) {
+                        continue;
+                    }
+                    let wp = tile_to_world(c0, r0);
+                    let dx = (c1 - c0) as f32;
+                    let dy = (r0 - r1) as f32;
+                    let angle = dy.atan2(dx) - std::f32::consts::FRAC_PI_2;
+                    commands.spawn((
+                        Sprite {
+                            image: asset_server.load("effects/wet-footprints.png"),
+                            color: Color::srgba(0.84, 0.90, 0.96, 0.85),
+                            custom_size: Some(Vec2::splat(27.0)),
+                            ..default()
+                        },
+                        RunFoggedEntity { col: c0, row: r0 },
+                        run_fog_entity_visibility(&scene, c0, r0),
+                        Transform::from_xyz(wp.x, wp.y - 2.0, 0.85)
+                            .with_rotation(Quat::from_rotation_z(angle)),
+                        scope(),
+                    ));
+                }
+            }
+        }
+    }
+
+    if rainy {
+        let streak_tex = asset_server.load("effects/rain-streak.png");
+        for i in 0..38 {
+            let sx = ((i * 173 + 29) % 1360) as f32 - 680.0;
+            let sy = ((i * 97 + 53) % 680) as f32 - 340.0;
+            let speed = 410.0 + ((i * 37) % 150) as f32;
+            let alpha = 0.20 + ((i * 19) % 18) as f32 * 0.01;
+            let len = 36.0 + ((i * 23) % 16) as f32;
+            commands.spawn((
+                SceneRainDrop {
+                    seed_x: sx,
+                    seed_y: sy,
+                    speed,
+                },
+                Sprite {
+                    image: streak_tex.clone(),
+                    color: Color::srgba(0.76, 0.88, 0.98, alpha),
+                    custom_size: Some(Vec2::new(6.0, len)),
+                    ..default()
+                },
+                Transform::from_xyz(p.x + sx, p.y + sy, 16.5)
+                    .with_rotation(Quat::from_rotation_z(-0.23)),
+                scope(),
+            ));
+        }
+        let ripple_tex = asset_server.load("effects/rain-ripple.png");
+        let mut ripple_count = 0usize;
+        for step in 0..90 {
+            if ripple_count >= 14 {
+                break;
+            }
+            let rc = 2 + ((step * 7 + 3) % (MAP_W - 4) as usize) as i32;
+            let rr = 2 + ((step * 5 + 1) % (MAP_H - 4) as usize) as i32;
+            let tile = map.at(rc, rr);
+            if !matches!(tile, Tile::Path | Tile::Water | Tile::Bridge) {
+                continue;
+            }
+            let rp = tile_to_world(rc, rr);
+            let base_alpha = if tile == Tile::Water { 0.42 } else { 0.28 };
+            commands.spawn((
+                SceneRainRipple {
+                    phase: ripple_count as f32 * 0.43,
+                    base_alpha,
+                },
+                Sprite {
+                    image: ripple_tex.clone(),
+                    color: Color::srgba(0.78, 0.90, 0.98, base_alpha * 0.5),
+                    custom_size: Some(Vec2::new(26.0, 16.0)),
+                    ..default()
+                },
+                RunFoggedEntity { col: rc, row: rr },
+                run_fog_entity_visibility(&scene, rc, rr),
+                Transform::from_xyz(rp.x, rp.y - 3.0, 1.2),
+                scope(),
+            ));
+            ripple_count += 1;
+        }
     }
 
     // Fog of war: unknown cells sit above landmarks and props, while the
@@ -1395,7 +1723,7 @@ pub(crate) fn spawn_run_scene(
             ));
             banner.spawn((
                 Text::new(format!(
-                    "{} · {} · {}/{}",
+                    "{} · {} · 第 {}/{} 幕",
                     beat.title,
                     beat.place,
                     run.stage + 1,
@@ -1491,11 +1819,17 @@ pub(crate) fn spawn_run_scene(
                 bottom: Val::Px(0.0),
                 ..default()
             },
-            ImageNode::new(asset_server.load(if card == 0 {
-                "backgrounds/battle-village.png".to_string()
-            } else {
-                format!("ui/chapter{}_art.png", card + 1)
-            })),
+            {
+                let mut img = ImageNode::new(asset_server.load(if card == 0 {
+                    "backgrounds/battle-village.png".to_string()
+                } else {
+                    format!("ui/chapter{}_art.png", card + 1)
+                }));
+                if card == 0 {
+                    img.color = Color::srgb(0.46, 0.56, 0.78);
+                }
+                img
+            },
             GlobalZIndex(40),
         ));
         // The first card precedes the first meeting; its couple animation would reveal it.
@@ -1532,6 +1866,19 @@ pub(crate) fn spawn_run_scene(
     commands.insert_resource(RunSceneMap(map));
 }
 
+fn marker_icon_path(kind: NodeKind) -> &'static str {
+    match kind {
+        NodeKind::Fight => "ui/icons/attack.png",
+        NodeKind::Elite => "ui/icons/combo.png",
+        NodeKind::Rest => "ui/icons/camp.png",
+        NodeKind::Market => "ui/icons/market.png",
+        NodeKind::Story => "ui/icons/story.png",
+        NodeKind::Event => "ui/icons/event.png",
+        _ => "ui/icons/spell.png",
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn spawn_marker_visual(
     commands: &mut Commands,
     font: &GameFont,
@@ -1539,6 +1886,7 @@ fn spawn_marker_visual(
     lights: &LightingAssets,
     asset_server: &AssetServer,
     scene: &RunSceneState,
+    layout_variant: usize,
     index: usize,
     marker: &SceneMarker,
 ) {
@@ -1570,16 +1918,25 @@ fn spawn_marker_visual(
             Transform::from_xyz(op.x, op.y + 22.0, 9.0),
             scope(),
         ));
+        let boss_label_y = if marker.row <= 2 {
+            op.y - 36.0
+        } else {
+            op.y + 58.0
+        };
         commands.spawn((
             SceneMarkerVisual(index),
             SceneMarkerGlyph {
-                base_y: op.y + 58.0,
+                base_y: boss_label_y,
             },
             Text2d::new("魔"),
             font.text_font(24.0),
             TextColor(Color::srgb(0.92, 0.72, 1.0)),
+            Text2dShadow {
+                offset: Vec2::new(1.5, -1.5),
+                color: Color::srgba(0.05, 0.02, 0.08, 0.92),
+            },
             fogged(),
-            Transform::from_xyz(op.x, op.y + 58.0, 11.0),
+            Transform::from_xyz(op.x, boss_label_y, 13.5),
             scope(),
         ));
         let light = lighting::spawn_light(
@@ -1614,16 +1971,25 @@ fn spawn_marker_visual(
             Transform::from_xyz(op.x, op.y + 8.0, 9.0),
             scope(),
         ));
+        let puzzle_label_y = if marker.row <= 2 {
+            op.y - 30.0
+        } else {
+            op.y + 50.0
+        };
         commands.spawn((
             SceneMarkerVisual(index),
             SceneMarkerGlyph {
-                base_y: op.y + 50.0,
+                base_y: puzzle_label_y,
             },
             Text2d::new("机"),
             font.text_font(23.0),
             TextColor(Color::srgb(0.96, 0.95, 0.70)),
+            Text2dShadow {
+                offset: Vec2::new(1.5, -1.5),
+                color: Color::srgba(0.04, 0.04, 0.07, 0.92),
+            },
             fogged(),
-            Transform::from_xyz(op.x, op.y + 50.0, 11.0),
+            Transform::from_xyz(op.x, puzzle_label_y, 13.5),
             scope(),
         ));
         let light = lighting::spawn_light(
@@ -1646,27 +2012,50 @@ fn spawn_marker_visual(
     }
 
     if marker.kind == NodeKind::Guide {
+        let side_offset = if marker.col >= MAP_W / 2 { 15.0 } else { -15.0 };
+        let gx = op.x + side_offset;
+        let guide_shadow = theme::contact_shadow(
+            commands,
+            asset_server,
+            Vec3::new(gx, op.y - 12.0, 8.3),
+            38.0,
+            AppState::RunScene,
+        );
+        commands
+            .entity(guide_shadow)
+            .insert((SceneMarkerVisual(index), fogged()));
         commands.spawn((
             SceneMarkerVisual(index),
             Sprite {
                 image: asset_server.load(route_contact_asset(scene.map)),
-                custom_size: Some(Vec2::new(56.0, 68.0)),
+                color: Color::srgb(0.95, 0.94, 0.92),
+                custom_size: Some(Vec2::splat(65.0)),
+                flip_x: side_offset > 0.0,
                 ..default()
             },
             fogged(),
-            Transform::from_xyz(op.x, op.y + 14.0, 9.0),
+            Transform::from_xyz(gx, op.y + 16.0, 8.9),
             scope(),
         ));
+        let guide_label_y = if marker.row <= 2 {
+            op.y - 24.0
+        } else {
+            op.y + 56.0
+        };
         commands.spawn((
             SceneMarkerVisual(index),
             SceneMarkerGlyph {
-                base_y: op.y + 56.0,
+                base_y: guide_label_y,
             },
             Text2d::new("人"),
             font.text_font(22.0),
             TextColor(Color::srgb(1.0, 0.88, 0.56)),
+            Text2dShadow {
+                offset: Vec2::new(1.5, -1.5),
+                color: Color::srgba(0.04, 0.04, 0.07, 0.92),
+            },
             fogged(),
-            Transform::from_xyz(op.x, op.y + 56.0, 11.0),
+            Transform::from_xyz(gx, guide_label_y, 13.5),
             scope(),
         ));
         let light = lighting::spawn_light(
@@ -1739,30 +2128,32 @@ fn spawn_marker_visual(
     } else {
         Color::srgba(0.88, 0.70, 0.35, 0.65)
     };
-    let symbol = match marker.kind {
-        NodeKind::Fight => "ui/icons/attack.png",
-        NodeKind::Elite => "ui/icons/combo.png",
-        NodeKind::Rest => "ui/icons/guard.png",
-        NodeKind::Market => "ui/icons/item.png",
-        _ => "ui/icons/spell.png",
+    let symbol = marker_icon_path(marker.kind);
+    let anchored_to_landmark =
+        places::is_landmark_front_anchor(scene.map, layout_variant, marker.col, marker.row);
+    let icon_size = if anchored_to_landmark { 44.0 } else { 52.0 };
+    let label_y = if marker.row <= 2 {
+        op.y - 34.0
+    } else if anchored_to_landmark {
+        op.y + 34.0
+    } else {
+        op.y + 40.0
     };
     commands.spawn((
         SceneMarkerVisual(index),
         Sprite {
             image: asset_server.load(symbol),
-            color: mist.with_alpha(0.85),
-            custom_size: Some(Vec2::splat(58.0)),
+            color: mist.with_alpha(0.90),
+            custom_size: Some(Vec2::splat(icon_size)),
             ..default()
         },
         fogged(),
-        Transform::from_xyz(op.x, op.y + 4.0, 9.0),
+        Transform::from_xyz(op.x, op.y + 2.0, 9.0),
         scope(),
     ));
     commands.spawn((
         SceneMarkerVisual(index),
-        SceneMarkerGlyph {
-            base_y: op.y + 42.0,
-        },
+        SceneMarkerGlyph { base_y: label_y },
         Text2d::new(format!(
             "{} · {}",
             if marker.kind.optional() {
@@ -1773,9 +2164,13 @@ fn spawn_marker_visual(
             marker.kind.label()
         )),
         font.text_font(15.0),
-        TextColor(Color::srgb(0.90, 0.86, 1.0)),
+        TextColor(Color::srgb(0.95, 0.91, 0.80)),
+        Text2dShadow {
+            offset: Vec2::new(1.5, -1.5),
+            color: Color::srgba(0.03, 0.04, 0.07, 0.92),
+        },
         fogged(),
-        Transform::from_xyz(op.x, op.y + 42.0, 11.0),
+        Transform::from_xyz(op.x, label_y, 13.5),
         scope(),
     ));
     let light = lighting::spawn_light(
@@ -1821,18 +2216,30 @@ fn journey_task_condition(run: &RunState, scene: &RunSceneState) -> String {
     if cleared >= total {
         return "此地目标已完成，走入青色界门继续。".into();
     }
-    let mut kinds = Vec::new();
+    let mut counts: Vec<(&'static str, usize)> = Vec::new();
     for marker in scene
         .markers
         .iter()
         .filter(|m| !m.cleared && !m.kind.optional())
     {
         let name = marker.kind.label();
-        if !kinds.contains(&name) {
-            kinds.push(name);
+        if let Some((_, count)) = counts.iter_mut().find(|(k, _)| *k == name) {
+            *count += 1;
+        } else {
+            counts.push((name, 1));
         }
     }
-    format!("已完成 {cleared}/{total} · 尚待{}", kinds.join("、"))
+    let formatted: Vec<String> = counts
+        .into_iter()
+        .map(|(name, count)| {
+            if count > 1 {
+                format!("{name}×{count}")
+            } else {
+                name.to_string()
+            }
+        })
+        .collect();
+    format!("本处线索 {cleared}/{total} · 尚待{}", formatted.join("、"))
 }
 
 fn nearby_marker(scene: &RunSceneState) -> Option<usize> {
@@ -1876,7 +2283,18 @@ fn journey_task_status_line(run: &RunState, scene: &RunSceneState) -> String {
                 })
                 .unwrap_or_else(|| "靠近地标后按空格交互".into())
         });
-    format!("{}\n{action}", journey_task_condition(run, scene))
+    if let Some(commission) = run
+        .active_route_commission
+        .filter(|_| run.is_route_commission_active())
+    {
+        format!(
+            "{}\n{action}\n乡人托付：前往{}（办妥自动回执）",
+            journey_task_condition(run, scene),
+            commission.target.label()
+        )
+    } else {
+        format!("{}\n{action}", journey_task_condition(run, scene))
+    }
 }
 
 pub fn open_journey_intro(
@@ -1889,18 +2307,29 @@ pub fn open_journey_intro(
     };
     if dialogue.active || scene.intro_shown {
         return;
-    }
+    };
 
     scene.intro_shown = true;
     let beat = run.journey_beat();
     let intro = run.journey_intro();
-    dialogue.open_plain_owned(
+    let portrait = if intro.party_line.starts_with("赵灵儿") {
+        Some(super::content::PORTRAIT_LINGER)
+    } else if intro.party_line.starts_with("林月衡") {
+        Some(super::content::PORTRAIT_SWORD_SISTER)
+    } else if intro.party_line.starts_with("南瑶") {
+        Some(super::content::PORTRAIT_SPIRIT_WITCH)
+    } else if intro.party_line.starts_with("婶婶") {
+        Some("npcs/ai_herb_healer.png")
+    } else {
+        None
+    };
+    dialogue.open_plain_owned_with_portrait(
         &beat.title,
         vec![
-            intro.scene_line.into(),
+            format!("{}\n\n此行：{}", intro.scene_line, beat.objective),
             intro.party_line.into(),
-            format!("此行：{}", beat.objective),
         ],
+        portrait,
     );
 }
 
@@ -2190,6 +2619,7 @@ pub fn animate_hero(
     mut commands: Commands,
     time: Res<Time>,
     anims: Res<AnimationAssets>,
+    lights: Res<LightingAssets>,
     scene: Option<Res<RunSceneState>>,
     mut dust_timer: Local<f32>,
     mut hero: Query<
@@ -2199,8 +2629,9 @@ pub fn animate_hero(
             &mut SpriteAnimation,
             Option<&mut MotionState2d>,
         ),
-        With<SceneHero>,
+        (With<SceneHero>, Without<HeroLight>),
     >,
+    mut hero_lights: Query<&mut Transform, (With<HeroLight>, Without<SceneHero>)>,
 ) {
     let Some(scene) = scene else { return };
     if scene.col < 0 {
@@ -2242,12 +2673,13 @@ pub fn animate_hero(
         transform.rotation = Quat::from_rotation_z(pose.rotation * 0.7);
         transform.scale = Vec3::new(pose.scale.x, pose.scale.y, 1.0);
         if ms.skid_triggered {
-            motion::spawn_dust_puffs(
+            motion::spawn_soft_dust_puffs(
                 &mut commands,
-                Vec3::new(transform.translation.x, transform.translation.y - 28.0, 9.2),
+                &lights.orb,
+                Vec3::new(transform.translation.x, transform.translation.y - 24.0, 9.2),
                 ms.last_move_dir,
-                5,
-                Color::srgba(0.86, 0.82, 0.72, 0.56),
+                4,
+                Color::srgba(0.84, 0.86, 0.90, 0.42),
                 AppState::RunScene,
             );
         }
@@ -2256,41 +2688,92 @@ pub fn animate_hero(
         *dust_timer += dt;
         if *dust_timer >= 0.18 {
             *dust_timer = 0.0;
-            motion::spawn_dust_puffs(
+            motion::spawn_soft_dust_puffs(
                 &mut commands,
-                Vec3::new(transform.translation.x, transform.translation.y - 28.0, 9.1),
+                &lights.orb,
+                Vec3::new(transform.translation.x, transform.translation.y - 24.0, 9.1),
                 move_dir,
                 2,
-                Color::srgba(0.82, 0.78, 0.68, 0.42),
+                Color::srgba(0.80, 0.84, 0.88, 0.34),
                 AppState::RunScene,
             );
         }
     } else {
         *dust_timer = 0.0;
     }
+    for mut light_tf in &mut hero_lights {
+        light_tf.translation.x = transform.translation.x;
+        light_tf.translation.y = transform.translation.y;
+    }
 }
 
 fn run_companion_tint(companion: Companion, pulse: f32) -> Color {
     match companion {
-        Companion::Linger => Color::srgba(1.0, 0.96 + pulse * 0.04, 1.0, 1.0),
-        Companion::SwordSister => Color::srgba(1.0, 0.93 + pulse * 0.05, 0.88 + pulse * 0.04, 1.0),
-        Companion::SpiritWitch => Color::srgba(0.92 + pulse * 0.04, 1.0, 0.94 + pulse * 0.04, 1.0),
+        Companion::Linger => Color::srgba(0.93, 0.92 + pulse * 0.03, 0.96, 1.0),
+        Companion::SwordSister => Color::srgba(0.96, 0.90 + pulse * 0.04, 0.86 + pulse * 0.03, 1.0),
+        Companion::SpiritWitch => Color::srgba(0.90 + pulse * 0.03, 0.96, 0.92 + pulse * 0.03, 1.0),
     }
+}
+
+fn is_dry_follower_tile(scene: &RunSceneState, col: i32, row: i32) -> bool {
+    if col < 0 || row < 0 || col >= MAP_W || row >= MAP_H {
+        return true;
+    }
+    let Some(tile_row) = scene.tiles.get(row as usize) else {
+        return true;
+    };
+    let Some(&tile) = tile_row.get(col as usize) else {
+        return true;
+    };
+    matches!(tile, Tile::Path | Tile::Grass | Tile::Bridge | Tile::Portal)
 }
 
 fn run_follower_position(scene: &RunSceneState, slot: usize, moving: bool, phase: f32) -> Vec3 {
     let base = tile_to_world(scene.col, scene.row);
-    let side = if scene.facing_left { 1.0 } else { -1.0 };
-    let slot = slot as f32;
+    let back_dc = if scene.facing_left { 1 } else { -1 };
+    let candidates = [
+        (back_dc, 0),
+        (0, 1),
+        (0, -1),
+        (-back_dc, 0),
+        (back_dc, 1),
+        (back_dc, -1),
+    ];
+    let mut chosen = candidates[0];
+    let mut matched = 0usize;
+    for &(dc, dr) in &candidates {
+        if is_dry_follower_tile(scene, scene.col + dc, scene.row + dr) {
+            chosen = (dc, dr);
+            if matched == slot {
+                break;
+            }
+            matched += 1;
+        }
+    }
+    let slot_f = slot as f32;
     let stride = if moving {
-        (phase * 8.4 + slot * 0.9).sin()
+        (phase * 8.4 + slot_f * 0.9).sin()
     } else {
-        (phase * 2.1 + slot * 0.7).sin() * 0.25
+        (phase * 2.1 + slot_f * 0.7).sin() * 0.25
+    };
+    let anchor_x = if chosen.0 != 0 {
+        chosen.0 as f32 * (28.0 + slot_f * 14.0)
+    } else {
+        back_dc as f32 * (12.0 + slot_f * 8.0)
+    };
+    let anchor_y = if chosen.1 != 0 {
+        -chosen.1 as f32 * (24.0 + slot_f * 12.0)
+    } else {
+        -10.0 - slot_f * 14.0
     };
     Vec3::new(
-        base.x + side * (34.0 + slot * 22.0) + stride * 3.0,
-        base.y - 18.0 - slot * 22.0 + stride.abs() * 2.0,
-        9.0 - slot * 0.05,
+        base.x + anchor_x + stride * 2.4,
+        base.y + anchor_y + stride.abs() * 1.8,
+        if anchor_y > 0.0 {
+            9.6 - slot_f * 0.04
+        } else {
+            9.0 - slot_f * 0.05
+        },
     )
 }
 
@@ -2358,13 +2841,13 @@ pub fn sync_run_party_followers(
         let shadow = theme::contact_shadow(
             &mut commands,
             &asset_server,
-            Vec3::new(position.x, position.y - 22.0, 8.4),
-            34.0,
+            Vec3::new(position.x, position.y - 25.0, 8.4),
+            44.0,
             AppState::RunScene,
         );
         commands.entity(shadow).insert(theme::ShadowAnchor {
             actor: follower,
-            offset: Vec2::new(0.0, -22.0),
+            offset: Vec2::new(0.0, -25.0),
         });
     }
 }
@@ -2387,13 +2870,73 @@ pub fn animate_scene_float_text(
     }
 }
 
-/// Gentle bob on marker glyphs so they read as interactive.
+/// Gentle bob on marker glyphs and breathing pulse on miasma hazard rings.
 pub fn animate_marker_glyph(
     time: Res<Time>,
-    mut glyphs: Query<(&SceneMarkerGlyph, &mut Transform)>,
+    mut glyphs: Query<(&SceneMarkerGlyph, &mut Transform), Without<SceneHazardRing>>,
+    mut hazard_rings: Query<(&SceneHazardRing, &mut Transform), Without<SceneMarkerGlyph>>,
 ) {
+    let t = time.elapsed_secs();
     for (glyph, mut transform) in &mut glyphs {
-        transform.translation.y = glyph.base_y + (time.elapsed_secs() * 2.4).sin() * 4.0;
+        transform.translation.y = glyph.base_y + (t * 2.4).sin() * 4.0;
+    }
+    for (ring, mut transform) in &mut hazard_rings {
+        let pulse = 1.0 + (t * 2.2 + ring.phase).sin() * 0.07;
+        transform.rotation = Quat::from_rotation_z(t * 0.45 + ring.phase);
+        transform.scale = Vec3::new(pulse, pulse, 1.0);
+    }
+}
+
+pub fn animate_scene_atmosphere(
+    time: Res<Time>,
+    cameras: Query<
+        &Transform,
+        (
+            With<Camera2d>,
+            Without<SceneRainDrop>,
+            Without<SceneRainRipple>,
+        ),
+    >,
+    mut drops: Query<(&SceneRainDrop, &mut Transform), Without<SceneRainRipple>>,
+    mut ripples: Query<(&SceneRainRipple, &mut Transform, &mut Sprite), Without<SceneRainDrop>>,
+) {
+    let t = time.elapsed_secs();
+    let cam = cameras
+        .iter()
+        .next()
+        .map(|tf| tf.translation.truncate())
+        .unwrap_or(Vec2::ZERO);
+    let span_x = 1360.0;
+    let span_y = 680.0;
+    for (drop, mut tf) in &mut drops {
+        let wx = (drop.seed_x - t * drop.speed * 0.23).rem_euclid(span_x) - span_x * 0.5;
+        let wy = (drop.seed_y - t * drop.speed).rem_euclid(span_y) - span_y * 0.5;
+        tf.translation.x = cam.x + wx;
+        tf.translation.y = cam.y + wy;
+    }
+    for (ripple, mut tf, mut sprite) in &mut ripples {
+        let cycle = (t * 0.85 + ripple.phase).fract();
+        let scale = 0.35 + cycle * 0.85;
+        let alpha = ripple.base_alpha * (1.0 - cycle) * (cycle * 4.0).min(1.0);
+        tf.scale = Vec3::new(scale, scale, 1.0);
+        sprite.color = sprite.color.with_alpha(alpha);
+    }
+}
+
+fn chapter_hud_right_px(
+    is_web: bool,
+    portrait_units: Option<f32>,
+    compact_units: Option<f32>,
+    ui_scale: f32,
+) -> f32 {
+    if let Some(units) = portrait_units {
+        14.0 * units
+    } else if is_web {
+        70.0 / ui_scale.max(0.1)
+    } else if let Some(units) = compact_units {
+        64.0 * units
+    } else {
+        18.0
     }
 }
 
@@ -2483,7 +3026,12 @@ pub(super) fn update_run_hud(
                 HudPanel::Chapter => {
                     node.width = Val::Auto;
                     node.max_width = Val::Percent(42.0);
-                    node.right = Val::Px(18.0);
+                    node.right = Val::Px(chapter_hud_right_px(
+                        cfg!(target_arch = "wasm32"),
+                        portrait_units,
+                        compact_units,
+                        scale.0,
+                    ));
                     node.top = Val::Px(18.0);
                     node.padding = UiRect::axes(Val::Px(18.0), Val::Px(12.0));
                 }
@@ -2508,11 +3056,12 @@ pub(super) fn update_run_hud(
         for (panel, mut node) in &mut fills.p2() {
             match panel {
                 HudPanel::Chapter => {
-                    node.right = Val::Px(if portrait_units.is_some() {
-                        14.0 * units
-                    } else {
-                        64.0 * units
-                    })
+                    node.right = Val::Px(chapter_hud_right_px(
+                        cfg!(target_arch = "wasm32"),
+                        portrait_units,
+                        compact_units,
+                        scale.0,
+                    ))
                 }
                 HudPanel::Objective => {
                     node.bottom = Val::Px(105.0 * units);
@@ -2732,6 +3281,7 @@ pub fn inventory_toggle(
                     width: Val::Percent(100.0),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(10.0),
+                    padding: UiRect::bottom(Val::Px(38.0)),
                     flex_shrink: 0.0,
                     ..default()
                 })
@@ -2889,7 +3439,7 @@ pub fn inventory_toggle(
         InventoryUi,
         DespawnOnExit(AppState::RunScene),
         super::inventory_ui::DesktopHint,
-        Text::new("滚轮或翻页键翻阅 · 退出键关闭"),
+        Text::new("↑↓ / 滚轮 / 翻页键翻阅 · Esc 关闭"),
         super::inventory_ui::text_font(&font, 14.0),
         TextColor(theme::MUTED),
         theme::panel(Node {
@@ -3439,6 +3989,103 @@ mod tests {
             Visibility::Inherited
         ));
     }
+
+    #[test]
+    fn market_marker_anchors_to_market_landmark_and_uses_distinct_icons() {
+        let kinds = [
+            NodeKind::Fight,
+            NodeKind::Elite,
+            NodeKind::Rest,
+            NodeKind::Market,
+            NodeKind::Story,
+            NodeKind::Event,
+        ];
+        let mut icons = std::collections::HashSet::new();
+        for kind in kinds {
+            let icon = marker_icon_path(kind);
+            assert!(
+                icons.insert(icon),
+                "{kind:?} reused another marker's icon: {icon}"
+            );
+            assert!(
+                std::path::Path::new(&format!("assets/{icon}")).exists(),
+                "missing icon asset: assets/{icon}"
+            );
+        }
+
+        for (map, variant) in [
+            (MapKind::Village, 0usize),
+            (MapKind::RiverTown, 32),
+            (MapKind::Capital, 64),
+        ] {
+            let mut rng = Rng(0xABCD_1234 + variant as u64);
+            let tiles = generate_stage_tiles(map, variant, &mut rng);
+            let built = MapData::generated(map, tiles.clone());
+            let spawn = (2, MAP_H / 2);
+            let from_spawn = distance_field(&built, &[spawn]);
+            let anchor = places::anchor_tile_for_marker(
+                NodeKind::Market,
+                map,
+                variant,
+                &tiles,
+                &from_spawn,
+                (MAP_W - 2, MAP_H - 2),
+                &[],
+            )
+            .expect("market landmark should expose a walkable front anchor");
+            assert!(places::is_landmark_front_anchor(
+                map, variant, anchor.0, anchor.1
+            ));
+        }
+    }
+    #[test]
+    fn hud_safe_area_and_web_chapter_margin_prevent_overlaps() {
+        assert!(is_hud_corner_occluded(2, 1));
+        assert!(is_hud_corner_occluded(MAP_W - 2, 1));
+        assert!(is_hud_corner_occluded(2, MAP_H - 2));
+        assert!(is_hud_corner_occluded(MAP_W - 2, MAP_H - 2));
+        assert!(!is_hud_corner_occluded(15, 8));
+
+        // Web landscape always leaves >= 70 CSS px on the right for #settings-entry (44px at right:14px).
+        for ui_scale in [0.65_f32, 1.0, 1.5] {
+            let right_logical = chapter_hud_right_px(true, None, None, ui_scale);
+            assert!((right_logical * ui_scale - 70.0).abs() < 0.01);
+        }
+        assert_eq!(chapter_hud_right_px(false, None, None, 1.0), 18.0);
+    }
+
+    #[test]
+    fn character_and_landmark_scales_keep_human_to_architecture_proportions() {
+        let ratio = COMPANION_OVERWORLD_SIZE / HERO_OVERWORLD_SIZE;
+        assert!(
+            (0.90..=1.0).contains(&ratio),
+            "companion/hero ratio out of range: {ratio}"
+        );
+        let village = places::landmarks(MapKind::Village, 0);
+        let inn = village.iter().find(|l| l.asset == "inn").unwrap();
+        let market = village.iter().find(|l| l.asset == "market").unwrap();
+        assert!(inn.visual_size() >= HERO_OVERWORLD_SIZE * 4.0);
+        assert!(market.visual_size() >= HERO_OVERWORLD_SIZE * 2.5);
+    }
+
+    #[test]
+    fn opening_stage_traces_wet_footprints_and_enables_night_rain() {
+        assert!(stage_has_rain(0, 0, MapKind::Village));
+        assert!(stage_has_rain(3, 1, MapKind::PlagueVillage));
+        assert!(!stage_has_rain(4, 0, MapKind::Capital));
+
+        let mut rng = Rng(0xA71A_5000_0000_0000);
+        let tiles = generate_stage_tiles(MapKind::Village, 0, &mut rng);
+        let map = MapData::generated(MapKind::Village, tiles);
+        let path = shortest_walkable_path(&map, (7, 8), (16, 5));
+        assert!(path.len() >= 8);
+        assert_eq!(path.first().copied(), Some((7, 8)));
+        assert_eq!(path.last().copied(), Some((16, 5)));
+        for pair in path.windows(2) {
+            let manhattan = (pair[0].0 - pair[1].0).abs() + (pair[0].1 - pair[1].1).abs();
+            assert_eq!(manhattan, 1);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -3475,7 +4122,7 @@ mod architecture_visibility_tests {
             left_col: 5,
             right_col: 9,
             walkover: false,
-            shadow: false,
+            role: ArchitectureRole::Body,
         };
         let body = app
             .world_mut()
@@ -3490,7 +4137,19 @@ mod architecture_visibility_tests {
             .world_mut()
             .spawn((
                 SceneArchitecture {
-                    shadow: true,
+                    role: ArchitectureRole::Shadow,
+                    ..building
+                },
+                Transform::default(),
+                Visibility::Hidden,
+                Sprite::default(),
+            ))
+            .id();
+        let light = app
+            .world_mut()
+            .spawn((
+                SceneArchitecture {
+                    role: ArchitectureRole::Light,
                     ..building
                 },
                 Transform::default(),
@@ -3502,6 +4161,14 @@ mod architecture_visibility_tests {
         assert_eq!(
             *app.world().get::<Visibility>(body).unwrap(),
             Visibility::Inherited
+        );
+        assert_eq!(
+            *app.world().get::<Visibility>(light).unwrap(),
+            Visibility::Inherited
+        );
+        assert_eq!(
+            app.world().get::<Transform>(light).unwrap().translation.z,
+            4.0
         );
         assert!(app.world().get::<Transform>(body).unwrap().translation.z < 10.0);
         assert_eq!(app.world().get::<Sprite>(body).unwrap().color.alpha(), 1.0);

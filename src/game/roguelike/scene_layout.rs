@@ -135,15 +135,15 @@ fn architectural_blueprint(map: MapKind, variant: usize) -> Option<Vec<Vec<Tile>
             }
         }
         Village => {
-            for row in 9..14 {
-                for col in 21..28 {
+            for (row, start_col) in [(9, 24), (10, 22), (11, 21), (12, 20), (13, 21), (14, 23)] {
+                for col in start_col..29 {
                     tiles[row][col] = Tile::Water;
                 }
             }
         }
         PlagueVillage => {
-            for row in 3..6 {
-                for col in 20..25 {
+            for (row, range) in [(3, 21..25), (4, 20..26), (5, 20..25), (6, 22..25)] {
+                for col in range {
                     tiles[row][col] = Tile::Water;
                 }
             }
@@ -178,9 +178,20 @@ fn architectural_blueprint(map: MapKind, variant: usize) -> Option<Vec<Vec<Tile>
         }
         _ => {}
     }
-    // A broad approach reads as a road, not random decorative grass noise.
+    // A gently meandering approach reads as an organic road rather than a ruler bar.
     for col in 1..MAP_W as usize - 1 {
-        for row in 7..=9 {
+        let wave = if green && col > 5 {
+            ((col + phase) / 6) % 2
+        } else {
+            0
+        };
+        let r0 = 7 + wave;
+        let r1 = if green && col > 9 && (col + phase) % 5 == 0 {
+            r0 + 1
+        } else {
+            9
+        };
+        for row in r0..=r1.min(9) {
             if tiles[row][col] != Tile::Water {
                 tiles[row][col] = Tile::Path;
             }

@@ -245,10 +245,12 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                 ..default()
             }))
             .with_children(|p| {
-                for (i, icon) in ["attack", "guard", "spell", "combo", "item", "flee"]
-                    .iter()
-                    .enumerate()
-                {
+                // Spawn in [0, 3, 1, 4, 2, 5] row-wrapped order so Left Column = [0, 1, 2]
+                // and Right Column = [3, 4, 5]: ↑/↓ walks straight along the column and ←/→
+                // jumps horizontally across columns while preserving index semantics!
+                let icons = ["attack", "guard", "spell", "combo", "item", "flee"];
+                for i in [0usize, 3, 1, 4, 2, 5] {
+                    let icon = icons[i];
                     p.spawn((
                         Button,
                         MenuCard(i),
@@ -332,9 +334,13 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
             DamageVignetteOverlay,
             Node {
                 position_type: PositionType::Absolute,
+                top: Val::Px(0.0),
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                bottom: Val::Px(0.0),
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                border: UiRect::all(Val::Px(10.0)),
+                border: UiRect::all(Val::Px(8.0)),
                 ..default()
             },
             BackgroundColor(Color::NONE),
@@ -389,6 +395,10 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
             ChromaticOverlayRoot,
             Node {
                 position_type: PositionType::Absolute,
+                top: Val::Px(0.0),
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                bottom: Val::Px(0.0),
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 ..default()
@@ -456,6 +466,7 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
 }
 
 pub(super) fn menu_pointer_input(
+    interactive: Option<Res<crate::game::InteractiveInputState>>,
     mut state: ResMut<BattleState>,
     mut intent: ResMut<Intent>,
     run: Option<Res<RunState>>,
@@ -463,6 +474,9 @@ pub(super) fn menu_pointer_input(
     pages: Query<(&PageButton, &Interaction), Changed<Interaction>>,
     mut page: ResMut<SkillPage>,
 ) {
+    let hover_allowed = interactive
+        .as_deref()
+        .is_none_or(crate::game::InteractiveInputState::pointer_active);
     if state.phase != Phase::Menu {
         return;
     }
@@ -485,6 +499,9 @@ pub(super) fn menu_pointer_input(
     }
     for (card, interaction) in &cards {
         if *interaction == Interaction::None {
+            continue;
+        }
+        if *interaction == Interaction::Hovered && !hover_allowed {
             continue;
         }
         if state.skill_menu {
@@ -559,8 +576,10 @@ fn command_detail(
     match state.menu_index {
         0 => (
             "挥剑 · 攻击".into(),
-            if state.tactics.riposte || state.tactics.exposed {
+            if state.tactics.riposte {
                 "机会已至！下一击伤害 +50%。\n普攻施压 2；反击额外施压 3。".into()
+            } else if state.tactics.exposed {
+                "破绽已开！下一次进攻伤害 +50%。\n普攻施压 2，趁敌失衡痛击。".into()
             } else if state.intent == EnemyIntent::Brace {
                 "敌人架甲：普攻伤害减半，无法施压。\n改用仙术穿透，或御守回灵。".into()
             } else {
@@ -652,6 +671,16 @@ pub(super) fn latest_message(message: &str) -> String {
         })
         .copied()
         .or_else(|| lines.iter().copied().find(|line| *line != primary));
+    let support_note = lines
+        .iter()
+        .copied()
+        .find(|line| line.contains("稳住") || line.contains("回稳"))
+        .filter(|line| Some(*line) != consequence);
+    let primary_owned = if let Some(note) = support_note {
+        format!("{primary}（{}）", note.trim_end_matches('。'))
+    } else {
+        primary.to_string()
+    };
     let shorten = |line: &str| {
         let mut text: String = line.chars().take(66).collect();
         if line.chars().count() > 66 {
@@ -659,7 +688,7 @@ pub(super) fn latest_message(message: &str) -> String {
         }
         text
     };
-    let mut result = shorten(primary);
+    let mut result = shorten(&primary_owned);
     if let Some(consequence) = consequence {
         result.push('\n');
         result.push_str(&shorten(consequence));
@@ -735,7 +764,7 @@ pub(super) fn update(
         page.0 = state.skill_cursor / 5;
     }
     if let Ok(mut node) = controls.single_mut() {
-        node.display = if state.skill_menu {
+        node.display = if state.skill_menu && skills.len() > 5 {
             Display::Flex
         } else {
             Display::None
@@ -745,6 +774,13 @@ pub(super) fn update(
         text.0 = format!("{} / {}", page.0 + 1, skills.len().div_ceil(5).max(1));
     }
     for (icon, mut image) in &mut icons {
+        let empty_skill_slot =
+            state.skill_menu && icon.0 < 5 && page.0 * 5 + icon.0 >= skills.len();
+        image.color = if empty_skill_slot {
+            Color::NONE
+        } else {
+            Color::WHITE
+        };
         let name = if state.skill_menu {
             if icon.0 == 5 { "flee" } else { "spell" }
         } else {
@@ -875,7 +911,7 @@ pub(super) fn update(
             BattleLabel::Detail => detail.clone(),
             BattleLabel::Hint => {
                 if state.phase == Phase::Menu {
-                    "↑ ↓ 选择 · 空格确认 · 点击指令".into()
+                    "方向键选择 · 空格确认 · 点击指令".into()
                 } else {
                     "招式演出中…".into()
                 }
@@ -1034,7 +1070,7 @@ pub(super) fn update_sensory_hud(
                 tint_srgba.red,
                 tint_srgba.green,
                 tint_srgba.blue,
-                (crimson * 0.14).clamp(0.0, 0.16),
+                (crimson * 0.045).clamp(0.0, 0.06),
             )
         } else {
             Color::NONE

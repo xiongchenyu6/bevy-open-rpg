@@ -711,9 +711,7 @@ pub struct ExploreAssets {
     ground_grass: Handle<Image>,
     ground_stone: Handle<Image>,
     ground_rock: Handle<Image>,
-    forest: Handle<Image>,
     water: Handle<Image>,
-    bamboo_thicket: Handle<Image>,
     moon_cave_wall: Handle<Image>,
     reed_wall: Handle<Image>,
     plague_wall: Handle<Image>,
@@ -733,9 +731,7 @@ impl ExploreAssets {
             ground_grass: assets.load("tiles/ground-grass.png"),
             ground_stone: assets.load("tiles/ground-stone.png"),
             ground_rock: assets.load("tiles/ground-rock.png"),
-            forest: assets.load("tiles/forest_floor.png"),
             water: assets.load("tiles/water_surface.png"),
-            bamboo_thicket: assets.load("tiles/ai_bamboo_thicket.png"),
             moon_cave_wall: assets.load("tiles/ai_moon_cave_wall.png"),
             reed_wall: assets.load("tiles/ai_reed_wall.png"),
             plague_wall: assets.load("tiles/ai_plague_wall.png"),
@@ -8530,8 +8526,8 @@ pub(crate) fn tile_sprite(
 ) -> Sprite {
     let (image, color) = match tile {
         Tile::Wall => match kind {
-            MapKind::Village => (assets.forest.clone(), Color::srgb(0.22, 0.43, 0.23)),
-            MapKind::Bamboo => (assets.bamboo_thicket.clone(), Color::srgb(0.32, 0.58, 0.32)),
+            MapKind::Village => (assets.ground_rock.clone(), Color::srgb(0.32, 0.46, 0.34)),
+            MapKind::Bamboo => (assets.ground_rock.clone(), Color::srgb(0.28, 0.48, 0.32)),
             MapKind::Cave => (assets.moon_cave_wall.clone(), Color::srgb(0.43, 0.40, 0.58)),
             MapKind::MoonEchoCorridor => {
                 (assets.moon_cave_wall.clone(), Color::srgb(0.30, 0.38, 0.62))
@@ -8562,7 +8558,7 @@ pub(crate) fn tile_sprite(
             },
         ),
         Tile::Grass => match kind {
-            MapKind::Village => (assets.ground_grass.clone(), Color::srgb(0.72, 0.95, 0.62)),
+            MapKind::Village => (assets.ground_grass.clone(), Color::srgb(0.56, 0.78, 0.50)),
             MapKind::Cave | MapKind::MoonEchoCorridor => {
                 (assets.ground_rock.clone(), Color::srgb(0.30, 0.54, 0.66))
             }
@@ -8586,7 +8582,7 @@ pub(crate) fn tile_sprite(
             _ => (assets.ground_grass.clone(), Color::srgb(0.72, 0.88, 0.82)),
         },
         Tile::Structure | Tile::Npc | Tile::Path | Tile::Portal => match kind {
-            MapKind::Village => (assets.ground_earth.clone(), Color::srgb(0.88, 0.82, 0.66)),
+            MapKind::Village => (assets.ground_stone.clone(), Color::srgb(0.80, 0.78, 0.72)),
             MapKind::Bamboo => (assets.ground_earth.clone(), Color::srgb(0.94, 0.84, 0.62)),
             MapKind::Cave => (assets.ground_rock.clone(), Color::srgb(0.68, 0.74, 0.82)),
             MapKind::MoonEchoCorridor => {
@@ -8650,7 +8646,7 @@ fn terrain_tint(color: Color, scale: f32) -> Vec4 {
 }
 
 /// Half-width, in cells, of the cross-fade between neighbouring surfaces.
-const TERRAIN_BLEND_HALF_WIDTH: f32 = 0.17;
+const TERRAIN_BLEND_HALF_WIDTH: f32 = 0.23;
 
 fn terrain_id_image(map: &MapData) -> Image {
     let mut data = Vec::with_capacity((MAP_W * MAP_H * 4) as usize);
