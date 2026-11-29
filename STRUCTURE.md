@@ -285,8 +285,8 @@ explicitly).
 down abstraction driven by keyboard or capture scripts), `PlayerStats`,
 xorshift `Rng` (drives all run randomness).
 
-### `animation.rs` / `paperdoll.rs` / `lighting.rs` / `fog.rs`
-Atlas animation, paperdoll portraits, 2D lights, fog-of-war. `fog.rs` owns the
+### `animation.rs` / `ui.rs` (`ShadowAnchor`) / `paperdoll.rs` / `lighting.rs` / `fog.rs`
+Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe durations, preserves `walk_resume_frame` stride alternation across brief stops, and exposes `set_phase_frame` so `Battle` locks hero/companion action frames 1:1 to `phase_progress`), contact shadows (`ui::ShadowAnchor::top_down` on overworld maps vs `ShadowAnchor::grounded` pinned to the side-view arena floor line in `Battle`), paperdoll portraits, 2D lights, fog-of-war. `fog.rs` owns the
 legacy Explore overlay; roguelike run maps keep their own per-stage revealed
 grid in `RunSceneState` and draw `RunFogTile` overlays from `scene.rs`.
 

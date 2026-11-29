@@ -168,20 +168,40 @@ impl AnimationClip {
         }
     }
 
-    fn fps(self) -> f32 {
+    pub fn frame_duration(self, frame: usize) -> f32 {
+        let idx = frame % self.frame_count();
         match self {
-            Self::HeroIdle | Self::CompanionIdle(_) | Self::MonsterIdle => 6.0,
-            Self::HeroWalk
-            | Self::HeroAttack
-            | Self::CompanionWalk(_)
-            | Self::CompanionAction(_)
-            | Self::MonsterAttack => 12.0,
-            Self::SkillImpact => 14.0,
+            // Non-uniform martial keyframe cadence:
+            // quick drop -> tense coil -> shoulder poise -> 42ms whip slash -> 115ms impact hold -> ease-out settle
+            Self::HeroAttack | Self::CompanionAction(_) | Self::MonsterAttack => {
+                const ACTION_BEATS: [f32; 8] =
+                    [0.055, 0.095, 0.075, 0.042, 0.115, 0.085, 0.095, 0.105];
+                ACTION_BEATS[idx]
+            }
+            // Crisp contact/passing frames with natural knee-bend cushion on down/up beats
+            Self::HeroWalk | Self::CompanionWalk(_) => {
+                const WALK_BEATS: [f32; 8] =
+                    [0.078, 0.090, 0.076, 0.089, 0.078, 0.090, 0.076, 0.089];
+                WALK_BEATS[idx]
+            }
+            // Organic breathing holds at inhale/exhale peaks instead of robotic metronome ticks
+            Self::HeroIdle | Self::CompanionIdle(_) | Self::MonsterIdle => {
+                const IDLE_BEATS: [f32; 8] =
+                    [0.185, 0.150, 0.145, 0.185, 0.185, 0.150, 0.145, 0.185];
+                IDLE_BEATS[idx]
+            }
+            Self::SkillImpact => 1.0 / 14.0,
         }
     }
 
     pub fn duration(self) -> f32 {
-        self.frame_count() as f32 / self.fps()
+        (0..self.frame_count())
+            .map(|f| self.frame_duration(f))
+            .sum()
+    }
+
+    fn is_walk(self) -> bool {
+        matches!(self, Self::HeroWalk | Self::CompanionWalk(_))
     }
 }
 
@@ -191,6 +211,7 @@ pub struct SpriteAnimation {
     frame: usize,
     elapsed: f32,
     repeat: bool,
+    walk_resume_frame: usize,
 }
 
 impl SpriteAnimation {
@@ -200,6 +221,7 @@ impl SpriteAnimation {
             frame: 0,
             elapsed: 0.0,
             repeat: true,
+            walk_resume_frame: 0,
         }
     }
 
@@ -209,6 +231,7 @@ impl SpriteAnimation {
             frame: 0,
             elapsed: 0.0,
             repeat: false,
+            walk_resume_frame: 0,
         }
     }
 
@@ -286,9 +309,19 @@ pub fn set_clip(
         return;
     }
 
+    if animation.clip.is_walk() && !clip.is_walk() {
+        animation.walk_resume_frame = (animation.frame + 1) % animation.clip.frame_count();
+    }
+
+    let start_frame = if clip.is_walk() {
+        animation.walk_resume_frame % clip.frame_count()
+    } else {
+        0
+    };
+
     let asset = assets.asset(clip);
     animation.clip = clip;
-    animation.frame = 0;
+    animation.frame = start_frame;
     animation.elapsed = 0.0;
     animation.repeat = !matches!(
         clip,
@@ -299,7 +332,34 @@ pub fn set_clip(
     sprite.image = asset.image.clone();
     sprite.texture_atlas = Some(TextureAtlas {
         layout: asset.layout.clone(),
-        index: clip.first_frame(),
+        index: clip.first_frame() + start_frame,
+    });
+}
+
+/// Locks an action clip directly to an explicit choreography keyframe so combat lunges,
+/// contact flashes, and recovery hops never desync from `phase_progress`.
+pub fn set_phase_frame(
+    assets: &AnimationAssets,
+    sprite: &mut Sprite,
+    animation: &mut SpriteAnimation,
+    clip: AnimationClip,
+    frame: usize,
+) {
+    let clamped = frame.min(clip.frame_count().saturating_sub(1));
+    let asset = assets.asset(clip);
+    if animation.clip != clip {
+        if animation.clip.is_walk() {
+            animation.walk_resume_frame = (animation.frame + 1) % animation.clip.frame_count();
+        }
+        sprite.image = asset.image.clone();
+    }
+    animation.clip = clip;
+    animation.frame = clamped;
+    animation.elapsed = -1.0;
+    animation.repeat = false;
+    sprite.texture_atlas = Some(TextureAtlas {
+        layout: asset.layout.clone(),
+        index: clip.first_frame() + clamped,
     });
 }
 
@@ -311,22 +371,31 @@ fn tick_sprite_animations(
     let dt = (time.delta_secs() - hold.0).max(0.0);
     for (mut animation, mut sprite) in &mut query {
         animation.elapsed += dt;
-        let frame_time = 1.0 / animation.clip.fps();
-        if animation.elapsed < frame_time {
+        if animation.elapsed < 0.0 {
             continue;
         }
 
-        let steps = (animation.elapsed / frame_time).floor() as usize;
-        animation.elapsed -= frame_time * steps as f32;
         let frame_count = animation.clip.frame_count();
-        let next_frame = animation.frame + steps;
-        animation.frame = if animation.repeat {
-            next_frame % frame_count
-        } else {
-            next_frame.min(frame_count - 1)
-        };
+        let mut advanced = false;
+        loop {
+            let frame_time = animation.clip.frame_duration(animation.frame);
+            if animation.elapsed < frame_time {
+                break;
+            }
+            animation.elapsed -= frame_time;
+            advanced = true;
+            if animation.frame + 1 < frame_count {
+                animation.frame += 1;
+            } else if animation.repeat {
+                animation.frame = 0;
+            } else {
+                animation.frame = frame_count - 1;
+                animation.elapsed = 0.0;
+                break;
+            }
+        }
 
-        if let Some(atlas) = sprite.texture_atlas.as_mut() {
+        if advanced && let Some(atlas) = sprite.texture_atlas.as_mut() {
             atlas.index = animation.clip.first_frame() + animation.frame;
         }
     }
@@ -337,5 +406,53 @@ fn update_bobbing(time: Res<Time>, mut query: Query<(&Bobbing, &mut Transform)>)
     for (bobbing, mut transform) in &mut query {
         transform.translation.y =
             bobbing.base_y + (t * bobbing.speed + bobbing.phase).sin() * bobbing.amplitude;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn action_clips_use_snappy_whip_and_impact_hold_cadence() {
+        let whip = AnimationClip::HeroAttack.frame_duration(3);
+        let impact_hold = AnimationClip::HeroAttack.frame_duration(4);
+        assert!(whip < 0.05, "strike whip frame must snap quickly: {whip}");
+        assert!(
+            impact_hold > whip * 2.2,
+            "impact frame must hold longer than whip frame: {impact_hold} vs {whip}"
+        );
+        assert!((AnimationClip::HeroAttack.duration() - 0.667).abs() < 0.02);
+    }
+
+    #[test]
+    fn walk_to_idle_to_walk_preserves_alternating_stride_phase() {
+        let assets = AnimationAssets::simulation();
+        let mut sprite = assets.sprite(AnimationClip::HeroWalk, Vec2::splat(72.0));
+        let mut anim = SpriteAnimation::new(AnimationClip::HeroWalk);
+        anim.frame = 3;
+        set_clip(&assets, &mut sprite, &mut anim, AnimationClip::HeroIdle);
+        set_clip(&assets, &mut sprite, &mut anim, AnimationClip::HeroWalk);
+        assert_eq!(anim.frame, 4);
+        assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 8 + 4);
+    }
+
+    #[test]
+    fn set_phase_frame_locks_exact_action_cell() {
+        let assets = AnimationAssets::simulation();
+        let mut sprite = assets.sprite(
+            AnimationClip::CompanionIdle(Companion::SwordSister),
+            Vec2::splat(212.0),
+        );
+        let mut anim = SpriteAnimation::new(AnimationClip::CompanionIdle(Companion::SwordSister));
+        set_phase_frame(
+            &assets,
+            &mut sprite,
+            &mut anim,
+            AnimationClip::CompanionAction(Companion::SwordSister),
+            4,
+        );
+        assert_eq!(anim.frame, 4);
+        assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 16 + 4);
     }
 }

@@ -175,6 +175,7 @@ pub struct SceneRainRipple {
 #[derive(Component)]
 pub struct RunPartyFollower {
     companion: Companion,
+    walk_grace: f32,
 }
 
 /// The single fog-of-war layer: one small texture stretched over the map.
@@ -1405,10 +1406,9 @@ pub(crate) fn spawn_run_scene(
         42.0,
         AppState::RunScene,
     );
-    commands.entity(shadow).insert(theme::ShadowAnchor {
-        actor: hero,
-        offset: Vec2::new(0.0, -25.0),
-    });
+    commands
+        .entity(shadow)
+        .insert(theme::ShadowAnchor::top_down(hero, Vec2::new(0.0, -25.0)));
     let hero_light = lighting::spawn_light(
         &mut commands,
         &lights,
@@ -2615,6 +2615,7 @@ pub fn run_scene_movement(
 /// and idle sheets, so movement reads as animation instead of a sliding
 /// still image.
 #[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn animate_hero(
     mut commands: Commands,
     time: Res<Time>,
@@ -2622,6 +2623,7 @@ pub fn animate_hero(
     lights: Res<LightingAssets>,
     scene: Option<Res<RunSceneState>>,
     mut dust_timer: Local<f32>,
+    mut walk_grace: Local<f32>,
     mut hero: Query<
         (
             &mut Transform,
@@ -2645,9 +2647,15 @@ pub fn animate_hero(
     let pos = transform.translation.truncate();
     let delta = Vec2::new(target.x, target.y) - pos;
     let distance = delta.length();
-    // Match the grid cadence: one tile (40u) per 0.14s cooldown.
+    // Match the grid cadence: one tile (40u) per 0.14s cooldown, with a brief stride grace window
+    // so consecutive grid steps play all 8 walk frames continuously without 1-frame Idle resets.
     let step = (TILE / 0.14) * dt;
-    let moving = distance > step || scene.cooldown > 0.02;
+    if distance > step || scene.cooldown > 0.01 {
+        *walk_grace = 0.095;
+    } else {
+        *walk_grace = (*walk_grace - dt).max(0.0);
+    }
+    let moving = distance > step || *walk_grace > 0.0;
     let move_dir = if distance > f32::EPSILON {
         delta.normalize_or_zero()
     } else if scene.facing_left {
@@ -2659,13 +2667,14 @@ pub fn animate_hero(
         let next = pos + delta.normalize_or_zero() * step;
         transform.translation.x = next.x;
         transform.translation.y = next.y;
-        animation::set_clip(&anims, &mut sprite, &mut animation, AnimationClip::HeroWalk);
     } else {
         transform.translation.x = target.x;
         transform.translation.y = target.y;
-        if distance <= f32::EPSILON {
-            animation::set_clip(&anims, &mut sprite, &mut animation, AnimationClip::HeroIdle);
-        }
+    }
+    if moving {
+        animation::set_clip(&anims, &mut sprite, &mut animation, AnimationClip::HeroWalk);
+    } else {
+        animation::set_clip(&anims, &mut sprite, &mut animation, AnimationClip::HeroIdle);
     }
     sprite.flip_x = scene.facing_left;
     if let Some(ms) = motion_state.as_deref_mut() {
@@ -2804,7 +2813,7 @@ pub fn sync_run_party_followers(
     mut trail: Local<RunFollowerTrail>,
     mut followers: Query<(
         Entity,
-        &RunPartyFollower,
+        &mut RunPartyFollower,
         &mut Transform,
         &mut Sprite,
         &mut SpriteAnimation,
@@ -2852,10 +2861,10 @@ pub fn sync_run_party_followers(
     let dt = time.delta_secs();
     let phase = time.elapsed_secs();
     let hero_world = tile_to_world(scene.col, scene.row);
-    let step = (TILE / 0.145) * dt;
+    let step = (TILE / 0.136) * dt;
     let mut present = vec![false; desired.len()];
 
-    for (entity, follower, mut transform, mut sprite, mut animation, mut motion_state) in
+    for (entity, mut follower, mut transform, mut sprite, mut animation, mut motion_state) in
         &mut followers
     {
         let Some(slot) = desired
@@ -2871,7 +2880,12 @@ pub fn sync_run_party_followers(
         let current = transform.translation.truncate();
         let delta = target - current;
         let dist = delta.length();
-        let gliding = dist > 1.2 || scene.cooldown > 0.02;
+        if dist > 1.2 || scene.cooldown > 0.01 {
+            follower.walk_grace = 0.105;
+        } else {
+            follower.walk_grace = (follower.walk_grace - dt).max(0.0);
+        }
+        let gliding = dist > 1.2 || follower.walk_grace > 0.0;
         let move_dir = if dist > 0.5 {
             delta.normalize_or_zero()
         } else if scene.facing_left {
@@ -2941,7 +2955,10 @@ pub fn sync_run_party_followers(
                 SpriteAnimation::new(clip),
                 MotionState2d::new(MotionId::IdleCalm, 1.0),
                 Transform::from_translation(spawn_pos),
-                RunPartyFollower { companion },
+                RunPartyFollower {
+                    companion,
+                    walk_grace: 0.0,
+                },
                 DespawnOnExit(AppState::RunScene),
             ))
             .id();
@@ -2952,10 +2969,12 @@ pub fn sync_run_party_followers(
             42.0,
             AppState::RunScene,
         );
-        commands.entity(shadow).insert(theme::ShadowAnchor {
-            actor: follower,
-            offset: Vec2::new(0.0, -25.0),
-        });
+        commands
+            .entity(shadow)
+            .insert(theme::ShadowAnchor::top_down(
+                follower,
+                Vec2::new(0.0, -25.0),
+            ));
     }
 }
 

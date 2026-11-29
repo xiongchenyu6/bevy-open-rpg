@@ -83,6 +83,28 @@ pub fn contact_shadow(
 pub struct ShadowAnchor {
     pub actor: Entity,
     pub offset: Vec2,
+    /// When `Some(y)`, pins the shadow vertically to a side-view arena floor line (`Battle`)
+    /// and contracts shadow width as the actor leaps or floats upward.
+    /// When `None`, tracks `actor.y + offset.y` directly for top-down overworld maps.
+    pub ground_y: Option<f32>,
+}
+
+impl ShadowAnchor {
+    pub const fn top_down(actor: Entity, offset: Vec2) -> Self {
+        Self {
+            actor,
+            offset,
+            ground_y: None,
+        }
+    }
+
+    pub const fn grounded(actor: Entity, offset: Vec2, ground_y: f32) -> Self {
+        Self {
+            actor,
+            offset,
+            ground_y: Some(ground_y),
+        }
+    }
 }
 
 pub fn follow_contact_shadows(
@@ -92,7 +114,14 @@ pub fn follow_contact_shadows(
     for (anchor, mut shadow) in &mut shadows {
         if let Ok(actor) = actors.get(anchor.actor) {
             shadow.translation.x = actor.translation.x + anchor.offset.x;
-            shadow.translation.y = actor.translation.y + anchor.offset.y;
+            if let Some(gy) = anchor.ground_y {
+                shadow.translation.y = gy;
+                let lift = (actor.translation.y + anchor.offset.y - gy).max(0.0);
+                let shrink = 1.0 / (1.0 + lift * 0.009);
+                shadow.scale = Vec3::new(shrink, shrink * 0.90 + 0.10, 1.0);
+            } else {
+                shadow.translation.y = actor.translation.y + anchor.offset.y;
+            }
         }
     }
 }

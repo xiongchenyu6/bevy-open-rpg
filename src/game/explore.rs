@@ -9960,6 +9960,7 @@ fn sync_player_transform(
     time: Res<Time>,
     mut trail_timer: Local<f32>,
     mut dust_timer: Local<f32>,
+    mut walk_grace: Local<f32>,
     mut q: Query<
         (
             &mut Transform,
@@ -9974,7 +9975,12 @@ fn sync_player_transform(
     let p = tile_to_world(pos.col, pos.row);
     let dt = time.delta_secs();
     if let Ok((mut t, mut sprite, mut animation, mut motion_state)) = q.single_mut() {
-        let moving = intent.move_dir.is_some();
+        if intent.move_dir.is_some() {
+            *walk_grace = 0.095;
+        } else {
+            *walk_grace = (*walk_grace - dt).max(0.0);
+        }
+        let moving = intent.move_dir.is_some() || *walk_grace > 0.0;
         let move_dir = intent
             .move_dir
             .map(|d| Vec2::new(d.x as f32, -d.y as f32))
@@ -10054,6 +10060,7 @@ fn sync_party_followers(
     pos: Res<PlayerPos>,
     intent: Res<Intent>,
     time: Res<Time>,
+    mut walk_grace: Local<f32>,
     mut followers: Query<(
         Entity,
         &mut PartyFollower,
@@ -10063,7 +10070,12 @@ fn sync_party_followers(
     )>,
 ) {
     let desired = desired_party_followers(&quest);
-    let moving = intent.move_dir.is_some();
+    if intent.move_dir.is_some() {
+        *walk_grace = 0.105;
+    } else {
+        *walk_grace = (*walk_grace - time.delta_secs()).max(0.0);
+    }
+    let moving = intent.move_dir.is_some() || *walk_grace > 0.0;
     let phase = time.elapsed_secs();
     let mut present = vec![false; desired.len()];
 

@@ -588,17 +588,21 @@ fn spawn_battle_companion_sprite(
         Vec2::splat(COMPANION_BATTLE_SIZE),
         AppState::Battle,
     );
+    let shadow_y = position.y - 88.0;
     let shadow = super::ui::contact_shadow(
         commands,
         asset_server,
-        Vec3::new(position.x, position.y - 88.0, 0.65),
+        Vec3::new(position.x, shadow_y, 0.65),
         96.0,
         AppState::Battle,
     );
-    commands.entity(shadow).insert(super::ui::ShadowAnchor {
-        actor,
-        offset: Vec2::new(0.0, -88.0),
-    });
+    commands
+        .entity(shadow)
+        .insert(super::ui::ShadowAnchor::grounded(
+            actor,
+            Vec2::new(0.0, -88.0),
+            shadow_y,
+        ));
     actor
 }
 
@@ -884,24 +888,36 @@ fn spawn_battle(
     commands
         .entity(hero)
         .insert((BattleHero, MotionState2d::new(MotionId::IdleCombat, 1.0)));
+    let hero_ground_y = HERO_POS.y - 92.0;
     let shadow = super::ui::contact_shadow(
         &mut commands,
         &asset_server,
-        Vec3::new(HERO_POS.x, HERO_POS.y - 92.0, 0.65),
+        Vec3::new(HERO_POS.x, hero_ground_y, 0.65),
         104.0,
         AppState::Battle,
     );
-    commands.entity(shadow).insert(super::ui::ShadowAnchor {
-        actor: hero,
-        offset: Vec2::new(0.0, -92.0),
-    });
-    super::ui::contact_shadow(
+    commands
+        .entity(shadow)
+        .insert(super::ui::ShadowAnchor::grounded(
+            hero,
+            Vec2::new(0.0, -92.0),
+            hero_ground_y,
+        ));
+    let enemy_ground_y = ENEMY_POS.y - def.size * 0.40;
+    let enemy_shadow = super::ui::contact_shadow(
         &mut commands,
         &asset_server,
-        Vec3::new(ENEMY_POS.x, ENEMY_POS.y - def.size * 0.40, 0.65),
+        Vec3::new(ENEMY_POS.x, enemy_ground_y, 0.65),
         def.size * 0.58,
         AppState::Battle,
     );
+    commands
+        .entity(enemy_shadow)
+        .insert(super::ui::ShadowAnchor::grounded(
+            enemy_entity,
+            Vec2::new(0.0, -def.size * 0.40),
+            enemy_ground_y,
+        ));
 
     if battle_companion_visible(&quest, run_ref, Companion::Linger) {
         lighting::spawn_light(
@@ -4657,9 +4673,10 @@ fn select_companion_motion(
         Phase::Won => MotionId::EmoteCheer,
         Phase::EnemyActing => MotionId::EmoteGuardAlly,
         Phase::PlayerActing => match (kind, action) {
-            (BattleCompanionKind::Linger, Some(PlayerAction::Combo | PlayerAction::Item)) => {
-                MotionId::EmoteHealAssist
-            }
+            (
+                BattleCompanionKind::Linger,
+                Some(PlayerAction::Combo | PlayerAction::Spell | PlayerAction::Item),
+            ) => MotionId::EmoteHealAssist,
             (
                 BattleCompanionKind::SwordSister,
                 Some(PlayerAction::Attack | PlayerAction::Spell | PlayerAction::Combo),
@@ -4757,26 +4774,29 @@ fn update_battle_animations(
     }
 
     if let Ok((mut sprite, mut animation, mut transform, mut motion_state)) = hero.single_mut() {
-        let clip = if state.phase == Phase::PlayerActing
-            && matches!(
-                state.player_action,
-                Some(PlayerAction::Attack | PlayerAction::Combo)
-            ) {
-            AnimationClip::HeroAttack
-        } else {
-            AnimationClip::HeroIdle
-        };
-        animation::set_clip(&anims, &mut sprite, &mut animation, clip);
-        // Anticipation, a short grounded step, then recovery; recoil belongs
-        // to the body while the contact shadow remains on the ground.
+        // Anticipation coil, explosive eased dash to the contact frame, planted impact hold,
+        // and athletic backstep hop — with atlas keyframes locked 1:1 to `phase_progress` so
+        // the hero never slides backward in Idle pose or re-raises his sword after landing.
         let acting = state.phase == Phase::PlayerActing;
         let attacking = acting
             && matches!(
                 state.player_action,
                 Some(PlayerAction::Attack | PlayerAction::Combo)
             );
-        let p = phase_progress(state.timer, state.phase_duration);
+        let p = phase_progress(state.timer, state.phase_duration.max(0.001));
+        if attacking {
+            animation::set_phase_frame(
+                &anims,
+                &mut sprite,
+                &mut animation,
+                AnimationClip::HeroAttack,
+                hero_attack_frame(p),
+            );
+        } else {
+            animation::set_clip(&anims, &mut sprite, &mut animation, AnimationClip::HeroIdle);
+        }
         let step = if attacking { hero_attack_step(p) } else { 0.0 };
+        let hop_y = if attacking { hero_attack_hop_y(p) } else { 0.0 };
         // Struck only on the enemy's contact frame, pushed away from it.
         let pose = feel.pose(Target::Hero);
         let m_pose = if let Some(ms) = motion_state.as_deref_mut() {
@@ -4796,15 +4816,15 @@ fn update_battle_animations(
         } else {
             motion::Pose2d::IDENTITY
         };
+        let scale_x = pose.squash.x * m_pose.scale.x;
+        let scale_y = pose.squash.y * m_pose.scale.y;
+        let foot_fix_y = (scale_y - 1.0) * 92.0;
         transform.translation.x =
             HERO_POS.x + step - pose.recoil * 0.8 + pose.tremor.x + m_pose.offset.x * 0.65;
-        transform.translation.y = HERO_POS.y + pose.tremor.y + m_pose.offset.y * 0.65;
+        transform.translation.y =
+            HERO_POS.y + hop_y + foot_fix_y + pose.tremor.y + m_pose.offset.y * 0.65;
         transform.rotation = Quat::from_rotation_z(m_pose.rotation);
-        transform.scale = Vec3::new(
-            pose.squash.x * m_pose.scale.x,
-            pose.squash.y * m_pose.scale.y,
-            1.0,
-        );
+        transform.scale = Vec3::new(scale_x, scale_y, 1.0);
         let base_color = if pose.hurt > 0.0 && state.tactics.riposte {
             Color::srgb(1.0, 0.94, 0.72)
         } else {
@@ -4824,6 +4844,7 @@ fn update_battle_animations(
         } else {
             state.phase
         };
+        let phase_p = phase_progress(state.timer, state.phase_duration.max(0.001));
         let motion_timer = state.timer / state.phase_duration.max(0.001)
             * if visual_phase == Phase::EnemyActing {
                 0.9
@@ -4840,12 +4861,31 @@ fn update_battle_animations(
         let desired_motion =
             select_companion_motion(companion.kind, visual_phase, state.player_action);
         let c_id = companion.kind.to_companion();
-        let desired_clip = if desired_motion != MotionId::IdleCombat {
-            AnimationClip::CompanionAction(c_id)
+        if visual_phase == Phase::PlayerActing && desired_motion != MotionId::IdleCombat {
+            animation::set_phase_frame(
+                &anims,
+                &mut sprite,
+                &mut animation,
+                AnimationClip::CompanionAction(c_id),
+                companion_action_frame(phase_p),
+            );
+        } else if visual_phase == Phase::EnemyActing {
+            // Hold defensive crouch-guard frame 0 instead of swinging offensively when attacked!
+            animation::set_phase_frame(
+                &anims,
+                &mut sprite,
+                &mut animation,
+                AnimationClip::CompanionAction(c_id),
+                0,
+            );
         } else {
-            AnimationClip::CompanionIdle(c_id)
-        };
-        animation::set_clip(&anims, &mut sprite, &mut animation, desired_clip);
+            animation::set_clip(
+                &anims,
+                &mut sprite,
+                &mut animation,
+                AnimationClip::CompanionIdle(c_id),
+            );
+        }
         let m_pose = if let Some(ms) = motion_state.as_deref_mut() {
             ms.set_base(MotionId::IdleCombat);
             if desired_motion.meta().looping {
@@ -4858,10 +4898,14 @@ fn update_battle_animations(
             motion::Pose2d::IDENTITY
         };
 
+        let scale_x = scale * m_pose.scale.x;
+        let scale_y = scale * m_pose.scale.y;
+        let foot_fix_y = (scale_y - 1.0) * 88.0;
         transform.translation.x = companion.origin.x + offset.x + m_pose.offset.x * 0.55;
-        transform.translation.y = companion.origin.y + offset.y + m_pose.offset.y * 0.55;
+        transform.translation.y =
+            companion.origin.y + offset.y + foot_fix_y + m_pose.offset.y * 0.55;
         transform.rotation = Quat::from_rotation_z(m_pose.rotation * 0.75);
-        transform.scale = Vec3::new(scale * m_pose.scale.x, scale * m_pose.scale.y, 1.0);
+        transform.scale = Vec3::new(scale_x, scale_y, 1.0);
         sprite.color = motion::blend_pose_tint(tint, m_pose.tint_flash);
     }
 
@@ -4870,13 +4914,19 @@ fn update_battle_animations(
     {
         motion_comp.age += battle_dt;
         let breath = (motion_comp.age * 2.0).sin();
-        let visual_phase = if state.phase == Phase::EnemyActing && !state.enemy_attacked {
+        let non_attack_coil = state.phase == Phase::EnemyActing && !state.enemy_attacked;
+        let visual_phase = if non_attack_coil {
             Phase::Menu
         } else {
             state.phase
         };
         let p = phase_progress(state.timer, state.phase_duration.max(0.001));
         let (x, y, scale) = enemy_phase_motion(visual_phase, p);
+        let coil_pulse = if non_attack_coil {
+            (std::f32::consts::PI * p).sin()
+        } else {
+            0.0
+        };
         // The hit reaction starts on the visible contact, never at the command.
         let pose = feel.pose(Target::Enemy);
         let m_pose = if let Some(ms) = motion_state.as_deref_mut() {
@@ -4900,16 +4950,19 @@ fn update_battle_animations(
         } else {
             motion::Pose2d::IDENTITY
         };
+        let scale_x = (scale + coil_pulse * 0.05) * pose.squash.x * m_pose.scale.x;
+        let scale_y = (scale + breath * 0.008 - coil_pulse * 0.06) * pose.squash.y * m_pose.scale.y;
+        let foot_fix_y = (scale_y - 1.0) * 90.0;
         transform.translation.x =
             motion_comp.origin.x + x + pose.recoil + pose.tremor.x + m_pose.offset.x * 0.75;
-        transform.translation.y =
-            motion_comp.origin.y + y + pose.recoil * 0.15 + pose.tremor.y + m_pose.offset.y * 0.75;
+        transform.translation.y = motion_comp.origin.y
+            + y
+            + foot_fix_y
+            + pose.recoil * 0.15
+            + pose.tremor.y
+            + m_pose.offset.y * 0.75;
         transform.rotation = Quat::from_rotation_z(m_pose.rotation * 0.85);
-        transform.scale = Vec3::new(
-            scale * pose.squash.x * m_pose.scale.x,
-            (scale + breath * 0.008) * pose.squash.y * m_pose.scale.y,
-            1.0,
-        );
+        transform.scale = Vec3::new(scale_x, scale_y, 1.0);
         let base_color = enemy_primary_color(state.phase, pose);
         sprite.color = motion::blend_pose_tint(base_color, m_pose.tint_flash);
         if atlas.is_some() {
@@ -4923,18 +4976,76 @@ fn update_battle_animations(
     }
 }
 
-/// Hero sword step: anticipation, lunge to the contact frame, hold, recovery.
+/// Hero sword step: anticipation coil, cubic ease-out dash to the contact frame,
+/// planted `弓步` impact hold, then smoothstep athletic backstep recovery.
 fn hero_attack_step(p: f32) -> f32 {
     let reach = ENEMY_POS.x - HERO_POS.x - 120.0;
     let contact = feel::ATTACK_CONTACT_FRACTION;
-    if p < 0.12 {
-        -10.0 * (p / 0.12)
+    if p < 0.11 {
+        -16.0 * (std::f32::consts::FRAC_PI_2 * (p / 0.11)).sin()
     } else if p < contact {
-        -10.0 + (reach + 10.0) * ((p - 0.12) / (contact - 0.12))
-    } else if p < 0.68 {
+        let t = (p - 0.11) / (contact - 0.11);
+        let ease = 1.0 - (1.0 - t).powi(3);
+        -16.0 + (reach + 16.0) * ease
+    } else if p < 0.62 {
         reach
     } else {
-        reach * ((1.0 - p) / 0.32)
+        let t = ((p - 0.62) / 0.38).clamp(0.0, 1.0);
+        let smooth = t * t * (3.0 - 2.0 * t);
+        reach * (1.0 - smooth)
+    }
+}
+
+fn hero_attack_hop_y(p: f32) -> f32 {
+    let contact = feel::ATTACK_CONTACT_FRACTION;
+    if (0.11..contact).contains(&p) {
+        let t = (p - 0.11) / (contact - 0.11);
+        12.0 * (std::f32::consts::PI * t).sin()
+    } else if p >= 0.62 {
+        let t = ((p - 0.62) / 0.38).clamp(0.0, 1.0);
+        16.0 * (std::f32::consts::PI * t).sin()
+    } else {
+        0.0
+    }
+}
+
+fn hero_attack_frame(p: f32) -> usize {
+    if p < 0.05 {
+        0
+    } else if p < 0.12 {
+        1
+    } else if p < 0.23 {
+        2
+    } else if p < 0.35 {
+        3
+    } else if p < 0.54 {
+        4
+    } else if p < 0.66 {
+        5
+    } else if p < 0.85 {
+        6
+    } else {
+        7
+    }
+}
+
+fn companion_action_frame(p: f32) -> usize {
+    if p < 0.08 {
+        0
+    } else if p < 0.17 {
+        1
+    } else if p < 0.27 {
+        2
+    } else if p < 0.42 {
+        3
+    } else if p < 0.60 {
+        4
+    } else if p < 0.75 {
+        5
+    } else if p < 0.90 {
+        6
+    } else {
+        7
     }
 }
 
@@ -4954,21 +5065,26 @@ fn enemy_primary_size(def: &EnemyDef) -> f32 {
     def.size
 }
 
-/// Enemy body motion for its own turn: a short coil back, a fast lunge that
-/// peaks on the contact frame, then an eased recovery. `p` is phase progress.
+/// Enemy body motion for its own turn: a coiled pull-back, an explosive pounce
+/// across the arena peaking on `ENEMY_CONTACT_FRACTION`, then an eased retreat.
 fn enemy_phase_motion(phase: Phase, p: f32) -> (f32, f32, f32) {
     match phase {
         Phase::EnemyActing => {
             let contact = feel::ENEMY_CONTACT_FRACTION;
-            let lunge = if p < 0.22 {
-                -0.22 * (std::f32::consts::PI * p / 0.22).sin()
+            let lunge = if p < 0.20 {
+                -0.18 * (std::f32::consts::PI * p / 0.20).sin()
             } else if p < contact {
-                1.0 - (1.0 - (p - 0.22) / (contact - 0.22)).powi(3)
+                1.0 - (1.0 - (p - 0.20) / (contact - 0.20)).powi(3)
             } else {
                 let back = (p - contact) / (1.0 - contact);
                 1.0 - back * back * (3.0 - 2.0 * back)
             };
-            (-46.0 * lunge, -7.0 * lunge, 1.0 + 0.08 * lunge)
+            let arc_y = if lunge > 0.0 {
+                (12.0 * (std::f32::consts::PI * lunge.clamp(0.0, 1.0)).sin()).max(0.0)
+            } else {
+                4.0 * lunge
+            };
+            (-165.0 * lunge, arc_y, 1.0 + 0.08 * lunge)
         }
         Phase::Won => (0.0, -10.0, 0.93),
         Phase::Menu | Phase::PlayerActing | Phase::Lost | Phase::Fled => (0.0, 0.0, 1.0),
@@ -4982,9 +5098,10 @@ fn companion_motion(
     timer: f32,
     age: f32,
 ) -> (Vec2, f32, Color) {
-    let idle = (age * 2.5 + companion_phase_offset(kind)).sin();
-    let mut offset = Vec2::new(0.0, idle * 4.0);
-    let mut scale = 1.0 + idle * 0.012;
+    let idle = (age * 2.4 + companion_phase_offset(kind)).sin();
+    // Keep resting boots planted cleanly on the arena floor (no mid-air sine-wave levitation!).
+    let mut offset = Vec2::ZERO;
+    let mut scale = 1.0 + idle * 0.006;
     let mut color = companion_tint(kind, 0.0);
 
     match phase {
@@ -4996,30 +5113,36 @@ fn companion_motion(
                     BattleCompanionKind::SwordSister,
                     Some(PlayerAction::Attack | PlayerAction::Spell),
                 ) => {
-                    offset.x += 34.0 * pulse;
-                    offset.y += 14.0 * pulse;
-                    scale += 0.05 * pulse;
+                    offset.x += 126.0 * pulse;
+                    offset.y += 16.0 * pulse;
+                    scale += 0.055 * pulse;
                     color = companion_tint(kind, pulse);
                 }
                 (BattleCompanionKind::SwordSister, Some(PlayerAction::Combo)) => {
-                    offset.x += 30.0 * pulse;
-                    offset.y += 12.0 * pulse;
-                    scale += 0.06 * pulse;
+                    offset.x += 138.0 * pulse;
+                    offset.y += 18.0 * pulse;
+                    scale += 0.062 * pulse;
                     color = companion_tint(kind, pulse);
                 }
                 (BattleCompanionKind::Linger, Some(PlayerAction::Combo)) => {
-                    offset.x += 18.0 * pulse;
-                    offset.y += 22.0 * pulse;
-                    scale += 0.05 * pulse;
+                    offset.x += 22.0 * pulse;
+                    offset.y += 24.0 * pulse;
+                    scale += 0.050 * pulse;
+                    color = companion_tint(kind, pulse);
+                }
+                (BattleCompanionKind::Linger, Some(PlayerAction::Spell | PlayerAction::Item)) => {
+                    offset.x += 14.0 * pulse;
+                    offset.y += 18.0 * pulse;
+                    scale += 0.040 * pulse;
                     color = companion_tint(kind, pulse);
                 }
                 (
                     BattleCompanionKind::SpiritWitch,
                     Some(PlayerAction::Spell | PlayerAction::Combo),
                 ) => {
-                    offset.x += 12.0 * pulse;
+                    offset.x += 48.0 * pulse;
                     offset.y += 28.0 * pulse;
-                    scale += 0.045 * pulse;
+                    scale += 0.048 * pulse;
                     color = companion_tint(kind, pulse);
                 }
                 _ => {}
@@ -5028,9 +5151,9 @@ fn companion_motion(
         Phase::EnemyActing => {
             let p = phase_progress(timer, 0.9);
             let brace = (std::f32::consts::PI * p).sin();
-            offset.x -= 5.0 * brace;
+            offset.x -= 8.0 * brace;
             offset.y -= 2.0 * brace;
-            scale -= 0.012 * brace;
+            scale -= 0.015 * brace;
         }
         Phase::Menu | Phase::Won | Phase::Lost | Phase::Fled => {}
     }
@@ -6748,6 +6871,49 @@ mod tests {
         assert!(offset.y > 27.0);
         assert!(scale > 1.04);
         assert!(color.to_srgba().red < 0.86);
+    }
+
+    #[test]
+    fn hero_attack_step_and_frame_stay_phase_locked_across_contact_and_hop() {
+        let reach = ENEMY_POS.x - HERO_POS.x - 120.0;
+        assert!(hero_attack_step(0.08) < -8.0);
+        assert_eq!(hero_attack_frame(0.08), 1);
+        assert!((hero_attack_step(feel::ATTACK_CONTACT_FRACTION) - reach).abs() < 1.0);
+        assert_eq!(hero_attack_frame(feel::ATTACK_CONTACT_FRACTION), 3);
+        assert!((hero_attack_step(0.45) - reach).abs() < 1.0);
+        assert_eq!(hero_attack_frame(0.45), 4);
+        assert!(hero_attack_hop_y(0.80) > 10.0);
+        assert_eq!(hero_attack_frame(0.80), 6);
+    }
+
+    #[test]
+    fn companion_idle_stays_grounded_without_sine_levitation() {
+        for kind in [
+            BattleCompanionKind::Linger,
+            BattleCompanionKind::SwordSister,
+            BattleCompanionKind::SpiritWitch,
+        ] {
+            let (offset, scale, _) = companion_motion(kind, Phase::Menu, None, 0.8, 1.3);
+            assert_eq!(offset, Vec2::ZERO);
+            assert!((0.99..=1.01).contains(&scale));
+        }
+    }
+
+    #[test]
+    fn enemy_phase_motion_coils_before_full_arena_pounce() {
+        let (coil_x, _, _) = enemy_phase_motion(Phase::EnemyActing, 0.10);
+        let (strike_x, strike_y, strike_scale) =
+            enemy_phase_motion(Phase::EnemyActing, feel::ENEMY_CONTACT_FRACTION);
+        assert!(
+            coil_x > 15.0,
+            "enemy should pull back before pouncing: {coil_x}"
+        );
+        assert!(
+            strike_x < -150.0,
+            "enemy should lunge across arena: {strike_x}"
+        );
+        assert!(strike_y >= 0.0);
+        assert!(strike_scale > 1.05);
     }
 
     #[test]
