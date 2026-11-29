@@ -3,9 +3,9 @@ use bevy::prelude::*;
 use super::quest::Companion;
 
 pub const COMPANION_CUTOUT_SOURCE_PX: f32 = 512.0;
-pub const COMPANION_BATTLE_SIZE: f32 = 176.0;
+pub const COMPANION_BATTLE_SIZE: f32 = 212.0;
 pub const HERO_OVERWORLD_SIZE: f32 = 68.0;
-pub const COMPANION_OVERWORLD_SIZE: f32 = 64.0;
+pub const COMPANION_OVERWORLD_SIZE: f32 = 66.0;
 
 pub fn companion_cutout_path(companion: Companion) -> &'static str {
     match companion {

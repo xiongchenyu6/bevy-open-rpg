@@ -16,8 +16,8 @@ use super::core::{
     EncounterRate, GameFont, Intent, MAP_H, MAP_W, PlayerStats, Rng, TILE, tile_to_world,
 };
 use super::cutout::{
-    COMPANION_OVERWORLD_SIZE, CutoutPart, brighten_color, companion_cutout_path,
-    cutout_part_motion, cutout_part_specs, cutout_source_px_for_path,
+    COMPANION_OVERWORLD_SIZE, CutoutPart, brighten_color, cutout_part_motion, cutout_part_specs,
+    cutout_source_px_for_path,
 };
 use super::fog;
 use super::lighting::{self, LightingAssets};
@@ -10045,22 +10045,29 @@ fn sync_player_transform(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sync_party_followers(
     mut commands: Commands,
-    asset_server: Res<AssetServer>,
+    anims: Res<AnimationAssets>,
     lights: Res<LightingAssets>,
     quest: Res<QuestLog>,
     pos: Res<PlayerPos>,
     intent: Res<Intent>,
     time: Res<Time>,
-    mut followers: Query<(Entity, &mut PartyFollower, &mut Transform, &mut Sprite)>,
+    mut followers: Query<(
+        Entity,
+        &mut PartyFollower,
+        &mut Transform,
+        &mut Sprite,
+        &mut SpriteAnimation,
+    )>,
 ) {
     let desired = desired_party_followers(&quest);
     let moving = intent.move_dir.is_some();
     let phase = time.elapsed_secs();
     let mut present = vec![false; desired.len()];
 
-    for (entity, mut follower, mut transform, mut sprite) in &mut followers {
+    for (entity, mut follower, mut transform, mut sprite, mut animation) in &mut followers {
         let Some(slot) = desired
             .iter()
             .position(|companion| *companion == follower.companion)
@@ -10075,8 +10082,14 @@ fn sync_party_followers(
         target.x += body.offset.x;
         target.y += body.offset.y;
         transform.translation = target;
-        transform.rotation = Quat::from_rotation_z(body.rotation);
+        transform.rotation = Quat::from_rotation_z(body.rotation * 0.5);
         transform.scale = Vec3::new(body.scale.x, body.scale.y, 1.0);
+        let clip = if moving {
+            AnimationClip::CompanionWalk(follower.companion)
+        } else {
+            AnimationClip::CompanionIdle(follower.companion)
+        };
+        animation::set_clip(&anims, &mut sprite, &mut animation, clip);
         sprite.flip_x = follower_faces_left(&pos);
         sprite.color = animated_color(Color::WHITE, body.brightness, 1.0);
         if moving {
@@ -10103,18 +10116,16 @@ fn sync_party_followers(
             continue;
         }
 
+        let clip = AnimationClip::CompanionIdle(companion);
+        let follower_origin = follower_slot_position(&pos, slot, moving, phase);
         let follower = commands
             .spawn((
-                Sprite {
-                    image: asset_server.load(companion_cutout_path(companion)),
-                    custom_size: Some(Vec2::splat(COMPANION_OVERWORLD_SIZE)),
-                    ..default()
-                },
-                Transform::from_translation(follower_slot_position(&pos, slot, moving, phase)),
+                anims.sprite(clip, Vec2::splat(COMPANION_OVERWORLD_SIZE)),
+                SpriteAnimation::new(clip),
+                Transform::from_translation(follower_origin),
                 DespawnOnExit(AppState::Explore),
             ))
             .id();
-        let follower_origin = follower_slot_position(&pos, slot, moving, phase);
         commands.entity(follower).insert((
             MapContent,
             PartyFollower {

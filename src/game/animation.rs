@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use super::quest::Companion;
 use super::state::AppState;
 
 #[derive(Clone)]
@@ -13,6 +14,9 @@ pub struct AnimationAssets {
     hero_idle: AtlasClipAsset,
     hero_walk: AtlasClipAsset,
     hero_attack: AtlasClipAsset,
+    linger: AtlasClipAsset,
+    yueheng: AtlasClipAsset,
+    nanyao: AtlasClipAsset,
     monster: AtlasClipAsset,
     skill_vfx: AtlasClipAsset,
 }
@@ -29,42 +33,46 @@ impl AnimationAssets {
             hero_idle: clip.clone(),
             hero_walk: clip.clone(),
             hero_attack: clip.clone(),
+            linger: clip.clone(),
+            yueheng: clip.clone(),
+            nanyao: clip.clone(),
             monster: clip.clone(),
             skill_vfx: clip,
         }
     }
 
     pub fn load(assets: &AssetServer, layouts: &mut Assets<TextureAtlasLayout>) -> Self {
+        let actor_layout = layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(256),
+            4,
+            6,
+            None,
+            None,
+        ));
         Self {
             hero_idle: AtlasClipAsset {
                 image: assets.load("actors/hero-motion.png"),
-                layout: layouts.add(TextureAtlasLayout::from_grid(
-                    UVec2::splat(256),
-                    4,
-                    6,
-                    None,
-                    None,
-                )),
+                layout: actor_layout.clone(),
             },
             hero_walk: AtlasClipAsset {
                 image: assets.load("actors/hero-motion.png"),
-                layout: layouts.add(TextureAtlasLayout::from_grid(
-                    UVec2::splat(256),
-                    4,
-                    6,
-                    None,
-                    None,
-                )),
+                layout: actor_layout.clone(),
             },
             hero_attack: AtlasClipAsset {
                 image: assets.load("actors/hero-motion.png"),
-                layout: layouts.add(TextureAtlasLayout::from_grid(
-                    UVec2::splat(256),
-                    4,
-                    6,
-                    None,
-                    None,
-                )),
+                layout: actor_layout.clone(),
+            },
+            linger: AtlasClipAsset {
+                image: assets.load("actors/linger-motion.png"),
+                layout: actor_layout.clone(),
+            },
+            yueheng: AtlasClipAsset {
+                image: assets.load("actors/yueheng-motion.png"),
+                layout: actor_layout.clone(),
+            },
+            nanyao: AtlasClipAsset {
+                image: assets.load("actors/nanyao-motion.png"),
+                layout: actor_layout,
             },
             monster: AtlasClipAsset {
                 image: assets.load("actors/monster-actions-sheet.png"),
@@ -89,11 +97,22 @@ impl AnimationAssets {
         }
     }
 
+    fn companion_asset(&self, companion: Companion) -> &AtlasClipAsset {
+        match companion {
+            Companion::Linger => &self.linger,
+            Companion::SwordSister => &self.yueheng,
+            Companion::SpiritWitch => &self.nanyao,
+        }
+    }
+
     fn asset(&self, clip: AnimationClip) -> &AtlasClipAsset {
         match clip {
             AnimationClip::HeroIdle => &self.hero_idle,
             AnimationClip::HeroWalk => &self.hero_walk,
             AnimationClip::HeroAttack => &self.hero_attack,
+            AnimationClip::CompanionIdle(c)
+            | AnimationClip::CompanionWalk(c)
+            | AnimationClip::CompanionAction(c) => self.companion_asset(c),
             AnimationClip::MonsterIdle | AnimationClip::MonsterAttack => &self.monster,
             AnimationClip::SkillImpact => &self.skill_vfx,
         }
@@ -118,6 +137,9 @@ pub enum AnimationClip {
     HeroIdle,
     HeroWalk,
     HeroAttack,
+    CompanionIdle(Companion),
+    CompanionWalk(Companion),
+    CompanionAction(Companion),
     MonsterIdle,
     MonsterAttack,
     SkillImpact,
@@ -126,9 +148,9 @@ pub enum AnimationClip {
 impl AnimationClip {
     fn first_frame(self) -> usize {
         match self {
-            Self::HeroIdle | Self::MonsterIdle | Self::SkillImpact => 0,
-            Self::HeroWalk => 8,
-            Self::HeroAttack | Self::MonsterAttack => 16,
+            Self::HeroIdle | Self::CompanionIdle(_) | Self::MonsterIdle | Self::SkillImpact => 0,
+            Self::HeroWalk | Self::CompanionWalk(_) => 8,
+            Self::HeroAttack | Self::CompanionAction(_) | Self::MonsterAttack => 16,
         }
     }
 
@@ -137,6 +159,9 @@ impl AnimationClip {
             Self::HeroIdle
             | Self::HeroWalk
             | Self::HeroAttack
+            | Self::CompanionIdle(_)
+            | Self::CompanionWalk(_)
+            | Self::CompanionAction(_)
             | Self::MonsterIdle
             | Self::MonsterAttack => 8,
             Self::SkillImpact => 4,
@@ -145,8 +170,12 @@ impl AnimationClip {
 
     fn fps(self) -> f32 {
         match self {
-            Self::HeroIdle | Self::MonsterIdle => 6.0,
-            Self::HeroWalk | Self::HeroAttack | Self::MonsterAttack => 12.0,
+            Self::HeroIdle | Self::CompanionIdle(_) | Self::MonsterIdle => 6.0,
+            Self::HeroWalk
+            | Self::HeroAttack
+            | Self::CompanionWalk(_)
+            | Self::CompanionAction(_)
+            | Self::MonsterAttack => 12.0,
             Self::SkillImpact => 14.0,
         }
     }
@@ -263,7 +292,9 @@ pub fn set_clip(
     animation.elapsed = 0.0;
     animation.repeat = !matches!(
         clip,
-        AnimationClip::HeroAttack | AnimationClip::MonsterAttack
+        AnimationClip::HeroAttack
+            | AnimationClip::CompanionAction(_)
+            | AnimationClip::MonsterAttack
     );
     sprite.image = asset.image.clone();
     sprite.texture_atlas = Some(TextureAtlas {

@@ -18,7 +18,7 @@ use bevy::sprite::Text2dShadow;
 use super::super::animation::{self, AnimationAssets, AnimationClip, SpriteAnimation};
 use super::super::battle::{EncounterZone, PendingEncounter};
 use super::super::core::{GameFont, Intent, MAP_H, MAP_W, PlayerStats, Rng, TILE, tile_to_world};
-use super::super::cutout::{COMPANION_OVERWORLD_SIZE, HERO_OVERWORLD_SIZE, companion_cutout_path};
+use super::super::cutout::{COMPANION_OVERWORLD_SIZE, HERO_OVERWORLD_SIZE};
 use super::super::explore::{
     ExploreAssets, MapData, MapKind, TerrainMaterial, Tile, spawn_terrain_map,
 };
@@ -2707,86 +2707,113 @@ pub fn animate_hero(
     }
 }
 
-fn run_companion_tint(companion: Companion, pulse: f32) -> Color {
-    match companion {
-        Companion::Linger => Color::srgba(0.93, 0.92 + pulse * 0.03, 0.96, 1.0),
-        Companion::SwordSister => Color::srgba(0.96, 0.90 + pulse * 0.04, 0.86 + pulse * 0.03, 1.0),
-        Companion::SpiritWitch => Color::srgba(0.90 + pulse * 0.03, 0.96, 0.92 + pulse * 0.03, 1.0),
+fn run_companion_tint(companion: Companion, rainy_night: bool, pulse: f32) -> Color {
+    if rainy_night {
+        // Harmonize robes with cool wet night stone & lantern ambience so pale cloth never glows.
+        match companion {
+            Companion::Linger => Color::srgba(0.84, 0.87 + pulse * 0.02, 0.93, 1.0),
+            Companion::SwordSister => Color::srgba(0.88, 0.85 + pulse * 0.02, 0.89, 1.0),
+            Companion::SpiritWitch => Color::srgba(0.83, 0.89 + pulse * 0.02, 0.92, 1.0),
+        }
+    } else {
+        match companion {
+            Companion::Linger => Color::srgba(0.95, 0.95 + pulse * 0.02, 0.97, 1.0),
+            Companion::SwordSister => Color::srgba(0.97, 0.94 + pulse * 0.02, 0.92, 1.0),
+            Companion::SpiritWitch => Color::srgba(0.93, 0.96 + pulse * 0.02, 0.95, 1.0),
+        }
     }
 }
 
 fn is_dry_follower_tile(scene: &RunSceneState, col: i32, row: i32) -> bool {
     if col < 0 || row < 0 || col >= MAP_W || row >= MAP_H {
-        return true;
+        return false;
     }
     let Some(tile_row) = scene.tiles.get(row as usize) else {
-        return true;
+        return false;
     };
     let Some(&tile) = tile_row.get(col as usize) else {
-        return true;
+        return false;
     };
     matches!(tile, Tile::Path | Tile::Grass | Tile::Bridge | Tile::Portal)
 }
 
-fn run_follower_position(scene: &RunSceneState, slot: usize, moving: bool, phase: f32) -> Vec3 {
-    let base = tile_to_world(scene.col, scene.row);
+#[derive(Default)]
+pub struct RunFollowerTrail {
+    stage_key: Option<(usize, usize, MapKind)>,
+    last_hero: (i32, i32),
+    history: Vec<(i32, i32)>,
+}
+
+fn seed_follower_trail(scene: &RunSceneState) -> Vec<(i32, i32)> {
     let back_dc = if scene.facing_left { 1 } else { -1 };
     let candidates = [
         (back_dc, 0),
-        (0, 1),
-        (0, -1),
-        (-back_dc, 0),
-        (back_dc, 1),
         (back_dc, -1),
+        (0, -1),
+        (back_dc, 1),
+        (0, 1),
+        (-back_dc, 0),
     ];
-    let mut chosen = candidates[0];
-    let mut matched = 0usize;
+    let mut out = Vec::with_capacity(4);
     for &(dc, dr) in &candidates {
-        if is_dry_follower_tile(scene, scene.col + dc, scene.row + dr) {
-            chosen = (dc, dr);
-            if matched == slot {
+        let c = scene.col + dc;
+        let r = scene.row + dr;
+        if is_dry_follower_tile(scene, c, r) {
+            out.push((c, r));
+            if out.len() >= 3 {
                 break;
             }
-            matched += 1;
         }
     }
-    let slot_f = slot as f32;
-    let stride = if moving {
-        (phase * 8.4 + slot_f * 0.9).sin()
-    } else {
-        (phase * 2.1 + slot_f * 0.7).sin() * 0.25
-    };
-    let anchor_x = if chosen.0 != 0 {
-        chosen.0 as f32 * (28.0 + slot_f * 14.0)
-    } else {
-        back_dc as f32 * (12.0 + slot_f * 8.0)
-    };
-    let anchor_y = if chosen.1 != 0 {
-        -chosen.1 as f32 * (24.0 + slot_f * 12.0)
-    } else {
-        -10.0 - slot_f * 14.0
-    };
-    Vec3::new(
-        base.x + anchor_x + stride * 2.4,
-        base.y + anchor_y + stride.abs() * 1.8,
-        if anchor_y > 0.0 {
-            9.6 - slot_f * 0.04
-        } else {
-            9.0 - slot_f * 0.05
-        },
-    )
+    if out.is_empty() {
+        out.push(((scene.col + back_dc).clamp(0, MAP_W - 1), scene.row));
+    }
+    out
 }
 
+fn follower_trail_target(trail: &RunFollowerTrail, scene: &RunSceneState, slot: usize) -> Vec2 {
+    let tile = trail.history.get(slot).copied().unwrap_or_else(|| {
+        trail
+            .history
+            .last()
+            .copied()
+            .unwrap_or((scene.col, scene.row))
+    });
+    let world = tile_to_world(tile.0, tile.1);
+    let slot_f = slot as f32;
+    Vec2::new(world.x - slot_f * 4.0, world.y - 2.0 - slot_f * 3.0)
+}
+
+fn follower_depth_z(follower_y: f32, hero_y: f32, slot: usize) -> f32 {
+    let slot_f = slot as f32;
+    if follower_y > hero_y + 2.0 {
+        9.82 - slot_f * 0.03
+    } else {
+        10.18 - slot_f * 0.03
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_run_party_followers(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    anims: Res<AnimationAssets>,
     time: Res<Time>,
     run: Option<Res<RunState>>,
     scene: Option<Res<RunSceneState>>,
-    mut followers: Query<(Entity, &RunPartyFollower, &mut Transform, &mut Sprite)>,
+    mut trail: Local<RunFollowerTrail>,
+    mut followers: Query<(
+        Entity,
+        &RunPartyFollower,
+        &mut Transform,
+        &mut Sprite,
+        &mut SpriteAnimation,
+        Option<&mut MotionState2d>,
+    )>,
 ) {
     let (Some(run), Some(scene)) = (run, scene) else {
-        for (entity, _, _, _) in &mut followers {
+        trail.stage_key = None;
+        for (entity, _, _, _, _, _) in &mut followers {
             commands.entity(entity).despawn();
         }
         return;
@@ -2795,12 +2822,42 @@ pub fn sync_run_party_followers(
         return;
     }
 
+    let key = (run.chapter, run.stage, scene.map);
+    let hero_tile = (scene.col, scene.row);
+    let manhattan_jump =
+        (hero_tile.0 - trail.last_hero.0).abs() + (hero_tile.1 - trail.last_hero.1).abs();
+    if trail.stage_key != Some(key) || trail.history.is_empty() || manhattan_jump > 2 {
+        trail.stage_key = Some(key);
+        trail.last_hero = hero_tile;
+        trail.history = seed_follower_trail(&scene);
+    } else if hero_tile != trail.last_hero {
+        let prev = trail.last_hero;
+        trail.last_hero = hero_tile;
+        trail.history.retain(|&t| t != hero_tile);
+        if trail.history.first().copied() != Some(prev) {
+            trail.history.insert(0, prev);
+        }
+        trail.history.truncate(4);
+        if trail.history.len() < 3 {
+            for t in seed_follower_trail(&scene) {
+                if !trail.history.contains(&t) && t != hero_tile {
+                    trail.history.push(t);
+                }
+            }
+        }
+    }
+
     let desired = run.party_companions();
-    let moving = scene.cooldown > 0.01;
+    let rainy_night = stage_has_rain(run.chapter, run.stage, scene.map);
+    let dt = time.delta_secs();
     let phase = time.elapsed_secs();
+    let hero_world = tile_to_world(scene.col, scene.row);
+    let step = (TILE / 0.145) * dt;
     let mut present = vec![false; desired.len()];
 
-    for (entity, follower, mut transform, mut sprite) in &mut followers {
+    for (entity, follower, mut transform, mut sprite, mut animation, mut motion_state) in
+        &mut followers
+    {
         let Some(slot) = desired
             .iter()
             .position(|companion| *companion == follower.companion)
@@ -2810,39 +2867,89 @@ pub fn sync_run_party_followers(
         };
 
         present[slot] = true;
-        let pos = run_follower_position(&scene, slot, moving, phase);
-        let sway = (phase * 3.0 + slot as f32 * 0.8).sin();
-        transform.translation = pos;
-        transform.rotation = Quat::from_rotation_z(sway * if moving { 0.045 } else { 0.020 });
-        transform.scale = Vec3::new(1.0 - sway.abs() * 0.015, 1.0 + sway.abs() * 0.018, 1.0);
-        sprite.flip_x = scene.facing_left;
-        sprite.color = run_companion_tint(follower.companion, sway.abs());
+        let target = follower_trail_target(&trail, &scene, slot);
+        let current = transform.translation.truncate();
+        let delta = target - current;
+        let dist = delta.length();
+        let gliding = dist > 1.2 || scene.cooldown > 0.02;
+        let move_dir = if dist > 0.5 {
+            delta.normalize_or_zero()
+        } else if scene.facing_left {
+            -Vec2::X
+        } else {
+            Vec2::X
+        };
+
+        let next_xy = if dist > step {
+            current + delta.normalize_or_zero() * step
+        } else {
+            target
+        };
+        transform.translation.x = next_xy.x;
+        transform.translation.y = next_xy.y;
+        transform.translation.z = follower_depth_z(next_xy.y, hero_world.y, slot);
+
+        if gliding {
+            animation::set_clip(
+                &anims,
+                &mut sprite,
+                &mut animation,
+                AnimationClip::CompanionWalk(follower.companion),
+            );
+        } else {
+            animation::set_clip(
+                &anims,
+                &mut sprite,
+                &mut animation,
+                AnimationClip::CompanionIdle(follower.companion),
+            );
+        }
+
+        if delta.x.abs() > 1.5 {
+            sprite.flip_x = delta.x < 0.0;
+        } else if !gliding {
+            sprite.flip_x = scene.facing_left;
+        }
+
+        if let Some(ms) = motion_state.as_deref_mut() {
+            let pose = ms.step_locomotion(gliding, move_dir, dt);
+            transform.rotation = Quat::from_rotation_z(pose.rotation * 0.55);
+            transform.scale = Vec3::new(pose.scale.x, pose.scale.y, 1.0);
+        }
+
+        let sway = (phase * 2.4 + slot as f32 * 0.8).sin();
+        sprite.color = run_companion_tint(follower.companion, rainy_night, sway.abs());
     }
 
     for (slot, companion) in desired.iter().copied().enumerate() {
         if present.get(slot).copied().unwrap_or(false) {
             continue;
         }
+        let target = follower_trail_target(&trail, &scene, slot);
+        let spawn_pos = Vec3::new(
+            target.x,
+            target.y,
+            follower_depth_z(target.y, hero_world.y, slot),
+        );
+        let clip = AnimationClip::CompanionIdle(companion);
+        let mut init_sprite = anims.sprite(clip, Vec2::splat(COMPANION_OVERWORLD_SIZE));
+        init_sprite.flip_x = scene.facing_left;
+        init_sprite.color = run_companion_tint(companion, rainy_night, 0.0);
         let follower = commands
             .spawn((
-                Sprite {
-                    image: asset_server.load(companion_cutout_path(companion)),
-                    custom_size: Some(Vec2::splat(COMPANION_OVERWORLD_SIZE)),
-                    ..default()
-                },
-                Transform::from_translation(run_follower_position(&scene, slot, moving, phase)),
+                init_sprite,
+                SpriteAnimation::new(clip),
+                MotionState2d::new(MotionId::IdleCalm, 1.0),
+                Transform::from_translation(spawn_pos),
+                RunPartyFollower { companion },
                 DespawnOnExit(AppState::RunScene),
             ))
             .id();
-        commands
-            .entity(follower)
-            .insert(RunPartyFollower { companion });
-        let position = run_follower_position(&scene, slot, moving, phase);
         let shadow = theme::contact_shadow(
             &mut commands,
             &asset_server,
-            Vec3::new(position.x, position.y - 25.0, 8.4),
-            44.0,
+            Vec3::new(spawn_pos.x, spawn_pos.y - 25.0, 8.4),
+            42.0,
             AppState::RunScene,
         );
         commands.entity(shadow).insert(theme::ShadowAnchor {

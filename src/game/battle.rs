@@ -14,7 +14,7 @@ use tactics::{EnemyStyle, StrikeKind, Tactics};
 
 use super::animation::{self, AnimationAssets, AnimationClip, AnimationSystems, SpriteAnimation};
 use super::core::{GameFont, Intent, PlayerStats, Rng};
-use super::cutout::{COMPANION_BATTLE_SIZE, companion_cutout_path};
+use super::cutout::COMPANION_BATTLE_SIZE;
 use super::lighting::{self, LightingAssets};
 use super::motion::{self, MotionId, MotionState2d};
 use super::quest::{
@@ -406,6 +406,16 @@ enum BattleCompanionKind {
     SpiritWitch,
 }
 
+impl BattleCompanionKind {
+    fn to_companion(self) -> Companion {
+        match self {
+            Self::Linger => Companion::Linger,
+            Self::SwordSister => Companion::SwordSister,
+            Self::SpiritWitch => Companion::SpiritWitch,
+        }
+    }
+}
+
 #[derive(Component)]
 struct BattleCompanion {
     kind: BattleCompanionKind,
@@ -565,31 +575,29 @@ const SPIRIT_WITCH_POS: Vec3 = Vec3::new(HERO_POS.x + 340.0, HERO_POS.y + 16.0, 
 
 fn spawn_battle_companion_sprite(
     commands: &mut Commands,
+    anims: &AnimationAssets,
     asset_server: &AssetServer,
     companion: Companion,
     position: Vec3,
 ) -> Entity {
-    let actor = commands
-        .spawn((
-            Sprite {
-                image: asset_server.load(companion_cutout_path(companion)),
-                custom_size: Some(Vec2::splat(COMPANION_BATTLE_SIZE)),
-                ..default()
-            },
-            Transform::from_translation(position),
-            DespawnOnExit(AppState::Battle),
-        ))
-        .id();
+    let actor = animation::spawn_animated_sprite(
+        commands,
+        anims,
+        AnimationClip::CompanionIdle(companion),
+        position,
+        Vec2::splat(COMPANION_BATTLE_SIZE),
+        AppState::Battle,
+    );
     let shadow = super::ui::contact_shadow(
         commands,
         asset_server,
-        Vec3::new(position.x, position.y - 66.0, 0.65),
-        82.0,
+        Vec3::new(position.x, position.y - 88.0, 0.65),
+        96.0,
         AppState::Battle,
     );
     commands.entity(shadow).insert(super::ui::ShadowAnchor {
         actor,
-        offset: Vec2::new(0.0, -66.0),
+        offset: Vec2::new(0.0, -88.0),
     });
     actor
 }
@@ -906,6 +914,7 @@ fn spawn_battle(
         );
         let companion = spawn_battle_companion_sprite(
             &mut commands,
+            &anims,
             &asset_server,
             Companion::Linger,
             LINGER_POS,
@@ -931,6 +940,7 @@ fn spawn_battle(
         );
         let companion = spawn_battle_companion_sprite(
             &mut commands,
+            &anims,
             &asset_server,
             Companion::SwordSister,
             SWORD_SISTER_POS,
@@ -956,6 +966,7 @@ fn spawn_battle(
         );
         let companion = spawn_battle_companion_sprite(
             &mut commands,
+            &anims,
             &asset_server,
             Companion::SpiritWitch,
             SPIRIT_WITCH_POS,
@@ -4691,6 +4702,7 @@ fn update_battle_animations(
             &mut BattleCompanion,
             &mut Transform,
             &mut Sprite,
+            &mut SpriteAnimation,
             Option<&mut MotionState2d>,
         ),
         (
@@ -4801,7 +4813,9 @@ fn update_battle_animations(
         sprite.color = motion::blend_pose_tint(base_color, m_pose.tint_flash);
     }
 
-    for (mut companion, mut transform, mut sprite, mut motion_state) in &mut companions {
+    for (mut companion, mut transform, mut sprite, mut animation, mut motion_state) in
+        &mut companions
+    {
         companion.age += battle_dt;
         let visual_phase = if (state.phase == Phase::EnemyActing && !state.enemy_attacked)
             || (state.phase == Phase::PlayerActing && state.tactics.last_hit.damage == 0)
@@ -4823,14 +4837,21 @@ fn update_battle_animations(
             motion_timer,
             companion.age,
         );
+        let desired_motion =
+            select_companion_motion(companion.kind, visual_phase, state.player_action);
+        let c_id = companion.kind.to_companion();
+        let desired_clip = if desired_motion != MotionId::IdleCombat {
+            AnimationClip::CompanionAction(c_id)
+        } else {
+            AnimationClip::CompanionIdle(c_id)
+        };
+        animation::set_clip(&anims, &mut sprite, &mut animation, desired_clip);
         let m_pose = if let Some(ms) = motion_state.as_deref_mut() {
-            let desired =
-                select_companion_motion(companion.kind, visual_phase, state.player_action);
             ms.set_base(MotionId::IdleCombat);
-            if desired.meta().looping {
-                ms.force(desired);
+            if desired_motion.meta().looping {
+                ms.force(desired_motion);
             } else {
-                ms.request(desired);
+                ms.request(desired_motion);
             }
             ms.advance(battle_dt)
         } else {

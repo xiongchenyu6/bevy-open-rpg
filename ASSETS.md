@@ -37,7 +37,7 @@ and creature details.
 | Map props | 8 | `assets/props/ai_*.png` |
 | Tiles | 29 | `assets/tiles/*.png` and `assets/tiles/ai_*.png` |
 | Effects | 6 | Orb/impact sheet plus contact shadow, two engraved rings and faceted shard |
-| Actor sheets | 3 | `hero-motion.png`, `water-serpent-motion.png`, `monster-actions-sheet.png` |
+| Actor sheets | 6 | `hero-motion.png`, `linger-motion.png`, `yueheng-motion.png`, `nanyao-motion.png`, `water-serpent-motion.png`, `monster-actions-sheet.png` |
 
 Late-story NPCs currently added through imagegen:
 `ai_plague_elder`, `ai_shrine_keeper`, `ai_capital_envoy`,
@@ -52,11 +52,15 @@ The three run-party cutouts are `ai_linger_companion`, `ai_sword_sister`, and
 - `src/game/explore.rs` loads generated tiles, props, NPC cutouts, lighting, and
   fog-visible map content across the chapter maps. Main quest NPCs from Plague
   Village onward use distinct generated cutouts instead of generic paperdoll
-  reuse. The three companions also use their dedicated cutouts in legacy and
-  run-mode exploration while retaining sway, facing, trail, and follow motion.
+  reuse. Party companions render through unified 4-head anime cel-shaded 24-frame
+  motion atlases (`linger-motion.png`, `yueheng-motion.png`, `nanyao-motion.png`)
+  with idle/walk locomotion, breadcrumb trail following, and rainy-night ambient
+  tinting, while retaining matching 512×512 cutouts (`ai_linger_companion`,
+  `ai_sword_sister`, `ai_nanyao_companion`) for dialogue portraits and NPC spots.
 - `src/game/battle.rs` uses generated creature cutouts as the primary enemy
   bodies, gives all seven bosses dedicated generated bodies, renders the three
-  companion cutouts with their battle motion, and selects eight coherent painted perspective arenas by encounter zone.
+  companions via their animated 4-head motion atlases (`Idle` + `Action` clips),
+  and selects eight coherent painted perspective arenas by encounter zone.
   The opening water serpent uses its own motion atlas through
   `battle/enemy_animation.rs`; other enemy cutouts retain their identities.
 - `src/game/quest.rs` drives the first quest chain through generated and

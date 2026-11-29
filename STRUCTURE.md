@@ -101,7 +101,7 @@ flows — the presence of the `RunState` resource marks a roguelike battle.
   the current authored route beat/place/objective,
   one-shot `open_journey_intro` route dialogue after chapter cards close,
   automatic route progress and nearby interaction hints in the HUD,
-  `sync_run_party_followers` dedicated generated companion cutouts that appear by route progress,
+  `sync_run_party_followers` animated 4-head anime companion sprites (`linger-motion.png`, `yueheng-motion.png`, `nanyao-motion.png`) with smooth breadcrumb-trail locomotion, Y-sorted depth, and rainy-night ambient tinting,
   界门 spirit-gate sprite over the portal (boss gates reuse it violet-tinted), fill lights, HUD, and rebuilds losslessly after battles
   (`RunSceneState` persists). `run_scene_movement`: grid movement, marker
   Space/Enter beside a marker fires its payload (battle → `AppState::Battle`;

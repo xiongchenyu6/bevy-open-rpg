@@ -7,21 +7,22 @@ from PIL import Image
 
 root = Path(__file__).resolve().parents[1] / 'assets'
 report = []
-hero = Image.open(root / 'actors/hero-motion.png').convert('RGBA')
-assert hero.size == (1024, 1536), hero.size
-frame_digests = []
-for index in range(24):
-    col, row = index % 4, index // 4
-    frame = hero.crop((col * 256, row * 256, (col + 1) * 256, (row + 1) * 256))
-    alpha = frame.getchannel('A')
-    hist = alpha.histogram()
-    coverage = sum(hist[32:]) / (256 * 256)
-    assert .08 < coverage < .78, (index, coverage)
-    assert hist[0] > 5000, f'frame {index} has no transparent surround'
-    frame_digests.append(hash(frame.tobytes()))
-for start, action in [(0, 'idle'), (8, 'walk'), (16, 'attack')]:
-    assert len(set(frame_digests[start:start + 8])) == 8, f'duplicate {action} frames'
-    report.append(f'{action}: 8 distinct nonblank transparent frames')
+for actor_name in ['hero-motion.png', 'linger-motion.png', 'yueheng-motion.png', 'nanyao-motion.png']:
+    sheet = Image.open(root / f'actors/{actor_name}').convert('RGBA')
+    assert sheet.size == (1024, 1536), (actor_name, sheet.size)
+    frame_digests = []
+    for index in range(24):
+        col, row = index % 4, index // 4
+        frame = sheet.crop((col * 256, row * 256, (col + 1) * 256, (row + 1) * 256))
+        alpha = frame.getchannel('A')
+        hist = alpha.histogram()
+        coverage = sum(hist[32:]) / (256 * 256)
+        assert .08 < coverage < .78, (actor_name, index, coverage)
+        assert hist[0] > 5000, f'{actor_name} frame {index} has no transparent surround'
+        frame_digests.append(hashlib.sha256(frame.tobytes()).hexdigest())
+    for start, action in [(0, 'idle'), (8, 'walk'), (16, 'attack')]:
+        assert len(set(frame_digests[start:start + 8])) == 8, f'{actor_name} duplicate {action} frames'
+    report.append(f'{actor_name}: 24 distinct nonblank transparent frames (idle/walk/action)')
 enemy_contract = (root.parent / 'src/game/battle/enemy_animation.rs').read_text()
 cell = int(re.search(r'const CELL_SIZE: u32 = (\d+);', enemy_contract).group(1))
 serpent = Image.open(root / 'actors/water-serpent-motion.png').convert('RGBA')
