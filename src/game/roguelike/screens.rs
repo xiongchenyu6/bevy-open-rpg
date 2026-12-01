@@ -18,10 +18,10 @@ use crate::game::state::AppState;
 pub struct TitleUi;
 
 #[derive(Component)]
-pub(super) struct StartButton;
+pub struct StartButton;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
-pub(super) struct TitleButtonSlot(usize);
+pub struct TitleButtonSlot(usize);
 
 #[derive(Resource, Default)]
 pub struct TitleMenuState {
@@ -108,7 +108,7 @@ pub fn spawn_title(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::FlexEnd,
                 row_gap: Val::Px(14.0),
-                padding: UiRect::bottom(Val::Px(46.0)),
+                padding: UiRect::bottom(Val::Px(38.0)),
                 ..default()
             },
         ))
@@ -117,36 +117,74 @@ pub fn spawn_title(
                 .spawn((theme::panel(Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(14.0),
-                    padding: UiRect::axes(Val::Px(46.0), Val::Px(22.0)),
+                    row_gap: Val::Px(12.0),
+                    padding: UiRect::axes(Val::Px(52.0), Val::Px(24.0)),
                     ..default()
                 }),))
                 .with_children(|panel| {
+                    // Eyebrow plaque (pure UI — zero extra asset load on Title!)
+                    panel
+                        .spawn(theme::pill_box(
+                            14.0,
+                            3.5,
+                            Color::srgba(0.14, 0.12, 0.08, 0.92),
+                            theme::GOLD,
+                        ))
+                        .with_children(|pill| {
+                            pill.spawn((
+                                Text::new("仙 剑 奇 侠 · 水 墨 轮 回 录"),
+                                font.text_font(13.5),
+                                TextColor(theme::GOLD_BRIGHT),
+                            ));
+                        });
+
                     panel.spawn((
                         Text::new("御剑行 · 轮回"),
-                        font.text_font(64.0),
-                        TextColor(Color::srgb(0.97, 0.88, 0.62)),
+                        font.text_font(60.0),
+                        TextColor(theme::GOLD_BRIGHT),
                     ));
                     panel.spawn((
-                        Text::new("仙侠肉鸽 · 一局一世 · 随机路途 · 剧情织缘"),
-                        font.text_font(22.0),
-                        TextColor(theme::MUTED),
+                        Text::new("一局一世 · 七卷山河 · 仙术法宝 · 红尘织缘"),
+                        font.text_font(19.5),
+                        TextColor(theme::TEXT),
                     ));
+                    panel.spawn(theme::divider());
+
                     if let Some(badge) = saved_badge {
-                        panel.spawn((
-                            Text::new(format!("检测到未竟轮回：{badge}")),
-                            font.text_font(17.0),
-                            TextColor(Color::srgb(0.84, 0.91, 0.98)),
-                        ));
+                        panel
+                            .spawn(theme::card_box(
+                                Node {
+                                    padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(8.0),
+                                    border: UiRect::new(
+                                        Val::Px(3.5),
+                                        Val::Px(1.0),
+                                        Val::Px(1.0),
+                                        Val::Px(1.0),
+                                    ),
+                                    ..default()
+                                },
+                                theme::CARD_BG,
+                                theme::JADE,
+                            ))
+                            .with_children(|save_box| {
+                                save_box.spawn((
+                                    Text::new(format!("◆ 未竟轮回存档：{badge}")),
+                                    font.text_font(16.0),
+                                    TextColor(theme::JADE),
+                                ));
+                            });
                         panel
                             .spawn(Node {
                                 flex_direction: FlexDirection::Row,
                                 column_gap: Val::Px(18.0),
                                 align_items: AlignItems::Center,
+                                margin: UiRect::top(Val::Px(2.0)),
                                 ..default()
                             })
                             .with_children(|row| {
-                                for (idx, label) in [(0usize, "继续轮回"), (1usize, "踏入新世")]
+                                for (idx, label) in [(0usize, "◆ 继续轮回"), (1usize, "◇ 踏入新世")]
                                 {
                                     let active = idx == 0;
                                     row.spawn((
@@ -154,19 +192,19 @@ pub fn spawn_title(
                                         StartButton,
                                         TitleButtonSlot(idx),
                                         Node {
-                                            padding: UiRect::axes(Val::Px(28.0), Val::Px(12.0)),
+                                            padding: UiRect::axes(Val::Px(30.0), Val::Px(12.0)),
                                             border: UiRect::all(Val::Px(if active {
                                                 2.0
                                             } else {
-                                                1.0
+                                                1.5
                                             })),
-                                            border_radius: BorderRadius::all(Val::Px(7.0)),
+                                            border_radius: BorderRadius::all(Val::Px(9.0)),
                                             ..default()
                                         },
                                         BackgroundColor(if active {
-                                            Color::srgb(0.17, 0.19, 0.16)
+                                            theme::CARD_ACTIVE
                                         } else {
-                                            theme::SURFACE
+                                            theme::CARD_BG
                                         }),
                                         BorderColor::all(if active {
                                             theme::GOLD
@@ -177,9 +215,9 @@ pub fn spawn_title(
                                     .with_children(|button| {
                                         button.spawn((
                                             Text::new(label),
-                                            font.text_font(24.0),
+                                            font.text_font(23.0),
                                             TextColor(if active {
-                                                theme::GOLD
+                                                theme::GOLD_BRIGHT
                                             } else {
                                                 theme::TEXT
                                             }),
@@ -189,34 +227,37 @@ pub fn spawn_title(
                             });
                     } else {
                         panel.spawn((
-                            Text::new("没有练级,只有抉择:法宝、奇遇与誓言,决定这一世的结局。"),
-                            font.text_font(18.0),
-                            TextColor(Color::srgba(0.82, 0.87, 0.95, 0.8)),
+                            Text::new(
+                                "没有枯燥练级，唯有临阵破势、奇遇抉择与同行誓约，书写此世终局。",
+                            ),
+                            font.text_font(16.5),
+                            TextColor(theme::MUTED),
                         ));
                         panel
                             .spawn((
                                 Button,
                                 StartButton,
                                 Node {
-                                    padding: UiRect::axes(Val::Px(30.0), Val::Px(12.0)),
-                                    border: UiRect::all(Val::Px(1.0)),
-                                    border_radius: BorderRadius::all(Val::Px(7.0)),
+                                    padding: UiRect::axes(Val::Px(38.0), Val::Px(13.0)),
+                                    border: UiRect::all(Val::Px(2.0)),
+                                    border_radius: BorderRadius::all(Val::Px(9.0)),
+                                    margin: UiRect::top(Val::Px(2.0)),
                                     ..default()
                                 },
-                                BackgroundColor(theme::SURFACE),
-                                BorderColor::all(theme::EDGE),
+                                BackgroundColor(theme::CARD_ACTIVE),
+                                BorderColor::all(theme::GOLD),
                             ))
                             .with_children(|button| {
                                 button.spawn((
-                                    Text::new("踏入轮回"),
-                                    font.text_font(26.0),
-                                    TextColor(theme::GOLD),
+                                    Text::new("◆ 踏入轮回"),
+                                    font.text_font(25.0),
+                                    TextColor(theme::GOLD_BRIGHT),
                                 ));
                             });
                     }
                     panel.spawn((
-                        Text::new("WASD / 方向键移动 · 空格 / 回车交互 · Esc 行囊"),
-                        font.text_font(15.0),
+                        Text::new("WASD / 方向键移动 · 空格 / 回车确认 · Esc 行囊修行录"),
+                        font.text_font(14.0),
                         TextColor(theme::MUTED),
                     ));
                 });
@@ -360,32 +401,91 @@ pub enum RewardOption {
 }
 
 impl RewardOption {
-    fn label(&self) -> String {
+    fn visual_card_parts(&self) -> (&'static str, String, String, String, String, Color) {
         match self {
             RewardOption::Relic(r) => {
-                format!("〔{}〕法宝【{}】——{}", r.grade().name(), r.name(), r.desc())
+                let d = r.desc();
+                let icon = if d.contains("攻") || d.contains("伤") || d.contains("剑") {
+                    "ui/icons/atk_sword.png"
+                } else if d.contains("伤害 -") || d.contains("复活") {
+                    "ui/icons/def_shield.png"
+                } else if d.contains("钱财") {
+                    "ui/icons/coin.png"
+                } else if d.contains("情缘") {
+                    "ui/icons/qingyuan.png"
+                } else if d.contains("道心") {
+                    "ui/icons/daoxin.png"
+                } else {
+                    "ui/icons/relic.png"
+                };
+                (
+                    icon,
+                    format!("{} · 法宝", r.grade().name()),
+                    format!("【{}】", r.name()),
+                    r.desc().to_string(),
+                    "常驻护身奇珍".to_string(),
+                    r.grade().color(),
+                )
             }
-            RewardOption::Hex(h) => format!(
-                "〔{}〕妖纹【{}】——{}",
-                h.grade().name(),
-                h.name(),
-                h.desc().replace(" ◇", "\n◇")
+            RewardOption::Hex(h) => (
+                "ui/icons/hex.png",
+                format!("{} · 妖纹", h.grade().name()),
+                format!("【{}】", h.name()),
+                h.desc().replace(" ◇", "\n◇"),
+                "双刃命纹 · 塑造流派".to_string(),
+                theme::VIOLET,
             ),
             RewardOption::Skill(id) => {
                 let def = super::skill::skill(*id);
-                format!(
-                    "〔{}〕仙术「{}」——{}\n消耗灵力 {}",
-                    def.grade.name(),
-                    def.name(),
-                    def.desc(),
-                    def.cost
+                (
+                    theme::element_icon_path(def.element),
+                    format!("{} · 仙术", def.grade.name()),
+                    format!("「{}」", def.name()),
+                    def.desc().to_string(),
+                    format!("消耗灵力 {}", def.cost),
+                    def.grade.color(),
                 )
             }
-            RewardOption::HealHalf => "疗伤调息——回复五成气血".to_string(),
-            RewardOption::MaxHp(n) => format!("淬体丹——气血上限 +{n}"),
-            RewardOption::Atk(n) => format!("砺剑石——攻击 +{n}"),
-            RewardOption::Potions(n) => format!("行囊补给——药水 ×{n}"),
-            RewardOption::Gold(n) => format!("妖丹换钱——铜钱 +{n} 文"),
+            RewardOption::HealHalf => (
+                "ui/icons/health.png",
+                "调息 · 恢复".to_string(),
+                "疗伤调息".to_string(),
+                "立即回复五成最大气血，稳住伤势。".to_string(),
+                "即时恢复 50% 气血".to_string(),
+                theme::JADE,
+            ),
+            RewardOption::MaxHp(n) => (
+                "ui/icons/health.png",
+                "灵丹 · 固本".to_string(),
+                "淬体金丹".to_string(),
+                format!("气血上限永久 +{n}，并同步恢复等量气血。"),
+                format!("气血上限 +{n}"),
+                Color::srgb(0.96, 0.58, 0.56),
+            ),
+            RewardOption::Atk(n) => (
+                "ui/icons/atk_sword.png",
+                "奇石 · 淬剑".to_string(),
+                "太白砺剑石".to_string(),
+                format!("打磨剑锋，攻击力永久 +{n}。"),
+                format!("剑术攻击 +{n}"),
+                theme::GOLD_BRIGHT,
+            ),
+            RewardOption::Potions(n) => (
+                "ui/icons/item.png",
+                "丹药 · 补给".to_string(),
+                "金创灵药".to_string(),
+                format!("收入随身行囊，获得疗伤药水 ×{n}。"),
+                format!("药水 +{}", n),
+                theme::JADE,
+            ),
+            RewardOption::Gold(n) => (
+                "ui/icons/coin.png",
+                "战利 · 盘缠".to_string(),
+                "妖丹折银".to_string(),
+                format!("炼化妖物晶核，换取盘缠铜钱 +{n} 文。"),
+                format!("铜钱 +{n} 文"),
+                theme::GOLD_BRIGHT,
+            ),
         }
     }
 }
@@ -514,103 +614,176 @@ pub fn spawn_reward(
         ))
         .with_children(|root| {
             root.spawn(theme::panel(Node {
-                width: Val::Percent(84.0),
-                max_width: Val::Px(1080.0),
-                padding: UiRect::all(Val::Px(28.0)),
+                width: Val::Percent(86.0),
+                max_width: Val::Px(1100.0),
+                padding: UiRect::axes(Val::Px(30.0), Val::Px(24.0)),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(22.0),
+                row_gap: Val::Px(18.0),
                 ..default()
             }))
             .with_children(|p| {
                 let title = match run.current_fight {
-                    Some(FightRank::Boss) => "章末大胜",
-                    Some(FightRank::Elite) => "力克精英",
-                    _ => "小胜一场",
+                    Some(FightRank::Boss) => "章末大捷 · 破阵封魔",
+                    Some(FightRank::Elite) => "力克强敌 · 斩获奇珍",
+                    _ => "剑定风波 · 战后择宝",
                 };
-                p.spawn((
-                    Text::new(title),
-                    font.text_font(34.0),
-                    TextColor(theme::GOLD),
-                ));
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(10.0),
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    hdr.spawn((
+                        ImageNode::new(asset_server.load("ui/icons/seal.png")),
+                        Node {
+                            width: Val::Px(32.0),
+                            height: Val::Px(32.0),
+                            ..default()
+                        },
+                    ));
+                    hdr.spawn((
+                        Text::new(title),
+                        font.text_font(32.0),
+                        TextColor(theme::GOLD_BRIGHT),
+                    ));
+                });
                 if matches!(run.current_fight, Some(FightRank::Boss)) {
                     let clear = run.chapter_clear_reward();
-                    p.spawn((
-                        Text::new(format!(
-                            "章印 · {}\n{}\n境界突破：气血 +{} · 灵力 +{} · 攻击 +{} · 防御 +{}\n仙术修习：第四至七章的效力加成依次为 +2、+4、+8、+12。",
-                            clear.seal, clear.line, clear.hp, clear.mp, clear.atk, clear.def
-                        )),
-                        font.text_font(17.0),
-                        TextColor(theme::TEXT),
-                    ));
+                    p.spawn(theme::card_box(
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(4.0),
+                            border: UiRect::all(Val::Px(1.5)),
+                            ..default()
+                        },
+                        theme::CARD_BG,
+                        theme::GOLD,
+                    ))
+                    .with_children(|b| {
+                        b.spawn((
+                            Text::new(format!("◆ 获赐章印【{}】 · {}", clear.seal, clear.line)),
+                            font.text_font(16.5),
+                            TextColor(theme::GOLD_BRIGHT),
+                        ));
+                        b.spawn((
+                            Text::new(format!(
+                                "境界突破：气血 +{} · 灵力 +{} · 攻击 +{} · 防御 +{}",
+                                clear.hp, clear.mp, clear.atk, clear.def
+                            )),
+                            font.text_font(15.0),
+                            TextColor(theme::JADE),
+                        ));
+                    });
                 }
                 p.spawn((
-                    Text::new("择一带上，继续此世旅途"),
-                    font.text_font(17.0),
+                    Text::new("三件仙缘机缘已现，择一收入行囊继续前行"),
+                    font.text_font(15.5),
                     TextColor(theme::MUTED),
                 ));
                 p.spawn(Node {
                     width: Val::Percent(100.0),
-                    column_gap: Val::Px(16.0),
+                    column_gap: Val::Px(18.0),
                     ..default()
                 })
                 .with_children(|row| {
                     for (index, option) in choices.options.iter().enumerate() {
-                        let icon = match option {
-                            RewardOption::Relic(r) => {
-                                let d = r.desc();
-                                if d.contains("攻") || d.contains("伤") || d.contains("剑") {
-                                    "attack"
-                                } else if d.contains("防") || d.contains("减伤") || d.contains("护") {
-                                    "guard"
-                                } else {
-                                    "story"
-                                }
-                            }
-                            RewardOption::Hex(_) => "event",
-                            RewardOption::Skill(_) => "spell",
-                            RewardOption::Atk(_) => "attack",
-                            RewardOption::Gold(_) => "market",
-                            _ => "item",
-                        };
+                        let (icon_path, tag_str, item_title, body_desc, foot_pill, accent) =
+                            option.visual_card_parts();
+                        let active = index == choices.selected;
                         row.spawn((
                             Button,
                             RewardCard(index),
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
-                                min_height: Val::Px(240.0),
-                                padding: UiRect::all(Val::Px(22.0)),
+                                min_height: Val::Px(286.0),
+                                padding: UiRect::axes(Val::Px(20.0), Val::Px(18.0)),
                                 flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(18.0),
-                                border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::all(Val::Px(8.0)),
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::SpaceBetween,
+                                row_gap: Val::Px(10.0),
+                                border: UiRect::all(Val::Px(2.0)),
+                                border_radius: BorderRadius::all(Val::Px(12.0)),
                                 ..default()
                             },
-                            BackgroundColor(theme::SURFACE),
-                            BorderColor::all(theme::EDGE),
+                            BackgroundColor(if active {
+                                theme::CARD_ACTIVE
+                            } else {
+                                theme::CARD_BG
+                            }),
+                            BorderColor::all(if active {
+                                theme::GOLD
+                            } else {
+                                accent.with_alpha(0.55)
+                            }),
                         ))
                         .with_children(|card| {
+                            // Top rarity + category pill
+                            card.spawn(theme::pill_box(
+                                11.0,
+                                3.0,
+                                Color::srgba(0.05, 0.08, 0.11, 0.95),
+                                accent,
+                            ))
+                            .with_children(|pill| {
+                                pill.spawn((
+                                    Text::new(tag_str),
+                                    font.text_font(12.5),
+                                    TextColor(accent),
+                                ));
+                            });
+
+                            // Centered 60x60 Elemental / Relic Medallion
                             card.spawn((
-                                ImageNode::new(asset_server.load(format!("ui/icons/{icon}.png"))),
+                                ImageNode::new(asset_server.load(icon_path)),
                                 Node {
-                                    width: Val::Px(48.0),
-                                    height: Val::Px(48.0),
+                                    width: Val::Px(60.0),
+                                    height: Val::Px(60.0),
                                     ..default()
                                 },
                             ));
+
+                            // Bold centered item title
                             card.spawn((
                                 RewardCardText(index),
-                                Text::new(option.label().replace("——", "\n\n")),
-                                font.text_font(18.0),
+                                Text::new(item_title),
+                                font.text_font(20.5),
+                                TextColor(accent),
+                            ));
+
+                            card.spawn(theme::divider());
+
+                            // Effect description
+                            card.spawn((
+                                Text::new(body_desc),
+                                font.text_font(15.0),
                                 TextColor(theme::TEXT),
                             ));
+
+                            // Bottom Cost / Stat Gain Pill
+                            card.spawn(theme::pill_box(
+                                12.0,
+                                3.5,
+                                Color::srgba(0.08, 0.13, 0.16, 0.94),
+                                theme::EDGE_SUBTLE,
+                            ))
+                            .with_children(|fp| {
+                                fp.spawn((
+                                    Text::new(foot_pill),
+                                    font.text_font(13.0),
+                                    TextColor(theme::JADE),
+                                ));
+                            });
                         });
                     }
                 });
                 p.spawn((
-                    Text::new("← → / ↑ ↓ 选择 · 空格拿取 · 点击战利品"),
-                    font.text_font(14.0),
+                    Text::new("← → / ↑ ↓ 切换卡牌 · 空格 / 回车收入囊中 · 鼠标悬停预览、点击选取"),
+                    font.text_font(13.5),
                     TextColor(theme::MUTED),
                 ));
             });
@@ -716,25 +889,34 @@ pub(crate) fn reward_input(
 
     for (card, mut background, mut border) in &mut cards {
         let selected = card.0 == choices.selected;
+        let accent = choices
+            .options
+            .get(card.0)
+            .map(|o| o.visual_card_parts().5)
+            .unwrap_or(theme::EDGE);
         background.0 = if selected {
-            Color::srgb(0.16, 0.18, 0.15)
+            theme::CARD_ACTIVE
         } else {
-            theme::SURFACE
+            theme::CARD_BG
         };
-        *border = BorderColor::all(if selected { theme::GOLD } else { theme::EDGE });
+        *border = BorderColor::all(if selected {
+            theme::GOLD
+        } else {
+            accent.with_alpha(0.55)
+        });
     }
     for (label, mut color) in &mut labels {
+        let selected = label.0 == choices.selected;
         let grade_color = choices
             .options
             .get(label.0)
-            .map(|option| match option {
-                RewardOption::Relic(r) => r.grade().color(),
-                RewardOption::Hex(h) => h.grade().color(),
-                RewardOption::Skill(id) => super::skill::skill(*id).grade.color(),
-                _ => theme::TEXT,
-            })
+            .map(|option| option.visual_card_parts().5)
             .unwrap_or(theme::TEXT);
-        *color = TextColor(grade_color);
+        *color = TextColor(if selected {
+            theme::GOLD_BRIGHT
+        } else {
+            grade_color
+        });
     }
 }
 
@@ -766,6 +948,9 @@ fn ending_choice_recap(run: &RunState) -> Vec<String> {
         .collect()
 }
 
+#[derive(Component)]
+pub struct EndingRestartButton;
+
 pub fn spawn_ending(
     mut commands: Commands,
     font: Res<GameFont>,
@@ -777,11 +962,11 @@ pub fn spawn_ending(
         next.set(AppState::Title);
         return;
     };
-    let lines: &[&str] = match run.outcome {
-        Some(RunOutcome::VictoryLove) => content::ENDING_LOVE,
-        Some(RunOutcome::VictoryResolve) => content::ENDING_RESOLVE,
-        Some(RunOutcome::VictoryBoth) => content::ENDING_BOTH,
-        _ => content::ENDING_DEFEAT,
+    let (outcome_badge, lines): (&str, &[&str]) = match run.outcome {
+        Some(RunOutcome::VictoryLove) => ("情归人间 · 善果", content::ENDING_LOVE),
+        Some(RunOutcome::VictoryResolve) => ("孤剑证道 · 破妄", content::ENDING_RESOLVE),
+        Some(RunOutcome::VictoryBoth) => ("道情双全 · 圆满", content::ENDING_BOTH),
+        _ => ("身陨中道 · 轮回待续", content::ENDING_DEFEAT),
     };
     let scope = || DespawnOnExit(AppState::Ending);
     spawn_screen_backdrop(&mut commands, &asset_server, "ui/ending_bg.png", scope());
@@ -794,7 +979,7 @@ pub fn spawn_ending(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                padding: UiRect::horizontal(Val::Px(80.0)),
+                padding: UiRect::horizontal(Val::Px(64.0)),
                 ..default()
             },
         ))
@@ -805,13 +990,13 @@ pub fn spawn_ending(
                     ScrollPosition::default(),
                     theme::panel(Node {
                         width: Val::Percent(100.0),
-                        max_width: Val::Px(1120.0),
+                        max_width: Val::Px(1080.0),
                         max_height: Val::Percent(86.0),
                         overflow: Overflow::scroll_y(),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(12.0),
-                        padding: UiRect::axes(Val::Px(44.0), Val::Px(26.0)),
+                        padding: UiRect::axes(Val::Px(40.0), Val::Px(26.0)),
                         ..default()
                     }),
                 ))
@@ -822,93 +1007,248 @@ pub fn spawn_ending(
                             flex_shrink: 0.0,
                             flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
-                            row_gap: Val::Px(12.0),
+                            row_gap: Val::Px(14.0),
                             ..default()
                         })
                         .with_children(|panel| {
-                            for (i, line) in lines.iter().enumerate() {
-                                let (size, color) = if i == 0 {
-                                    (34.0, Color::srgb(0.95, 0.85, 0.55))
-                                } else {
-                                    (21.0, Color::srgb(0.9, 0.92, 0.95))
-                                };
+                            // Ceremonial Cinnabar Outcome Header
+                            panel
+                                .spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(12.0),
+                                    ..default()
+                                })
+                                .with_children(|hdr| {
+                                    hdr.spawn((
+                                        ImageNode::new(asset_server.load("ui/icons/seal.png")),
+                                        Node {
+                                            width: Val::Px(36.0),
+                                            height: Val::Px(36.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    hdr.spawn(theme::pill_box(
+                                        14.0,
+                                        4.0,
+                                        Color::srgba(0.24, 0.12, 0.10, 0.95),
+                                        theme::GOLD,
+                                    ))
+                                    .with_children(|pill| {
+                                        pill.spawn((
+                                            Text::new(outcome_badge),
+                                            font.text_font(15.0),
+                                            TextColor(theme::GOLD_BRIGHT),
+                                        ));
+                                    });
+                                });
+
+                            if let Some(first) = lines.first() {
                                 panel.spawn((
-                                    Text::new(*line),
-                                    font.text_font(size),
-                                    TextColor(color),
+                                    Text::new(*first),
+                                    font.text_font(34.0),
+                                    TextColor(theme::GOLD_BRIGHT),
                                 ));
                             }
-                            // 此世回响:链式奇遇的抉择在结局被记起。
-                            let echoes = run.side_story_echoes(matches!(
-                                run.outcome,
-                                Some(
-                                    RunOutcome::VictoryLove
-                                        | RunOutcome::VictoryResolve
-                                        | RunOutcome::VictoryBoth
-                                )
-                            ));
-                            for echo in echoes {
-                                panel.spawn((
-                                    Text::new(echo),
-                                    font.text_font(18.0),
-                                    TextColor(Color::srgba(0.85, 0.78, 0.95, 0.9)),
-                                ));
-                            }
-                            for recap in ending_choice_recap(&run) {
-                                panel.spawn((
-                                    Text::new(recap),
-                                    font.text_font(16.0),
-                                    TextColor(theme::MUTED),
+
+                            // Poetic Epilogue Card
+                            panel
+                                .spawn(theme::card_box(
                                     Node {
                                         width: Val::Percent(100.0),
+                                        padding: UiRect::axes(Val::Px(22.0), Val::Px(16.0)),
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: Val::Px(8.0),
                                         ..default()
                                     },
-                                ));
+                                    theme::CARD_BG,
+                                    theme::EDGE_SUBTLE,
+                                ))
+                                .with_children(|story_box| {
+                                    for line in lines.iter().skip(1) {
+                                        story_box.spawn((
+                                            Text::new(*line),
+                                            font.text_font(19.0),
+                                            TextColor(theme::TEXT),
+                                        ));
+                                    }
+                                    let echoes = run.side_story_echoes(matches!(
+                                        run.outcome,
+                                        Some(
+                                            RunOutcome::VictoryLove
+                                                | RunOutcome::VictoryResolve
+                                                | RunOutcome::VictoryBoth
+                                        )
+                                    ));
+                                    for echo in echoes {
+                                        story_box.spawn((
+                                            Text::new(format!("◆ {echo}")),
+                                            font.text_font(16.5),
+                                            TextColor(theme::VIOLET),
+                                        ));
+                                    }
+                                });
+
+                            // 5-Card Run Summary Stat Strip
+                            panel
+                                .spawn(Node {
+                                    width: Val::Percent(100.0),
+                                    column_gap: Val::Px(10.0),
+                                    ..default()
+                                })
+                                .with_children(|strip| {
+                                    for (icon, label, val, col) in [
+                                        (
+                                            "ui/icons/attack.png",
+                                            "胜场",
+                                            format!("{} 场", run.fights_won),
+                                            theme::GOLD_BRIGHT,
+                                        ),
+                                        (
+                                            "ui/icons/relic.png",
+                                            "法宝",
+                                            format!("{} 件", run.relics.len()),
+                                            theme::JADE,
+                                        ),
+                                        (
+                                            "ui/icons/daoxin.png",
+                                            "道心",
+                                            format!("{}", run.daoxin),
+                                            theme::GOLD_BRIGHT,
+                                        ),
+                                        (
+                                            "ui/icons/qingyuan.png",
+                                            "情缘",
+                                            format!("{}", run.qingyuan),
+                                            Color::srgb(0.96, 0.70, 0.82),
+                                        ),
+                                        (
+                                            "ui/icons/seal.png",
+                                            "历时",
+                                            run.play_time_summary(),
+                                            theme::TEXT,
+                                        ),
+                                    ] {
+                                        strip
+                                            .spawn(theme::card_box(
+                                                Node {
+                                                    flex_grow: 1.0,
+                                                    flex_basis: Val::Px(0.0),
+                                                    padding: UiRect::axes(
+                                                        Val::Px(10.0),
+                                                        Val::Px(10.0),
+                                                    ),
+                                                    flex_direction: FlexDirection::Column,
+                                                    align_items: AlignItems::Center,
+                                                    row_gap: Val::Px(4.0),
+                                                    ..default()
+                                                },
+                                                theme::CARD_BG,
+                                                theme::EDGE_SUBTLE,
+                                            ))
+                                            .with_children(|cell| {
+                                                cell.spawn((
+                                                    ImageNode::new(asset_server.load(icon)),
+                                                    Node {
+                                                        width: Val::Px(26.0),
+                                                        height: Val::Px(26.0),
+                                                        ..default()
+                                                    },
+                                                ));
+                                                cell.spawn((
+                                                    Text::new(label),
+                                                    font.text_font(12.5),
+                                                    TextColor(theme::MUTED),
+                                                ));
+                                                cell.spawn((
+                                                    Text::new(val),
+                                                    font.text_font(17.5),
+                                                    TextColor(col),
+                                                ));
+                                            });
+                                    }
+                                });
+
+                            // Fate Choice Recap Cards
+                            let recaps = ending_choice_recap(&run);
+                            if !recaps.is_empty() {
+                                panel
+                                    .spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: Val::Px(7.0),
+                                        ..default()
+                                    })
+                                    .with_children(|rlist| {
+                                        for recap in recaps {
+                                            rlist
+                                                .spawn(theme::card_box(
+                                                    Node {
+                                                        width: Val::Percent(100.0),
+                                                        padding: UiRect::axes(
+                                                            Val::Px(14.0),
+                                                            Val::Px(8.0),
+                                                        ),
+                                                        border: UiRect::new(
+                                                            Val::Px(3.0),
+                                                            Val::Px(1.0),
+                                                            Val::Px(1.0),
+                                                            Val::Px(1.0),
+                                                        ),
+                                                        ..default()
+                                                    },
+                                                    theme::CARD_BG,
+                                                    theme::GOLD,
+                                                ))
+                                                .with_children(|rc| {
+                                                    rc.spawn((
+                                                        Text::new(recap),
+                                                        font.text_font(15.0),
+                                                        TextColor(theme::TEXT),
+                                                    ));
+                                                });
+                                        }
+                                    });
                             }
-                            panel.spawn((
-                                Text::new(format!("章印：{}", run.chapter_seal_summary())),
-                                font.text_font(18.0),
-                                TextColor(Color::srgba(0.78, 0.92, 1.0, 0.9)),
-                            ));
-                            panel.spawn((
-                                Text::new(run.chapter_vow_archive_summary()),
-                                font.text_font(18.0),
-                                TextColor(Color::srgba(0.88, 0.82, 1.0, 0.9)),
-                            ));
+
                             panel.spawn((
                                 Text::new(format!(
-                                    "此世历时：{}\n{}",
-                                    run.play_time_summary(),
-                                    run.chapter_play_time_archive_summary()
+                                    "章印：{}   |   {}",
+                                    run.chapter_seal_summary(),
+                                    run.chapter_vow_archive_summary()
                                 )),
-                                font.text_font(16.0),
-                                TextColor(Color::srgba(0.72, 0.9, 0.82, 0.9)),
+                                font.text_font(15.0),
+                                TextColor(theme::JADE),
                             ));
-                            panel.spawn((
-                        Text::new(format!(
-                            "\n此世战绩:胜 {} 场 · 法宝 {} 件 · 缘忆 {} 段 · 道心 {} · 情缘 {}",
-                            run.fights_won,
-                            run.relics.len(),
-                            run.seen_story_scenes.len(),
-                            run.daoxin,
-                            run.qingyuan,
-                        )),
-                        font.text_font(18.0),
-                        TextColor(Color::srgba(0.75, 0.8, 0.9, 0.85)),
-                    ));
-                            panel.spawn((
-                                Text::new("—— 按 空格 回到轮回之初 ——"),
-                                font.text_font(22.0),
-                                TextColor(theme::GOLD),
-                            ));
+
+                            panel
+                                .spawn((
+                                    Button,
+                                    EndingRestartButton,
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(34.0), Val::Px(11.0)),
+                                        border: UiRect::all(Val::Px(2.0)),
+                                        border_radius: BorderRadius::all(Val::Px(9.0)),
+                                        margin: UiRect::top(Val::Px(4.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(theme::CARD_ACTIVE),
+                                    BorderColor::all(theme::GOLD),
+                                ))
+                                .with_children(|btn| {
+                                    btn.spawn((
+                                        Text::new("◆ 再入轮回"),
+                                        font.text_font(21.0),
+                                        TextColor(theme::GOLD_BRIGHT),
+                                    ));
+                                });
                         });
                 });
             parent.spawn((
-                Text::new("↑↓ / 滚轮 / 翻页键翻阅 · 空格重新开始"),
-                font.text_font(14.0),
-                TextColor(theme::TEXT),
+                Text::new("↑↓ / 滚轮翻阅命盘 · 空格或点击按钮回到轮回之初"),
+                font.text_font(13.5),
+                TextColor(theme::MUTED),
                 Node {
-                    margin: UiRect::top(Val::Px(12.0)),
+                    margin: UiRect::top(Val::Px(10.0)),
                     ..default()
                 },
             ));
@@ -919,7 +1259,13 @@ pub fn ending_input(
     mut commands: Commands,
     mut intent: ResMut<Intent>,
     mut next: ResMut<NextState<AppState>>,
+    restart_buttons: Query<&Interaction, (With<EndingRestartButton>, Changed<Interaction>)>,
 ) {
+    for interaction in &restart_buttons {
+        if *interaction == Interaction::Pressed {
+            intent.confirm = true;
+        }
+    }
     if !intent.confirm {
         return;
     }

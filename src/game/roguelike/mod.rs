@@ -2445,6 +2445,7 @@ impl Plugin for RoguelikePlugin {
             .init_resource::<screens::RewardChoices>()
             .init_resource::<screens::TitleMenuState>()
             .init_resource::<scene::InventoryOpen>()
+            .init_resource::<inventory_ui::InventoryTab>()
             .add_systems(Update, track_run_play_time)
             .add_systems(OnEnter(AppState::Title), screens::spawn_title)
             .add_systems(
@@ -2471,6 +2472,7 @@ impl Plugin for RoguelikePlugin {
                     event::run_dialogue_input,
                     scene::clear_chapter_art,
                     scene::open_journey_intro,
+                    inventory_ui::interact,
                     scene::inventory_toggle,
                     inventory_ui::layout,
                     scene::run_scene_movement,

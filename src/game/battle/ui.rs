@@ -14,6 +14,10 @@ pub(super) struct PressureFill;
 pub(super) struct MenuCard(usize);
 #[derive(Component)]
 pub(super) struct MenuIcon(usize);
+#[derive(Component)]
+pub(super) struct DetailIcon;
+#[derive(Component, Clone, Copy)]
+pub(super) struct MomentumDot(u32);
 #[derive(Resource, Default)]
 pub(super) struct SkillPage(pub usize);
 #[derive(Component)]
@@ -36,20 +40,6 @@ pub(super) struct ChromaticEdge(bool);
 pub(super) struct HitStreakBadgeRoot;
 #[derive(Component)]
 pub(super) struct HitStreakBadgeText;
-type MotionBadgeNodeQuery<'w, 's> = Query<
-    'w,
-    's,
-    &'static mut Node,
-    (
-        With<MotionBadgePanel>,
-        Without<PageControls>,
-        Without<MenuCard>,
-        Without<EnemyHpFill>,
-        Without<PlayerHpFill>,
-        Without<PlayerMpFill>,
-        Without<PressureFill>,
-    ),
->;
 #[derive(Component, Clone, Copy)]
 pub(super) enum BattleLabel {
     Enemy,
@@ -74,34 +64,59 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
         .spawn((
             theme::panel(Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(18.0),
-                left: Val::Percent(29.0),
-                right: Val::Percent(29.0),
-                padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
+                top: Val::Px(16.0),
+                left: Val::Percent(27.0),
+                right: Val::Percent(27.0),
+                padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
+                row_gap: Val::Px(6.0),
                 ..default()
             }),
             scope(),
         ))
         .with_children(|p| {
-            p.spawn((
-                BattleLabel::Enemy,
-                Text::new(""),
-                font.text_font(22.0),
-                TextColor(theme::TEXT),
-            ));
-            p.spawn(theme::bar_track(Val::Percent(100.0), 8.0))
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(10.0),
+                ..default()
+            })
+            .with_children(|hdr| {
+                hdr.spawn((
+                    ImageNode::new(assets.load("ui/icons/seal.png")),
+                    Node {
+                        width: Val::Px(24.0),
+                        height: Val::Px(24.0),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                ));
+                hdr.spawn((
+                    BattleLabel::Enemy,
+                    Text::new(""),
+                    font.text_font(21.0),
+                    TextColor(theme::GOLD_BRIGHT),
+                ));
+            });
+            p.spawn(theme::bar_track(Val::Percent(100.0), 11.0))
                 .with_children(|b| {
                     b.spawn((EnemyHpFill, theme::bar_fill(theme::HEALTH)));
                 });
-            p.spawn((
-                BattleLabel::Intent,
-                Text::new(""),
-                font.text_font(16.0),
-                TextColor(theme::GOLD),
-            ));
-            p.spawn(theme::bar_track(Val::Percent(100.0), 5.0))
+            p.spawn(theme::pill_box(
+                10.0,
+                2.5,
+                Color::srgba(0.10, 0.08, 0.07, 0.92),
+                theme::EDGE_SUBTLE,
+            ))
+            .with_children(|pill| {
+                pill.spawn((
+                    BattleLabel::Intent,
+                    Text::new(""),
+                    font.text_font(14.5),
+                    TextColor(theme::GOLD),
+                ));
+            });
+            p.spawn(theme::bar_track(Val::Percent(100.0), 6.0))
                 .with_children(|b| {
                     b.spawn((PressureFill, theme::bar_fill(theme::GOLD)));
                 });
@@ -109,20 +124,20 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                 BattleLabel::Tactics,
                 Text::new(""),
                 font.text_font(13.0),
-                TextColor(theme::GOLD),
+                TextColor(theme::JADE),
             ));
             p.spawn((
                 MotionBadgePanel,
                 Node {
-                    margin: UiRect::top(Val::Px(3.0)),
+                    margin: UiRect::top(Val::Px(2.0)),
                     padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
                     border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    border_radius: BorderRadius::all(Val::Px(99.0)),
                     align_self: AlignSelf::FlexStart,
                     display: Display::None,
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.14, 0.12, 0.08, 0.90)),
+                BackgroundColor(Color::srgba(0.14, 0.12, 0.08, 0.92)),
                 BorderColor::all(theme::GOLD),
             ))
             .with_children(|badge| {
@@ -130,27 +145,33 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                     BattleLabel::MotionBadge,
                     Text::new(""),
                     font.text_font(12.5),
-                    TextColor(theme::GOLD),
+                    TextColor(theme::GOLD_BRIGHT),
                 ));
             });
         });
     commands
         .spawn((
-            theme::panel(Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(248.0),
-                left: Val::Px(24.0),
-                right: Val::Px(24.0),
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
-                ..default()
-            }),
+            theme::card_box(
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(246.0),
+                    left: Val::Px(24.0),
+                    right: Val::Px(24.0),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
+                    border: UiRect::new(Val::Px(3.5), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(9.0)),
+                    ..default()
+                },
+                theme::INK,
+                theme::GOLD,
+            ),
             scope(),
         ))
         .with_children(|p| {
             p.spawn((
                 BattleLabel::Message,
                 Text::new(""),
-                font.text_font(17.0),
+                font.text_font(16.5),
                 TextColor(theme::TEXT),
             ));
         });
@@ -158,69 +179,151 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(22.0),
+                bottom: Val::Px(20.0),
                 left: Val::Px(24.0),
                 right: Val::Px(24.0),
-                height: Val::Px(212.0),
+                height: Val::Px(214.0),
                 column_gap: Val::Px(12.0),
                 ..default()
             },
             scope(),
         ))
         .with_children(|row| {
+            // Left Party Vitals & Momentum Orbs Card
             row.spawn(theme::panel(Node {
-                width: Val::Percent(27.0),
-                padding: UiRect::all(Val::Px(18.0)),
+                width: Val::Percent(27.5),
+                padding: UiRect::all(Val::Px(16.0)),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(9.0),
+                justify_content: JustifyContent::SpaceBetween,
+                row_gap: Val::Px(7.0),
                 ..default()
             }))
             .with_children(|p| {
-                p.spawn((
-                    BattleLabel::Party,
-                    Text::new(""),
-                    font.text_font(19.0),
-                    TextColor(theme::TEXT),
-                ));
-                p.spawn((
-                    BattleLabel::Vitals,
-                    Text::new(""),
-                    font.text_font(15.0),
-                    TextColor(theme::MUTED),
-                ));
-                p.spawn(theme::bar_track(Val::Percent(100.0), 10.0))
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(10.0),
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    hdr.spawn((
+                        ImageNode::new(assets.load("npcs/ai_hero.png")),
+                        Node {
+                            width: Val::Px(38.0),
+                            height: Val::Px(38.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                    ));
+                    hdr.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(2.0),
+                        ..default()
+                    })
+                    .with_children(|col| {
+                        col.spawn((
+                            BattleLabel::Party,
+                            Text::new(""),
+                            font.text_font(17.5),
+                            TextColor(theme::GOLD_BRIGHT),
+                        ));
+                        col.spawn((
+                            BattleLabel::Vitals,
+                            Text::new(""),
+                            font.text_font(13.5),
+                            TextColor(theme::TEXT),
+                        ));
+                    });
+                });
+
+                p.spawn(theme::bar_track(Val::Percent(100.0), 11.0))
                     .with_children(|b| {
                         b.spawn((PlayerHpFill, theme::bar_fill(theme::HEALTH)));
                     });
-                p.spawn(theme::bar_track(Val::Percent(100.0), 7.0))
+                p.spawn(theme::bar_track(Val::Percent(100.0), 8.0))
                     .with_children(|b| {
                         b.spawn((PlayerMpFill, theme::bar_fill(theme::SPIRIT)));
                     });
-                p.spawn((
-                    BattleLabel::Momentum,
-                    Text::new(""),
-                    font.text_font(16.0),
-                    TextColor(theme::GOLD),
-                ));
+
+                // Visual Momentum Orbs + Potion readout
+                p.spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|mrow| {
+                    mrow.spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(5.0),
+                        ..default()
+                    })
+                    .with_children(|orbs| {
+                        orbs.spawn((
+                            Text::new("气势"),
+                            font.text_font(13.5),
+                            TextColor(theme::MUTED),
+                        ));
+                        for idx in 0..MOMENTUM_MAX {
+                            orbs.spawn((
+                                MomentumDot(idx),
+                                Node {
+                                    width: Val::Px(18.0),
+                                    height: Val::Px(9.0),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    border_radius: BorderRadius::all(Val::Px(99.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.05, 0.07, 0.09, 0.9)),
+                                BorderColor::all(theme::EDGE_SUBTLE),
+                            ));
+                        }
+                    });
+                    mrow.spawn((
+                        BattleLabel::Momentum,
+                        Text::new(""),
+                        font.text_font(14.0),
+                        TextColor(theme::GOLD_BRIGHT),
+                    ));
+                });
             });
+
+            // Center Tactical Skill/Command Inspector Card
             row.spawn(theme::panel(Node {
-                width: Val::Percent(36.0),
-                padding: UiRect::all(Val::Px(18.0)),
+                width: Val::Percent(35.5),
+                padding: UiRect::all(Val::Px(16.0)),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(10.0),
+                row_gap: Val::Px(8.0),
                 ..default()
             }))
             .with_children(|p| {
-                p.spawn((
-                    BattleLabel::DetailTitle,
-                    Text::new(""),
-                    font.text_font(22.0),
-                    TextColor(theme::GOLD),
-                ));
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(10.0),
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    hdr.spawn((
+                        DetailIcon,
+                        ImageNode::new(assets.load("ui/icons/attack.png")),
+                        Node {
+                            width: Val::Px(30.0),
+                            height: Val::Px(30.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                    ));
+                    hdr.spawn((
+                        BattleLabel::DetailTitle,
+                        Text::new(""),
+                        font.text_font(20.5),
+                        TextColor(theme::GOLD_BRIGHT),
+                    ));
+                });
+                p.spawn(theme::divider());
                 p.spawn((
                     BattleLabel::Detail,
                     Text::new(""),
-                    font.text_font(16.0),
+                    font.text_font(15.0),
                     TextColor(theme::TEXT),
                     Node {
                         flex_grow: 1.0,
@@ -230,10 +333,12 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                 p.spawn((
                     BattleLabel::Hint,
                     Text::new(""),
-                    font.text_font(13.0),
+                    font.text_font(12.5),
                     TextColor(theme::MUTED),
                 ));
             });
+
+            // Right 2x3 Command & Elemental Grimoire Deck
             row.spawn(theme::panel(Node {
                 flex_grow: 1.0,
                 flex_basis: Val::Px(0.0),
@@ -257,15 +362,15 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                         Node {
                             width: Val::Percent(48.5),
                             height: Val::Px(55.0),
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-                            column_gap: Val::Px(8.0),
+                            padding: UiRect::axes(Val::Px(11.0), Val::Px(6.0)),
+                            column_gap: Val::Px(9.0),
                             align_items: AlignItems::Center,
-                            border: UiRect::all(Val::Px(1.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            border: UiRect::all(Val::Px(1.5)),
+                            border_radius: BorderRadius::all(Val::Px(8.0)),
                             ..default()
                         },
-                        BackgroundColor(theme::SURFACE),
-                        BorderColor::all(Color::NONE),
+                        BackgroundColor(theme::CARD_BG),
+                        BorderColor::all(theme::EDGE_SUBTLE),
                     ))
                     .with_children(|b| {
                         b.spawn((
@@ -281,7 +386,7 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                         b.spawn((
                             BattleLabel::Command(i),
                             Text::new(""),
-                            font.text_font(16.0),
+                            font.text_font(15.5),
                             TextColor(theme::TEXT),
                         ));
                     });
@@ -696,6 +801,7 @@ pub(super) fn latest_message(message: &str) -> String {
     result
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn update(
     feel: Res<BattleFeel>,
     state: Res<BattleState>,
@@ -707,6 +813,8 @@ pub(super) fn update(
         Query<&mut Node, With<PlayerHpFill>>,
         Query<&mut Node, With<PlayerMpFill>>,
         Query<&mut Node, With<PressureFill>>,
+        Query<&mut Node, With<PageControls>>,
+        Query<&mut Node, With<MotionBadgePanel>>,
     )>,
     mut labels: Query<(&BattleLabel, &mut Text, &mut TextColor), Without<PageText>>,
     mut cards: Query<
@@ -718,26 +826,21 @@ pub(super) fn update(
             Without<PressureFill>,
             Without<PageControls>,
             Without<MotionBadgePanel>,
+            Without<MomentumDot>,
         ),
     >,
     mut page: ResMut<SkillPage>,
-    mut controls: Query<
-        &mut Node,
-        (
-            With<PageControls>,
-            Without<MenuCard>,
-            Without<EnemyHpFill>,
-            Without<PlayerHpFill>,
-            Without<PlayerMpFill>,
-            Without<PressureFill>,
-            Without<MotionBadgePanel>,
-        ),
-    >,
-    mut badge_panel: MotionBadgeNodeQuery,
     enemy_motion: Query<&MotionState2d, (With<BattleEnemy>, Without<BattleHero>)>,
     hero_motion: Query<&MotionState2d, (With<BattleHero>, Without<BattleEnemy>)>,
     mut page_text: Query<&mut Text, (With<PageText>, Without<BattleLabel>)>,
-    mut icons: Query<(&MenuIcon, &mut ImageNode)>,
+    mut icon_queries: ParamSet<(
+        Query<(&MenuIcon, &mut ImageNode)>,
+        Query<&mut ImageNode, With<DetailIcon>>,
+    )>,
+    mut momentum_dots: Query<
+        (&MomentumDot, &mut BackgroundColor, &mut BorderColor),
+        Without<MenuCard>,
+    >,
     assets: Res<AssetServer>,
 ) {
     // HP falls on the visible contact frame, not when the command resolves.
@@ -763,7 +866,7 @@ pub(super) fn update(
     if state.skill_menu && state.skill_cursor < skills.len() {
         page.0 = state.skill_cursor / 5;
     }
-    if let Ok(mut node) = controls.single_mut() {
+    if let Ok(mut node) = bars.p4().single_mut() {
         node.display = if state.skill_menu && skills.len() > 5 {
             Display::Flex
         } else {
@@ -773,7 +876,20 @@ pub(super) fn update(
     if let Ok(mut text) = page_text.single_mut() {
         text.0 = format!("{} / {}", page.0 + 1, skills.len().div_ceil(5).max(1));
     }
-    for (icon, mut image) in &mut icons {
+    for (dot, mut bg, mut border) in &mut momentum_dots {
+        let lit = dot.0 < state.momentum;
+        bg.0 = if lit {
+            theme::GOLD_BRIGHT
+        } else {
+            Color::srgba(0.04, 0.06, 0.08, 0.9)
+        };
+        *border = BorderColor::all(if lit {
+            theme::GOLD_BRIGHT
+        } else {
+            theme::EDGE_SUBTLE
+        });
+    }
+    for (icon, mut image) in &mut icon_queries.p0() {
         let empty_skill_slot =
             state.skill_menu && icon.0 < 5 && page.0 * 5 + icon.0 >= skills.len();
         image.color = if empty_skill_slot {
@@ -781,12 +897,26 @@ pub(super) fn update(
         } else {
             Color::WHITE
         };
-        let name = if state.skill_menu {
-            if icon.0 == 5 { "flee" } else { "spell" }
+        let path: &'static str = if state.skill_menu {
+            if icon.0 == 5 {
+                "ui/icons/flee.png"
+            } else if let Some(id) = skills.get(page.0 * 5 + icon.0) {
+                let def = super::super::roguelike::skill::skill(*id);
+                theme::element_icon_path(def.element)
+            } else {
+                "ui/icons/spell.png"
+            }
         } else {
-            ["attack", "guard", "spell", "combo", "item", "flee"][icon.0]
+            [
+                "ui/icons/attack.png",
+                "ui/icons/guard.png",
+                "ui/icons/spell.png",
+                "ui/icons/combo.png",
+                "ui/icons/item.png",
+                "ui/icons/flee.png",
+            ][icon.0]
         };
-        let handle = assets.load(format!("ui/icons/{name}.png"));
+        let handle = assets.load(path);
         if image.image != handle {
             image.image = handle;
         }
@@ -800,6 +930,29 @@ pub(super) fn update(
     } else {
         state.menu_index
     };
+    if let Ok(mut d_icon) = icon_queries.p1().single_mut() {
+        let path: &'static str = if state.skill_menu {
+            if let Some(id) = skills.get(state.skill_cursor) {
+                let def = super::super::roguelike::skill::skill(*id);
+                theme::element_icon_path(def.element)
+            } else {
+                "ui/icons/flee.png"
+            }
+        } else {
+            [
+                "ui/icons/attack.png",
+                "ui/icons/guard.png",
+                "ui/icons/spell.png",
+                "ui/icons/combo.png",
+                "ui/icons/item.png",
+                "ui/icons/flee.png",
+            ][state.menu_index.min(5)]
+        };
+        let handle = assets.load(path);
+        if d_icon.image != handle {
+            d_icon.image = handle;
+        }
+    }
     let (title, mut detail) = command_detail(&state, &quest, run, &stats);
     if state.player_shield > 0 {
         detail.push_str(&format!("\n护罩 {}", state.player_shield));
@@ -829,7 +982,7 @@ pub(super) fn update(
         badge_parts.push(format!("己势 {label}"));
     }
     let motion_badge_text = badge_parts.join("  |  ");
-    if let Ok(mut node) = badge_panel.single_mut() {
+    if let Ok(mut node) = bars.p5().single_mut() {
         node.display = if motion_badge_text.is_empty() {
             Display::None
         } else {
@@ -846,7 +999,19 @@ pub(super) fn update(
                 state.enemy.max_hp
             ),
             BattleLabel::Intent => {
+                let active_intent = if state.phase == Phase::EnemyActing {
+                    state.executing_intent
+                } else {
+                    state.intent
+                };
+                *color = TextColor(match active_intent {
+                    EnemyIntent::Heavy | EnemyIntent::Special | EnemyIntent::Charge => theme::CORAL,
+                    EnemyIntent::Brace | EnemyIntent::Gather => theme::JADE,
+                    EnemyIntent::Drain => theme::VIOLET,
+                    EnemyIntent::Strike => theme::GOLD_BRIGHT,
+                });
                 let mut s = if state.phase == Phase::Won {
+                    *color = TextColor(theme::GOLD_BRIGHT);
                     "胜利 · 战利结算中".into()
                 } else if state.phase == Phase::EnemyActing {
                     if !state.enemy_attacked {
@@ -899,13 +1064,7 @@ pub(super) fn update(
                 stats.mp.max(0),
                 stats.max_mp
             ),
-            BattleLabel::Momentum => format!(
-                "气势 {}   药水 {}",
-                (0..MOMENTUM_MAX)
-                    .map(|i| if i < state.momentum { '◆' } else { '◇' })
-                    .collect::<String>(),
-                stats.potions
-            ),
+            BattleLabel::Momentum => format!("灵药 ×{}", stats.potions),
             BattleLabel::Message => latest_message(&state.message),
             BattleLabel::DetailTitle => title.clone(),
             BattleLabel::Detail => detail.clone(),
@@ -948,13 +1107,28 @@ pub(super) fn update(
     }
     for (card, mut background, mut border, mut node) in &mut cards {
         node.height = Val::Px(if state.skill_menu { 47.0 } else { 55.0 });
-        let selected = state.phase == Phase::Menu && card.0 == selected_slot;
-        background.0 = if selected {
-            Color::srgb(0.17, 0.19, 0.16)
+        let empty_skill_slot =
+            state.skill_menu && card.0 < 5 && page.0 * 5 + card.0 >= skills.len();
+        let selected = state.phase == Phase::Menu && card.0 == selected_slot && !empty_skill_slot;
+        node.border = if selected {
+            UiRect::new(Val::Px(3.5), Val::Px(1.5), Val::Px(1.5), Val::Px(1.5))
         } else {
-            theme::SURFACE
+            UiRect::all(Val::Px(1.5))
         };
-        *border = BorderColor::all(if selected { theme::GOLD } else { theme::EDGE });
+        background.0 = if empty_skill_slot {
+            Color::srgba(0.03, 0.045, 0.06, 0.45)
+        } else if selected {
+            theme::CARD_ACTIVE
+        } else {
+            theme::CARD_BG
+        };
+        *border = BorderColor::all(if empty_skill_slot {
+            Color::srgba(0.4, 0.4, 0.4, 0.12)
+        } else if selected {
+            theme::GOLD
+        } else {
+            theme::EDGE_SUBTLE
+        });
     }
 }
 

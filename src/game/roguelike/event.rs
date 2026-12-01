@@ -162,7 +162,7 @@ impl RunDialogue {
             .collect::<Vec<_>>();
         lines.push(run.camp_scene_line());
         lines.push(run.camp_party_line().to_string());
-        lines.push("选择今晚的营策；它会写入行囊，并在下一场战斗开场消耗。".to_string());
+        lines.push("篝火映夜，择定今宵休整之策，下一场临阵自见奇效。".to_string());
         let options = run
             .available_camp_tactics()
             .into_iter()

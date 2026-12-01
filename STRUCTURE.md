@@ -69,8 +69,8 @@ flows — the presence of the `RunState` resource marks a roguelike battle.
 - **`narrative.rs`** — atomic `Cost`, reward previews and actual application,
   named skill/relic duplicate compensation, resolved choice journal,
   geography eligibility, chain completion and honest ending echoes.
-- **`dialogue_ui.rs`** — shared real choice/continue buttons, selected-option
-  previews and keyboard controls for every run dialogue.
+- **`dialogue_ui.rs`** — graphical Xianxia dialogue/choice presentation: framed speaker portrait card (`ui/frame_portrait_card.png` + nameplate), category badge pill, mini HP/MP/Gold/Potion header strip, icon-tagged choice cards with separated right-hand effect/price pills, tactical preview banner, and pointer/keyboard controls.
+- **`inventory_ui.rs`** — graphical 4-tab RPG Codex (`行囊 · 修行录`: `修行总览` / `仙术` / `法宝·妖纹` / `缘忆`) with clickable/keyboard (`←/→`, `1–4`) tab switching, astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 7-chapter seal rack, 7-pip `道心`/`情缘` milestone tracks, elemental skill cards, and HUD bag button (`HudBagButton`).
 - **`event.rs`** — `RunDialogue` overlay for chapter cards, stories, events,
   rests and markets. It checks costs before RNG, records resolved choices
   once, settles pending local commissions, and displays selected-choice
@@ -356,8 +356,7 @@ grid in `RunSceneState` and draw `RunFogTile` overlays from `scene.rs`.
 - `assets/ui/chapter1..7_art.png` / `assets/ui/anim/chapter1..7_sheet.png` —
   七章卷章静帧与 32 帧 atlas;开放 RPG 主线卷章卡播放对应全屏动画,后 5-7
   章由 imagegen 静帧再生成 atlas 补齐。
-- Run 对话框为「立绘卡 + 文本」双栏;奇遇立绘复用 NPC/怪物/道具切图,
-  映射在 `content::event_portrait`。全屏界面与对话/菜单面板统一使用 `game::ui::panel` 的深墨底、细金边与柔阴影。
+- Run 对话框升级为「云纹立绘牌框 + 姓名铭牌 + 顶栏血灵胶囊 + 左右分栏徽章选项卡片」;`assets/ui/icons/` 新增攻防/道心/情缘/法宝/妖纹/章印/行囊及十系元素八角纹章(`elem_*.png`),统一服务于四页签修行录、战斗仙术选单与战后奇珍大卡。
 
 
 ## Presentation polish (2026-10-06)

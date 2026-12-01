@@ -1,14 +1,21 @@
 //! Shared visual language: ink surfaces, quiet gold edges and readable type.
 use bevy::prelude::*;
 
-pub const INK: Color = Color::srgba(0.035, 0.055, 0.070, 0.96);
-pub const SURFACE: Color = Color::srgba(0.065, 0.090, 0.105, 0.94);
-pub const GOLD: Color = Color::srgb(0.85, 0.72, 0.46);
-pub const EDGE: Color = Color::srgba(0.62, 0.55, 0.38, 0.40);
-pub const TEXT: Color = Color::srgb(0.93, 0.91, 0.84);
-pub const MUTED: Color = Color::srgb(0.58, 0.66, 0.67);
-pub const HEALTH: Color = Color::srgb(0.72, 0.32, 0.29);
-pub const SPIRIT: Color = Color::srgb(0.30, 0.65, 0.70);
+pub const INK: Color = Color::srgba(0.032, 0.050, 0.068, 0.96);
+pub const SURFACE: Color = Color::srgba(0.068, 0.098, 0.122, 0.95);
+pub const CARD_BG: Color = Color::srgba(0.052, 0.080, 0.104, 0.94);
+pub const CARD_ACTIVE: Color = Color::srgba(0.145, 0.168, 0.142, 0.97);
+pub const GOLD: Color = Color::srgb(0.89, 0.75, 0.46);
+pub const GOLD_BRIGHT: Color = Color::srgb(0.98, 0.90, 0.66);
+pub const EDGE: Color = Color::srgba(0.72, 0.60, 0.38, 0.52);
+pub const EDGE_SUBTLE: Color = Color::srgba(0.55, 0.50, 0.36, 0.28);
+pub const TEXT: Color = Color::srgb(0.94, 0.92, 0.86);
+pub const MUTED: Color = Color::srgb(0.60, 0.68, 0.70);
+pub const HEALTH: Color = Color::srgb(0.82, 0.29, 0.28);
+pub const SPIRIT: Color = Color::srgb(0.24, 0.68, 0.78);
+pub const JADE: Color = Color::srgb(0.46, 0.88, 0.78);
+pub const CORAL: Color = Color::srgb(0.94, 0.52, 0.44);
+pub const VIOLET: Color = Color::srgb(0.82, 0.62, 0.98);
 
 pub fn scale_to_viewport(cameras: Query<&Camera, With<Camera2d>>, mut scale: ResMut<UiScale>) {
     if let Some(size) = cameras.iter().find_map(Camera::logical_viewport_size) {
@@ -17,20 +24,75 @@ pub fn scale_to_viewport(cameras: Query<&Camera, With<Camera2d>>, mut scale: Res
 }
 
 pub fn panel(mut node: Node) -> impl Bundle {
-    node.border = UiRect::all(Val::Px(1.0));
-    node.border_radius = BorderRadius::all(Val::Px(10.0));
+    node.border = UiRect::all(Val::Px(1.5));
+    node.border_radius = BorderRadius::all(Val::Px(12.0));
     (
         node,
         BackgroundColor(INK),
         BorderColor::all(EDGE),
         BoxShadow(vec![ShadowStyle {
-            color: Color::srgba(0.0, 0.0, 0.0, 0.35),
+            color: Color::srgba(0.0, 0.0, 0.0, 0.52),
             x_offset: Val::Px(0.0),
-            y_offset: Val::Px(6.0),
-            spread_radius: Val::Px(0.0),
-            blur_radius: Val::Px(18.0),
+            y_offset: Val::Px(8.0),
+            spread_radius: Val::Px(1.0),
+            blur_radius: Val::Px(24.0),
         }]),
     )
+}
+
+pub fn card_box(mut node: Node, bg: Color, border: Color) -> impl Bundle {
+    if node.border == UiRect::DEFAULT {
+        node.border = UiRect::all(Val::Px(1.0));
+    }
+    if node.border_radius == BorderRadius::DEFAULT {
+        node.border_radius = BorderRadius::all(Val::Px(8.0));
+    }
+    (node, BackgroundColor(bg), BorderColor::all(border))
+}
+
+pub fn pill_box(pad_x: f32, pad_y: f32, bg: Color, border: Color) -> impl Bundle {
+    (
+        Node {
+            padding: UiRect::axes(Val::Px(pad_x), Val::Px(pad_y)),
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(99.0)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            column_gap: Val::Px(5.0),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(bg),
+        BorderColor::all(border),
+    )
+}
+
+pub fn divider() -> impl Bundle {
+    (
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(1.0),
+            margin: UiRect::vertical(Val::Px(2.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.76, 0.64, 0.40, 0.24)),
+    )
+}
+
+pub fn element_icon_path(element: super::roguelike::skill::Element) -> &'static str {
+    use super::roguelike::skill::Element;
+    match element {
+        Element::Sword => "ui/icons/elem_sword.png",
+        Element::Fire => "ui/icons/elem_fire.png",
+        Element::Ice => "ui/icons/elem_ice.png",
+        Element::Thunder => "ui/icons/elem_thunder.png",
+        Element::Wind => "ui/icons/elem_wind.png",
+        Element::Earth => "ui/icons/elem_earth.png",
+        Element::Water => "ui/icons/elem_water.png",
+        Element::Wood => "ui/icons/elem_wood.png",
+        Element::Light => "ui/icons/elem_light.png",
+        Element::Dark => "ui/icons/elem_dark.png",
+    }
 }
 
 pub fn bar_track(width: Val, height: f32) -> impl Bundle {
@@ -38,11 +100,13 @@ pub fn bar_track(width: Val, height: f32) -> impl Bundle {
         Node {
             width,
             height: Val::Px(height),
-            border_radius: BorderRadius::all(Val::Px(3.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(height * 0.5)),
             overflow: Overflow::clip(),
             ..default()
         },
-        BackgroundColor(SURFACE),
+        BackgroundColor(Color::srgba(0.02, 0.035, 0.05, 0.95)),
+        BorderColor::all(Color::srgba(0.62, 0.56, 0.40, 0.32)),
     )
 }
 
@@ -51,7 +115,7 @@ pub fn bar_fill(color: Color) -> impl Bundle {
         Node {
             width: Val::Percent(100.0),
             height: Val::Percent(100.0),
-            border_radius: BorderRadius::all(Val::Px(3.0)),
+            border_radius: BorderRadius::all(Val::Px(99.0)),
             ..default()
         },
         BackgroundColor(color),

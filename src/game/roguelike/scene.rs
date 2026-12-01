@@ -263,6 +263,8 @@ pub struct HudMpFill;
 pub enum HudStat {
     Hp,
     Mp,
+    Atk,
+    Def,
     Potions,
     Gold,
 }
@@ -1629,15 +1631,15 @@ pub(crate) fn spawn_run_scene(
 
     commands.spawn(theme::vignette(&asset_server, AppState::RunScene));
 
-    // Compact vitals, with one objective tracker; full receipts live in the inventory.
+    // Compact vitals, with framed portrait, HP/MP progress bars, and combat/supply chips.
     commands
         .spawn((
             theme::panel(Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(18.0),
                 left: Val::Px(18.0),
-                width: Val::Px(310.0),
-                padding: UiRect::all(Val::Px(14.0)),
+                width: Val::Px(342.0),
+                padding: UiRect::all(Val::Px(13.0)),
                 column_gap: Val::Px(12.0),
                 align_items: AlignItems::Center,
                 ..default()
@@ -1647,25 +1649,38 @@ pub(crate) fn spawn_run_scene(
             scope(),
         ))
         .with_children(|hud| {
-            hud.spawn((
-                HudPortrait,
-                ImageNode::new(asset_server.load("npcs/ai_hero.png")),
+            hud.spawn(theme::card_box(
                 Node {
-                    width: Val::Px(56.0),
-                    height: Val::Px(56.0),
+                    padding: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::all(Val::Px(9.0)),
+                    border: UiRect::all(Val::Px(1.5)),
                     flex_shrink: 0.0,
                     ..default()
                 },
-            ));
+                Color::srgba(0.05, 0.08, 0.11, 0.95),
+                theme::GOLD,
+            ))
+            .with_children(|frame| {
+                frame.spawn((
+                    HudPortrait,
+                    ImageNode::new(asset_server.load("npcs/ai_hero.png")),
+                    Node {
+                        width: Val::Px(56.0),
+                        height: Val::Px(56.0),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                ));
+            });
             hud.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
-                row_gap: Val::Px(6.0),
+                row_gap: Val::Px(5.5),
                 ..default()
             })
             .with_children(|col| {
                 let chips = Node {
-                    column_gap: Val::Px(14.0),
+                    column_gap: Val::Px(12.0),
                     align_items: AlignItems::Center,
                     ..default()
                 };
@@ -1673,15 +1688,31 @@ pub(crate) fn spawn_run_scene(
                     stat_chip(row, &asset_server, &font, HudStat::Hp, "health", "气血");
                     stat_chip(row, &asset_server, &font, HudStat::Mp, "spirit", "灵力");
                 });
-                col.spawn(theme::bar_track(Val::Percent(100.0), 8.0))
+                col.spawn(theme::bar_track(Val::Percent(100.0), 9.0))
                     .with_children(|b| {
                         b.spawn((HudHpFill, theme::bar_fill(theme::HEALTH)));
                     });
-                col.spawn(theme::bar_track(Val::Percent(100.0), 6.0))
+                col.spawn(theme::bar_track(Val::Percent(100.0), 7.0))
                     .with_children(|b| {
                         b.spawn((HudMpFill, theme::bar_fill(theme::SPIRIT)));
                     });
                 col.spawn(chips).with_children(|row| {
+                    stat_chip(
+                        row,
+                        &asset_server,
+                        &font,
+                        HudStat::Atk,
+                        "atk_sword",
+                        "攻击力",
+                    );
+                    stat_chip(
+                        row,
+                        &asset_server,
+                        &font,
+                        HudStat::Def,
+                        "def_shield",
+                        "防御力",
+                    );
                     stat_chip(
                         row,
                         &asset_server,
@@ -1701,10 +1732,10 @@ pub(crate) fn spawn_run_scene(
                 position_type: PositionType::Absolute,
                 top: Val::Px(18.0),
                 right: Val::Px(18.0),
-                max_width: Val::Percent(42.0),
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(5.0),
+                max_width: Val::Percent(44.0),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(11.0)),
+                column_gap: Val::Px(12.0),
+                align_items: AlignItems::Center,
                 ..default()
             }),
             MapHudRoot,
@@ -1713,75 +1744,152 @@ pub(crate) fn spawn_run_scene(
         ))
         .with_children(|banner| {
             banner.spawn((
-                Text::new(run.chapter_def().title),
-                HudFont {
-                    base: 19.0,
-                    hint: false,
+                ImageNode::new(asset_server.load("ui/icons/seal.png")),
+                Node {
+                    width: Val::Px(32.0),
+                    height: Val::Px(32.0),
+                    flex_shrink: 0.0,
+                    ..default()
                 },
-                font.text_font(19.0),
-                TextColor(theme::GOLD),
             ));
-            banner.spawn((
-                Text::new(format!(
-                    "{} · {} · 第 {}/{} 幕",
-                    beat.title,
-                    beat.place,
-                    run.stage + 1,
-                    run.stage_count()
-                )),
-                HudFont {
-                    base: 14.0,
-                    hint: false,
-                },
-                font.text_font(14.0),
-                TextColor(theme::MUTED),
-            ));
+            banner
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(4.0),
+                    ..default()
+                })
+                .with_children(|col| {
+                    col.spawn((
+                        Text::new(run.chapter_def().title),
+                        HudFont {
+                            base: 18.5,
+                            hint: false,
+                        },
+                        font.text_font(18.5),
+                        TextColor(theme::GOLD_BRIGHT),
+                    ));
+                    col.spawn((
+                        Text::new(format!(
+                            "{} · {} · 第 {}/{} 幕",
+                            beat.title,
+                            beat.place,
+                            run.stage + 1,
+                            run.stage_count()
+                        )),
+                        HudFont {
+                            base: 13.5,
+                            hint: false,
+                        },
+                        font.text_font(13.5),
+                        TextColor(theme::MUTED),
+                    ));
+                });
+
+            // Clickable Bag / Codex button right on the top-right HUD card
+            banner
+                .spawn((
+                    Button,
+                    super::inventory_ui::HudBagButton,
+                    theme::card_box(
+                        Node {
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(5.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        theme::CARD_BG,
+                        theme::EDGE,
+                    ),
+                ))
+                .with_children(|bag| {
+                    bag.spawn((
+                        ImageNode::new(asset_server.load("ui/icons/bag.png")),
+                        Node {
+                            width: Val::Px(20.0),
+                            height: Val::Px(20.0),
+                            ..default()
+                        },
+                    ));
+                    bag.spawn((
+                        Text::new("行囊"),
+                        HudFont {
+                            base: 13.5,
+                            hint: false,
+                        },
+                        font.text_font(13.5),
+                        TextColor(theme::GOLD_BRIGHT),
+                    ));
+                });
         });
     commands
         .spawn((
-            theme::panel(Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(20.0),
-                left: Val::Px(18.0),
-                max_width: Val::Percent(48.0),
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
-                ..default()
-            }),
+            theme::card_box(
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(20.0),
+                    left: Val::Px(18.0),
+                    max_width: Val::Percent(48.0),
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
+                    column_gap: Val::Px(12.0),
+                    align_items: AlignItems::FlexStart,
+                    border: UiRect::new(Val::Px(3.5), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    ..default()
+                },
+                theme::INK,
+                theme::GOLD,
+            ),
             MapHudRoot,
             HudPanel::Objective,
             scope(),
         ))
         .with_children(|p| {
             p.spawn((
-                Text::new(beat.objective),
-                HudFont {
-                    base: 17.0,
-                    hint: false,
+                ImageNode::new(asset_server.load("ui/icons/story.png")),
+                Node {
+                    width: Val::Px(24.0),
+                    height: Val::Px(24.0),
+                    margin: UiRect::top(Val::Px(2.0)),
+                    flex_shrink: 0.0,
+                    ..default()
                 },
-                font.text_font(17.0),
-                TextColor(theme::TEXT),
             ));
-            p.spawn((
-                HudTaskText,
-                Text::new(""),
-                HudFont {
-                    base: 14.0,
-                    hint: false,
-                },
-                font.text_font(14.0),
-                TextColor(theme::GOLD),
-            ));
+            p.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(5.0),
+                ..default()
+            })
+            .with_children(|col| {
+                col.spawn((
+                    Text::new(beat.objective),
+                    HudFont {
+                        base: 16.5,
+                        hint: false,
+                    },
+                    font.text_font(16.5),
+                    TextColor(theme::TEXT),
+                ));
+                col.spawn((
+                    HudTaskText,
+                    Text::new(""),
+                    HudFont {
+                        base: 13.5,
+                        hint: false,
+                    },
+                    font.text_font(13.5),
+                    TextColor(theme::JADE),
+                ));
+            });
         });
     commands.spawn((
-        Text::new("WASD / 方向键移动 · 空格 / 回车交互 · Esc 行囊"),
+        Text::new("WASD 移动 · 空格 交互 · Esc / 点击行囊"),
         HudFont {
-            base: 14.0,
+            base: 13.5,
             hint: true,
         },
-        font.text_font(14.0),
-        TextColor(theme::TEXT),
+        font.text_font(13.5),
+        TextColor(theme::MUTED),
         theme::panel(Node {
             position_type: PositionType::Absolute,
             bottom: Val::Px(20.0),
@@ -1795,7 +1903,7 @@ pub(crate) fn spawn_run_scene(
     ));
 
     // Dialogue overlay (events/story/rest/market/chapter card resolve here).
-    dialogue_ui::spawn(&mut commands, &font, scope());
+    dialogue_ui::spawn(&mut commands, &asset_server, &font, scope());
 
     // First stage of a chapter: show the chapter card over a full-screen
     // chapter painting.
@@ -3142,11 +3250,11 @@ pub(super) fn update_run_hud(
             // Restore the original layouts after rotating or resizing back to landscape.
             match panel {
                 HudPanel::Vitals => {
-                    node.width = Val::Px(310.0);
+                    node.width = Val::Px(342.0);
                     node.max_width = Val::Auto;
                     node.left = Val::Px(18.0);
                     node.top = Val::Px(18.0);
-                    node.padding = UiRect::all(Val::Px(14.0));
+                    node.padding = UiRect::all(Val::Px(13.0));
                     node.column_gap = Val::Px(12.0);
                 }
                 HudPanel::Chapter => {
@@ -3230,6 +3338,8 @@ pub(super) fn update_run_hud(
         let value = match stat {
             HudStat::Hp => format!("{}/{}", stats.hp.max(0), stats.max_hp),
             HudStat::Mp => format!("{}/{}", stats.mp.max(0), stats.max_mp),
+            HudStat::Atk => stats.atk.to_string(),
+            HudStat::Def => stats.def.to_string(),
             HudStat::Potions => stats.potions.to_string(),
             HudStat::Gold => stats.gold.to_string(),
         };
@@ -3314,10 +3424,13 @@ pub fn camera_follow(
 // Esc inventory (行囊 · 修行录)
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)]
 pub fn inventory_toggle(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut intent: ResMut<Intent>,
     mut inventory: ResMut<InventoryOpen>,
+    tab: Res<super::inventory_ui::InventoryTab>,
     dialogue: Res<RunDialogue>,
     font: Res<GameFont>,
     anims: Res<AnimationAssets>,
@@ -3342,241 +3455,26 @@ pub fn inventory_toggle(
     }
     inventory.0 = true;
 
-    // World-space dim + the same animated hero used in play, anchored to the camera view.
     let cam = cameras
         .iter()
         .next()
         .map(|t| t.translation)
         .unwrap_or(Vec3::ZERO);
-    commands.spawn((
-        InventoryUi,
-        Sprite::from_color(
-            Color::srgba(0.01, 0.02, 0.05, 0.96),
-            Vec2::new(2400.0, 1400.0),
-        ),
-        Transform::from_xyz(cam.x, cam.y, 40.0),
-        DespawnOnExit(AppState::RunScene),
-    ));
-    let doll = animation::spawn_animated_sprite(
-        &mut commands,
-        &anims,
-        AnimationClip::HeroIdle,
-        Vec3::new(cam.x - 235.0, cam.y - 10.0, 50.0),
-        Vec2::splat(280.0),
-        AppState::RunScene,
-    );
-    commands.entity(doll).insert(InventoryUi);
-    commands.spawn((
-        InventoryUi,
-        Text2d::new(stats.name.clone()),
-        super::inventory_ui::text_font(&font, 24.0),
-        TextColor(Color::srgb(0.95, 0.88, 0.65)),
-        Transform::from_xyz(cam.x - 235.0, cam.y - 160.0, 50.0),
-        DespawnOnExit(AppState::RunScene),
-    ));
-
-    // Right panel: stats + relics.
     let task_status = scene
         .as_deref()
         .map(|scene| journey_task_status_line(&run, scene))
         .unwrap_or_else(|| run.journey_task_receipt());
-    commands
-        .spawn((
-            InventoryUi,
-            crate::game::ui_scroll::ScrollPanel,
-            super::inventory_ui::Panel,
-            ScrollPosition::default(),
-            DespawnOnExit(AppState::RunScene),
-            theme::panel(Node {
-                position_type: PositionType::Absolute,
-                right: Val::Percent(6.0),
-                top: Val::Percent(8.0),
-                bottom: Val::Percent(8.0),
-                width: Val::Percent(46.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(10.0),
-                padding: UiRect::new(Val::Px(30.0), Val::Px(30.0), Val::Px(24.0), Val::Px(24.0)),
-                overflow: Overflow::scroll_y(),
-                ..default()
-            }),
-            GlobalZIndex(80),
-        ))
-        .with_children(|viewport| {
-            viewport
-                .spawn(Node {
-                    width: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(10.0),
-                    padding: UiRect::bottom(Val::Px(38.0)),
-                    flex_shrink: 0.0,
-                    ..default()
-                })
-                .with_children(|panel| {
-                    panel.spawn((
-                        Text::new("行囊 · 修行录"),
-                        super::inventory_ui::text_font(&font, 28.0),
-                        TextColor(Color::srgb(0.95, 0.85, 0.55)),
-                    ));
-                    panel.spawn((
-                        Text::new(format!(
-                            "{} · {}\n{}",
-                            run.chapter_def().title,
-                            run.journey_beat().place,
-                            run.journey_beat().objective
-                        )),
-                        super::inventory_ui::text_font(&font, 16.0),
-                        TextColor(theme::TEXT),
-                    ));
-                    panel.spawn((
-                        Text::new(format!(
-                            "气血 {}/{}    灵力 {}/{}
-攻击 {}    防御 {}
-药水 ×{}    钱财 {} 文
-道心 {}    情缘 {}",
-                            stats.hp,
-                            stats.max_hp,
-                            stats.mp,
-                            stats.max_mp,
-                            stats.atk,
-                            stats.def,
-                            stats.potions,
-                            stats.gold,
-                            run.daoxin,
-                            run.qingyuan,
-                        )),
-                        super::inventory_ui::text_font(&font, 20.0),
-                        TextColor(Color::srgb(0.9, 0.92, 0.95)),
-                    ));
-                    panel.spawn((
-                        Text::new(run.milestone_summary()),
-                        super::inventory_ui::text_font(&font, 16.0),
-                        TextColor(Color::srgb(0.85, 0.78, 0.95)),
-                    ));
-                    panel.spawn((
-                        Text::new(format!("法宝({}):", run.relics.len())),
-                        super::inventory_ui::text_font(&font, 20.0),
-                        TextColor(Color::srgb(0.95, 0.85, 0.55)),
-                    ));
-                    if run.relics.is_empty() {
-                        panel.spawn((
-                            Text::new("(尚未寻得法宝)"),
-                            super::inventory_ui::text_font(&font, 17.0),
-                            TextColor(Color::srgba(0.75, 0.78, 0.85, 0.8)),
-                        ));
-                    } else {
-                        // 按品级从高到低排,每件按品级着色(白/绿/蓝/紫/金)。
-                        let mut sorted = run.relics.clone();
-                        sorted.sort_by_key(|r| std::cmp::Reverse(r.grade()));
-                        for r in sorted {
-                            panel.spawn((
-                                Text::new(format!(
-                                    "〔{}〕【{}】{}",
-                                    r.grade().name(),
-                                    r.name(),
-                                    r.desc()
-                                )),
-                                super::inventory_ui::text_font(&font, 17.0),
-                                TextColor(r.grade().color()),
-                            ));
-                        }
-                    }
-                    panel.spawn((
-                        Text::new(format!(
-                            "仙术秘卷({}/{}):",
-                            run.skills.len(),
-                            super::skill::SKILL_COUNT
-                        )),
-                        super::inventory_ui::text_font(&font, 20.0),
-                        TextColor(Color::srgb(0.62, 0.85, 1.0)),
-                    ));
-                    if run.skills.is_empty() {
-                        panel.spawn((
-                            Text::new("(尚未习得仙术)"),
-                            super::inventory_ui::text_font(&font, 16.0),
-                            TextColor(Color::srgba(0.75, 0.78, 0.85, 0.8)),
-                        ));
-                    } else {
-                        let mut sorted = run.skills.clone();
-                        sorted.sort_by_key(|id| std::cmp::Reverse(super::skill::skill(*id).grade));
-                        for id in sorted {
-                            let def = super::skill::skill(id);
-                            panel.spawn((
-                                Text::new(format!(
-                                    "〔{}〕「{}」灵{} · {}",
-                                    def.grade.name(),
-                                    def.name(),
-                                    crate::game::battle::skill_cost(id, &run),
-                                    def.desc()
-                                )),
-                                super::inventory_ui::text_font(&font, 16.0),
-                                TextColor(def.grade.color()),
-                            ));
-                        }
-                    }
-                    panel.spawn((
-                        Text::new(format!("妖纹({}):", run.hexes.len())),
-                        super::inventory_ui::text_font(&font, 20.0),
-                        TextColor(Color::srgb(0.90, 0.62, 1.0)),
-                    ));
-                    if run.hexes.is_empty() {
-                        panel.spawn((
-                            Text::new("(尚未染上妖纹)"),
-                            super::inventory_ui::text_font(&font, 16.0),
-                            TextColor(Color::srgba(0.75, 0.78, 0.85, 0.8)),
-                        ));
-                    } else {
-                        let mut sorted = run.hexes.clone();
-                        sorted.sort_by_key(|h| std::cmp::Reverse(h.grade()));
-                        for h in sorted {
-                            panel.spawn((
-                                Text::new(format!(
-                                    "〔{}〕【{}】{}",
-                                    h.grade().name(),
-                                    h.name(),
-                                    h.desc()
-                                )),
-                                super::inventory_ui::text_font(&font, 16.0),
-                                TextColor(h.grade().color()),
-                            ));
-                        }
-                    }
-                    panel.spawn((
-                        Text::new(run.narrative_summary()),
-                        super::inventory_ui::text_font(&font, 15.0),
-                        TextColor(theme::TEXT),
-                    ));
-                    panel.spawn((
-                        Text::new("旅程记录"),
-                        super::inventory_ui::text_font(&font, 20.0),
-                        TextColor(theme::GOLD),
-                    ));
-                    panel.spawn((
-                        Text::new(format!(
-                            "{}\n任务札：{}",
-                            run.journey_summary().replace("实测用时", "此世历时"),
-                            task_status
-                        )),
-                        super::inventory_ui::text_font(&font, 15.0),
-                        TextColor(theme::MUTED),
-                    ));
-                });
-        });
-    commands.spawn((
-        InventoryUi,
-        DespawnOnExit(AppState::RunScene),
-        super::inventory_ui::DesktopHint,
-        Text::new("↑↓ / 滚轮 / 翻页键翻阅 · Esc 关闭"),
-        super::inventory_ui::text_font(&font, 14.0),
-        TextColor(theme::MUTED),
-        theme::panel(Node {
-            position_type: PositionType::Absolute,
-            right: Val::Percent(6.0),
-            bottom: Val::Percent(3.0),
-            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-            ..default()
-        }),
-        GlobalZIndex(81),
-    ));
+    super::inventory_ui::spawn_codex(
+        &mut commands,
+        &asset_server,
+        &anims,
+        &font,
+        &stats,
+        &run,
+        task_status,
+        cam,
+        tab.0,
+    );
 }
 
 #[cfg(test)]

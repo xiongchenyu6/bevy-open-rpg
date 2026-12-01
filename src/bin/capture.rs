@@ -3096,6 +3096,8 @@ fn set_intent(app: &mut App, f: u32) {
                     intent.move_dir = Some(R);
                 } else if f == 46 {
                     intent.cancel = true;
+                } else if matches!(f, 58 | 68 | 78) {
+                    intent.right = true;
                 }
                 return;
             }
