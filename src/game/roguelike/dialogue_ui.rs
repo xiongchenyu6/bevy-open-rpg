@@ -231,10 +231,7 @@ fn camp_card_art(raw: &str) -> &'static str {
 }
 
 fn is_exit_option(source: DialogueSource, index: usize) -> bool {
-    matches!(
-        (source, index),
-        (DialogueSource::Market, 3) | (DialogueSource::Puzzle { .. }, 3)
-    )
+    matches!((source, index), (DialogueSource::Market, 3))
 }
 
 fn showcase_illustration(dialogue: &RunDialogue, layout: ModalLayout) -> Option<&'static str> {
@@ -336,13 +333,19 @@ fn spawn_mini_vital(
                     ..default()
                 },
             ));
-            if let Some((fill_color, is_hp)) = bar_color {
-                chip.spawn(theme::bar_track(Val::Px(48.0), 8.0))
+            if let Some((_fill_color, is_hp)) = bar_color {
+                chip.spawn(theme::sculpted_bar_track(assets, Val::Px(54.0), 9.5))
                     .with_children(|track| {
                         if is_hp {
-                            track.spawn((DialogueHpFill, theme::bar_fill(fill_color)));
+                            track.spawn((
+                                DialogueHpFill,
+                                theme::glossy_bar_fill(assets, "ui/skins/bar_fill_hp.png"),
+                            ));
                         } else {
-                            track.spawn((DialogueMpFill, theme::bar_fill(fill_color)));
+                            track.spawn((
+                                DialogueMpFill,
+                                theme::glossy_bar_fill(assets, "ui/skins/bar_fill_mp.png"),
+                            ));
                         }
                     });
             }
@@ -642,6 +645,30 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                                         ..default()
                                     })
                                     .with_children(|title_row| {
+                                        title_row
+                                            .spawn((
+                                                Node {
+                                                    padding: UiRect::axes(
+                                                        Val::Px(5.0),
+                                                        Val::Px(1.5),
+                                                    ),
+                                                    border: UiRect::all(Val::Px(1.0)),
+                                                    border_radius: BorderRadius::all(Val::Px(4.0)),
+                                                    flex_shrink: 0.0,
+                                                    ..default()
+                                                },
+                                                BackgroundColor(Color::srgba(
+                                                    0.05, 0.08, 0.11, 0.80,
+                                                )),
+                                                BorderColor::all(theme::EDGE_SUBTLE),
+                                            ))
+                                            .with_children(|kb| {
+                                                kb.spawn((
+                                                    Text::new(format!("{}", index + 1)),
+                                                    font.text_font(10.5),
+                                                    TextColor(theme::GOLD),
+                                                ));
+                                            });
                                         title_row.spawn((
                                             OptionIcon(index),
                                             ImageNode::new(assets.load("ui/icons/event.png")),
@@ -771,6 +798,7 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
 /// Only current visible actions can confirm; pointer leave never changes the
 /// keyboard selection, and hovering merely previews rather than committing.
 pub fn pointer_input(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
     mut dialogue: ResMut<RunDialogue>,
     mut intent: ResMut<Intent>,
     interactive: Option<Res<crate::game::InteractiveInputState>>,
@@ -778,6 +806,24 @@ pub fn pointer_input(
 ) {
     if !dialogue.active {
         return;
+    }
+    if dialogue.in_choice()
+        && let Some(k) = keys.as_deref()
+    {
+        for (kc, idx) in [
+            (KeyCode::Digit1, 0usize),
+            (KeyCode::Digit2, 1),
+            (KeyCode::Digit3, 2),
+            (KeyCode::Digit4, 3),
+        ] {
+            if k.just_pressed(kc) && idx < dialogue.options.len() {
+                dialogue.selected = idx;
+                dialogue.choice_error = None;
+                dialogue.choice_guard_secs = 0.0;
+                intent.confirm = true;
+                return;
+            }
+        }
     }
     let hover_allowed = interactive.is_none_or(|state| state.pointer_warm_secs > 0.0);
     for (action, interaction) in &buttons {
@@ -1197,15 +1243,8 @@ pub fn update(
                         });
                         node.padding = UiRect::axes(Val::Px(14.0 * units), Val::Px(13.0 * units));
                     } else {
-                        let non_exit_count = dialogue.options.len().saturating_sub(usize::from(
-                            matches!(dialogue.source, DialogueSource::Puzzle { .. }),
-                        ));
-                        node.width = if compact_units.is_some() || non_exit_count <= 1 {
+                        node.width = if compact_units.is_some() || dialogue.options.len() <= 1 {
                             Val::Percent(100.0)
-                        } else if non_exit_count == 3
-                            && matches!(dialogue.source, DialogueSource::Puzzle { .. })
-                        {
-                            Val::Percent(31.2)
                         } else {
                             Val::Percent(48.5)
                         };
@@ -1280,7 +1319,7 @@ pub fn update(
             Label::Hint if choosing => if compact_units.is_some() {
                 "点击卡牌直接选定"
             } else {
-                "← → / ↑ ↓ 切换卡牌 · 空格 / 回车确认 · 鼠标悬停预览、点击直接选定"
+                "1-4 / 方向键切换卡牌 · 空格 / 回车确认 · 鼠标悬停预览、点击选定"
             }
             .into(),
             Label::Hint => if compact_units.is_some() {

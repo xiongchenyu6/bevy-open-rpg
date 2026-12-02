@@ -275,7 +275,9 @@ pub struct MapHudRoot;
 #[derive(Component, Clone, Copy)]
 pub(super) enum HudPanel {
     Vitals,
+    PartyStrip,
     Chapter,
+    MinimapDock,
     Objective,
     Controls,
 }
@@ -289,6 +291,9 @@ pub(super) struct HudPortrait;
 
 #[derive(Component)]
 pub struct HudTaskText;
+
+#[derive(Component)]
+pub(super) struct HudExplorePctText;
 
 #[derive(Component, Clone, Copy)]
 pub(super) struct HudMarkerChip(usize);
@@ -1653,10 +1658,12 @@ pub(crate) fn spawn_run_scene(
     // Fog of war: unknown cells sit above landmarks and props, while the
     // hero's local light keeps the playable area clear.
     spawn_run_fog(&mut commands, &mut images, &scene);
+    let minimap_handle = super::atlas_ui::create_minimap_handle(&mut images, &scene);
+    commands.insert_resource(super::atlas_ui::MinimapImage(minimap_handle.clone()));
 
     commands.spawn(theme::vignette(&asset_server, AppState::RunScene));
 
-    // Compact 9-slice carved-lacquer hero vitals card.
+    // Compact 9-slice carved-lacquer hero vitals card with sculpted glossy bars.
     commands
         .spawn((
             theme::lacquer_panel(
@@ -1665,7 +1672,7 @@ pub(crate) fn spawn_run_scene(
                     position_type: PositionType::Absolute,
                     top: Val::Px(18.0),
                     left: Val::Px(18.0),
-                    width: Val::Px(342.0),
+                    width: Val::Px(348.0),
                     padding: UiRect::all(Val::Px(14.0)),
                     column_gap: Val::Px(12.0),
                     align_items: AlignItems::Center,
@@ -1701,7 +1708,7 @@ pub(crate) fn spawn_run_scene(
             hud.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
-                row_gap: Val::Px(5.5),
+                row_gap: Val::Px(5.0),
                 ..default()
             })
             .with_children(|col| {
@@ -1714,14 +1721,28 @@ pub(crate) fn spawn_run_scene(
                     stat_chip(row, &asset_server, &font, HudStat::Hp, "health", "气血");
                     stat_chip(row, &asset_server, &font, HudStat::Mp, "spirit", "灵力");
                 });
-                col.spawn(theme::bar_track(Val::Percent(100.0), 9.5))
-                    .with_children(|b| {
-                        b.spawn((HudHpFill, theme::bar_fill(theme::HEALTH)));
-                    });
-                col.spawn(theme::bar_track(Val::Percent(100.0), 7.5))
-                    .with_children(|b| {
-                        b.spawn((HudMpFill, theme::bar_fill(theme::SPIRIT)));
-                    });
+                col.spawn(theme::sculpted_bar_track(
+                    &asset_server,
+                    Val::Percent(100.0),
+                    11.5,
+                ))
+                .with_children(|b| {
+                    b.spawn((
+                        HudHpFill,
+                        theme::glossy_bar_fill(&asset_server, "ui/skins/bar_fill_hp.png"),
+                    ));
+                });
+                col.spawn(theme::sculpted_bar_track(
+                    &asset_server,
+                    Val::Percent(100.0),
+                    9.5,
+                ))
+                .with_children(|b| {
+                    b.spawn((
+                        HudMpFill,
+                        theme::glossy_bar_fill(&asset_server, "ui/skins/bar_fill_mp.png"),
+                    ));
+                });
                 col.spawn(chips).with_children(|row| {
                     stat_chip(
                         row,
@@ -1751,6 +1772,149 @@ pub(crate) fn spawn_run_scene(
                 });
             });
         });
+
+    // Top-Left Party Companion Avatars, Camp Tactic, Vow & Equipped Relic Strip
+    let party = run.party_companions();
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(130.0),
+                left: Val::Px(18.0),
+                column_gap: Val::Px(6.0),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            MapHudRoot,
+            HudPanel::PartyStrip,
+            scope(),
+        ))
+        .with_children(|strip| {
+            for comp in party {
+                let (p_path, c_name) = match comp {
+                    Companion::Linger => ("npcs/ai_linger_companion.png", "灵儿"),
+                    Companion::SwordSister => ("npcs/ai_sword_sister.png", "月衡"),
+                    Companion::SpiritWitch => ("npcs/ai_nanyao_companion.png", "南瑶"),
+                };
+                strip
+                    .spawn(theme::slot_socket(
+                        &asset_server,
+                        Node {
+                            padding: UiRect::axes(Val::Px(7.0), Val::Px(4.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(5.0),
+                            ..default()
+                        },
+                        false,
+                    ))
+                    .with_children(|c| {
+                        c.spawn((
+                            ImageNode::new(asset_server.load(p_path)),
+                            Node {
+                                width: Val::Px(22.0),
+                                height: Val::Px(22.0),
+                                ..default()
+                            },
+                        ));
+                        c.spawn((
+                            Text::new(c_name),
+                            font.text_font(12.0),
+                            TextColor(theme::TEXT),
+                        ));
+                    });
+            }
+
+            if let Some(tactic) = run.active_camp_tactic {
+                strip
+                    .spawn(theme::slot_socket(
+                        &asset_server,
+                        Node {
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(4.0),
+                            ..default()
+                        },
+                        true,
+                    ))
+                    .with_children(|t| {
+                        t.spawn((
+                            ImageNode::new(asset_server.load("ui/icons/camp.png")),
+                            Node {
+                                width: Val::Px(16.0),
+                                height: Val::Px(16.0),
+                                ..default()
+                            },
+                        ));
+                        t.spawn((
+                            Text::new(format!("营策·{}", tactic.name())),
+                            font.text_font(11.5),
+                            TextColor(theme::JADE),
+                        ));
+                    });
+            }
+
+            if let Some(vow) = run.current_chapter_vow() {
+                strip
+                    .spawn(theme::slot_socket(
+                        &asset_server,
+                        Node {
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(4.0),
+                            ..default()
+                        },
+                        false,
+                    ))
+                    .with_children(|v| {
+                        v.spawn((
+                            ImageNode::new(asset_server.load("ui/icons/daoxin.png")),
+                            Node {
+                                width: Val::Px(16.0),
+                                height: Val::Px(16.0),
+                                ..default()
+                            },
+                        ));
+                        v.spawn((
+                            Text::new(vow.name()),
+                            font.text_font(11.5),
+                            TextColor(theme::GOLD_BRIGHT),
+                        ));
+                    });
+            }
+
+            let mut top_relics = run.relics.clone();
+            top_relics.sort_by_key(|r| std::cmp::Reverse(r.grade()));
+            for relic in top_relics.into_iter().take(3) {
+                let (r_icon, _) = theme::relic_visuals(relic);
+                strip
+                    .spawn((
+                        Interaction::default(),
+                        theme::Tooltip(relic.name()),
+                        theme::slot_socket(
+                            &asset_server,
+                            Node {
+                                width: Val::Px(30.0),
+                                height: Val::Px(30.0),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            false,
+                        ),
+                    ))
+                    .with_children(|rc| {
+                        rc.spawn((
+                            ImageNode::new(asset_server.load(r_icon)),
+                            Node {
+                                width: Val::Px(20.0),
+                                height: Val::Px(20.0),
+                                ..default()
+                            },
+                        ));
+                    });
+            }
+        });
+
     let beat = run.journey_beat();
     commands
         .spawn((
@@ -1761,7 +1925,7 @@ pub(crate) fn spawn_run_scene(
                     top: Val::Px(18.0),
                     right: Val::Px(18.0),
                     max_width: Val::Percent(44.0),
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(11.0)),
                     column_gap: Val::Px(12.0),
                     align_items: AlignItems::Center,
                     ..default()
@@ -1775,8 +1939,8 @@ pub(crate) fn spawn_run_scene(
             banner.spawn((
                 ImageNode::new(asset_server.load("ui/icons/seal.png")),
                 Node {
-                    width: Val::Px(30.0),
-                    height: Val::Px(30.0),
+                    width: Val::Px(28.0),
+                    height: Val::Px(28.0),
                     flex_shrink: 0.0,
                     ..default()
                 },
@@ -1791,10 +1955,10 @@ pub(crate) fn spawn_run_scene(
                     col.spawn((
                         Text::new(run.chapter_def().title),
                         HudFont {
-                            base: 18.0,
+                            base: 17.5,
                             hint: false,
                         },
-                        font.text_font(18.0),
+                        font.text_font(17.5),
                         TextColor(theme::GOLD_BRIGHT),
                     ));
                     col.spawn((
@@ -1806,10 +1970,10 @@ pub(crate) fn spawn_run_scene(
                             run.stage_count()
                         )),
                         HudFont {
-                            base: 13.0,
+                            base: 12.5,
                             hint: false,
                         },
-                        font.text_font(13.0),
+                        font.text_font(12.5),
                         TextColor(theme::MUTED),
                     ));
                 });
@@ -1822,9 +1986,9 @@ pub(crate) fn spawn_run_scene(
                     theme::cinnabar_button(
                         &asset_server,
                         Node {
-                            padding: UiRect::axes(Val::Px(13.0), Val::Px(7.0)),
+                            padding: UiRect::axes(Val::Px(13.0), Val::Px(6.5)),
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(6.0),
+                            column_gap: Val::Px(5.0),
                             flex_shrink: 0.0,
                             ..default()
                         },
@@ -1834,21 +1998,125 @@ pub(crate) fn spawn_run_scene(
                     bag.spawn((
                         ImageNode::new(asset_server.load("ui/icons/bag.png")),
                         Node {
-                            width: Val::Px(19.0),
-                            height: Val::Px(19.0),
+                            width: Val::Px(18.0),
+                            height: Val::Px(18.0),
                             ..default()
                         },
                     ));
                     bag.spawn((
                         Text::new("行囊"),
                         HudFont {
-                            base: 13.5,
+                            base: 13.0,
                             hint: false,
                         },
-                        font.text_font(13.5),
+                        font.text_font(13.0),
                         TextColor(theme::GOLD_BRIGHT),
                     ));
                 });
+        });
+
+    // Top-Right Live Xuanji Minimap + 3-Button Quick-Tab Toolbar (`命盘` / `仙术` / `舆图`)
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(90.0),
+                right: Val::Px(18.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexEnd,
+                row_gap: Val::Px(6.0),
+                ..default()
+            },
+            MapHudRoot,
+            HudPanel::MinimapDock,
+            scope(),
+        ))
+        .with_children(|dock| {
+            // Clickable Ornate Minimap Frame
+            dock.spawn((
+                Button,
+                super::atlas_ui::HudMinimapButton,
+                theme::minimap_frame(
+                    &asset_server,
+                    Node {
+                        padding: UiRect::all(Val::Px(7.0)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(4.0),
+                        ..default()
+                    },
+                ),
+            ))
+            .with_children(|mm| {
+                mm.spawn((
+                    ImageNode::new(minimap_handle),
+                    Node {
+                        width: Val::Px(165.0),
+                        height: Val::Px(88.0),
+                        ..default()
+                    },
+                ));
+                mm.spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::horizontal(Val::Px(3.0)),
+                    ..default()
+                })
+                .with_children(|meta| {
+                    meta.spawn((
+                        Text::new("灵识舆图 [M]"),
+                        font.text_font(11.0),
+                        TextColor(theme::GOLD),
+                    ));
+                    meta.spawn((
+                        HudExplorePctText,
+                        Text::new(""),
+                        font.text_font(11.0),
+                        TextColor(theme::JADE),
+                    ));
+                });
+            });
+
+            // Quick-Access RPG Dock (`命盘` / `仙术` / `舆图`)
+            dock.spawn(Node {
+                column_gap: Val::Px(5.0),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|qbar| {
+                for (tab_idx, icon_p, lbl) in [
+                    (0usize, "ui/icons/daoxin.png", "命盘"),
+                    (1usize, "ui/icons/elem_sword.png", "仙术"),
+                    (3usize, "ui/icons/story.png", "缘忆"),
+                ] {
+                    qbar.spawn((
+                        Button,
+                        super::atlas_ui::HudQuickTabButton(tab_idx),
+                        theme::slot_socket(
+                            &asset_server,
+                            Node {
+                                padding: UiRect::axes(Val::Px(8.0), Val::Px(4.5)),
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(4.0),
+                                ..default()
+                            },
+                            false,
+                        ),
+                    ))
+                    .with_children(|b| {
+                        b.spawn((
+                            ImageNode::new(asset_server.load(icon_p)),
+                            Node {
+                                width: Val::Px(15.0),
+                                height: Val::Px(15.0),
+                                ..default()
+                            },
+                        ));
+                        b.spawn((Text::new(lbl), font.text_font(11.5), TextColor(theme::TEXT)));
+                    });
+                }
+            });
         });
 
     // Sleek Iconized Objective & Compass Plaque (replaces verbose multi-line text paragraph!)
@@ -2568,6 +2836,7 @@ pub fn run_scene_movement(
     mut rng: ResMut<Rng>,
     mut dialogue: ResMut<RunDialogue>,
     inventory: Res<InventoryOpen>,
+    atlas: Option<Res<super::atlas_ui::AtlasOpen>>,
     mut next: ResMut<NextState<AppState>>,
     visuals: Query<(Entity, &SceneMarkerVisual)>,
 ) {
@@ -2594,7 +2863,7 @@ pub fn run_scene_movement(
             }
         }
     }
-    if dialogue.active || inventory.0 {
+    if dialogue.active || inventory.0 || atlas.is_some_and(|a| a.0) {
         return;
     }
     let interact = intent.confirm;
@@ -3296,6 +3565,7 @@ pub(super) fn update_run_hud(
     scale: Res<UiScale>,
     mut fonts: Query<(&HudFont, &mut TextFont)>,
     inventory: Res<InventoryOpen>,
+    atlas: Option<Res<super::atlas_ui::AtlasOpen>>,
     dialogue: Res<RunDialogue>,
     mut roots: Query<(&mut Visibility, Option<&HudPanel>), With<MapHudRoot>>,
     run: Option<Res<RunState>>,
@@ -3313,6 +3583,7 @@ pub(super) fn update_run_hud(
         Query<&mut Text, With<HudTaskText>>,
         Query<&mut Text, With<HudInteractText>>,
         Query<(&HudMarkerCheck, &mut Text, &mut TextColor)>,
+        Query<&mut Text, With<HudExplorePctText>>,
     )>,
 ) {
     let portrait_units = cameras.iter().find_map(|camera| {
@@ -3367,17 +3638,22 @@ pub(super) fn update_run_hud(
                     node.right = Val::Px(14.0 * units);
                     node.bottom = Val::Px(14.0 * units);
                 }
+                HudPanel::PartyStrip | HudPanel::MinimapDock => {}
             }
         } else {
             // Restore the original layouts after rotating or resizing back to landscape.
             match panel {
                 HudPanel::Vitals => {
-                    node.width = Val::Px(342.0);
+                    node.width = Val::Px(348.0);
                     node.max_width = Val::Auto;
                     node.left = Val::Px(18.0);
                     node.top = Val::Px(18.0);
-                    node.padding = UiRect::all(Val::Px(13.0));
+                    node.padding = UiRect::all(Val::Px(14.0));
                     node.column_gap = Val::Px(12.0);
+                }
+                HudPanel::PartyStrip => {
+                    node.left = Val::Px(18.0);
+                    node.top = Val::Px(130.0);
                 }
                 HudPanel::Chapter => {
                     node.width = Val::Auto;
@@ -3389,7 +3665,16 @@ pub(super) fn update_run_hud(
                         scale.0,
                     ));
                     node.top = Val::Px(18.0);
-                    node.padding = UiRect::axes(Val::Px(18.0), Val::Px(12.0));
+                    node.padding = UiRect::axes(Val::Px(18.0), Val::Px(11.0));
+                }
+                HudPanel::MinimapDock => {
+                    node.right = Val::Px(chapter_hud_right_px(
+                        cfg!(target_arch = "wasm32"),
+                        portrait_units,
+                        compact_units,
+                        scale.0,
+                    ));
+                    node.top = Val::Px(90.0);
                 }
                 HudPanel::Objective => {
                     node.width = Val::Auto;
@@ -3435,11 +3720,14 @@ pub(super) fn update_run_hud(
         node.width = Val::Px(size);
         node.height = Val::Px(size);
     }
+    let atlas_open = atlas.is_some_and(|a| a.0);
     for (mut visibility, panel) in &mut roots {
-        *visibility = if inventory.0
-            || dialogue.active
-            || (compact_units.is_some() && matches!(panel, Some(HudPanel::Controls)))
-        {
+        let hide_aux = (compact_units.is_some() || portrait_units.is_some())
+            && matches!(
+                panel,
+                Some(HudPanel::Controls | HudPanel::PartyStrip | HudPanel::MinimapDock)
+            );
+        *visibility = if inventory.0 || dialogue.active || atlas_open || hide_aux {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -3502,11 +3790,15 @@ pub(super) fn update_run_hud(
             .or_else(|| near_portal.then(|| "◆ 按 [空格] 踏入界门".to_string()));
 
         if let Ok(mut bnode) = fills.p4().single_mut() {
-            bnode.display = if interact_prompt.is_some() && !inventory.0 && !dialogue.active {
-                Display::Flex
-            } else {
-                Display::None
-            };
+            bnode.display =
+                if interact_prompt.is_some() && !inventory.0 && !dialogue.active && !atlas_open {
+                    Display::Flex
+                } else {
+                    Display::None
+                };
+        }
+        if let Ok(mut epct) = text_queries.p4().single_mut() {
+            epct.0 = format!("探明 {}%", super::atlas_ui::exploration_percent(scene));
         }
         if let Ok(mut itext) = text_queries.p2().single_mut() {
             itext.0 = interact_prompt.unwrap_or_default();

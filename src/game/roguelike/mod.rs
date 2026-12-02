@@ -10,6 +10,7 @@
 
 use bevy::prelude::*;
 
+pub mod atlas_ui;
 pub mod content;
 pub mod dialogue_ui;
 pub mod event;
@@ -2446,6 +2447,8 @@ impl Plugin for RoguelikePlugin {
             .init_resource::<screens::TitleMenuState>()
             .init_resource::<scene::InventoryOpen>()
             .init_resource::<inventory_ui::InventoryTab>()
+            .init_resource::<inventory_ui::BagFilter>()
+            .init_resource::<atlas_ui::AtlasOpen>()
             .add_systems(Update, track_run_play_time)
             .add_systems(OnEnter(AppState::Title), screens::spawn_title)
             .add_systems(
@@ -2462,7 +2465,12 @@ impl Plugin for RoguelikePlugin {
             )
             .add_systems(
                 OnEnter(AppState::RunScene),
-                (scene::zoom_camera_in, scene::spawn_run_scene).chain(),
+                (
+                    atlas_ui::cleanup_atlas_on_enter,
+                    scene::zoom_camera_in,
+                    scene::spawn_run_scene,
+                )
+                    .chain(),
             )
             .add_systems(OnExit(AppState::RunScene), scene::zoom_camera_out)
             .add_systems(
@@ -2472,11 +2480,13 @@ impl Plugin for RoguelikePlugin {
                     event::run_dialogue_input,
                     scene::clear_chapter_art,
                     scene::open_journey_intro,
+                    atlas_ui::interact,
                     inventory_ui::interact,
                     scene::inventory_toggle,
                     inventory_ui::layout,
                     scene::run_scene_movement,
                     scene::update_run_fog,
+                    atlas_ui::update_minimap_texture,
                     scene::animate_chapter_art,
                     scene::animate_hero,
                     scene::sync_run_party_followers,

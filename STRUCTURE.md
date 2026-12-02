@@ -69,8 +69,9 @@ flows — the presence of the `RunState` resource marks a roguelike battle.
 - **`narrative.rs`** — atomic `Cost`, reward previews and actual application,
   named skill/relic duplicate compensation, resolved choice journal,
   geography eligibility, chain completion and honest ending echoes.
-- **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` / `item_tonic.png` / `item_whetstone.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`←/→` and `↑/↓` keyboard + pointer controls).
-- **`inventory_ui.rs`** — skeuomorphic 9-slice 4-tab RPG Equipment Bag & Codex (`行囊 · 修行录`: `1 命盘` / `2 仙术` / `3 行囊` / `4 缘忆`) with astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 4 square Equipped Relic quick-sockets, 7-chapter cinnabar seal rack, 3-column vertical Spell Trading Card wall + live Spell Inspector, and 4-column square RPG Item Bag Grid + hand-painted Treasure Inspector (`card_relic.png` / `card_hex.png` / `item_potion.png` / `item_coin_chest.png`).
+- **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` / `item_tonic.png` / `item_whetstone.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`1–4`, `←/→`, and `↑/↓` keyboard + pointer controls, plus sculpted glossy mini-vital gauges).
+- **`inventory_ui.rs`** — skeuomorphic 9-slice 4-tab RPG Equipment Bag & Codex (`行囊 · 修行录`: `1 命盘` / `2 仙术` / `3 行囊` / `4 缘忆`) with astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 4 square Equipped Relic quick-sockets, 7-chapter cinnabar seal rack, Build Synergy Resonance Dashboard (`流派共鸣总览`), 5-tier rarity-framed 3-column Spell Trading Card wall + live Spell Inspector, and 4-category filterable (`全部/法宝/妖纹/资财`) 4-column RPG Item Bag Grid + 7-archetype hand-painted Treasure Inspector (`relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew` / `item_coin_chest` / `card_relic` / `card_hex` / `item_potion`).
+- **`atlas_ui.rs`** — live GPU cartography texture (`MinimapImage`, `180×96` px, `6×6` px per `30×16` map cell) driving both the overworld top-right Xuanji Compass Minimap (`灵识罗盘`, clickable + `探明 X%` + `[命盘]/[仙术]/[缘忆]` quick-dock) and the full-screen 2-column World Atlas modal (`山河舆图 · 七卷行迹`, toggled via `M` or clicking the minimap: left 7-chapter scroll with seals & vows + right `468×250` tactical stage map, 7-swatch legend, and stage marker ledger).
 - **`event.rs`** — `RunDialogue` overlay for chapter cards, stories, events,
   rests and markets. It checks costs before RNG, records resolved choices
   once, settles pending local commissions, and displays selected-choice
@@ -356,8 +357,8 @@ grid in `RunSceneState` and draw `RunFogTile` overlays from `scene.rs`.
 - `assets/ui/chapter1..7_art.png` / `assets/ui/anim/chapter1..7_sheet.png` —
   七章卷章静帧与 32 帧 atlas;开放 RPG 主线卷章卡播放对应全屏动画,后 5-7
   章由 imagegen 静帧再生成 atlas 补齐。
-- `assets/ui/skins/` — 6 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)雕花漆器、黄铜回纹转角、内凹方形法宝槽、乌木描金匾额与朱砂印钮底板(`panel_lacquer.png` / `card_idle.png` / `card_selected.png` / `slot_socket.png` / `plaque_header.png` / `btn_cinnabar.png`)。
-- `assets/ui/cards/` — 11 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_tonic` / `item_whetstone` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism`),驱动集市奇珍货架、篝火营策牌组、秘境机关画卷、行囊奇珍检视台与战后三选一仙缘大卡;`assets/ui/icons/` 提供攻防/道心/情缘/法宝/妖纹/章印/行囊及十系元素八角纹章(`elem_*.png`)。
+- `assets/ui/skins/` — 16 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、玄机罗盘边框(`frame_minimap`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
+- `assets/ui/cards/` — 17 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_tonic` / `item_whetstone` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷、行囊奇珍检视台与战后三选一品阶大卡;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/罗盘(`map_compass`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
 
 
 ## Presentation polish (2026-10-06)
@@ -370,9 +371,13 @@ grid in `RunSceneState` and draw `RunFogTile` overlays from `scene.rs`.
   `Interaction` names an icon-only element in one shared panel while hovered/pressed;
   `ui::vignette` is the screen-edge darkening used by the run map and battle.
 - `game/battle/ui.rs` leaves the center combat arena open: top 9-slice boss/intent
-  plaque, auto-hiding floating action toast (`BattleMessageBox`), bottom-left party
-  vitals & momentum plaque, and bottom-right 2×3 sculpted talisman command deck with
-  a compact floating skill inspector above it. `SkillPage` retains the current
+  plaque with framed live `EnemyPortraitImg`, sculpted glossy HP/Pressure gauges,
+  and 4 graphical status ailment chips (`StatusChip`: poison/burn/freeze/stun);
+  auto-hiding floating action toast (`BattleMessageBox`); bottom-left party vitals
+  plaque with shield badge (`ShieldBadgePanel`), companion assist portrait strip
+  (`CompanionChip`), and active camp tactic chip; and bottom-right 2×3 sculpted
+  talisman command deck with `[1]–[6]` shortcut seals, 5-tier rarity spell frames,
+  and glowing Celestial `绝技` ready frame. `SkillPage` retains the current
   five-spell page when Return is selected.
 - `game/ui_scroll.rs` scrolls the active inventory/ending with wheel, PageUp,
   PageDown, Home and End. Every item/epilogue stays accessible inside a bounded

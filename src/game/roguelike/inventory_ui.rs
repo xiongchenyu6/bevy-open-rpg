@@ -1,6 +1,6 @@
 //! Skeuomorphic 4-tab Xianxia RPG Equipment Bag, Spell Card Wall & Cultivation Codex (`行囊 · 修行录`).
 use super::{
-    CHAPTER_COUNT, Relic, RunState,
+    CHAPTER_COUNT, Grade, Relic, RunState,
     event::RunDialogue,
     hex::HexMark,
     scene::{InventoryOpen, InventoryUi},
@@ -17,6 +17,9 @@ use bevy::prelude::*;
 
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub struct InventoryTab(pub usize);
+
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
+pub struct BagFilter(pub u8);
 
 #[derive(Component)]
 pub struct Panel;
@@ -39,6 +42,17 @@ pub struct TabLabel(pub usize);
 #[derive(Component, Clone, Copy)]
 pub struct TabSection(pub usize);
 
+#[derive(Component, Clone, Copy)]
+pub struct BagFilterPill(pub u8);
+
+#[derive(Component, Clone, Copy)]
+pub struct BagFilterLabel(pub u8);
+
+#[derive(Component, Clone, Copy)]
+pub struct BagSlotCell {
+    pub category: u8,
+}
+
 #[derive(Component)]
 pub struct CloseInventoryButton;
 
@@ -52,6 +66,7 @@ pub struct SpellTile {
     pub grade_col: Color,
     pub cost: i32,
     pub icon_path: &'static str,
+    pub idle_skin: &'static str,
     pub desc: String,
 }
 
@@ -70,6 +85,7 @@ pub struct SpellInspectDesc;
 #[derive(Component, Clone)]
 pub struct BagSlotTile {
     pub art_path: &'static str,
+    pub idle_skin: &'static str,
     pub title: String,
     pub tag: String,
     pub tag_col: Color,
@@ -92,24 +108,6 @@ pub fn text_font(font: &GameFont, size: f32) -> impl Bundle {
     (font.text_font(size), Font(size))
 }
 
-fn relic_icon_path(relic: Relic) -> &'static str {
-    let d = relic.desc();
-    if d.contains("攻") || d.contains("剑") || d.contains("雷伤") || d.contains("首领伤害")
-    {
-        "ui/icons/atk_sword.png"
-    } else if d.contains("伤害 -") || d.contains("复活") || d.contains("攻击 -") {
-        "ui/icons/def_shield.png"
-    } else if d.contains("钱财") {
-        "ui/icons/coin.png"
-    } else if d.contains("情缘") {
-        "ui/icons/qingyuan.png"
-    } else if d.contains("道心") {
-        "ui/icons/daoxin.png"
-    } else {
-        "ui/icons/relic.png"
-    }
-}
-
 fn companion_badge_info(c: Companion) -> (&'static str, &'static str, &'static str) {
     match c {
         Companion::Linger => ("npcs/ai_linger_companion.png", "赵灵儿", "灵息回血"),
@@ -126,10 +124,15 @@ pub fn interact(
     dialogue: Res<RunDialogue>,
     mut intent: ResMut<Intent>,
     mut tab: ResMut<InventoryTab>,
+    mut filter: ResMut<BagFilter>,
     bag_buttons: Query<&Interaction, (With<HudBagButton>, Changed<Interaction>)>,
     close_buttons: Query<&Interaction, (With<CloseInventoryButton>, Changed<Interaction>)>,
     tab_buttons: Query<(&TabButton, &Interaction), Changed<Interaction>>,
-    mut sections: Query<(&TabSection, &mut Node)>,
+    filter_pills: Query<(&BagFilterPill, &Interaction), Changed<Interaction>>,
+    mut node_sets: ParamSet<(
+        Query<(&TabSection, &mut Node)>,
+        Query<(&BagSlotCell, &mut Node)>,
+    )>,
     mut scroll_panels: Query<&mut ScrollPosition, With<crate::game::ui_scroll::ScrollPanel>>,
     mut image_sets: ParamSet<(
         Query<(&TabButton, &mut ImageNode)>,
@@ -137,6 +140,7 @@ pub fn interact(
         Query<&mut ImageNode, With<SpellInspectIcon>>,
         Query<(&BagSlotTile, &Interaction, &mut ImageNode), Changed<Interaction>>,
         Query<&mut ImageNode, With<BagInspectArt>>,
+        Query<(&BagFilterPill, &mut ImageNode)>,
     )>,
     mut text_sets: ParamSet<(
         Query<(&TabLabel, &mut TextColor)>,
@@ -146,6 +150,7 @@ pub fn interact(
         Query<(&mut Text, &mut TextColor), With<BagInspectTitle>>,
         Query<(&mut Text, &mut TextColor), With<BagInspectTag>>,
         Query<&mut Text, With<BagInspectDesc>>,
+        Query<(&BagFilterLabel, &mut TextColor)>,
     )>,
 ) {
     if !inventory.0 && !dialogue.active {
@@ -174,6 +179,13 @@ pub fn interact(
         }
     }
 
+    let prev_filter = filter.0;
+    for (pill, interaction) in &filter_pills {
+        if *interaction == Interaction::Pressed {
+            filter.0 = pill.0.min(3);
+        }
+    }
+
     if intent.left {
         tab.0 = (tab.0 + 3) % 4;
     } else if intent.right {
@@ -192,14 +204,13 @@ pub fn interact(
     intent.left = false;
     intent.right = false;
 
-    if tab.0 != prev {
+    if tab.0 != prev || filter.0 != prev_filter {
         for mut pos in &mut scroll_panels {
             pos.y = 0.0;
         }
     }
 
     let sel_skin = assets.load("ui/skins/card_selected.png");
-    let idle_card = assets.load("ui/skins/card_idle.png");
     let socket_skin = assets.load("ui/skins/slot_socket.png");
 
     for (btn, mut img) in &mut image_sets.p0() {
@@ -216,22 +227,45 @@ pub fn interact(
             theme::MUTED
         };
     }
-    for (sec, mut node) in &mut sections {
+    for (pill, mut img) in &mut image_sets.p5() {
+        img.image = if pill.0 == filter.0 {
+            sel_skin.clone()
+        } else {
+            socket_skin.clone()
+        };
+    }
+    for (flbl, mut color) in &mut text_sets.p7() {
+        color.0 = if flbl.0 == filter.0 {
+            theme::GOLD_BRIGHT
+        } else {
+            theme::MUTED
+        };
+    }
+
+    for (sec, mut node) in &mut node_sets.p0() {
         node.display = if sec.0 == tab.0 {
             Display::Flex
         } else {
             Display::None
         };
     }
+    for (cell, mut node) in &mut node_sets.p1() {
+        let visible = filter.0 == 0 || cell.category == filter.0;
+        node.display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
 
-    // Live Spell Card Inspector on hover/click
+    // Live Spell Card Inspector on hover/click (preserving 5-tier rarity frame when idle!)
     let mut picked_spell: Option<SpellTile> = None;
     for (tile, interaction, mut img) in &mut image_sets.p1() {
         if *interaction != Interaction::None {
             img.image = sel_skin.clone();
             picked_spell = Some(tile.clone());
         } else {
-            img.image = idle_card.clone();
+            img.image = assets.load(tile.idle_skin);
         }
     }
     if let Some(spell) = picked_spell {
@@ -250,14 +284,14 @@ pub fn interact(
         }
     }
 
-    // Live Bag Slot Inspector on hover/click
+    // Live Bag Slot Inspector on hover/click (preserving rarity frame when idle!)
     let mut picked_bag: Option<BagSlotTile> = None;
     for (tile, interaction, mut img) in &mut image_sets.p3() {
         if *interaction != Interaction::None {
             img.image = sel_skin.clone();
             picked_bag = Some(tile.clone());
         } else {
-            img.image = socket_skin.clone();
+            img.image = assets.load(tile.idle_skin);
         }
     }
     if let Some(bag) = picked_bag {
@@ -353,7 +387,7 @@ fn spawn_vital_row(
     title: &'static str,
     cur: i32,
     max: i32,
-    fill_color: Color,
+    fill_skin: &'static str,
 ) {
     let pct = (cur.max(0) as f32 / max.max(1) as f32 * 100.0).clamp(0.0, 100.0);
     parent
@@ -383,17 +417,9 @@ fn spawn_vital_row(
                     ..default()
                 },
             ));
-            row.spawn(theme::bar_track(Val::Percent(100.0), 13.0))
+            row.spawn(theme::sculpted_bar_track(assets, Val::Percent(100.0), 14.0))
                 .with_children(|track| {
-                    track.spawn((
-                        Node {
-                            width: Val::Percent(pct),
-                            height: Val::Percent(100.0),
-                            border_radius: BorderRadius::all(Val::Px(99.0)),
-                            ..default()
-                        },
-                        BackgroundColor(fill_color),
-                    ));
+                    track.spawn(theme::glossy_bar_fill_pct(assets, fill_skin, pct));
                 });
             row.spawn((
                 Text::new(format!("{}/{}", cur.max(0), max)),
@@ -605,6 +631,8 @@ fn bag_entry_meta(
 ) -> (
     &'static str,
     &'static str,
+    &'static str,
+    u8,
     String,
     String,
     String,
@@ -615,6 +643,8 @@ fn bag_entry_meta(
         BagEntry::Potions(count) => (
             "ui/cards/item_potion.png",
             "ui/cards/item_potion.png",
+            theme::rarity_card_skin_path(Grade::Fine),
+            3,
             "金创灵药".into(),
             format!("×{count}"),
             "随身丹药".into(),
@@ -624,6 +654,8 @@ fn bag_entry_meta(
         BagEntry::Coins(gold) => (
             "ui/cards/item_coin_chest.png",
             "ui/cards/item_coin_chest.png",
+            theme::rarity_card_skin_path(Grade::Superior),
+            3,
             "盘缠钱匣".into(),
             format!("{gold}文"),
             "行囊资财".into(),
@@ -632,18 +664,25 @@ fn bag_entry_meta(
                 "当前盘缠铜钱共 {gold} 文。可于各处市井奇珍货铺购置灵药、九转淬体丹与太白砺剑石。"
             ),
         ),
-        BagEntry::RelicItem(r) => (
-            relic_icon_path(r),
-            "ui/cards/card_relic.png",
-            r.name().into(),
-            r.grade().name().into(),
-            format!("{}法宝", r.grade().name()),
-            r.grade().color(),
-            r.desc().into(),
-        ),
+        BagEntry::RelicItem(r) => {
+            let (icon_path, art_path) = theme::relic_visuals(r);
+            (
+                icon_path,
+                art_path,
+                theme::rarity_card_skin_path(r.grade()),
+                1,
+                r.name().into(),
+                r.grade().name().into(),
+                format!("{}法宝", r.grade().name()),
+                r.grade().color(),
+                r.desc().into(),
+            )
+        }
         BagEntry::HexItem(h) => (
             "ui/icons/hex.png",
             "ui/cards/card_hex.png",
+            theme::rarity_card_skin_path(h.grade()),
+            2,
             h.name().into(),
             h.grade().name().into(),
             format!("{}妖纹", h.grade().name()),
@@ -665,6 +704,7 @@ pub fn spawn_codex(
     cam: Vec3,
     active_tab: usize,
 ) {
+    commands.insert_resource(BagFilter(0));
     let tab_idx = active_tab.min(3);
 
     // 1. World-space deep midnight backdrop + Astral Moon-Wheel Stage + Hero & Party Companions
@@ -847,8 +887,9 @@ pub fn spawn_codex(
                         ))
                         .with_children(|cell| {
                             if let Some(r) = relic {
+                                let (r_icon, _) = theme::relic_visuals(r);
                                 cell.spawn((
-                                    ImageNode::new(assets.load(relic_icon_path(r))),
+                                    ImageNode::new(assets.load(r_icon)),
                                     Node {
                                         width: Val::Px(28.0),
                                         height: Val::Px(28.0),
@@ -1246,7 +1287,7 @@ pub fn spawn_codex(
                                     "气血",
                                     stats.hp,
                                     stats.max_hp,
-                                    theme::HEALTH,
+                                    "ui/skins/bar_fill_hp.png",
                                 );
                                 spawn_vital_row(
                                     vitals,
@@ -1256,7 +1297,7 @@ pub fn spawn_codex(
                                     "灵力",
                                     stats.mp,
                                     stats.max_mp,
-                                    theme::SPIRIT,
+                                    "ui/skins/bar_fill_mp.png",
                                 );
                             });
 
@@ -1304,6 +1345,109 @@ pub fn spawn_codex(
                                     format!("{} 文", stats.gold),
                                     theme::GOLD_BRIGHT,
                                 );
+                            });
+
+                            // Build Synergy Resonance Dashboard (`流派共鸣总览`)
+                            let syn_atk =
+                                run.attack_bonus() + run.hex_atk_delta(stats.hp, stats.max_hp);
+                            let syn_spell = run.spell_bonus() + run.hex_spell_bonus();
+                            let syn_cost = run.spell_cost_delta() + run.hex_spell_cost_delta();
+                            let syn_red = run.incoming_reduction();
+                            let syn_boss = if run.has_relic(Relic::KunlunMirror) {
+                                "首领+25%"
+                            } else {
+                                "首领常驻"
+                            };
+                            sec.spawn(theme::card_frame(
+                                assets,
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    padding: UiRect::axes(Val::Px(14.0), Val::Px(9.0)),
+                                    flex_direction: FlexDirection::Column,
+                                    row_gap: Val::Px(6.0),
+                                    ..default()
+                                },
+                                false,
+                            ))
+                            .with_children(|syn| {
+                                syn.spawn((
+                                    Text::new("◆ 流派共鸣总览（法宝 · 妖纹 · 心境合算）"),
+                                    text_font(font, 14.5),
+                                    TextColor(theme::GOLD_BRIGHT),
+                                ));
+                                syn.spawn(Node {
+                                    width: Val::Percent(100.0),
+                                    flex_wrap: FlexWrap::Wrap,
+                                    column_gap: Val::Px(6.0),
+                                    row_gap: Val::Px(5.0),
+                                    ..default()
+                                })
+                                .with_children(|chips| {
+                                    let items = [
+                                        (
+                                            format!("普攻 {:+}", syn_atk),
+                                            if syn_atk > 0 {
+                                                theme::GOLD_BRIGHT
+                                            } else {
+                                                theme::MUTED
+                                            },
+                                        ),
+                                        (
+                                            format!("仙术 {:+}", syn_spell),
+                                            if syn_spell > 0 {
+                                                Color::srgb(0.68, 0.90, 1.0)
+                                            } else {
+                                                theme::MUTED
+                                            },
+                                        ),
+                                        (
+                                            format!("耗灵 {:+}", syn_cost),
+                                            if syn_cost < 0 {
+                                                theme::JADE
+                                            } else if syn_cost > 0 {
+                                                theme::VIOLET
+                                            } else {
+                                                theme::MUTED
+                                            },
+                                        ),
+                                        (
+                                            format!("减伤 -{}", syn_red),
+                                            if syn_red > 0 {
+                                                theme::JADE
+                                            } else {
+                                                theme::MUTED
+                                            },
+                                        ),
+                                        (
+                                            format!(
+                                                "{syn_boss} · 绝技{}气",
+                                                run.hex_burst_cost()
+                                            ),
+                                            theme::GOLD,
+                                        ),
+                                    ];
+                                    for (txt, col) in items {
+                                        chips
+                                            .spawn(theme::slot_socket(
+                                                assets,
+                                                Node {
+                                                    padding: UiRect::axes(
+                                                        Val::Px(8.5),
+                                                        Val::Px(3.5),
+                                                    ),
+                                                    ..default()
+                                                },
+                                                false,
+                                            ))
+                                            .with_children(|c| {
+                                                c.spawn((
+                                                    Text::new(txt),
+                                                    text_font(font, 12.5),
+                                                    TextColor(col),
+                                                ));
+                                            });
+                                    }
+                                });
                             });
 
                             spawn_affinity_track(
@@ -1498,6 +1642,17 @@ pub fn spawn_codex(
                                         let gcol = def.grade.color();
                                         let cost = crate::game::battle::skill_cost(id, run);
                                         let elem_icon = theme::element_icon_path(def.element);
+                                        let r_skin = theme::rarity_card_skin_path(def.grade);
+                                        let card_node = Node {
+                                            width: Val::Percent(31.4),
+                                            min_height: Val::Px(138.0),
+                                            padding: UiRect::axes(Val::Px(10.0), Val::Px(10.0)),
+                                            flex_direction: FlexDirection::Column,
+                                            align_items: AlignItems::Center,
+                                            justify_content: JustifyContent::SpaceBetween,
+                                            row_gap: Val::Px(6.0),
+                                            ..default()
+                                        };
                                         wall.spawn((
                                             Interaction::default(),
                                             SpellTile {
@@ -1506,23 +1661,13 @@ pub fn spawn_codex(
                                                 grade_col: gcol,
                                                 cost,
                                                 icon_path: elem_icon,
+                                                idle_skin: r_skin,
                                                 desc: def.desc().to_string(),
                                             },
-                                            theme::card_frame(
+                                            theme::rarity_card_frame(
                                                 assets,
-                                                Node {
-                                                    width: Val::Percent(31.4),
-                                                    min_height: Val::Px(138.0),
-                                                    padding: UiRect::axes(
-                                                        Val::Px(10.0),
-                                                        Val::Px(10.0),
-                                                    ),
-                                                    flex_direction: FlexDirection::Column,
-                                                    align_items: AlignItems::Center,
-                                                    justify_content: JustifyContent::SpaceBetween,
-                                                    row_gap: Val::Px(6.0),
-                                                    ..default()
-                                                },
+                                                card_node,
+                                                def.grade,
                                                 idx == 0,
                                             ),
                                         ))
@@ -1610,6 +1755,8 @@ pub fn spawn_codex(
                             let (
                                 _,
                                 init_art,
+                                _,
+                                _,
                                 init_title,
                                 _,
                                 init_tag,
@@ -1676,6 +1823,52 @@ pub fn spawn_codex(
                                 });
                             });
 
+                            // Clickable 4-Category Bag Filter Bar (`全部 / 法宝 / 妖纹 / 资财`)
+                            let filter_defs: [(u8, String); 4] = [
+                                (0, format!("全部 ({})", entries.len())),
+                                (1, format!("仙家法宝 ({})", run.relics.len())),
+                                (2, format!("命途妖纹 ({})", run.hexes.len())),
+                                (3, "丹药资财 (2)".to_string()),
+                            ];
+                            sec.spawn(Node {
+                                width: Val::Percent(100.0),
+                                column_gap: Val::Px(7.0),
+                                ..default()
+                            })
+                            .with_children(|fbar| {
+                                for (cat_id, label) in filter_defs {
+                                    let active = cat_id == 0;
+                                    fbar.spawn((
+                                        Interaction::default(),
+                                        BagFilterPill(cat_id),
+                                        theme::slot_socket(
+                                            assets,
+                                            Node {
+                                                flex_grow: 1.0,
+                                                flex_basis: Val::Px(0.0),
+                                                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                ..default()
+                                            },
+                                            active,
+                                        ),
+                                    ))
+                                    .with_children(|pill| {
+                                        pill.spawn((
+                                            BagFilterLabel(cat_id),
+                                            Text::new(label),
+                                            text_font(font, 12.5),
+                                            TextColor(if active {
+                                                theme::GOLD_BRIGHT
+                                            } else {
+                                                theme::MUTED
+                                            }),
+                                        ));
+                                    });
+                                }
+                            });
+
                             // 4-Column Square RPG Bag Sockets (minimum 12 slots = 3 full rows of 4!)
                             let total_slots = entries.len().max(12).div_ceil(4) * 4;
                             sec.spawn(Node {
@@ -1692,24 +1885,36 @@ pub fn spawn_codex(
                                         let (
                                             slot_icon,
                                             art_path,
+                                            idle_skin,
+                                            category,
                                             title,
                                             corner_tag,
                                             full_tag,
                                             accent,
                                             desc,
                                         ) = bag_entry_meta(entry);
+                                        let skin_path = if slot_idx == default_idx {
+                                            "ui/skins/card_selected.png"
+                                        } else {
+                                            idle_skin
+                                        };
                                         bag_grid
                                             .spawn((
                                                 Interaction::default(),
+                                                BagSlotCell { category },
                                                 BagSlotTile {
                                                     art_path,
+                                                    idle_skin,
                                                     title: title.clone(),
                                                     tag: full_tag,
                                                     tag_col: accent,
                                                     desc,
                                                 },
-                                                theme::slot_socket(
-                                                    assets,
+                                                (
+                                                    theme::sliced_image(
+                                                        assets.load(skin_path),
+                                                        24.0,
+                                                    ),
                                                     Node {
                                                         width: Val::Percent(23.3),
                                                         height: Val::Px(96.0),
@@ -1720,7 +1925,6 @@ pub fn spawn_codex(
                                                             JustifyContent::SpaceBetween,
                                                         ..default()
                                                     },
-                                                    slot_idx == default_idx,
                                                 ),
                                             ))
                                             .with_children(|cell| {
@@ -1753,24 +1957,28 @@ pub fn spawn_codex(
                                                 ));
                                             });
                                     } else {
-                                        bag_grid.spawn(theme::slot_socket(
-                                            assets,
-                                            Node {
-                                                width: Val::Percent(23.3),
-                                                height: Val::Px(96.0),
-                                                align_items: AlignItems::Center,
-                                                justify_content: JustifyContent::Center,
-                                                ..default()
-                                            },
-                                            false,
-                                        ))
-                                        .with_children(|empty| {
-                                            empty.spawn((
-                                                Text::new("◇"),
-                                                text_font(font, 14.0),
-                                                TextColor(Color::srgba(0.45, 0.52, 0.56, 0.30)),
-                                            ));
-                                        });
+                                        bag_grid
+                                            .spawn((
+                                                BagSlotCell { category: 99 },
+                                                theme::slot_socket(
+                                                    assets,
+                                                    Node {
+                                                        width: Val::Percent(23.3),
+                                                        height: Val::Px(96.0),
+                                                        align_items: AlignItems::Center,
+                                                        justify_content: JustifyContent::Center,
+                                                        ..default()
+                                                    },
+                                                    false,
+                                                ),
+                                            ))
+                                            .with_children(|empty| {
+                                                empty.spawn((
+                                                    Text::new("◇"),
+                                                    text_font(font, 14.0),
+                                                    TextColor(Color::srgba(0.45, 0.52, 0.56, 0.30)),
+                                                ));
+                                            });
                                     }
                                 }
                             });

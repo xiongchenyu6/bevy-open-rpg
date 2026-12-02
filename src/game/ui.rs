@@ -63,13 +63,54 @@ pub fn card_frame(assets: &AssetServer, node: Node, selected: bool) -> impl Bund
     } else {
         "ui/skins/card_idle.png"
     };
-    (node, sliced_image(assets.load(path), 22.0))
+    (node, sliced_image(assets.load(path), 24.0))
+}
+
+pub fn rarity_card_skin_path(grade: super::roguelike::Grade) -> &'static str {
+    use super::roguelike::Grade;
+    match grade {
+        Grade::Common => "ui/skins/card_rarity_common.png",
+        Grade::Fine => "ui/skins/card_rarity_fine.png",
+        Grade::Superior => "ui/skins/card_rarity_superior.png",
+        Grade::Epic => "ui/skins/card_rarity_epic.png",
+        Grade::Celestial => "ui/skins/card_rarity_celestial.png",
+    }
+}
+
+/// 9-slice rarity-colored RPG card container (`凡/良/上/极/仙` filigree border, or `card_selected.png` when focused).
+pub fn rarity_card_frame(
+    assets: &AssetServer,
+    node: Node,
+    grade: super::roguelike::Grade,
+    selected: bool,
+) -> impl Bundle {
+    let path = if selected {
+        "ui/skins/card_selected.png"
+    } else {
+        rarity_card_skin_path(grade)
+    };
+    (node, sliced_image(assets.load(path), 24.0))
+}
+
+/// 9-slice ornate Xuanji compass minimap bezel (`frame_minimap.png`).
+pub fn minimap_frame(assets: &AssetServer, node: Node) -> impl Bundle {
+    (
+        node,
+        sliced_image(assets.load("ui/skins/frame_minimap.png"), 18.0),
+        BoxShadow(vec![ShadowStyle {
+            color: Color::srgba(0.0, 0.0, 0.0, 0.58),
+            x_offset: Val::Px(0.0),
+            y_offset: Val::Px(6.0),
+            spread_radius: Val::Px(1.0),
+            blur_radius: Val::Px(18.0),
+        }]),
+    )
 }
 
 /// 9-slice recessed square item/equipment socket (`slot_socket.png` or `card_selected.png`).
 pub fn slot_socket(assets: &AssetServer, node: Node, selected: bool) -> impl Bundle {
     let (path, border) = if selected {
-        ("ui/skins/card_selected.png", 22.0)
+        ("ui/skins/card_selected.png", 24.0)
     } else {
         ("ui/skins/slot_socket.png", 18.0)
     };
@@ -162,6 +203,75 @@ pub fn element_icon_path(element: super::roguelike::skill::Element) -> &'static 
         Element::Light => "ui/icons/elem_light.png",
         Element::Dark => "ui/icons/elem_dark.png",
     }
+}
+
+/// Returns `(slot_icon_path, painted_card_art_path)` tailored to each specific `Relic`.
+pub fn relic_visuals(relic: super::roguelike::Relic) -> (&'static str, &'static str) {
+    use super::roguelike::Relic;
+    match relic {
+        Relic::SwordTassel | Relic::ChixiaoCore => {
+            ("ui/icons/atk_sword.png", "ui/cards/relic_blade.png")
+        }
+        Relic::TortoiseArmor | Relic::VajraPestle | Relic::CloudSleeves => {
+            ("ui/icons/def_shield.png", "ui/cards/relic_armor.png")
+        }
+        Relic::KunlunMirror | Relic::YinYangMirror | Relic::StarSand | Relic::BloodBead => {
+            ("ui/icons/relic_mirror.png", "ui/cards/relic_mirror_orb.png")
+        }
+        Relic::SandalCharm | Relic::TigerTalisman | Relic::ThunderDrum | Relic::SoulLantern => (
+            "ui/icons/relic_bell.png",
+            "ui/cards/relic_talisman_bell.png",
+        ),
+        Relic::SwordSutra | Relic::HeavenScroll => (
+            "ui/icons/relic_scroll.png",
+            "ui/cards/relic_sutra_scroll.png",
+        ),
+        Relic::JadeVial | Relic::DrunkenBrew | Relic::GinsengRoot => {
+            ("ui/icons/relic_gourd.png", "ui/cards/relic_gourd_brew.png")
+        }
+        Relic::PeachHairpin => ("ui/icons/qingyuan.png", "ui/cards/relic_gourd_brew.png"),
+        Relic::PixiuPouch => ("ui/icons/coin.png", "ui/cards/item_coin_chest.png"),
+        Relic::SpiritPendant | Relic::BreathSoil => {
+            ("ui/icons/relic.png", "ui/cards/card_relic.png")
+        }
+    }
+}
+
+/// Sculpted 9-slice bronze-rimmed vital gauge trough (`bar_frame.png`).
+pub fn sculpted_bar_track(assets: &AssetServer, width: Val, height: f32) -> impl Bundle {
+    (
+        Node {
+            width,
+            height: Val::Px(height.max(8.0)),
+            padding: UiRect::axes(Val::Px(2.5), Val::Px(2.0)),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        sliced_image(assets.load("ui/skins/bar_frame.png"), 8.0),
+    )
+}
+
+/// Glossy 3D liquid-crystal bar fill (`bar_fill_hp.png` / `bar_fill_mp.png` / `bar_fill_gold.png`).
+pub fn glossy_bar_fill(assets: &AssetServer, path: &'static str) -> impl Bundle {
+    glossy_bar_fill_pct(assets, path, 100.0)
+}
+
+/// Glossy 3D liquid-crystal bar fill initialized to a specific width percentage.
+pub fn glossy_bar_fill_pct(assets: &AssetServer, path: &'static str, pct: f32) -> impl Bundle {
+    (
+        Node {
+            width: Val::Percent(pct.clamp(0.0, 100.0)),
+            height: Val::Percent(100.0),
+            ..default()
+        },
+        ImageNode {
+            image: assets.load(path),
+            color: Color::WHITE,
+            image_mode: NodeImageMode::Stretch,
+            visual_box: VisualBox::BorderBox,
+            ..default()
+        },
+    )
 }
 
 pub fn bar_track(width: Val, height: f32) -> impl Bundle {

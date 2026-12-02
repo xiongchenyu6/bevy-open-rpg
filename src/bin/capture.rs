@@ -204,6 +204,9 @@ struct CaptureRogue(bool);
 struct CaptureInventory(bool);
 
 #[derive(Resource, Default)]
+struct CaptureAtlas(bool);
+
+#[derive(Resource, Default)]
 struct CaptureRouteMap(bool);
 
 #[derive(Resource, Default)]
@@ -302,6 +305,7 @@ fn main() {
     app.init_resource::<CaptureFinalLamp>();
     app.init_resource::<CaptureRogue>();
     app.init_resource::<CaptureInventory>();
+    app.init_resource::<CaptureAtlas>();
     app.init_resource::<CaptureRouteMap>();
     app.init_resource::<CaptureStoryProof>();
     app.init_resource::<CaptureCostProof>();
@@ -412,6 +416,30 @@ fn main() {
                 settle_first_meeting(&mut run);
             }
             run.card_shown = true;
+            app.world_mut().insert_resource(run);
+            app.world_mut()
+                .resource_mut::<NextState<AppState>>()
+                .set(AppState::NodeMap);
+        }
+        "rogue-atlas" => {
+            use love_rpg::game::roguelike::{Relic, RunCampTactic, RunChapterVow, RunState};
+            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
+            app.world_mut().resource_mut::<CaptureAtlas>().0 = true;
+            let mut run = {
+                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
+                rng.0 = 0xA71A_55EE;
+                RunState::new(&mut rng)
+            };
+            run.chapter = 2;
+            run.stage = 1;
+            run.chapter_seals = vec![0, 1];
+            run.record_chapter_vow(0, RunChapterVow::Heart);
+            run.record_chapter_vow(1, RunChapterVow::Resolve);
+            run.set_camp_tactic(RunCampTactic::SwordGuard);
+            run.relics = vec![Relic::KunlunMirror, Relic::SwordSutra, Relic::TortoiseArmor];
+            settle_first_meeting(&mut run);
+            run.card_shown = true;
+            run.accept_journey_task();
             app.world_mut().insert_resource(run);
             app.world_mut()
                 .resource_mut::<NextState<AppState>>()
@@ -3101,6 +3129,36 @@ fn set_intent(app: &mut App, f: u32) {
                     }
                     return;
                 }
+            }
+            if app.world().resource::<CaptureAtlas>().0 {
+                use love_rpg::game::roguelike::{
+                    atlas_ui::AtlasOpen, event::RunDialogue, scene::RunSceneState,
+                };
+                if app
+                    .world()
+                    .get_resource::<RunDialogue>()
+                    .is_some_and(|d| d.active)
+                {
+                    app.world_mut().resource_mut::<RunDialogue>().active = false;
+                }
+                let mut intent = app.world_mut().resource_mut::<Intent>();
+                intent.clear();
+                if f < 16 {
+                    intent.move_dir = Some(R);
+                } else if f == 18 {
+                    if let Some(mut scene) = app.world_mut().get_resource_mut::<RunSceneState>() {
+                        for (r_idx, row) in scene.revealed.iter_mut().enumerate() {
+                            for (c_idx, cell) in row.iter_mut().enumerate() {
+                                if c_idx < 24 && (1..15).contains(&r_idx) {
+                                    *cell = true;
+                                }
+                            }
+                        }
+                    }
+                } else if f == 22 {
+                    app.world_mut().resource_mut::<AtlasOpen>().0 = true;
+                }
+                return;
             }
             if app.world().resource::<CaptureInventory>().0 {
                 // Walk a little, then open the Esc inventory and hold it.

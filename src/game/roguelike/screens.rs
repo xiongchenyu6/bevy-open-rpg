@@ -7,7 +7,7 @@ use super::super::core::{GameFont, Intent, PlayerStats, Rng};
 use super::super::quest::QuestLog;
 use super::content;
 use super::narrative;
-use super::{CHAPTER_COUNT, FightRank, Relic, RunOutcome, RunState};
+use super::{CHAPTER_COUNT, FightRank, Grade, Relic, RunOutcome, RunState};
 use crate::game::state::AppState;
 
 // ---------------------------------------------------------------------------
@@ -125,24 +125,59 @@ pub fn spawn_title(
                     // Eyebrow plaque (pure UI — zero extra asset load on Title!)
                     panel
                         .spawn(theme::pill_box(
-                            14.0,
-                            3.5,
-                            Color::srgba(0.14, 0.12, 0.08, 0.92),
+                            16.0,
+                            4.0,
+                            Color::srgba(0.14, 0.12, 0.08, 0.94),
                             theme::GOLD,
                         ))
                         .with_children(|pill| {
                             pill.spawn((
-                                Text::new("仙 剑 奇 侠 · 水 墨 轮 回 录"),
+                                Text::new("◆  仙 剑 奇 侠 · 水 墨 轮 回 录  ◆"),
                                 font.text_font(13.5),
                                 TextColor(theme::GOLD_BRIGHT),
                             ));
                         });
 
-                    panel.spawn((
-                        Text::new("御剑行 · 轮回"),
-                        font.text_font(60.0),
-                        TextColor(theme::GOLD_BRIGHT),
-                    ));
+                    // Ceremonial Title Row + Pure-UI Cinnabar Square Chop Seal (`御剑 / 仙印`)
+                    panel
+                        .spawn(Node {
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            column_gap: Val::Px(16.0),
+                            ..default()
+                        })
+                        .with_children(|trow| {
+                            trow.spawn((
+                                Text::new("御剑行 · 轮回"),
+                                font.text_font(60.0),
+                                TextColor(theme::GOLD_BRIGHT),
+                            ));
+                            trow.spawn((
+                                Node {
+                                    padding: UiRect::axes(Val::Px(7.0), Val::Px(5.0)),
+                                    border: UiRect::all(Val::Px(2.0)),
+                                    border_radius: BorderRadius::all(Val::Px(4.0)),
+                                    flex_direction: FlexDirection::Column,
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.48, 0.08, 0.06, 0.92)),
+                                BorderColor::all(Color::srgb(0.92, 0.34, 0.26)),
+                            ))
+                            .with_children(|chop| {
+                                chop.spawn((
+                                    Text::new("仙剑"),
+                                    font.text_font(12.5),
+                                    TextColor(Color::srgb(1.0, 0.92, 0.82)),
+                                ));
+                                chop.spawn((
+                                    Text::new("御印"),
+                                    font.text_font(12.5),
+                                    TextColor(Color::srgb(1.0, 0.92, 0.82)),
+                                ));
+                            });
+                        });
                     panel.spawn((
                         Text::new("一局一世 · 七卷山河 · 仙术法宝 · 红尘织缘"),
                         font.text_font(19.5),
@@ -406,6 +441,7 @@ impl RewardOption {
     ) -> (
         &'static str,
         &'static str,
+        Grade,
         String,
         String,
         String,
@@ -414,23 +450,11 @@ impl RewardOption {
     ) {
         match self {
             RewardOption::Relic(r) => {
-                let d = r.desc();
-                let icon = if d.contains("攻") || d.contains("伤") || d.contains("剑") {
-                    "ui/icons/atk_sword.png"
-                } else if d.contains("伤害 -") || d.contains("复活") {
-                    "ui/icons/def_shield.png"
-                } else if d.contains("钱财") {
-                    "ui/icons/coin.png"
-                } else if d.contains("情缘") {
-                    "ui/icons/qingyuan.png"
-                } else if d.contains("道心") {
-                    "ui/icons/daoxin.png"
-                } else {
-                    "ui/icons/relic.png"
-                };
+                let (icon, art) = theme::relic_visuals(*r);
                 (
-                    "ui/cards/card_relic.png",
+                    art,
                     icon,
+                    r.grade(),
                     format!("{} · 法宝", r.grade().name()),
                     format!("【{}】", r.name()),
                     r.desc().to_string(),
@@ -441,6 +465,7 @@ impl RewardOption {
             RewardOption::Hex(h) => (
                 "ui/cards/card_hex.png",
                 "ui/icons/hex.png",
+                h.grade(),
                 format!("{} · 妖纹", h.grade().name()),
                 format!("【{}】", h.name()),
                 h.desc().replace(" ◇", "\n◇"),
@@ -453,6 +478,7 @@ impl RewardOption {
                 (
                     elem,
                     elem,
+                    def.grade,
                     format!("{} · 仙术", def.grade.name()),
                     format!("「{}」", def.name()),
                     def.desc().to_string(),
@@ -463,6 +489,7 @@ impl RewardOption {
             RewardOption::HealHalf => (
                 "ui/cards/item_potion.png",
                 "ui/icons/health.png",
+                Grade::Fine,
                 "调息 · 恢复".to_string(),
                 "疗伤调息".to_string(),
                 "立即回复五成最大气血，稳住伤势。".to_string(),
@@ -472,6 +499,7 @@ impl RewardOption {
             RewardOption::MaxHp(n) => (
                 "ui/cards/item_tonic.png",
                 "ui/icons/health.png",
+                Grade::Superior,
                 "灵丹 · 固本".to_string(),
                 "九转淬体丹".to_string(),
                 format!("气血上限永久 +{n}，并同步恢复等量气血。"),
@@ -481,6 +509,7 @@ impl RewardOption {
             RewardOption::Atk(n) => (
                 "ui/cards/item_whetstone.png",
                 "ui/icons/atk_sword.png",
+                Grade::Superior,
                 "奇石 · 淬剑".to_string(),
                 "太白砺剑石".to_string(),
                 format!("星铁打磨剑锋，攻击力永久 +{n}。"),
@@ -490,6 +519,7 @@ impl RewardOption {
             RewardOption::Potions(n) => (
                 "ui/cards/item_potion.png",
                 "ui/icons/item.png",
+                Grade::Fine,
                 "丹药 · 补给".to_string(),
                 "金创灵药".to_string(),
                 format!("收入随身行囊，获得疗伤灵药 ×{n}。"),
@@ -499,6 +529,7 @@ impl RewardOption {
             RewardOption::Gold(n) => (
                 "ui/cards/item_coin_chest.png",
                 "ui/icons/coin.png",
+                Grade::Superior,
                 "战利 · 盘缠".to_string(),
                 "灵珠钱匣".to_string(),
                 format!("炼化妖物晶核，换取盘缠铜钱 +{n} 文。"),
@@ -516,7 +547,10 @@ pub struct RewardChoices {
 }
 
 #[derive(Component)]
-pub(crate) struct RewardCard(usize);
+pub(crate) struct RewardCard {
+    pub index: usize,
+    pub idle_skin: &'static str,
+}
 
 #[derive(Component)]
 pub(crate) struct RewardCardText(usize);
@@ -717,6 +751,7 @@ pub fn spawn_reward(
                         let (
                             art_path,
                             icon_path,
+                            grade,
                             tag_str,
                             item_title,
                             body_desc,
@@ -725,10 +760,11 @@ pub fn spawn_reward(
                         ) = option.visual_card_parts();
                         let active = index == choices.selected;
                         let is_skill = matches!(option, RewardOption::Skill(_));
+                        let idle_skin = theme::rarity_card_skin_path(grade);
                         row.spawn((
                             Button,
-                            RewardCard(index),
-                            theme::card_frame(
+                            RewardCard { index, idle_skin },
+                            theme::rarity_card_frame(
                                 &asset_server,
                                 Node {
                                     flex_grow: 1.0,
@@ -741,11 +777,12 @@ pub fn spawn_reward(
                                     row_gap: Val::Px(8.0),
                                     ..default()
                                 },
+                                grade,
                                 active,
                             ),
                         ))
                         .with_children(|card| {
-                            // Top Rarity + Category Header Row
+                            // Top Rarity + Keycap + Category Header Row
                             card.spawn(Node {
                                 width: Val::Percent(100.0),
                                 justify_content: JustifyContent::SpaceBetween,
@@ -753,14 +790,38 @@ pub fn spawn_reward(
                                 ..default()
                             })
                             .with_children(|top| {
-                                top.spawn((
-                                    ImageNode::new(asset_server.load(icon_path)),
-                                    Node {
-                                        width: Val::Px(24.0),
-                                        height: Val::Px(24.0),
-                                        ..default()
-                                    },
-                                ));
+                                top.spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(6.0),
+                                    ..default()
+                                })
+                                .with_children(|l| {
+                                    l.spawn((
+                                        ImageNode::new(asset_server.load(icon_path)),
+                                        Node {
+                                            width: Val::Px(24.0),
+                                            height: Val::Px(24.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    l.spawn((
+                                        Node {
+                                            padding: UiRect::axes(Val::Px(5.5), Val::Px(1.5)),
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgba(0.05, 0.08, 0.11, 0.80)),
+                                        BorderColor::all(theme::EDGE_SUBTLE),
+                                    ))
+                                    .with_children(|kb| {
+                                        kb.spawn((
+                                            Text::new(format!("{}", index + 1)),
+                                            font.text_font(11.0),
+                                            TextColor(theme::GOLD),
+                                        ));
+                                    });
+                                });
                                 top.spawn((
                                     Text::new(tag_str),
                                     font.text_font(13.0),
@@ -843,7 +904,7 @@ pub fn spawn_reward(
                 });
                 p.spawn((
                     Text::new(
-                        "← → / ↑ ↓ 切换奇珍 · 空格 / 回车收入囊中 · 鼠标悬停预览、点击直接选取",
+                        "1-3 / ← → 切换奇珍 · 空格 / 回车收入囊中 · 鼠标悬停预览、点击直接选取",
                     ),
                     font.text_font(13.0),
                     TextColor(theme::MUTED),
@@ -852,8 +913,10 @@ pub fn spawn_reward(
         });
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn reward_input(
     mut commands: Commands,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
     asset_server: Res<AssetServer>,
     mut intent: ResMut<Intent>,
     mut choices: ResMut<RewardChoices>,
@@ -882,9 +945,21 @@ pub(crate) fn reward_input(
         if *interaction == Interaction::Hovered && !hover_allowed {
             continue;
         }
-        choices.selected = card.0;
+        choices.selected = card.index;
         if *interaction == Interaction::Pressed {
             intent.confirm = true;
+        }
+    }
+    if let Some(k) = keys.as_deref() {
+        for (kc, idx) in [
+            (KeyCode::Digit1, 0usize),
+            (KeyCode::Digit2, 1),
+            (KeyCode::Digit3, 2),
+        ] {
+            if k.just_pressed(kc) && idx < choices.options.len() {
+                choices.selected = idx;
+                intent.confirm = true;
+            }
         }
     }
     if (intent.left || intent.up) && choices.selected > 0 {
@@ -954,16 +1029,15 @@ pub(crate) fn reward_input(
     intent.clear();
 
     let sel_skin = asset_server.load("ui/skins/card_selected.png");
-    let idle_skin = asset_server.load("ui/skins/card_idle.png");
     let cin_skin = asset_server.load("ui/skins/btn_cinnabar.png");
     let sock_skin = asset_server.load("ui/skins/slot_socket.png");
 
     for (card, mut img) in &mut card_skins.p0() {
-        let selected = card.0 == choices.selected;
+        let selected = card.index == choices.selected;
         img.image = if selected {
             sel_skin.clone()
         } else {
-            idle_skin.clone()
+            asset_server.load(card.idle_skin)
         };
     }
     for (cta, mut img) in &mut card_skins.p1() {
@@ -979,7 +1053,7 @@ pub(crate) fn reward_input(
         let grade_color = choices
             .options
             .get(label.0)
-            .map(|option| option.visual_card_parts().6)
+            .map(|option| option.visual_card_parts().7)
             .unwrap_or(theme::TEXT);
         *color = TextColor(if selected {
             theme::GOLD_BRIGHT

@@ -5,6 +5,22 @@ use crate::game::ui as theme;
 #[derive(Component)]
 pub(super) struct EnemyHpFill;
 #[derive(Component)]
+pub(super) struct EnemyPortraitImg;
+#[derive(Component, Clone, Copy)]
+pub(super) struct StatusChip(usize);
+#[derive(Component, Clone, Copy)]
+pub(super) struct StatusChipText(usize);
+#[derive(Component)]
+pub(super) struct ShieldBadgePanel;
+#[derive(Component)]
+pub(super) struct ShieldBadgeText;
+#[derive(Component, Clone, Copy)]
+pub(super) struct CompanionChip(usize);
+#[derive(Component)]
+pub(super) struct CampBuffChip;
+#[derive(Component)]
+pub(super) struct CampBuffText;
+#[derive(Component)]
 pub(super) struct PlayerHpFill;
 #[derive(Component)]
 pub(super) struct PlayerMpFill;
@@ -14,6 +30,8 @@ pub(super) struct PressureFill;
 pub(super) struct MenuCard(usize);
 #[derive(Component)]
 pub(super) struct MenuIcon(usize);
+#[derive(Component)]
+pub(super) struct MenuKeyBadge(usize);
 #[derive(Component)]
 pub(super) struct DetailIcon;
 #[derive(Component, Clone, Copy)]
@@ -63,110 +81,198 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
     let scope = || DespawnOnExit(AppState::Battle);
     commands.spawn(theme::vignette(assets, AppState::Battle));
 
-    // 1. Top Carved-Lacquer Enemy / Boss Plaque
+    // 1. Top Carved-Lacquer Enemy / Boss Plaque (Framed Portrait + Sculpted Bars + Status Badges)
     commands
         .spawn((
             theme::lacquer_panel(
                 assets,
                 Node {
                     position_type: PositionType::Absolute,
-                    top: Val::Px(12.0),
-                    left: Val::Percent(28.5),
-                    right: Val::Percent(28.5),
-                    padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(5.0),
+                    top: Val::Px(10.0),
+                    left: Val::Percent(24.5),
+                    right: Val::Percent(24.5),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(12.0),
                     ..default()
                 },
             ),
             scope(),
         ))
-        .with_children(|p| {
-            p.spawn(Node {
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
-                ..default()
-            })
-            .with_children(|hdr| {
-                hdr.spawn(Node {
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|left| {
-                    left.spawn((
+        .with_children(|plaque| {
+            plaque
+                .spawn(theme::slot_socket(
+                    assets,
+                    Node {
+                        width: Val::Px(52.0),
+                        height: Val::Px(52.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    true,
+                ))
+                .with_children(|sock| {
+                    sock.spawn((
+                        EnemyPortraitImg,
                         ImageNode::new(assets.load("ui/icons/seal.png")),
                         Node {
-                            width: Val::Px(22.0),
-                            height: Val::Px(22.0),
-                            flex_shrink: 0.0,
+                            width: Val::Px(42.0),
+                            height: Val::Px(42.0),
                             ..default()
                         },
                     ));
-                    left.spawn((
-                        BattleLabel::Enemy,
-                        Text::new(""),
-                        font.text_font(19.5),
-                        TextColor(theme::GOLD_BRIGHT),
-                    ));
                 });
 
-                hdr.spawn((
-                    MotionBadgePanel,
-                    theme::slot_socket(
-                        assets,
-                        Node {
-                            padding: UiRect::axes(Val::Px(9.0), Val::Px(2.5)),
-                            display: Display::None,
+            plaque
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    row_gap: Val::Px(4.5),
+                    ..default()
+                })
+                .with_children(|p| {
+                    p.spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        hdr.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(7.0),
                             ..default()
-                        },
-                        true,
-                    ),
-                ))
-                .with_children(|badge| {
-                    badge.spawn((
-                        BattleLabel::MotionBadge,
-                        Text::new(""),
-                        font.text_font(12.0),
-                        TextColor(theme::GOLD_BRIGHT),
-                    ));
-                });
-            });
+                        })
+                        .with_children(|left| {
+                            left.spawn((
+                                ImageNode::new(assets.load("ui/icons/seal.png")),
+                                Node {
+                                    width: Val::Px(20.0),
+                                    height: Val::Px(20.0),
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                            ));
+                            left.spawn((
+                                BattleLabel::Enemy,
+                                Text::new(""),
+                                font.text_font(18.5),
+                                TextColor(theme::GOLD_BRIGHT),
+                            ));
+                        });
 
-            p.spawn(theme::bar_track(Val::Percent(100.0), 11.0))
-                .with_children(|b| {
-                    b.spawn((EnemyHpFill, theme::bar_fill(theme::HEALTH)));
-                });
+                        hdr.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(4.0),
+                            ..default()
+                        })
+                        .with_children(|right_badges| {
+                            let status_defs = [
+                                ("ui/icons/status_poison.png", Color::srgb(0.68, 0.96, 0.56)),
+                                ("ui/icons/status_burn.png", Color::srgb(1.0, 0.68, 0.42)),
+                                ("ui/icons/status_freeze.png", Color::srgb(0.62, 0.90, 1.0)),
+                                ("ui/icons/status_stun.png", Color::srgb(1.0, 0.88, 0.46)),
+                            ];
+                            for (s_idx, (s_icon, s_col)) in status_defs.into_iter().enumerate() {
+                                right_badges
+                                    .spawn((
+                                        StatusChip(s_idx),
+                                        theme::slot_socket(
+                                            assets,
+                                            Node {
+                                                padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+                                                align_items: AlignItems::Center,
+                                                column_gap: Val::Px(3.0),
+                                                display: Display::None,
+                                                ..default()
+                                            },
+                                            false,
+                                        ),
+                                    ))
+                                    .with_children(|chip| {
+                                        chip.spawn((
+                                            ImageNode::new(assets.load(s_icon)),
+                                            Node {
+                                                width: Val::Px(14.0),
+                                                height: Val::Px(14.0),
+                                                ..default()
+                                            },
+                                        ));
+                                        chip.spawn((
+                                            StatusChipText(s_idx),
+                                            Text::new(""),
+                                            font.text_font(11.0),
+                                            TextColor(s_col),
+                                        ));
+                                    });
+                            }
 
-            p.spawn(theme::bar_track(Val::Percent(100.0), 5.5))
-                .with_children(|b| {
-                    b.spawn((PressureFill, theme::bar_fill(theme::GOLD)));
-                });
+                            right_badges
+                                .spawn((
+                                    MotionBadgePanel,
+                                    theme::slot_socket(
+                                        assets,
+                                        Node {
+                                            padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+                                            display: Display::None,
+                                            ..default()
+                                        },
+                                        true,
+                                    ),
+                                ))
+                                .with_children(|badge| {
+                                    badge.spawn((
+                                        BattleLabel::MotionBadge,
+                                        Text::new(""),
+                                        font.text_font(11.5),
+                                        TextColor(theme::GOLD_BRIGHT),
+                                    ));
+                                });
+                        });
+                    });
 
-            p.spawn(Node {
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: Val::Px(8.0),
-                ..default()
-            })
-            .with_children(|meta| {
-                meta.spawn((
-                    BattleLabel::Intent,
-                    Text::new(""),
-                    font.text_font(13.5),
-                    TextColor(theme::GOLD),
-                ));
-                meta.spawn((
-                    BattleLabel::Tactics,
-                    Text::new(""),
-                    font.text_font(12.5),
-                    TextColor(theme::JADE),
-                ));
-            });
+                    p.spawn(theme::sculpted_bar_track(assets, Val::Percent(100.0), 12.5))
+                        .with_children(|b| {
+                            b.spawn((
+                                EnemyHpFill,
+                                theme::glossy_bar_fill(assets, "ui/skins/bar_fill_hp.png"),
+                            ));
+                        });
+
+                    p.spawn(theme::sculpted_bar_track(assets, Val::Percent(100.0), 8.0))
+                        .with_children(|b| {
+                            b.spawn((
+                                PressureFill,
+                                theme::glossy_bar_fill(assets, "ui/skins/bar_fill_gold.png"),
+                            ));
+                        });
+
+                    p.spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|meta| {
+                        meta.spawn((
+                            BattleLabel::Intent,
+                            Text::new(""),
+                            font.text_font(13.0),
+                            TextColor(theme::GOLD),
+                        ));
+                        meta.spawn((
+                            BattleLabel::Tactics,
+                            Text::new(""),
+                            font.text_font(12.0),
+                            TextColor(theme::JADE),
+                        ));
+                    });
+                });
         });
 
     // 2. Auto-Hiding Top-Center Action Toast Plaque (never blocks arena when empty!)
@@ -198,7 +304,7 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
             ));
         });
 
-    // 3. Bottom-Left Party Vitals & Momentum Plaque (leaves center arena wide open!)
+    // 3. Bottom-Left Party Vitals, Companion Assist Strip & Momentum Plaque
     commands
         .spawn((
             theme::lacquer_panel(
@@ -207,10 +313,10 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                     position_type: PositionType::Absolute,
                     bottom: Val::Px(16.0),
                     left: Val::Px(20.0),
-                    width: Val::Px(312.0),
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(14.0)),
+                    width: Val::Px(326.0),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(13.0)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(7.0),
+                    row_gap: Val::Px(6.0),
                     ..default()
                 },
             ),
@@ -218,61 +324,107 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
         ))
         .with_children(|p| {
             p.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(10.0),
+                column_gap: Val::Px(8.0),
                 ..default()
             })
             .with_children(|hdr| {
-                hdr.spawn(theme::slot_socket(
-                    assets,
-                    Node {
-                        width: Val::Px(42.0),
-                        height: Val::Px(42.0),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    true,
-                ))
-                .with_children(|av| {
-                    av.spawn((
-                        ImageNode::new(assets.load("npcs/ai_hero.png")),
+                hdr.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(9.0),
+                    ..default()
+                })
+                .with_children(|left| {
+                    left.spawn(theme::slot_socket(
+                        assets,
                         Node {
-                            width: Val::Px(34.0),
-                            height: Val::Px(34.0),
+                            width: Val::Px(42.0),
+                            height: Val::Px(42.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        true,
+                    ))
+                    .with_children(|av| {
+                        av.spawn((
+                            ImageNode::new(assets.load("npcs/ai_hero.png")),
+                            Node {
+                                width: Val::Px(34.0),
+                                height: Val::Px(34.0),
+                                ..default()
+                            },
+                        ));
+                    });
+                    left.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(1.5),
+                        ..default()
+                    })
+                    .with_children(|col| {
+                        col.spawn((
+                            BattleLabel::Party,
+                            Text::new(""),
+                            font.text_font(16.0),
+                            TextColor(theme::GOLD_BRIGHT),
+                        ));
+                        col.spawn((
+                            BattleLabel::Vitals,
+                            Text::new(""),
+                            font.text_font(12.5),
+                            TextColor(theme::TEXT),
+                        ));
+                    });
+                });
+
+                hdr.spawn((
+                    ShieldBadgePanel,
+                    theme::slot_socket(
+                        assets,
+                        Node {
+                            padding: UiRect::axes(Val::Px(7.0), Val::Px(2.5)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(4.0),
+                            display: Display::None,
+                            ..default()
+                        },
+                        true,
+                    ),
+                ))
+                .with_children(|sh| {
+                    sh.spawn((
+                        ImageNode::new(assets.load("ui/icons/buff_shield.png")),
+                        Node {
+                            width: Val::Px(14.0),
+                            height: Val::Px(14.0),
                             ..default()
                         },
                     ));
-                });
-                hdr.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(2.0),
-                    ..default()
-                })
-                .with_children(|col| {
-                    col.spawn((
-                        BattleLabel::Party,
+                    sh.spawn((
+                        ShieldBadgeText,
                         Text::new(""),
-                        font.text_font(16.5),
-                        TextColor(theme::GOLD_BRIGHT),
-                    ));
-                    col.spawn((
-                        BattleLabel::Vitals,
-                        Text::new(""),
-                        font.text_font(13.0),
-                        TextColor(theme::TEXT),
+                        font.text_font(11.5),
+                        TextColor(Color::srgb(0.66, 0.94, 1.0)),
                     ));
                 });
             });
 
-            p.spawn(theme::bar_track(Val::Percent(100.0), 10.5))
+            p.spawn(theme::sculpted_bar_track(assets, Val::Percent(100.0), 12.0))
                 .with_children(|b| {
-                    b.spawn((PlayerHpFill, theme::bar_fill(theme::HEALTH)));
+                    b.spawn((
+                        PlayerHpFill,
+                        theme::glossy_bar_fill(assets, "ui/skins/bar_fill_hp.png"),
+                    ));
                 });
-            p.spawn(theme::bar_track(Val::Percent(100.0), 7.5))
+            p.spawn(theme::sculpted_bar_track(assets, Val::Percent(100.0), 9.0))
                 .with_children(|b| {
-                    b.spawn((PlayerMpFill, theme::bar_fill(theme::SPIRIT)));
+                    b.spawn((
+                        PlayerMpFill,
+                        theme::glossy_bar_fill(assets, "ui/skins/bar_fill_mp.png"),
+                    ));
                 });
 
             p.spawn(Node {
@@ -290,7 +442,7 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                 .with_children(|orbs| {
                     orbs.spawn((
                         Text::new("气势"),
-                        font.text_font(13.0),
+                        font.text_font(12.5),
                         TextColor(theme::MUTED),
                     ));
                     for idx in 0..MOMENTUM_MAX {
@@ -311,9 +463,89 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                 mrow.spawn((
                     BattleLabel::Momentum,
                     Text::new(""),
-                    font.text_font(13.5),
+                    font.text_font(13.0),
                     TextColor(theme::GOLD_BRIGHT),
                 ));
+            });
+
+            // Mini Companion Assist Portraits & Active Camp Tactic Strip
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(5.0),
+                flex_wrap: FlexWrap::Wrap,
+                ..default()
+            })
+            .with_children(|assist| {
+                let comp_defs = [
+                    ("npcs/ai_linger_companion.png", "灵儿"),
+                    ("npcs/ai_sword_sister.png", "月衡"),
+                    ("npcs/ai_nanyao_companion.png", "南瑶"),
+                ];
+                for (c_idx, (c_img, c_name)) in comp_defs.into_iter().enumerate() {
+                    assist
+                        .spawn((
+                            CompanionChip(c_idx),
+                            theme::slot_socket(
+                                assets,
+                                Node {
+                                    padding: UiRect::axes(Val::Px(6.0), Val::Px(2.5)),
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(4.0),
+                                    display: Display::None,
+                                    ..default()
+                                },
+                                false,
+                            ),
+                        ))
+                        .with_children(|chip| {
+                            chip.spawn((
+                                ImageNode::new(assets.load(c_img)),
+                                Node {
+                                    width: Val::Px(16.0),
+                                    height: Val::Px(16.0),
+                                    ..default()
+                                },
+                            ));
+                            chip.spawn((
+                                Text::new(c_name),
+                                font.text_font(11.0),
+                                TextColor(theme::JADE),
+                            ));
+                        });
+                }
+
+                assist
+                    .spawn((
+                        CampBuffChip,
+                        theme::slot_socket(
+                            assets,
+                            Node {
+                                padding: UiRect::axes(Val::Px(6.5), Val::Px(2.5)),
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(4.0),
+                                display: Display::None,
+                                ..default()
+                            },
+                            false,
+                        ),
+                    ))
+                    .with_children(|cchip| {
+                        cchip.spawn((
+                            ImageNode::new(assets.load("ui/icons/camp.png")),
+                            Node {
+                                width: Val::Px(14.0),
+                                height: Val::Px(14.0),
+                                ..default()
+                            },
+                        ));
+                        cchip.spawn((
+                            CampBuffText,
+                            Text::new(""),
+                            font.text_font(11.0),
+                            TextColor(theme::GOLD_BRIGHT),
+                        ));
+                    });
             });
         });
 
@@ -417,8 +649,8 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                                 Node {
                                     width: Val::Percent(48.6),
                                     height: Val::Px(48.0),
-                                    padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
-                                    column_gap: Val::Px(9.0),
+                                    padding: UiRect::axes(Val::Px(11.0), Val::Px(6.0)),
+                                    justify_content: JustifyContent::SpaceBetween,
                                     align_items: AlignItems::Center,
                                     ..default()
                                 },
@@ -426,22 +658,48 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                             ),
                         ))
                         .with_children(|b| {
+                            b.spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|left| {
+                                left.spawn((
+                                    MenuIcon(i),
+                                    ImageNode::new(assets.load(format!("ui/icons/{icon}.png"))),
+                                    Node {
+                                        width: Val::Px(28.0),
+                                        height: Val::Px(28.0),
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    },
+                                ));
+                                left.spawn((
+                                    BattleLabel::Command(i),
+                                    Text::new(""),
+                                    font.text_font(15.0),
+                                    TextColor(theme::TEXT),
+                                ));
+                            });
+
                             b.spawn((
-                                MenuIcon(i),
-                                ImageNode::new(assets.load(format!("ui/icons/{icon}.png"))),
+                                MenuKeyBadge(i),
                                 Node {
-                                    width: Val::Px(28.0),
-                                    height: Val::Px(28.0),
-                                    flex_shrink: 0.0,
+                                    padding: UiRect::axes(Val::Px(5.5), Val::Px(1.5)),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    border_radius: BorderRadius::all(Val::Px(4.0)),
                                     ..default()
                                 },
-                            ));
-                            b.spawn((
-                                BattleLabel::Command(i),
-                                Text::new(""),
-                                font.text_font(15.5),
-                                TextColor(theme::TEXT),
-                            ));
+                                BackgroundColor(Color::srgba(0.05, 0.08, 0.11, 0.78)),
+                                BorderColor::all(theme::EDGE_SUBTLE),
+                            ))
+                            .with_children(|kb| {
+                                kb.spawn((
+                                    Text::new(format!("{}", i + 1)),
+                                    font.text_font(10.5),
+                                    TextColor(theme::MUTED),
+                                ));
+                            });
                         });
                     }
                     p.spawn((
@@ -624,6 +882,7 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
 }
 
 pub(super) fn menu_pointer_input(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
     interactive: Option<Res<crate::game::InteractiveInputState>>,
     mut state: ResMut<BattleState>,
     mut intent: ResMut<Intent>,
@@ -637,6 +896,33 @@ pub(super) fn menu_pointer_input(
         .is_none_or(crate::game::InteractiveInputState::pointer_active);
     if state.phase != Phase::Menu {
         return;
+    }
+    if let Some(k) = keys.as_deref() {
+        let digit_slot = [
+            (KeyCode::Digit1, 0usize),
+            (KeyCode::Digit2, 1),
+            (KeyCode::Digit3, 2),
+            (KeyCode::Digit4, 3),
+            (KeyCode::Digit5, 4),
+            (KeyCode::Digit6, 5),
+        ]
+        .into_iter()
+        .find_map(|(kc, slot)| k.just_pressed(kc).then_some(slot));
+        if let Some(slot) = digit_slot {
+            if state.skill_menu {
+                let count = run.as_ref().map_or(0, |r| r.skills.len());
+                let idx = if slot == 5 { count } else { page.0 * 5 + slot };
+                if idx < count || slot == 5 {
+                    state.skill_cursor = idx;
+                    intent.confirm = true;
+                    return;
+                }
+            } else {
+                state.menu_index = slot;
+                intent.confirm = true;
+                return;
+            }
+        }
     }
     if state.skill_menu {
         let count = run.as_ref().map_or(0, |r| r.skills.len());
@@ -870,11 +1156,52 @@ pub(super) fn update(
         Query<&mut Node, With<MotionBadgePanel>>,
         Query<&mut Node, With<BattleMessageBox>>,
     )>,
+    mut extra_nodes: Query<
+        (
+            Option<&StatusChip>,
+            Option<&ShieldBadgePanel>,
+            Option<&CompanionChip>,
+            Option<&CampBuffChip>,
+            Option<&MenuKeyBadge>,
+            &mut Node,
+        ),
+        (
+            Without<EnemyHpFill>,
+            Without<PlayerHpFill>,
+            Without<PlayerMpFill>,
+            Without<PressureFill>,
+            Without<PageControls>,
+            Without<MotionBadgePanel>,
+            Without<BattleMessageBox>,
+            Without<MenuCard>,
+        ),
+    >,
     mut labels: Query<(&BattleLabel, &mut Text, &mut TextColor), Without<PageText>>,
+    mut extra_texts: Query<
+        (
+            Option<&StatusChipText>,
+            Option<&ShieldBadgeText>,
+            Option<&CampBuffText>,
+            &mut Text,
+        ),
+        (Without<BattleLabel>, Without<PageText>),
+    >,
     mut page: ResMut<SkillPage>,
-    enemy_motion: Query<&MotionState2d, (With<BattleEnemy>, Without<BattleHero>)>,
+    enemy_motion: Query<
+        (&MotionState2d, Option<&Sprite>),
+        (With<BattleEnemy>, Without<BattleHero>),
+    >,
     hero_motion: Query<&MotionState2d, (With<BattleHero>, Without<BattleEnemy>)>,
-    mut page_text: Query<&mut Text, (With<PageText>, Without<BattleLabel>)>,
+    mut page_text: Query<
+        &mut Text,
+        (
+            With<PageText>,
+            Without<BattleLabel>,
+            Without<StatusChipText>,
+            Without<ShieldBadgeText>,
+            Without<CampBuffText>,
+        ),
+    >,
     mut icon_queries: ParamSet<(
         Query<(&MenuIcon, &mut ImageNode)>,
         Query<&mut ImageNode, With<DetailIcon>>,
@@ -890,6 +1217,7 @@ pub(super) fn update(
                 Without<BattleMessageBox>,
             ),
         >,
+        Query<&mut ImageNode, With<EnemyPortraitImg>>,
     )>,
     mut momentum_dots: Query<
         (&MomentumDot, &mut BackgroundColor, &mut BorderColor),
@@ -919,6 +1247,87 @@ pub(super) fn update(
     let skills = run.map(|r| r.skills.as_slice()).unwrap_or_default();
     if state.skill_menu && state.skill_cursor < skills.len() {
         page.0 = state.skill_cursor / 5;
+    }
+
+    // Sync Enemy Portrait from live BattleEnemy sprite (cropping frame 0 when using a sprite-sheet atlas!)
+    if let Ok((_, Some(enemy_spr))) = enemy_motion.single()
+        && let Ok(mut portrait_img) = icon_queries.p3().single_mut()
+    {
+        let want_rect = enemy_spr
+            .texture_atlas
+            .as_ref()
+            .map(|_| Rect::new(0.0, 0.0, 384.0, 384.0));
+        if portrait_img.image != enemy_spr.image || portrait_img.rect != want_rect {
+            portrait_img.image = enemy_spr.image.clone();
+            portrait_img.rect = want_rect;
+        }
+    }
+
+    // Sync Graphical Status Chips, Shield Chip, Companion Chips, Camp Buff Chip & Keycaps
+    let camp_str = if state.camp_bonus.is_some() || state.run_camp_tactic.is_some() {
+        Some(battle_camp_summary(state.camp_bonus, state.run_camp_tactic))
+    } else {
+        None
+    };
+    let status_active = [
+        state.statuses.poison.turns > 0,
+        state.statuses.burn.turns > 0,
+        state.statuses.frozen,
+        state.statuses.stunned,
+    ];
+    let comp_visible = [
+        battle_companion_visible(&quest, run, Companion::Linger),
+        battle_companion_visible(&quest, run, Companion::SwordSister),
+        battle_companion_visible(&quest, run, Companion::SpiritWitch),
+    ];
+    for (st_chip, sh_chip, cp_chip, cb_chip, key_badge, mut node) in &mut extra_nodes {
+        if let Some(sc) = st_chip {
+            node.display = if status_active[sc.0.min(3)] {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        } else if sh_chip.is_some() {
+            node.display = if state.player_shield > 0 {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        } else if let Some(cc) = cp_chip {
+            node.display = if comp_visible[cc.0.min(2)] {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        } else if cb_chip.is_some() {
+            node.display = if camp_str.is_some() {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        } else if let Some(kb) = key_badge {
+            let empty_skill_slot =
+                state.skill_menu && kb.0 < 5 && page.0 * 5 + kb.0 >= skills.len();
+            node.display = if empty_skill_slot {
+                Display::None
+            } else {
+                Display::Flex
+            };
+        }
+    }
+    for (st_txt, sh_txt, cb_txt, mut txt) in &mut extra_texts {
+        if let Some(st) = st_txt {
+            txt.0 = match st.0 {
+                0 => format!("毒×{}", state.statuses.poison.stacks),
+                1 => format!("灼{}", state.statuses.burn.turns),
+                2 => "冰封".into(),
+                _ => "震慑".into(),
+            };
+        } else if sh_txt.is_some() {
+            txt.0 = format!("护罩{}", state.player_shield);
+        } else if cb_txt.is_some() {
+            txt.0 = camp_str.clone().unwrap_or_default();
+        }
     }
     if let Ok(mut node) = bars.p4().single_mut() {
         node.display = if state.skill_menu && skills.len() > 5 {
@@ -1025,7 +1434,7 @@ pub(super) fn update(
         detail.push_str(&format!("\n{}", bonuses.join(" · ")));
     }
     let mut badge_parts = Vec::new();
-    if let Ok(ms) = enemy_motion.single()
+    if let Ok((ms, _)) = enemy_motion.single()
         && let Some(label) = ms.badge_text()
     {
         badge_parts.push(format!("敌势 {label}"));
@@ -1090,18 +1499,6 @@ pub(super) fn update(
                 } else {
                     state.intent.describe().to_string()
                 };
-                if state.statuses.poison.turns > 0 {
-                    s.push_str(&format!(" · 毒{}", state.statuses.poison.stacks));
-                }
-                if state.statuses.burn.turns > 0 {
-                    s.push_str(&format!(" · 灼烧{}", state.statuses.burn.turns));
-                }
-                if state.statuses.frozen {
-                    s.push_str(" · 冰冻");
-                }
-                if state.statuses.stunned {
-                    s.push_str(" · 震慑");
-                }
                 if state.statuses.freeze_immunity > 0 {
                     s.push_str(" · 抗冻");
                 }
@@ -1138,14 +1535,17 @@ pub(super) fn update(
             BattleLabel::Detail => compact_detail.clone(),
             BattleLabel::Hint => {
                 if state.phase == Phase::Menu {
-                    "方向键/点击".into()
+                    "1-6 / 方向键 / 点击".into()
                 } else {
                     "演出中…".into()
                 }
             }
             BattleLabel::Command(slot) => {
                 let selected = state.phase == Phase::Menu && slot == selected_slot;
-                *color = TextColor(if selected {
+                let burst_ready = !state.skill_menu
+                    && slot == 3
+                    && run.is_some_and(|r| state.momentum >= r.hex_burst_cost());
+                *color = TextColor(if selected || burst_ready {
                     theme::GOLD_BRIGHT
                 } else {
                     theme::TEXT
@@ -1170,7 +1570,13 @@ pub(super) fn update(
                 } else {
                     match slot {
                         2 => "仙术".into(),
-                        3 if run.is_some() => "绝技".into(),
+                        3 if run.is_some() => {
+                            if burst_ready {
+                                "◆ 绝技就绪".into()
+                            } else {
+                                "绝技".into()
+                            }
+                        }
                         _ => MENU[slot].into(),
                     }
                 }
@@ -1180,6 +1586,8 @@ pub(super) fn update(
     let sel_skin = assets.load("ui/skins/card_selected.png");
     let idle_skin = assets.load("ui/skins/card_idle.png");
     let sock_skin = assets.load("ui/skins/slot_socket.png");
+    let celestial_skin = assets.load("ui/skins/card_rarity_celestial.png");
+    let burst_need = run.map_or(MOMENTUM_MAX, |r| r.hex_burst_cost());
     for (card, mut img, mut node) in &mut icon_queries.p2() {
         node.height = Val::Px(if state.skill_menu { 44.0 } else { 48.0 });
         let empty_skill_slot =
@@ -1189,6 +1597,16 @@ pub(super) fn update(
             sock_skin.clone()
         } else if selected {
             sel_skin.clone()
+        } else if state.skill_menu && card.0 < 5 {
+            if let Some(id) = skills.get(page.0 * 5 + card.0) {
+                let def = super::super::roguelike::skill::skill(*id);
+                assets.load(theme::rarity_card_skin_path(def.grade))
+            } else {
+                idle_skin.clone()
+            }
+        } else if !state.skill_menu && card.0 == 3 && run.is_some() && state.momentum >= burst_need
+        {
+            celestial_skin.clone()
         } else {
             idle_skin.clone()
         };
