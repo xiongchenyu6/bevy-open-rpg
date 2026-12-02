@@ -1,5 +1,7 @@
-//! Shared visual language: ink surfaces, quiet gold edges and readable type.
+//! Shared visual language: carved lacquer 9-slice skins, brass corners, and readable type.
 use bevy::prelude::*;
+use bevy::sprite::{BorderRect, SliceScaleMode, TextureSlicer};
+use bevy::ui::VisualBox;
 
 pub const INK: Color = Color::srgba(0.032, 0.050, 0.068, 0.96);
 pub const SURFACE: Color = Color::srgba(0.068, 0.098, 0.122, 0.95);
@@ -21,6 +23,73 @@ pub fn scale_to_viewport(cameras: Query<&Camera, With<Camera2d>>, mut scale: Res
     if let Some(size) = cameras.iter().find_map(Camera::logical_viewport_size) {
         scale.0 = (size.x / 1280.0).min(size.y / 720.0).max(0.1);
     }
+}
+
+pub fn sliced_image(image: Handle<Image>, border_px: f32) -> ImageNode {
+    ImageNode {
+        image,
+        color: Color::WHITE,
+        image_mode: NodeImageMode::Sliced(TextureSlicer {
+            border: BorderRect::all(border_px),
+            center_scale_mode: SliceScaleMode::Stretch,
+            sides_scale_mode: SliceScaleMode::Stretch,
+            max_corner_scale: 1.0,
+        }),
+        visual_box: VisualBox::BorderBox,
+        ..default()
+    }
+}
+
+/// Skeuomorphic 9-slice carved jade-lacquer panel with 3D brass Huiwen corners.
+/// Use on all in-run screens (`RunScene`, `Battle`, `Reward`, `Ending`) where `ReadGate` is open.
+pub fn lacquer_panel(assets: &AssetServer, node: Node) -> impl Bundle {
+    (
+        node,
+        sliced_image(assets.load("ui/skins/panel_lacquer.png"), 28.0),
+        BoxShadow(vec![ShadowStyle {
+            color: Color::srgba(0.0, 0.0, 0.0, 0.62),
+            x_offset: Val::Px(0.0),
+            y_offset: Val::Px(10.0),
+            spread_radius: Val::Px(2.0),
+            blur_radius: Val::Px(28.0),
+        }]),
+    )
+}
+
+/// 9-slice RPG card container (`card_idle.png` or `card_selected.png`).
+pub fn card_frame(assets: &AssetServer, node: Node, selected: bool) -> impl Bundle {
+    let path = if selected {
+        "ui/skins/card_selected.png"
+    } else {
+        "ui/skins/card_idle.png"
+    };
+    (node, sliced_image(assets.load(path), 22.0))
+}
+
+/// 9-slice recessed square item/equipment socket (`slot_socket.png` or `card_selected.png`).
+pub fn slot_socket(assets: &AssetServer, node: Node, selected: bool) -> impl Bundle {
+    let (path, border) = if selected {
+        ("ui/skins/card_selected.png", 22.0)
+    } else {
+        ("ui/skins/slot_socket.png", 18.0)
+    };
+    (node, sliced_image(assets.load(path), border))
+}
+
+/// 9-slice sculpted cinnabar-lacquer primary action button (`btn_cinnabar.png`).
+pub fn cinnabar_button(assets: &AssetServer, node: Node) -> impl Bundle {
+    (
+        node,
+        sliced_image(assets.load("ui/skins/btn_cinnabar.png"), 18.0),
+    )
+}
+
+/// 9-slice ebony & gold sign-board header plaque (`plaque_header.png`).
+pub fn header_plaque(assets: &AssetServer, node: Node) -> impl Bundle {
+    (
+        node,
+        sliced_image(assets.load("ui/skins/plaque_header.png"), 20.0),
+    )
 }
 
 pub fn panel(mut node: Node) -> impl Bundle {

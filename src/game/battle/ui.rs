@@ -29,6 +29,8 @@ pub(super) struct PageText;
 #[derive(Component)]
 pub(super) struct MotionBadgePanel;
 #[derive(Component)]
+pub(super) struct BattleMessageBox;
+#[derive(Component)]
 pub(super) struct DamageVignetteOverlay;
 #[derive(Component)]
 pub(super) struct DamageVignetteEdge;
@@ -60,110 +62,130 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
     commands.insert_resource(SkillPage::default());
     let scope = || DespawnOnExit(AppState::Battle);
     commands.spawn(theme::vignette(assets, AppState::Battle));
+
+    // 1. Top Carved-Lacquer Enemy / Boss Plaque
     commands
         .spawn((
-            theme::panel(Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(16.0),
-                left: Val::Percent(27.0),
-                right: Val::Percent(27.0),
-                padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
-                ..default()
-            }),
+            theme::lacquer_panel(
+                assets,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(12.0),
+                    left: Val::Percent(28.5),
+                    right: Val::Percent(28.5),
+                    padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(5.0),
+                    ..default()
+                },
+            ),
             scope(),
         ))
         .with_children(|p| {
             p.spawn(Node {
                 width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(10.0),
+                column_gap: Val::Px(8.0),
                 ..default()
             })
             .with_children(|hdr| {
+                hdr.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|left| {
+                    left.spawn((
+                        ImageNode::new(assets.load("ui/icons/seal.png")),
+                        Node {
+                            width: Val::Px(22.0),
+                            height: Val::Px(22.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                    ));
+                    left.spawn((
+                        BattleLabel::Enemy,
+                        Text::new(""),
+                        font.text_font(19.5),
+                        TextColor(theme::GOLD_BRIGHT),
+                    ));
+                });
+
                 hdr.spawn((
-                    ImageNode::new(assets.load("ui/icons/seal.png")),
-                    Node {
-                        width: Val::Px(24.0),
-                        height: Val::Px(24.0),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                ));
-                hdr.spawn((
-                    BattleLabel::Enemy,
-                    Text::new(""),
-                    font.text_font(21.0),
-                    TextColor(theme::GOLD_BRIGHT),
-                ));
+                    MotionBadgePanel,
+                    theme::slot_socket(
+                        assets,
+                        Node {
+                            padding: UiRect::axes(Val::Px(9.0), Val::Px(2.5)),
+                            display: Display::None,
+                            ..default()
+                        },
+                        true,
+                    ),
+                ))
+                .with_children(|badge| {
+                    badge.spawn((
+                        BattleLabel::MotionBadge,
+                        Text::new(""),
+                        font.text_font(12.0),
+                        TextColor(theme::GOLD_BRIGHT),
+                    ));
+                });
             });
+
             p.spawn(theme::bar_track(Val::Percent(100.0), 11.0))
                 .with_children(|b| {
                     b.spawn((EnemyHpFill, theme::bar_fill(theme::HEALTH)));
                 });
-            p.spawn(theme::pill_box(
-                10.0,
-                2.5,
-                Color::srgba(0.10, 0.08, 0.07, 0.92),
-                theme::EDGE_SUBTLE,
-            ))
-            .with_children(|pill| {
-                pill.spawn((
-                    BattleLabel::Intent,
-                    Text::new(""),
-                    font.text_font(14.5),
-                    TextColor(theme::GOLD),
-                ));
-            });
-            p.spawn(theme::bar_track(Val::Percent(100.0), 6.0))
+
+            p.spawn(theme::bar_track(Val::Percent(100.0), 5.5))
                 .with_children(|b| {
                     b.spawn((PressureFill, theme::bar_fill(theme::GOLD)));
                 });
-            p.spawn((
-                BattleLabel::Tactics,
-                Text::new(""),
-                font.text_font(13.0),
-                TextColor(theme::JADE),
-            ));
-            p.spawn((
-                MotionBadgePanel,
-                Node {
-                    margin: UiRect::top(Val::Px(2.0)),
-                    padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(99.0)),
-                    align_self: AlignSelf::FlexStart,
-                    display: Display::None,
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.14, 0.12, 0.08, 0.92)),
-                BorderColor::all(theme::GOLD),
-            ))
-            .with_children(|badge| {
-                badge.spawn((
-                    BattleLabel::MotionBadge,
+
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|meta| {
+                meta.spawn((
+                    BattleLabel::Intent,
+                    Text::new(""),
+                    font.text_font(13.5),
+                    TextColor(theme::GOLD),
+                ));
+                meta.spawn((
+                    BattleLabel::Tactics,
                     Text::new(""),
                     font.text_font(12.5),
-                    TextColor(theme::GOLD_BRIGHT),
+                    TextColor(theme::JADE),
                 ));
             });
         });
+
+    // 2. Auto-Hiding Top-Center Action Toast Plaque (never blocks arena when empty!)
     commands
         .spawn((
-            theme::card_box(
+            BattleMessageBox,
+            theme::header_plaque(
+                assets,
                 Node {
                     position_type: PositionType::Absolute,
-                    bottom: Val::Px(246.0),
-                    left: Val::Px(24.0),
-                    right: Val::Px(24.0),
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
-                    border: UiRect::new(Val::Px(3.5), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(9.0)),
+                    top: Val::Px(118.0),
+                    left: Val::Percent(30.0),
+                    right: Val::Percent(30.0),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(7.0)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    display: Display::None,
                     ..default()
                 },
-                theme::INK,
-                theme::GOLD,
             ),
             scope(),
         ))
@@ -171,265 +193,296 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
             p.spawn((
                 BattleLabel::Message,
                 Text::new(""),
-                font.text_font(16.5),
+                font.text_font(14.5),
                 TextColor(theme::TEXT),
             ));
         });
+
+    // 3. Bottom-Left Party Vitals & Momentum Plaque (leaves center arena wide open!)
+    commands
+        .spawn((
+            theme::lacquer_panel(
+                assets,
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(16.0),
+                    left: Val::Px(20.0),
+                    width: Val::Px(312.0),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(14.0)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(7.0),
+                    ..default()
+                },
+            ),
+            scope(),
+        ))
+        .with_children(|p| {
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(10.0),
+                ..default()
+            })
+            .with_children(|hdr| {
+                hdr.spawn(theme::slot_socket(
+                    assets,
+                    Node {
+                        width: Val::Px(42.0),
+                        height: Val::Px(42.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    true,
+                ))
+                .with_children(|av| {
+                    av.spawn((
+                        ImageNode::new(assets.load("npcs/ai_hero.png")),
+                        Node {
+                            width: Val::Px(34.0),
+                            height: Val::Px(34.0),
+                            ..default()
+                        },
+                    ));
+                });
+                hdr.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(2.0),
+                    ..default()
+                })
+                .with_children(|col| {
+                    col.spawn((
+                        BattleLabel::Party,
+                        Text::new(""),
+                        font.text_font(16.5),
+                        TextColor(theme::GOLD_BRIGHT),
+                    ));
+                    col.spawn((
+                        BattleLabel::Vitals,
+                        Text::new(""),
+                        font.text_font(13.0),
+                        TextColor(theme::TEXT),
+                    ));
+                });
+            });
+
+            p.spawn(theme::bar_track(Val::Percent(100.0), 10.5))
+                .with_children(|b| {
+                    b.spawn((PlayerHpFill, theme::bar_fill(theme::HEALTH)));
+                });
+            p.spawn(theme::bar_track(Val::Percent(100.0), 7.5))
+                .with_children(|b| {
+                    b.spawn((PlayerMpFill, theme::bar_fill(theme::SPIRIT)));
+                });
+
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|mrow| {
+                mrow.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(5.0),
+                    ..default()
+                })
+                .with_children(|orbs| {
+                    orbs.spawn((
+                        Text::new("气势"),
+                        font.text_font(13.0),
+                        TextColor(theme::MUTED),
+                    ));
+                    for idx in 0..MOMENTUM_MAX {
+                        orbs.spawn((
+                            MomentumDot(idx),
+                            Node {
+                                width: Val::Px(18.0),
+                                height: Val::Px(9.0),
+                                border: UiRect::all(Val::Px(1.0)),
+                                border_radius: BorderRadius::all(Val::Px(99.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.05, 0.07, 0.09, 0.9)),
+                            BorderColor::all(theme::EDGE_SUBTLE),
+                        ));
+                    }
+                });
+                mrow.spawn((
+                    BattleLabel::Momentum,
+                    Text::new(""),
+                    font.text_font(13.5),
+                    TextColor(theme::GOLD_BRIGHT),
+                ));
+            });
+        });
+
+    // 4. Bottom-Right Sculpted 2x3 Talisman Command Deck + Compact Skill Preview Strip
     commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(20.0),
-                left: Val::Px(24.0),
-                right: Val::Px(24.0),
-                height: Val::Px(214.0),
-                column_gap: Val::Px(12.0),
+                bottom: Val::Px(16.0),
+                right: Val::Px(20.0),
+                width: Val::Px(468.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(7.0),
                 ..default()
             },
             scope(),
         ))
-        .with_children(|row| {
-            // Left Party Vitals & Momentum Orbs Card
-            row.spawn(theme::panel(Node {
-                width: Val::Percent(27.5),
-                padding: UiRect::all(Val::Px(16.0)),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
-                row_gap: Val::Px(7.0),
-                ..default()
-            }))
-            .with_children(|p| {
-                p.spawn(Node {
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
-                    ..default()
-                })
-                .with_children(|hdr| {
-                    hdr.spawn((
-                        ImageNode::new(assets.load("npcs/ai_hero.png")),
+        .with_children(|right_dock| {
+            // Sleek Compact Inspector Strip floating directly above the 6 talisman tiles
+            right_dock
+                .spawn(theme::lacquer_panel(
+                    assets,
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(10.0),
+                        ..default()
+                    },
+                ))
+                .with_children(|insp| {
+                    insp.spawn((
+                        DetailIcon,
+                        ImageNode::new(assets.load("ui/icons/attack.png")),
                         Node {
-                            width: Val::Px(38.0),
-                            height: Val::Px(38.0),
+                            width: Val::Px(32.0),
+                            height: Val::Px(32.0),
                             flex_shrink: 0.0,
                             ..default()
                         },
                     ));
-                    hdr.spawn(Node {
+                    insp.spawn(Node {
                         flex_direction: FlexDirection::Column,
+                        flex_grow: 1.0,
                         row_gap: Val::Px(2.0),
                         ..default()
                     })
                     .with_children(|col| {
-                        col.spawn((
-                            BattleLabel::Party,
-                            Text::new(""),
-                            font.text_font(17.5),
-                            TextColor(theme::GOLD_BRIGHT),
-                        ));
-                        col.spawn((
-                            BattleLabel::Vitals,
-                            Text::new(""),
-                            font.text_font(13.5),
-                            TextColor(theme::TEXT),
-                        ));
-                    });
-                });
-
-                p.spawn(theme::bar_track(Val::Percent(100.0), 11.0))
-                    .with_children(|b| {
-                        b.spawn((PlayerHpFill, theme::bar_fill(theme::HEALTH)));
-                    });
-                p.spawn(theme::bar_track(Val::Percent(100.0), 8.0))
-                    .with_children(|b| {
-                        b.spawn((PlayerMpFill, theme::bar_fill(theme::SPIRIT)));
-                    });
-
-                // Visual Momentum Orbs + Potion readout
-                p.spawn(Node {
-                    width: Val::Percent(100.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|mrow| {
-                    mrow.spawn(Node {
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(5.0),
-                        ..default()
-                    })
-                    .with_children(|orbs| {
-                        orbs.spawn((
-                            Text::new("气势"),
-                            font.text_font(13.5),
-                            TextColor(theme::MUTED),
-                        ));
-                        for idx in 0..MOMENTUM_MAX {
-                            orbs.spawn((
-                                MomentumDot(idx),
-                                Node {
-                                    width: Val::Px(18.0),
-                                    height: Val::Px(9.0),
-                                    border: UiRect::all(Val::Px(1.0)),
-                                    border_radius: BorderRadius::all(Val::Px(99.0)),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgba(0.05, 0.07, 0.09, 0.9)),
-                                BorderColor::all(theme::EDGE_SUBTLE),
-                            ));
-                        }
-                    });
-                    mrow.spawn((
-                        BattleLabel::Momentum,
-                        Text::new(""),
-                        font.text_font(14.0),
-                        TextColor(theme::GOLD_BRIGHT),
-                    ));
-                });
-            });
-
-            // Center Tactical Skill/Command Inspector Card
-            row.spawn(theme::panel(Node {
-                width: Val::Percent(35.5),
-                padding: UiRect::all(Val::Px(16.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
-                ..default()
-            }))
-            .with_children(|p| {
-                p.spawn(Node {
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
-                    ..default()
-                })
-                .with_children(|hdr| {
-                    hdr.spawn((
-                        DetailIcon,
-                        ImageNode::new(assets.load("ui/icons/attack.png")),
-                        Node {
-                            width: Val::Px(30.0),
-                            height: Val::Px(30.0),
-                            flex_shrink: 0.0,
-                            ..default()
-                        },
-                    ));
-                    hdr.spawn((
-                        BattleLabel::DetailTitle,
-                        Text::new(""),
-                        font.text_font(20.5),
-                        TextColor(theme::GOLD_BRIGHT),
-                    ));
-                });
-                p.spawn(theme::divider());
-                p.spawn((
-                    BattleLabel::Detail,
-                    Text::new(""),
-                    font.text_font(15.0),
-                    TextColor(theme::TEXT),
-                    Node {
-                        flex_grow: 1.0,
-                        ..default()
-                    },
-                ));
-                p.spawn((
-                    BattleLabel::Hint,
-                    Text::new(""),
-                    font.text_font(12.5),
-                    TextColor(theme::MUTED),
-                ));
-            });
-
-            // Right 2x3 Command & Elemental Grimoire Deck
-            row.spawn(theme::panel(Node {
-                flex_grow: 1.0,
-                flex_basis: Val::Px(0.0),
-                padding: UiRect::all(Val::Px(12.0)),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: Val::Percent(3.0),
-                row_gap: Val::Px(8.0),
-                align_content: AlignContent::FlexStart,
-                ..default()
-            }))
-            .with_children(|p| {
-                // Spawn in [0, 3, 1, 4, 2, 5] row-wrapped order so Left Column = [0, 1, 2]
-                // and Right Column = [3, 4, 5]: ↑/↓ walks straight along the column and ←/→
-                // jumps horizontally across columns while preserving index semantics!
-                let icons = ["attack", "guard", "spell", "combo", "item", "flee"];
-                for i in [0usize, 3, 1, 4, 2, 5] {
-                    let icon = icons[i];
-                    p.spawn((
-                        Button,
-                        MenuCard(i),
-                        Node {
-                            width: Val::Percent(48.5),
-                            height: Val::Px(55.0),
-                            padding: UiRect::axes(Val::Px(11.0), Val::Px(6.0)),
-                            column_gap: Val::Px(9.0),
+                        col.spawn(Node {
+                            width: Val::Percent(100.0),
+                            justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(8.0)),
                             ..default()
-                        },
-                        BackgroundColor(theme::CARD_BG),
-                        BorderColor::all(theme::EDGE_SUBTLE),
-                    ))
-                    .with_children(|b| {
-                        b.spawn((
-                            MenuIcon(i),
-                            ImageNode::new(assets.load(format!("ui/icons/{icon}.png"))),
-                            Node {
-                                width: Val::Px(32.0),
-                                height: Val::Px(32.0),
-                                flex_shrink: 0.0,
-                                ..default()
-                            },
-                        ));
-                        b.spawn((
-                            BattleLabel::Command(i),
+                        })
+                        .with_children(|top| {
+                            top.spawn((
+                                BattleLabel::DetailTitle,
+                                Text::new(""),
+                                font.text_font(16.5),
+                                TextColor(theme::GOLD_BRIGHT),
+                            ));
+                            top.spawn((
+                                BattleLabel::Hint,
+                                Text::new(""),
+                                font.text_font(11.5),
+                                TextColor(theme::MUTED),
+                            ));
+                        });
+                        col.spawn((
+                            BattleLabel::Detail,
                             Text::new(""),
-                            font.text_font(15.5),
+                            font.text_font(13.0),
                             TextColor(theme::TEXT),
                         ));
                     });
-                }
-                p.spawn((
-                    PageControls,
+                });
+
+            // 2x3 Sculpted 9-Slice Talisman Deck
+            right_dock
+                .spawn(theme::lacquer_panel(
+                    assets,
                     Node {
                         width: Val::Percent(100.0),
-                        height: Val::Px(20.0),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::SpaceBetween,
-                        display: Display::None,
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Percent(2.8),
+                        row_gap: Val::Px(7.0),
+                        align_content: AlignContent::FlexStart,
                         ..default()
                     },
                 ))
-                .with_children(|row| {
-                    for (next, label) in [(false, "‹ 上页"), (true, "下页 ›")] {
-                        row.spawn((
+                .with_children(|p| {
+                    let icons = ["attack", "guard", "spell", "combo", "item", "flee"];
+                    for i in [0usize, 3, 1, 4, 2, 5] {
+                        let icon = icons[i];
+                        p.spawn((
                             Button,
-                            PageButton(next),
-                            Node {
-                                padding: UiRect::horizontal(Val::Px(8.0)),
-                                ..default()
-                            },
+                            MenuCard(i),
+                            theme::card_frame(
+                                assets,
+                                Node {
+                                    width: Val::Percent(48.6),
+                                    height: Val::Px(48.0),
+                                    padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                                    column_gap: Val::Px(9.0),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                false,
+                            ),
                         ))
                         .with_children(|b| {
                             b.spawn((
-                                Text::new(label),
-                                font.text_font(13.0),
-                                TextColor(theme::GOLD),
+                                MenuIcon(i),
+                                ImageNode::new(assets.load(format!("ui/icons/{icon}.png"))),
+                                Node {
+                                    width: Val::Px(28.0),
+                                    height: Val::Px(28.0),
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                            ));
+                            b.spawn((
+                                BattleLabel::Command(i),
+                                Text::new(""),
+                                font.text_font(15.5),
+                                TextColor(theme::TEXT),
                             ));
                         });
-                        if !next {
-                            row.spawn((
-                                PageText,
-                                Text::new(""),
-                                font.text_font(12.0),
-                                TextColor(theme::MUTED),
-                            ));
-                        }
                     }
+                    p.spawn((
+                        PageControls,
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Px(20.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::SpaceBetween,
+                            display: Display::None,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|row| {
+                        for (next, label) in [(false, "‹ 上页"), (true, "下页 ›")] {
+                            row.spawn((
+                                Button,
+                                PageButton(next),
+                                Node {
+                                    padding: UiRect::horizontal(Val::Px(8.0)),
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|b| {
+                                b.spawn((
+                                    Text::new(label),
+                                    font.text_font(13.0),
+                                    TextColor(theme::GOLD),
+                                ));
+                            });
+                            if !next {
+                                row.spawn((
+                                    PageText,
+                                    Text::new(""),
+                                    font.text_font(12.0),
+                                    TextColor(theme::MUTED),
+                                ));
+                            }
+                        }
+                    });
                 });
-            });
         });
 
     // Full-screen crimson damage flash & low-HP (<35%) heartbeat vignette overlay.
@@ -815,20 +868,9 @@ pub(super) fn update(
         Query<&mut Node, With<PressureFill>>,
         Query<&mut Node, With<PageControls>>,
         Query<&mut Node, With<MotionBadgePanel>>,
+        Query<&mut Node, With<BattleMessageBox>>,
     )>,
     mut labels: Query<(&BattleLabel, &mut Text, &mut TextColor), Without<PageText>>,
-    mut cards: Query<
-        (&MenuCard, &mut BackgroundColor, &mut BorderColor, &mut Node),
-        (
-            Without<EnemyHpFill>,
-            Without<PlayerHpFill>,
-            Without<PlayerMpFill>,
-            Without<PressureFill>,
-            Without<PageControls>,
-            Without<MotionBadgePanel>,
-            Without<MomentumDot>,
-        ),
-    >,
     mut page: ResMut<SkillPage>,
     enemy_motion: Query<&MotionState2d, (With<BattleEnemy>, Without<BattleHero>)>,
     hero_motion: Query<&MotionState2d, (With<BattleHero>, Without<BattleEnemy>)>,
@@ -836,6 +878,18 @@ pub(super) fn update(
     mut icon_queries: ParamSet<(
         Query<(&MenuIcon, &mut ImageNode)>,
         Query<&mut ImageNode, With<DetailIcon>>,
+        Query<
+            (&MenuCard, &mut ImageNode, &mut Node),
+            (
+                Without<EnemyHpFill>,
+                Without<PlayerHpFill>,
+                Without<PlayerMpFill>,
+                Without<PressureFill>,
+                Without<PageControls>,
+                Without<MotionBadgePanel>,
+                Without<BattleMessageBox>,
+            ),
+        >,
     )>,
     mut momentum_dots: Query<
         (&MomentumDot, &mut BackgroundColor, &mut BorderColor),
@@ -989,6 +1043,20 @@ pub(super) fn update(
             Display::Flex
         };
     }
+    let msg_text = latest_message(&state.message);
+    if let Ok(mut msg_box) = bars.p6().single_mut() {
+        msg_box.display = if msg_text.trim().is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+    }
+    let compact_detail = detail
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" · ");
     for (label, mut text, mut color) in &mut labels {
         text.0 = match *label {
             BattleLabel::Enemy => format!(
@@ -1048,7 +1116,7 @@ pub(super) fn update(
                     "破绽已开 · 下一次进攻伤害 +50%".into()
                 } else {
                     format!(
-                        "{} · 施压 {}/{} · 普攻 2 / 仙术 1 / 破甲术 2",
+                        "{} · 施压 {}/{}",
                         state.tactics.style.name(),
                         state.tactics.pressure,
                         state.tactics.limit
@@ -1065,19 +1133,23 @@ pub(super) fn update(
                 stats.max_mp
             ),
             BattleLabel::Momentum => format!("灵药 ×{}", stats.potions),
-            BattleLabel::Message => latest_message(&state.message),
+            BattleLabel::Message => msg_text.clone(),
             BattleLabel::DetailTitle => title.clone(),
-            BattleLabel::Detail => detail.clone(),
+            BattleLabel::Detail => compact_detail.clone(),
             BattleLabel::Hint => {
                 if state.phase == Phase::Menu {
-                    "方向键选择 · 空格确认 · 点击指令".into()
+                    "方向键/点击".into()
                 } else {
-                    "招式演出中…".into()
+                    "演出中…".into()
                 }
             }
             BattleLabel::Command(slot) => {
                 let selected = state.phase == Phase::Menu && slot == selected_slot;
-                *color = TextColor(if selected { theme::GOLD } else { theme::TEXT });
+                *color = TextColor(if selected {
+                    theme::GOLD_BRIGHT
+                } else {
+                    theme::TEXT
+                });
                 if state.skill_menu {
                     if slot == 5 {
                         "返回".into()
@@ -1105,30 +1177,21 @@ pub(super) fn update(
             }
         };
     }
-    for (card, mut background, mut border, mut node) in &mut cards {
-        node.height = Val::Px(if state.skill_menu { 47.0 } else { 55.0 });
+    let sel_skin = assets.load("ui/skins/card_selected.png");
+    let idle_skin = assets.load("ui/skins/card_idle.png");
+    let sock_skin = assets.load("ui/skins/slot_socket.png");
+    for (card, mut img, mut node) in &mut icon_queries.p2() {
+        node.height = Val::Px(if state.skill_menu { 44.0 } else { 48.0 });
         let empty_skill_slot =
             state.skill_menu && card.0 < 5 && page.0 * 5 + card.0 >= skills.len();
         let selected = state.phase == Phase::Menu && card.0 == selected_slot && !empty_skill_slot;
-        node.border = if selected {
-            UiRect::new(Val::Px(3.5), Val::Px(1.5), Val::Px(1.5), Val::Px(1.5))
-        } else {
-            UiRect::all(Val::Px(1.5))
-        };
-        background.0 = if empty_skill_slot {
-            Color::srgba(0.03, 0.045, 0.06, 0.45)
+        img.image = if empty_skill_slot {
+            sock_skin.clone()
         } else if selected {
-            theme::CARD_ACTIVE
+            sel_skin.clone()
         } else {
-            theme::CARD_BG
+            idle_skin.clone()
         };
-        *border = BorderColor::all(if empty_skill_slot {
-            Color::srgba(0.4, 0.4, 0.4, 0.12)
-        } else if selected {
-            theme::GOLD
-        } else {
-            theme::EDGE_SUBTLE
-        });
     }
 }
 

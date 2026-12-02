@@ -290,6 +290,31 @@ pub(super) struct HudPortrait;
 #[derive(Component)]
 pub struct HudTaskText;
 
+#[derive(Component, Clone, Copy)]
+pub(super) struct HudMarkerChip(usize);
+
+#[derive(Component, Clone, Copy)]
+pub(super) struct HudMarkerCheck(usize);
+
+#[derive(Component)]
+pub(super) struct HudInteractBadge;
+
+#[derive(Component)]
+pub(super) struct HudInteractText;
+
+fn hud_marker_icon_path(kind: NodeKind) -> &'static str {
+    match kind {
+        NodeKind::Fight => "ui/icons/attack.png",
+        NodeKind::Elite => "ui/icons/combo.png",
+        NodeKind::Boss => "ui/icons/seal.png",
+        NodeKind::Market => "ui/icons/market.png",
+        NodeKind::Rest => "ui/icons/camp.png",
+        NodeKind::Story => "ui/icons/story.png",
+        NodeKind::Puzzle => "ui/icons/elem_light.png",
+        _ => "ui/icons/event.png",
+    }
+}
+
 /// The Esc inventory (行囊/修行录) overlay is open; movement pauses.
 #[derive(Resource, Default)]
 pub struct InventoryOpen(pub bool);
@@ -1631,42 +1656,43 @@ pub(crate) fn spawn_run_scene(
 
     commands.spawn(theme::vignette(&asset_server, AppState::RunScene));
 
-    // Compact vitals, with framed portrait, HP/MP progress bars, and combat/supply chips.
+    // Compact 9-slice carved-lacquer hero vitals card.
     commands
         .spawn((
-            theme::panel(Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(18.0),
-                left: Val::Px(18.0),
-                width: Val::Px(342.0),
-                padding: UiRect::all(Val::Px(13.0)),
-                column_gap: Val::Px(12.0),
-                align_items: AlignItems::Center,
-                ..default()
-            }),
+            theme::lacquer_panel(
+                &asset_server,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(18.0),
+                    left: Val::Px(18.0),
+                    width: Val::Px(342.0),
+                    padding: UiRect::all(Val::Px(14.0)),
+                    column_gap: Val::Px(12.0),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ),
             MapHudRoot,
             HudPanel::Vitals,
             scope(),
         ))
         .with_children(|hud| {
-            hud.spawn(theme::card_box(
+            hud.spawn(theme::slot_socket(
+                &asset_server,
                 Node {
-                    padding: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius::all(Val::Px(9.0)),
-                    border: UiRect::all(Val::Px(1.5)),
+                    padding: UiRect::all(Val::Px(4.0)),
                     flex_shrink: 0.0,
                     ..default()
                 },
-                Color::srgba(0.05, 0.08, 0.11, 0.95),
-                theme::GOLD,
+                true,
             ))
             .with_children(|frame| {
                 frame.spawn((
                     HudPortrait,
                     ImageNode::new(asset_server.load("npcs/ai_hero.png")),
                     Node {
-                        width: Val::Px(56.0),
-                        height: Val::Px(56.0),
+                        width: Val::Px(54.0),
+                        height: Val::Px(54.0),
                         flex_shrink: 0.0,
                         ..default()
                     },
@@ -1688,11 +1714,11 @@ pub(crate) fn spawn_run_scene(
                     stat_chip(row, &asset_server, &font, HudStat::Hp, "health", "气血");
                     stat_chip(row, &asset_server, &font, HudStat::Mp, "spirit", "灵力");
                 });
-                col.spawn(theme::bar_track(Val::Percent(100.0), 9.0))
+                col.spawn(theme::bar_track(Val::Percent(100.0), 9.5))
                     .with_children(|b| {
                         b.spawn((HudHpFill, theme::bar_fill(theme::HEALTH)));
                     });
-                col.spawn(theme::bar_track(Val::Percent(100.0), 7.0))
+                col.spawn(theme::bar_track(Val::Percent(100.0), 7.5))
                     .with_children(|b| {
                         b.spawn((HudMpFill, theme::bar_fill(theme::SPIRIT)));
                     });
@@ -1728,16 +1754,19 @@ pub(crate) fn spawn_run_scene(
     let beat = run.journey_beat();
     commands
         .spawn((
-            theme::panel(Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(18.0),
-                right: Val::Px(18.0),
-                max_width: Val::Percent(44.0),
-                padding: UiRect::axes(Val::Px(16.0), Val::Px(11.0)),
-                column_gap: Val::Px(12.0),
-                align_items: AlignItems::Center,
-                ..default()
-            }),
+            theme::lacquer_panel(
+                &asset_server,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(18.0),
+                    right: Val::Px(18.0),
+                    max_width: Val::Percent(44.0),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
+                    column_gap: Val::Px(12.0),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ),
             MapHudRoot,
             HudPanel::Chapter,
             scope(),
@@ -1746,8 +1775,8 @@ pub(crate) fn spawn_run_scene(
             banner.spawn((
                 ImageNode::new(asset_server.load("ui/icons/seal.png")),
                 Node {
-                    width: Val::Px(32.0),
-                    height: Val::Px(32.0),
+                    width: Val::Px(30.0),
+                    height: Val::Px(30.0),
                     flex_shrink: 0.0,
                     ..default()
                 },
@@ -1755,17 +1784,17 @@ pub(crate) fn spawn_run_scene(
             banner
                 .spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(4.0),
+                    row_gap: Val::Px(3.0),
                     ..default()
                 })
                 .with_children(|col| {
                     col.spawn((
                         Text::new(run.chapter_def().title),
                         HudFont {
-                            base: 18.5,
+                            base: 18.0,
                             hint: false,
                         },
-                        font.text_font(18.5),
+                        font.text_font(18.0),
                         TextColor(theme::GOLD_BRIGHT),
                     ));
                     col.spawn((
@@ -1777,37 +1806,36 @@ pub(crate) fn spawn_run_scene(
                             run.stage_count()
                         )),
                         HudFont {
-                            base: 13.5,
+                            base: 13.0,
                             hint: false,
                         },
-                        font.text_font(13.5),
+                        font.text_font(13.0),
                         TextColor(theme::MUTED),
                     ));
                 });
 
-            // Clickable Bag / Codex button right on the top-right HUD card
+            // Sculpted Cinnabar Bag / Codex button
             banner
                 .spawn((
                     Button,
                     super::inventory_ui::HudBagButton,
-                    theme::card_box(
+                    theme::cinnabar_button(
+                        &asset_server,
                         Node {
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                            padding: UiRect::axes(Val::Px(13.0), Val::Px(7.0)),
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(5.0),
+                            column_gap: Val::Px(6.0),
                             flex_shrink: 0.0,
                             ..default()
                         },
-                        theme::CARD_BG,
-                        theme::EDGE,
                     ),
                 ))
                 .with_children(|bag| {
                     bag.spawn((
                         ImageNode::new(asset_server.load("ui/icons/bag.png")),
                         Node {
-                            width: Val::Px(20.0),
-                            height: Val::Px(20.0),
+                            width: Val::Px(19.0),
+                            height: Val::Px(19.0),
                             ..default()
                         },
                     ));
@@ -1822,81 +1850,167 @@ pub(crate) fn spawn_run_scene(
                     ));
                 });
         });
+
+    // Sleek Iconized Objective & Compass Plaque (replaces verbose multi-line text paragraph!)
     commands
         .spawn((
-            theme::card_box(
+            theme::lacquer_panel(
+                &asset_server,
                 Node {
                     position_type: PositionType::Absolute,
                     bottom: Val::Px(20.0),
                     left: Val::Px(18.0),
-                    max_width: Val::Percent(48.0),
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
-                    column_gap: Val::Px(12.0),
-                    align_items: AlignItems::FlexStart,
-                    border: UiRect::new(Val::Px(3.5), Val::Px(1.0), Val::Px(1.0), Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    max_width: Val::Percent(44.0),
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(11.0)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(6.0),
                     ..default()
                 },
-                theme::INK,
-                theme::GOLD,
             ),
             MapHudRoot,
             HudPanel::Objective,
             scope(),
         ))
         .with_children(|p| {
-            p.spawn((
-                ImageNode::new(asset_server.load("ui/icons/story.png")),
-                Node {
-                    width: Val::Px(24.0),
-                    height: Val::Px(24.0),
-                    margin: UiRect::top(Val::Px(2.0)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-            ));
             p.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(5.0),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(8.0),
                 ..default()
             })
-            .with_children(|col| {
-                col.spawn((
+            .with_children(|top| {
+                top.spawn((
+                    ImageNode::new(asset_server.load("ui/icons/story.png")),
+                    Node {
+                        width: Val::Px(20.0),
+                        height: Val::Px(20.0),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                ));
+                top.spawn((
                     Text::new(beat.objective),
                     HudFont {
-                        base: 16.5,
+                        base: 15.0,
                         hint: false,
                     },
-                    font.text_font(16.5),
-                    TextColor(theme::TEXT),
+                    font.text_font(15.0),
+                    TextColor(theme::GOLD_BRIGHT),
                 ));
-                col.spawn((
+            });
+
+            // Visual Stage-Node Icon Checklist + Concise Compass Direction
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(6.0),
+                row_gap: Val::Px(4.0),
+                ..default()
+            })
+            .with_children(|row| {
+                for (m_idx, marker) in scene.markers.iter().enumerate() {
+                    if marker.kind.optional() {
+                        continue;
+                    }
+                    row.spawn((
+                        HudMarkerChip(m_idx),
+                        theme::slot_socket(
+                            &asset_server,
+                            Node {
+                                padding: UiRect::axes(Val::Px(7.0), Val::Px(3.0)),
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(4.0),
+                                ..default()
+                            },
+                            marker.cleared,
+                        ),
+                    ))
+                    .with_children(|chip| {
+                        chip.spawn((
+                            ImageNode::new(asset_server.load(hud_marker_icon_path(marker.kind))),
+                            Node {
+                                width: Val::Px(15.0),
+                                height: Val::Px(15.0),
+                                ..default()
+                            },
+                        ));
+                        chip.spawn((
+                            HudMarkerCheck(m_idx),
+                            Text::new(format!(
+                                "{}{}",
+                                marker.kind.label(),
+                                if marker.cleared { "✓" } else { "" }
+                            )),
+                            font.text_font(12.0),
+                            TextColor(if marker.cleared {
+                                theme::GOLD_BRIGHT
+                            } else {
+                                theme::TEXT
+                            }),
+                        ));
+                    });
+                }
+
+                row.spawn((
                     HudTaskText,
                     Text::new(""),
                     HudFont {
-                        base: 13.5,
+                        base: 12.5,
                         hint: false,
                     },
-                    font.text_font(13.5),
+                    font.text_font(12.5),
                     TextColor(theme::JADE),
                 ));
             });
         });
+
+    // Bottom-Center Contextual Floating Interaction Badge (lights up beside any interactive marker!)
+    commands
+        .spawn((
+            HudInteractBadge,
+            MapHudRoot,
+            theme::cinnabar_button(
+                &asset_server,
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(22.0),
+                    left: Val::Percent(40.0),
+                    right: Val::Percent(40.0),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    display: Display::None,
+                    ..default()
+                },
+            ),
+            scope(),
+        ))
+        .with_children(|b| {
+            b.spawn((
+                HudInteractText,
+                Text::new(""),
+                font.text_font(15.0),
+                TextColor(theme::GOLD_BRIGHT),
+            ));
+        });
+
     commands.spawn((
-        Text::new("WASD 移动 · 空格 交互 · Esc / 点击行囊"),
+        Text::new("WASD 移动 · 空格 交互 · Esc 行囊"),
         HudFont {
-            base: 13.5,
+            base: 12.5,
             hint: true,
         },
-        font.text_font(13.5),
+        font.text_font(12.5),
         TextColor(theme::MUTED),
-        theme::panel(Node {
-            position_type: PositionType::Absolute,
-            bottom: Val::Px(20.0),
-            right: Val::Px(18.0),
-            padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-            ..default()
-        }),
+        theme::header_plaque(
+            &asset_server,
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: Val::Px(20.0),
+                right: Val::Px(18.0),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
+                ..default()
+            },
+        ),
         MapHudRoot,
         HudPanel::Controls,
         scope(),
@@ -3174,7 +3288,9 @@ fn chapter_hud_right_px(
     }
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn update_run_hud(
+    assets: Res<AssetServer>,
     stats: Res<PlayerStats>,
     cameras: Query<&Camera, With<Camera2d>>,
     scale: Res<UiScale>,
@@ -3189,9 +3305,15 @@ pub(super) fn update_run_hud(
         Query<&mut Node, With<HudMpFill>>,
         Query<(&HudPanel, &mut Node)>,
         Query<&mut Node, With<HudPortrait>>,
+        Query<&mut Node, With<HudInteractBadge>>,
+        Query<(&HudMarkerChip, &mut ImageNode)>,
     )>,
-    mut stat_labels: Query<(&HudStat, &mut Text), Without<HudTaskText>>,
-    mut task_labels: Query<&mut Text, With<HudTaskText>>,
+    mut text_queries: ParamSet<(
+        Query<(&HudStat, &mut Text)>,
+        Query<&mut Text, With<HudTaskText>>,
+        Query<&mut Text, With<HudInteractText>>,
+        Query<(&HudMarkerCheck, &mut Text, &mut TextColor)>,
+    )>,
 ) {
     let portrait_units = cameras.iter().find_map(|camera| {
         let size = camera.physical_viewport_size()?;
@@ -3334,7 +3456,7 @@ pub(super) fn update_run_hud(
             (stats.mp.max(0) as f32 / stats.max_mp.max(1) as f32 * 100.0).clamp(0.0, 100.0),
         );
     }
-    for (stat, mut text) in &mut stat_labels {
+    for (stat, mut text) in &mut text_queries.p0() {
         let value = match stat {
             HudStat::Hp => format!("{}/{}", stats.hp.max(0), stats.max_hp),
             HudStat::Mp => format!("{}/{}", stats.mp.max(0), stats.max_mp),
@@ -3347,9 +3469,80 @@ pub(super) fn update_run_hud(
             text.0 = value;
         }
     }
-    if let (Some(run), Some(scene)) = (run.as_deref(), scene.as_deref()) {
-        if let Ok(mut text) = task_labels.single_mut() {
-            text.0 = journey_task_status_line(&run, scene);
+    if let (Some(_run), Some(scene)) = (run.as_deref(), scene.as_deref()) {
+        let sel_skin = assets.load("ui/skins/card_selected.png");
+        let sock_skin = assets.load("ui/skins/slot_socket.png");
+        for (chip, mut img) in &mut fills.p5() {
+            let cleared = scene.markers.get(chip.0).is_some_and(|m| m.cleared);
+            img.image = if cleared {
+                sel_skin.clone()
+            } else {
+                sock_skin.clone()
+            };
+        }
+        for (chk, mut t, mut col) in &mut text_queries.p3() {
+            if let Some(m) = scene.markers.get(chk.0) {
+                t.0 = format!("{}{}", m.kind.label(), if m.cleared { "✓" } else { "" });
+                col.0 = if m.cleared {
+                    theme::GOLD_BRIGHT
+                } else {
+                    theme::TEXT
+                };
+            }
+        }
+
+        let all_req_cleared = scene.markers.iter().all(|m| m.cleared || m.kind.optional());
+        let near_portal = all_req_cleared
+            && scene
+                .portals
+                .iter()
+                .any(|&(c, r)| (c - scene.col).abs() + (r - scene.row).abs() <= 1);
+        let interact_prompt = nearby_marker(scene)
+            .map(|idx| format!("◆ 按 [空格] {}", scene.markers[idx].kind.label()))
+            .or_else(|| near_portal.then(|| "◆ 按 [空格] 踏入界门".to_string()));
+
+        if let Ok(mut bnode) = fills.p4().single_mut() {
+            bnode.display = if interact_prompt.is_some() && !inventory.0 && !dialogue.active {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        }
+        if let Ok(mut itext) = text_queries.p2().single_mut() {
+            itext.0 = interact_prompt.unwrap_or_default();
+        }
+
+        // Concise 1-line compass cue (replaces verbose multi-line paragraph!)
+        let compass = {
+            let target = scene
+                .markers
+                .iter()
+                .filter(|m| !m.cleared && !m.kind.optional())
+                .min_by_key(|m| (m.col - scene.col).abs() + (m.row - scene.row).abs())
+                .map(|m| (m.col, m.row, m.kind.label()))
+                .or_else(|| scene.portals.first().map(|&(c, r)| (c, r, "界门")));
+            target
+                .map(|(c, r, name)| {
+                    let ns = match (r - scene.row).signum() {
+                        -1 => "北",
+                        1 => "南",
+                        _ => "",
+                    };
+                    let ew = match (c - scene.col).signum() {
+                        -1 => "西",
+                        1 => "东",
+                        _ => "",
+                    };
+                    if ew.is_empty() && ns.is_empty() {
+                        format!("· {name}就在身侧")
+                    } else {
+                        format!("· 方位：{ew}{ns}（{name}）")
+                    }
+                })
+                .unwrap_or_default()
+        };
+        if let Ok(mut text) = text_queries.p1().single_mut() {
+            text.0 = compass;
         }
     }
 }

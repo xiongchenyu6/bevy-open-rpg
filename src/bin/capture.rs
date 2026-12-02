@@ -945,6 +945,20 @@ fn main() {
                 "剧情 · 终门铃誓",
             );
         }
+        "rogue-reward" => {
+            use love_rpg::game::roguelike::{FightRank, RunState};
+            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
+            let mut run = {
+                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
+                rng.0 = 0xBEEF_CAFE;
+                RunState::new(&mut rng)
+            };
+            run.current_fight = Some(FightRank::Boss);
+            app.world_mut().insert_resource(run);
+            app.world_mut()
+                .resource_mut::<NextState<AppState>>()
+                .set(AppState::Reward);
+        }
         "rogue-ending" | "rogue-ending-defeat" | "rogue-polish-ending" => {
             use love_rpg::game::roguelike::{RunOutcome, RunState};
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;

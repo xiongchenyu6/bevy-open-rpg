@@ -1,4 +1,5 @@
-//! Pointer and keyboard presentation for authored dialogue decisions.
+//! Purpose-built RPG interfaces for Merchant Shops, Campfire Tactic Decks,
+//! Illustrated Encounter/Mechanism Tomes, and Carved-Lacquer Narrative Scrolls.
 use super::{
     RunState,
     event::{DialogueSource, RunDialogue},
@@ -19,6 +20,12 @@ pub struct PortraitFrame;
 pub struct Portrait;
 
 #[derive(Component)]
+pub struct HeaderAvatarBox;
+
+#[derive(Component)]
+pub struct HeaderAvatarImg;
+
+#[derive(Component)]
 pub struct ResourceStrip;
 
 #[derive(Component)]
@@ -30,8 +37,17 @@ pub struct DialogueMpFill;
 #[derive(Component)]
 pub struct PreviewBox;
 
+#[derive(Component)]
+pub struct OptionsGrid;
+
+#[derive(Component, Clone, Copy)]
+pub struct OptionArt(usize);
+
 #[derive(Component, Clone, Copy)]
 pub struct OptionIcon(usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct OptionDescNode(usize);
 
 #[derive(Component, Clone, Copy)]
 pub struct OptionBadgeBox(usize);
@@ -51,6 +67,7 @@ pub enum Label {
     Hint,
     Continue,
     Option(usize),
+    OptionDesc(usize),
     OptionBadge(usize),
 }
 
@@ -58,6 +75,26 @@ pub enum Label {
 pub enum Action {
     Continue,
     Option(usize),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModalLayout {
+    /// Center-screen 3-card Merchant Shelf (`Market`) or 2–4 card Campfire Deck (`Rest`).
+    HorizontalDeck,
+    /// Center-screen 2-page Illustrated Encounter / Mechanism Tome (`Event`, `Puzzle`, `Story`, `Commission`).
+    EncounterTome,
+    /// Bottom-anchored carved lacquer narrative speech box (`!choosing`).
+    SpeechScroll,
+}
+
+fn active_layout(source: DialogueSource, choosing: bool) -> ModalLayout {
+    if !choosing {
+        ModalLayout::SpeechScroll
+    } else if matches!(source, DialogueSource::Market | DialogueSource::Rest) {
+        ModalLayout::HorizontalDeck
+    } else {
+        ModalLayout::EncounterTome
+    }
 }
 
 fn speaker_name_for_portrait(path: &str) -> &'static str {
@@ -83,8 +120,14 @@ fn speaker_name_for_portrait(path: &str) -> &'static str {
         "司命灵巫"
     } else if path.contains("hero") {
         "李逍遥"
+    } else if path.contains("card_mechanism") {
+        "秘境阵枢"
+    } else if path.contains("card_relic") {
+        "奇遇机缘"
+    } else if path.contains("camp_") {
+        "篝火夜话"
     } else {
-        "江湖人物"
+        "江湖异闻"
     }
 }
 
@@ -151,21 +194,93 @@ fn split_option_display(raw: &str) -> (String, Option<String>) {
     (raw.to_string(), None)
 }
 
-fn icon_for_option(raw: &str, source: DialogueSource) -> &'static str {
-    if raw.contains("离开")
+fn market_card_meta(index: usize) -> Option<(&'static str, &'static str, &'static str, u32)> {
+    match index {
+        0 => Some((
+            "ui/cards/item_potion.png",
+            "金创灵药",
+            "随身备药 +1 · 临阵急回气血",
+            40,
+        )),
+        1 => Some((
+            "ui/cards/item_tonic.png",
+            "九转淬体丹",
+            "炼化入脉 · 永久气血上限 +12",
+            70,
+        )),
+        2 => Some((
+            "ui/cards/item_whetstone.png",
+            "太白砺剑石",
+            "星铁开锋 · 永久攻击力 +2",
+            60,
+        )),
+        _ => None,
+    }
+}
+
+fn camp_card_art(raw: &str) -> &'static str {
+    if raw.contains("剑") || raw.contains("试招") {
+        "ui/cards/camp_sword.png"
+    } else if raw.contains("灵儿") || raw.contains("护念") {
+        "ui/cards/camp_lotus.png"
+    } else if raw.contains("南瑶") || raw.contains("凝灵") {
+        "ui/cards/camp_drum.png"
+    } else {
+        "ui/cards/camp_breath.png"
+    }
+}
+
+fn is_exit_option(source: DialogueSource, index: usize) -> bool {
+    matches!(
+        (source, index),
+        (DialogueSource::Market, 3) | (DialogueSource::Puzzle { .. }, 3)
+    )
+}
+
+fn showcase_illustration(dialogue: &RunDialogue, layout: ModalLayout) -> Option<&'static str> {
+    if layout == ModalLayout::HorizontalDeck {
+        return None;
+    }
+    if let Some(portrait) = dialogue.portrait {
+        return Some(portrait);
+    }
+    match dialogue.source {
+        DialogueSource::Puzzle { .. } => Some("ui/cards/card_mechanism.png"),
+        DialogueSource::Event(_) if layout == ModalLayout::EncounterTome => {
+            Some("ui/cards/card_relic.png")
+        }
+        DialogueSource::Rest => Some("ui/cards/camp_breath.png"),
+        _ => None,
+    }
+}
+
+fn icon_for_option(raw: &str, source: DialogueSource, index: usize) -> &'static str {
+    if is_exit_option(source, index)
+        || raw.contains("离开")
         || raw.contains("告辞")
         || raw.contains("退")
         || raw.contains("只问")
         || raw.contains("绕")
     {
         "ui/icons/flee.png"
+    } else if matches!(source, DialogueSource::Market) {
+        match index {
+            0 => "ui/icons/item.png",
+            1 => "ui/icons/health.png",
+            2 => "ui/icons/atk_sword.png",
+            _ => "ui/icons/market.png",
+        }
     } else if raw.contains("情缘")
         || raw.contains("灵儿")
         || raw.contains("护念")
         || raw.contains("安顿")
     {
         "ui/icons/qingyuan.png"
-    } else if raw.contains("道心") || raw.contains("誓") || raw.contains("问心") {
+    } else if raw.contains("道心")
+        || raw.contains("誓")
+        || raw.contains("问心")
+        || raw.contains("南瑶")
+    {
         "ui/icons/daoxin.png"
     } else if raw.contains("剑") || raw.contains("攻") || raw.contains("砺") || raw.contains("斩")
     {
@@ -198,25 +313,31 @@ fn spawn_mini_vital(
     icon: &'static str,
     label: Label,
     bar_color: Option<(Color, bool)>,
+    accent: Color,
 ) {
     parent
-        .spawn(theme::pill_box(
-            9.0,
-            4.0,
-            Color::srgba(0.04, 0.07, 0.095, 0.95),
-            theme::EDGE_SUBTLE,
+        .spawn(theme::slot_socket(
+            assets,
+            Node {
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(6.0),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            false,
         ))
         .with_children(|chip| {
             chip.spawn((
                 ImageNode::new(assets.load(icon)),
                 Node {
-                    width: Val::Px(16.0),
-                    height: Val::Px(16.0),
+                    width: Val::Px(18.0),
+                    height: Val::Px(18.0),
                     ..default()
                 },
             ));
             if let Some((fill_color, is_hp)) = bar_color {
-                chip.spawn(theme::bar_track(Val::Px(46.0), 7.0))
+                chip.spawn(theme::bar_track(Val::Px(48.0), 8.0))
                     .with_children(|track| {
                         if is_hp {
                             track.spawn((DialogueHpFill, theme::bar_fill(fill_color)));
@@ -228,8 +349,8 @@ fn spawn_mini_vital(
             chip.spawn((
                 label,
                 Text::new(""),
-                font.text_font(13.5),
-                TextColor(theme::TEXT),
+                font.text_font(14.0),
+                TextColor(accent),
             ));
         });
 }
@@ -241,29 +362,32 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
             crate::game::ui_scroll::ScrollPanel,
             ScrollPosition::default(),
             scope,
-            theme::panel(Node {
-                position_type: PositionType::Absolute,
-                left: Val::Percent(7.0),
-                right: Val::Percent(7.0),
-                bottom: Val::Px(24.0),
-                max_height: Val::Percent(88.0),
-                overflow: Overflow::scroll_y(),
-                column_gap: Val::Px(20.0),
-                align_items: AlignItems::FlexStart,
-                padding: UiRect::axes(Val::Px(24.0), Val::Px(20.0)),
-                display: Display::None,
-                ..default()
-            }),
+            theme::lacquer_panel(
+                assets,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(6.0),
+                    right: Val::Percent(6.0),
+                    bottom: Val::Px(24.0),
+                    max_height: Val::Percent(88.0),
+                    overflow: Overflow::scroll_y(),
+                    column_gap: Val::Px(22.0),
+                    align_items: AlignItems::FlexStart,
+                    padding: UiRect::axes(Val::Px(26.0), Val::Px(20.0)),
+                    display: Display::None,
+                    ..default()
+                },
+            ),
             GlobalZIndex(50),
         ))
         .with_children(|root| {
-            // Left ornate Xianxia portrait card frame + speaker nameplate
+            // Left Showcase / Speaker Frame (shown in EncounterTome & SpeechScroll)
             root.spawn((
                 PortraitFrame,
                 ImageNode::new(assets.load("ui/frame_portrait_card.png")),
                 Node {
-                    width: Val::Px(146.0),
-                    height: Val::Px(178.0),
+                    width: Val::Px(156.0),
+                    height: Val::Px(190.0),
                     flex_shrink: 0.0,
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -282,17 +406,20 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                     Portrait,
                     ImageNode::default(),
                     Node {
-                        width: Val::Px(118.0),
-                        height: Val::Px(126.0),
+                        width: Val::Px(128.0),
+                        height: Val::Px(136.0),
                         flex_shrink: 0.0,
                         ..default()
                     },
                 ));
-                card.spawn(theme::pill_box(
-                    10.0,
-                    2.5,
-                    Color::srgba(0.06, 0.10, 0.13, 0.94),
-                    Color::srgba(0.85, 0.72, 0.44, 0.55),
+                card.spawn(theme::header_plaque(
+                    assets,
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(3.0)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
                 ))
                 .with_children(|plate| {
                     plate.spawn((
@@ -304,23 +431,24 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                 });
             });
 
-            // Right structured content column
+            // Main content column (full width in Market/Camp Deck, right page in Tome/Scroll)
             root.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
+                width: Val::Percent(100.0),
                 row_gap: Val::Px(10.0),
                 ..default()
             })
             .with_children(|column| {
-                // Header row: Category Pill + Title + Step Counter on left, Visual Resource Chips on right
+                // Top Sign-Board Header + Coin Purse & Vitals Strip
                 column
                     .spawn(Node {
                         width: Val::Percent(100.0),
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
                         flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(6.0),
-                        column_gap: Val::Px(10.0),
+                        row_gap: Val::Px(8.0),
+                        column_gap: Val::Px(12.0),
                         ..default()
                     })
                     .with_children(|header| {
@@ -331,26 +459,59 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                                 ..default()
                             })
                             .with_children(|left| {
-                                left.spawn(theme::pill_box(
-                                    10.0,
-                                    3.0,
-                                    Color::srgba(0.14, 0.22, 0.20, 0.95),
-                                    theme::EDGE,
+                                // Compact speaker avatar used when Market/Camp occupies full width
+                                left.spawn((
+                                    HeaderAvatarBox,
+                                    theme::slot_socket(
+                                        assets,
+                                        Node {
+                                            width: Val::Px(46.0),
+                                            height: Val::Px(46.0),
+                                            padding: UiRect::all(Val::Px(4.0)),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            display: Display::None,
+                                            ..default()
+                                        },
+                                        true,
+                                    ),
                                 ))
-                                .with_children(|pill| {
-                                    pill.spawn((
+                                .with_children(|av| {
+                                    av.spawn((
+                                        HeaderAvatarImg,
+                                        ImageNode::default(),
+                                        Node {
+                                            width: Val::Px(36.0),
+                                            height: Val::Px(36.0),
+                                            ..default()
+                                        },
+                                    ));
+                                });
+
+                                left.spawn(theme::header_plaque(
+                                    assets,
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(10.0),
+                                        ..default()
+                                    },
+                                ))
+                                .with_children(|plaque| {
+                                    plaque.spawn((
                                         Label::SourceTag,
                                         Text::new(""),
                                         font.text_font(13.0),
                                         TextColor(theme::JADE),
                                     ));
+                                    plaque.spawn((
+                                        Label::Title,
+                                        Text::new(""),
+                                        font.text_font(20.0),
+                                        TextColor(theme::GOLD_BRIGHT),
+                                    ));
                                 });
-                                left.spawn((
-                                    Label::Title,
-                                    Text::new(""),
-                                    font.text_font(21.0),
-                                    TextColor(theme::GOLD_BRIGHT),
-                                ));
+
                                 left.spawn((
                                     Label::StepCounter,
                                     Text::new(""),
@@ -364,7 +525,7 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                                 ResourceStrip,
                                 Node {
                                     align_items: AlignItems::Center,
-                                    column_gap: Val::Px(6.0),
+                                    column_gap: Val::Px(8.0),
                                     flex_wrap: FlexWrap::Wrap,
                                     display: Display::None,
                                     ..default()
@@ -375,25 +536,10 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                                     strip,
                                     assets,
                                     font,
-                                    "ui/icons/health.png",
-                                    Label::StatHp,
-                                    Some((theme::HEALTH, true)),
-                                );
-                                spawn_mini_vital(
-                                    strip,
-                                    assets,
-                                    font,
-                                    "ui/icons/spirit.png",
-                                    Label::StatMp,
-                                    Some((theme::SPIRIT, false)),
-                                );
-                                spawn_mini_vital(
-                                    strip,
-                                    assets,
-                                    font,
                                     "ui/icons/coin.png",
                                     Label::StatGold,
                                     None,
+                                    theme::GOLD_BRIGHT,
                                 );
                                 spawn_mini_vital(
                                     strip,
@@ -402,39 +548,173 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                                     "ui/icons/item.png",
                                     Label::StatPotions,
                                     None,
+                                    theme::TEXT,
+                                );
+                                spawn_mini_vital(
+                                    strip,
+                                    assets,
+                                    font,
+                                    "ui/icons/health.png",
+                                    Label::StatHp,
+                                    Some((theme::HEALTH, true)),
+                                    theme::TEXT,
+                                );
+                                spawn_mini_vital(
+                                    strip,
+                                    assets,
+                                    font,
+                                    "ui/icons/spirit.png",
+                                    Label::StatMp,
+                                    Some((theme::SPIRIT, false)),
+                                    theme::TEXT,
                                 );
                             });
                     });
 
                 column.spawn(theme::divider());
 
-                // Main narrative prose
+                // Bark / Scene Clues / Narrative Prose
                 column.spawn((
                     Label::Line,
                     Text::new(""),
-                    font.text_font(20.5),
+                    font.text_font(21.0),
                     TextColor(theme::TEXT),
                 ));
 
-                // Tactical outcome preview card (shown only when choosing & non-empty)
+                // Multi-mode Choice Grid:
+                // - Market: 3 large vertical painted Merchandise Cards + right-aligned Leave Stall button
+                // - Rest: 2–4 horizontal painted Campfire Tactic Cards
+                // - Event/Puzzle/Story: 2-column sculpted RPG Decision Tiles
+                column
+                    .spawn((
+                        OptionsGrid,
+                        Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Row,
+                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: Val::Px(14.0),
+                            row_gap: Val::Px(10.0),
+                            align_items: AlignItems::Stretch,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|grid| {
+                        for index in 0..8 {
+                            grid.spawn((
+                                Button,
+                                Action::Option(index),
+                                theme::card_frame(
+                                    assets,
+                                    Node {
+                                        width: Val::Percent(48.6),
+                                        padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
+                                        flex_direction: FlexDirection::Column,
+                                        justify_content: JustifyContent::SpaceBetween,
+                                        align_items: AlignItems::Center,
+                                        row_gap: Val::Px(8.0),
+                                        display: Display::None,
+                                        ..default()
+                                    },
+                                    false,
+                                ),
+                            ))
+                            .with_children(|button| {
+                                // Large hand-painted illustration (shown on Market & Campfire cards)
+                                button.spawn((
+                                    OptionArt(index),
+                                    ImageNode::new(assets.load("ui/cards/item_potion.png")),
+                                    Node {
+                                        width: Val::Px(124.0),
+                                        height: Val::Px(124.0),
+                                        flex_shrink: 0.0,
+                                        display: Display::None,
+                                        ..default()
+                                    },
+                                ));
+
+                                // Icon + Option Title Row
+                                button
+                                    .spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        align_items: AlignItems::Center,
+                                        justify_content: JustifyContent::Center,
+                                        column_gap: Val::Px(8.0),
+                                        ..default()
+                                    })
+                                    .with_children(|title_row| {
+                                        title_row.spawn((
+                                            OptionIcon(index),
+                                            ImageNode::new(assets.load("ui/icons/event.png")),
+                                            Node {
+                                                width: Val::Px(26.0),
+                                                height: Val::Px(26.0),
+                                                flex_shrink: 0.0,
+                                                ..default()
+                                            },
+                                        ));
+                                        title_row.spawn((
+                                            Label::Option(index),
+                                            Text::new(""),
+                                            font.text_font(18.0),
+                                            TextColor(theme::TEXT),
+                                        ));
+                                    });
+
+                                // Rich Item / Camp Effect Subtitle
+                                button.spawn((
+                                    OptionDescNode(index),
+                                    Label::OptionDesc(index),
+                                    Text::new(""),
+                                    font.text_font(13.5),
+                                    TextColor(theme::MUTED),
+                                    Node {
+                                        display: Display::None,
+                                        ..default()
+                                    },
+                                ));
+
+                                // Sculpted Cinnabar / Gold CTA Price or Outcome Badge
+                                button
+                                    .spawn((
+                                        OptionBadgeBox(index),
+                                        theme::cinnabar_button(
+                                            assets,
+                                            Node {
+                                                width: Val::Percent(100.0),
+                                                padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                display: Display::None,
+                                                ..default()
+                                            },
+                                        ),
+                                    ))
+                                    .with_children(|pill| {
+                                        pill.spawn((
+                                            Label::OptionBadge(index),
+                                            Text::new(""),
+                                            font.text_font(14.5),
+                                            TextColor(theme::GOLD_BRIGHT),
+                                        ));
+                                    });
+                            });
+                        }
+                    });
+
+                // Consequence / Hint Preview Banner (Event, Puzzle, Story)
                 column
                     .spawn((
                         PreviewBox,
-                        Node {
-                            width: Val::Percent(100.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
-                            border: UiRect::new(
-                                Val::Px(3.0),
-                                Val::Px(1.0),
-                                Val::Px(1.0),
-                                Val::Px(1.0),
-                            ),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
-                            display: Display::None,
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.05, 0.085, 0.11, 0.92)),
-                        BorderColor::all(Color::srgba(0.46, 0.82, 0.76, 0.48)),
+                        theme::slot_socket(
+                            assets,
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                                display: Display::None,
+                                ..default()
+                            },
+                            false,
+                        ),
                     ))
                     .with_children(|pbox| {
                         pbox.spawn((
@@ -445,76 +725,7 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                         ));
                     });
 
-                // Interactive graphical choice cards
-                for index in 0..8 {
-                    column
-                        .spawn((
-                            Button,
-                            Action::Option(index),
-                            Node {
-                                width: Val::Percent(100.0),
-                                min_height: Val::Px(42.0),
-                                padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
-                                border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(8.0)),
-                                justify_content: JustifyContent::SpaceBetween,
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(12.0),
-                                display: Display::None,
-                                ..default()
-                            },
-                            BackgroundColor(theme::CARD_BG),
-                            BorderColor::all(theme::EDGE_SUBTLE),
-                        ))
-                        .with_children(|button| {
-                            button
-                                .spawn(Node {
-                                    align_items: AlignItems::Center,
-                                    column_gap: Val::Px(10.0),
-                                    flex_shrink: 1.0,
-                                    ..default()
-                                })
-                                .with_children(|left| {
-                                    left.spawn((
-                                        OptionIcon(index),
-                                        ImageNode::new(assets.load("ui/icons/event.png")),
-                                        Node {
-                                            width: Val::Px(26.0),
-                                            height: Val::Px(26.0),
-                                            flex_shrink: 0.0,
-                                            ..default()
-                                        },
-                                    ));
-                                    left.spawn((
-                                        Label::Option(index),
-                                        Text::new(""),
-                                        font.text_font(18.0),
-                                        TextColor(theme::TEXT),
-                                    ));
-                                });
-
-                            button
-                                .spawn((
-                                    OptionBadgeBox(index),
-                                    theme::pill_box(
-                                        10.0,
-                                        3.0,
-                                        Color::srgba(0.08, 0.13, 0.16, 0.94),
-                                        theme::EDGE_SUBTLE,
-                                    ),
-                                ))
-                                .with_children(|pill| {
-                                    pill.spawn((
-                                        Label::OptionBadge(index),
-                                        Text::new(""),
-                                        font.text_font(14.0),
-                                        TextColor(theme::JADE),
-                                    ));
-                                });
-                        });
-                }
-
-                // Footer row: Continue button + Keybind hint
+                // Footer row: Keybind hint + Sculpted Cinnabar Continue button
                 column
                     .spawn(Node {
                         width: Val::Percent(100.0),
@@ -534,14 +745,15 @@ pub fn spawn(commands: &mut Commands, assets: &AssetServer, font: &GameFont, sco
                             .spawn((
                                 Button,
                                 Action::Continue,
-                                Node {
-                                    padding: UiRect::axes(Val::Px(22.0), Val::Px(8.0)),
-                                    border: UiRect::all(Val::Px(1.5)),
-                                    border_radius: BorderRadius::all(Val::Px(8.0)),
-                                    ..default()
-                                },
-                                BackgroundColor(theme::CARD_ACTIVE),
-                                BorderColor::all(theme::GOLD),
+                                theme::cinnabar_button(
+                                    assets,
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(26.0), Val::Px(9.0)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                ),
                             ))
                             .with_children(|button| {
                                 button.spawn((
@@ -610,8 +822,9 @@ fn label_size(label: Label, portrait: Option<f32>) -> f32 {
         | Label::StatHp
         | Label::StatMp
         | Label::StatGold
-        | Label::StatPotions => 13.5,
-        Label::OptionBadge(_) => 14.0,
+        | Label::StatPotions
+        | Label::OptionDesc(_) => 13.5,
+        Label::OptionBadge(_) => 14.5,
         Label::Continue | Label::Option(_) => 18.0,
     };
     portrait.map_or(base, |units| base.max(16.0) * units)
@@ -625,54 +838,64 @@ pub fn update(
     assets: Res<AssetServer>,
     cameras: Query<&Camera, With<Camera2d>>,
     scale: Res<UiScale>,
-    mut layout_nodes: ParamSet<(
+    mut node_sets: ParamSet<(
         Query<&mut Node, With<DialogueRoot>>,
         Query<&mut Node, With<PortraitFrame>>,
-        Query<(&mut ImageNode, &mut Node), With<Portrait>>,
+        Query<&mut Node, With<Portrait>>,
+        Query<&mut Node, With<HeaderAvatarBox>>,
         Query<&mut Node, With<ResourceStrip>>,
         Query<&mut Node, With<PreviewBox>>,
-        Query<&mut Node, With<DialogueHpFill>>,
-        Query<&mut Node, With<DialogueMpFill>>,
-        Query<(&OptionBadgeBox, &mut Node, &mut BorderColor)>,
+        Query<(Option<&DialogueHpFill>, Option<&DialogueMpFill>, &mut Node)>,
+        Query<(
+            Option<&OptionArt>,
+            Option<&OptionDescNode>,
+            Option<&OptionBadgeBox>,
+            Option<&Action>,
+            &mut Node,
+        )>,
     )>,
-    mut option_icons: Query<(&OptionIcon, &mut ImageNode), Without<Portrait>>,
-    mut buttons: Query<
-        (&Action, &mut Node, &mut BackgroundColor, &mut BorderColor),
-        (
-            Without<DialogueRoot>,
-            Without<PortraitFrame>,
-            Without<Portrait>,
-            Without<ResourceStrip>,
-            Without<PreviewBox>,
-            Without<DialogueHpFill>,
-            Without<DialogueMpFill>,
-            Without<OptionBadgeBox>,
-        ),
-    >,
+    mut image_sets: ParamSet<(
+        Query<&mut ImageNode, With<Portrait>>,
+        Query<&mut ImageNode, With<HeaderAvatarImg>>,
+        Query<(&OptionArt, &mut ImageNode)>,
+        Query<(&OptionIcon, &mut ImageNode)>,
+        Query<(&OptionBadgeBox, &mut ImageNode)>,
+        Query<(&Action, &mut ImageNode), With<Button>>,
+    )>,
     mut labels: Query<(&Label, &mut Text, &mut TextColor, &mut TextFont)>,
 ) {
     let compact_units = cameras.iter().find_map(|camera| {
         let size = camera.physical_viewport_size()?;
         compact_units(size, scale.0, camera.target_scaling_factor().unwrap_or(1.0))
     });
-    if let Ok(mut node) = layout_nodes.p0().single_mut() {
-        let units = compact_units.unwrap_or(1.0);
-        node.left = Val::Percent(if compact_units.is_some() { 4.0 } else { 7.0 });
-        node.right = node.left;
-        node.bottom = Val::Px(if compact_units.is_some() {
-            18.0 * units
+    let choosing = dialogue.active && dialogue.in_choice();
+    let layout = active_layout(dialogue.source, choosing);
+    let units = compact_units.unwrap_or(1.0);
+
+    if let Ok(mut node) = node_sets.p0().single_mut() {
+        node.left = Val::Percent(if compact_units.is_some() {
+            4.0
+        } else if layout == ModalLayout::HorizontalDeck {
+            5.5
         } else {
-            24.0
+            6.5
         });
+        node.right = node.left;
+        node.bottom = match (compact_units.is_some(), layout) {
+            (true, _) => Val::Px(18.0 * units),
+            (false, ModalLayout::HorizontalDeck) => Val::Percent(9.0),
+            (false, ModalLayout::EncounterTome) => Val::Percent(8.0),
+            (false, ModalLayout::SpeechScroll) => Val::Px(24.0),
+        };
         node.padding = if compact_units.is_some() {
             UiRect::axes(Val::Px(16.0 * units), Val::Px(14.0 * units))
         } else {
-            UiRect::axes(Val::Px(24.0), Val::Px(20.0))
+            UiRect::axes(Val::Px(26.0), Val::Px(20.0))
         };
         node.column_gap = Val::Px(if compact_units.is_some() {
             12.0 * units
         } else {
-            20.0
+            22.0
         });
         node.display = if dialogue.active {
             Display::Flex
@@ -681,91 +904,118 @@ pub fn update(
         };
     }
 
-    let has_portrait = dialogue.portrait.is_some();
-    if let Ok(mut frame_node) = layout_nodes.p1().single_mut() {
-        frame_node.width = Val::Px(compact_units.map_or(146.0, |units| 92.0 * units));
-        frame_node.height = Val::Px(compact_units.map_or(178.0, |units| 114.0 * units));
-        frame_node.display = if has_portrait {
+    let showcase = showcase_illustration(&dialogue, layout);
+    if let Ok(mut frame_node) = node_sets.p1().single_mut() {
+        let (w, h) = match (compact_units, layout) {
+            (Some(u), _) => (94.0 * u, 116.0 * u),
+            (None, ModalLayout::EncounterTome) => (182.0, 218.0),
+            (None, _) => (148.0, 180.0),
+        };
+        frame_node.width = Val::Px(w);
+        frame_node.height = Val::Px(h);
+        frame_node.display = if showcase.is_some() {
             Display::Flex
         } else {
             Display::None
         };
     }
-    if let Ok((mut image, mut node)) = layout_nodes.p2().single_mut() {
-        node.width = Val::Px(compact_units.map_or(118.0, |units| 72.0 * units));
-        node.height = Val::Px(compact_units.map_or(126.0, |units| 78.0 * units));
-        if let Some(path) = dialogue.portrait
-            && dialogue.is_changed()
-        {
-            image.image = assets.load(path);
+    if let Ok(mut node) = node_sets.p2().single_mut() {
+        let (w, h) = match (compact_units, layout) {
+            (Some(u), _) => (74.0 * u, 80.0 * u),
+            (None, ModalLayout::EncounterTome) => (150.0, 160.0),
+            (None, _) => (120.0, 128.0),
+        };
+        node.width = Val::Px(w);
+        node.height = Val::Px(h);
+    }
+    if let Ok(mut image) = image_sets.p0().single_mut()
+        && let Some(path) = showcase
+    {
+        let handle = assets.load(path);
+        if image.image != handle {
+            image.image = handle;
         }
     }
 
-    let choosing = dialogue.active && dialogue.in_choice();
+    let header_avatar = if layout == ModalLayout::HorizontalDeck {
+        dialogue.portrait.or(match dialogue.source {
+            DialogueSource::Rest => Some("ui/icons/camp.png"),
+            _ => None,
+        })
+    } else {
+        None
+    };
+    if let Ok(mut av_box) = node_sets.p3().single_mut() {
+        av_box.display = if header_avatar.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if let Ok(mut av_img) = image_sets.p1().single_mut()
+        && let Some(path) = header_avatar
+    {
+        let handle = assets.load(path);
+        if av_img.image != handle {
+            av_img.image = handle;
+        }
+    }
+
     let preview_str = if choosing {
         dialogue.choice_preview(run.as_deref())
     } else {
         String::new()
     };
 
-    if let Ok(mut strip) = layout_nodes.p3().single_mut() {
+    if let Ok(mut strip) = node_sets.p4().single_mut() {
         strip.display = if choosing && compact_units.is_none() {
             Display::Flex
         } else {
             Display::None
         };
     }
-    if let Ok(mut pbox) = layout_nodes.p4().single_mut() {
+    if let Ok(mut pbox) = node_sets.p5().single_mut() {
         pbox.display = if choosing && !preview_str.trim().is_empty() {
             Display::Flex
         } else {
             Display::None
         };
     }
-    if let Ok(mut hp_fill) = layout_nodes.p5().single_mut() {
-        let pct = (stats.hp.max(0) as f32 / stats.max_hp.max(1) as f32 * 100.0).clamp(0.0, 100.0);
-        hp_fill.width = Val::Percent(pct);
-    }
-    if let Ok(mut mp_fill) = layout_nodes.p6().single_mut() {
-        let pct = (stats.mp.max(0) as f32 / stats.max_mp.max(1) as f32 * 100.0).clamp(0.0, 100.0);
-        mp_fill.width = Val::Percent(pct);
+    let hp_pct = (stats.hp.max(0) as f32 / stats.max_hp.max(1) as f32 * 100.0).clamp(0.0, 100.0);
+    let mp_pct = (stats.mp.max(0) as f32 / stats.max_mp.max(1) as f32 * 100.0).clamp(0.0, 100.0);
+    for (is_hp, is_mp, mut node) in &mut node_sets.p6() {
+        if is_hp.is_some() {
+            node.width = Val::Percent(hp_pct);
+        } else if is_mp.is_some() {
+            node.width = Val::Percent(mp_pct);
+        }
     }
 
-    for (badge_box, mut node, mut border) in &mut layout_nodes.p7() {
-        let index = badge_box.0;
-        let raw = dialogue
-            .options
-            .get(index)
-            .map(String::as_str)
-            .unwrap_or("");
-        let (_, parsed_badge) = split_option_display(raw);
-        let market_shortfall = matches!(dialogue.source, DialogueSource::Market)
-            && match index {
-                0 => stats.gold < 40,
-                1 => stats.gold < 70,
-                2 => stats.gold < 60,
-                _ => false,
-            };
-        let show_badge = choosing
-            && index < dialogue.options.len()
-            && (parsed_badge.is_some() || market_shortfall);
-        node.display = if show_badge {
-            Display::Flex
+    for (art, mut img) in &mut image_sets.p2() {
+        let index = art.0;
+        let art_path = if !choosing || index >= dialogue.options.len() {
+            None
         } else {
-            Display::None
+            match dialogue.source {
+                DialogueSource::Market => market_card_meta(index).map(|(p, ..)| p),
+                DialogueSource::Rest => dialogue
+                    .options
+                    .get(index)
+                    .map(|raw| camp_card_art(raw.as_str())),
+                _ => None,
+            }
         };
-        *border = BorderColor::all(if market_shortfall {
-            Color::srgba(0.92, 0.46, 0.38, 0.55)
-        } else if index == dialogue.selected {
-            theme::GOLD
-        } else {
-            theme::EDGE_SUBTLE
-        });
+        if let Some(path) = art_path {
+            let handle = assets.load(path);
+            if img.image != handle {
+                img.image = handle;
+            }
+        }
     }
 
-    for (opt_icon, mut img) in &mut option_icons {
+    for (opt_icon, mut img) in &mut image_sets.p3() {
         if let Some(raw) = dialogue.options.get(opt_icon.0) {
-            let icon_path = icon_for_option(raw, dialogue.source);
+            let icon_path = icon_for_option(raw, dialogue.source, opt_icon.0);
             let handle = assets.load(icon_path);
             if img.image != handle {
                 img.image = handle;
@@ -773,56 +1023,220 @@ pub fn update(
         }
     }
 
-    for (action, mut node, mut background, mut border) in &mut buttons {
-        let (visible, selected) = match *action {
-            Action::Option(index) => (
-                choosing && index < dialogue.options.len(),
-                index == dialogue.selected,
-            ),
-            Action::Continue => (dialogue.active && !choosing, true),
+    for (badge_box, mut img) in &mut image_sets.p4() {
+        let index = badge_box.0;
+        let market_shortfall = matches!(dialogue.source, DialogueSource::Market)
+            && market_card_meta(index).is_some_and(|(.., price)| stats.gold < price);
+        let skin = if market_shortfall {
+            "ui/skins/slot_socket.png"
+        } else if matches!(
+            dialogue.source,
+            DialogueSource::Market | DialogueSource::Rest
+        ) && (index == dialogue.selected
+            || matches!(dialogue.source, DialogueSource::Market))
+        {
+            "ui/skins/btn_cinnabar.png"
+        } else {
+            "ui/skins/slot_socket.png"
         };
-        let units = compact_units.unwrap_or(1.0);
-        node.min_height = match action {
-            Action::Option(_) => Val::Px(if compact_units.is_some() {
-                44.0 * units
-            } else {
-                42.0
-            }),
-            Action::Continue => Val::Auto,
-        };
-        node.padding = match action {
-            Action::Option(_) => UiRect::axes(
-                Val::Px(14.0 * units),
-                Val::Px(if compact_units.is_some() {
-                    8.0 * units
+        let handle = assets.load(skin);
+        if img.image != handle {
+            img.image = handle;
+        }
+    }
+
+    let idle_card = assets.load("ui/skins/card_idle.png");
+    let sel_card = assets.load("ui/skins/card_selected.png");
+    let socket_skin = assets.load("ui/skins/slot_socket.png");
+    let cinnabar_skin = assets.load("ui/skins/btn_cinnabar.png");
+
+    for (action, mut img) in &mut image_sets.p5() {
+        match *action {
+            Action::Option(index) => {
+                let selected = index == dialogue.selected;
+                let is_exit = is_exit_option(dialogue.source, index);
+                img.image = if selected {
+                    sel_card.clone()
+                } else if is_exit {
+                    socket_skin.clone()
                 } else {
-                    7.0
-                }),
-            ),
-            Action::Continue => UiRect::axes(Val::Px(22.0 * units), Val::Px(8.0 * units)),
-        };
-        node.display = if visible {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        background.0 = if selected {
-            theme::CARD_ACTIVE
-        } else {
-            theme::CARD_BG
-        };
-        *border = BorderColor::all(if selected {
-            theme::GOLD
-        } else {
-            theme::EDGE_SUBTLE
-        });
+                    idle_card.clone()
+                };
+            }
+            Action::Continue => {
+                img.image = cinnabar_skin.clone();
+            }
+        }
+    }
+
+    for (opt_art, opt_desc, opt_badge, opt_action, mut node) in &mut node_sets.p7() {
+        if let Some(art) = opt_art {
+            let index = art.0;
+            let show_art = choosing
+                && index < dialogue.options.len()
+                && !is_exit_option(dialogue.source, index)
+                && matches!(
+                    dialogue.source,
+                    DialogueSource::Market | DialogueSource::Rest
+                );
+            if show_art {
+                let side = if compact_units.is_some() {
+                    76.0 * units
+                } else if matches!(dialogue.source, DialogueSource::Rest)
+                    && dialogue.options.len() >= 4
+                {
+                    110.0
+                } else {
+                    126.0
+                };
+                node.width = Val::Px(side);
+                node.height = Val::Px(side);
+                node.display = Display::Flex;
+            } else {
+                node.display = Display::None;
+            }
+        } else if let Some(desc_node) = opt_desc {
+            let index = desc_node.0;
+            let show_desc = choosing
+                && index < dialogue.options.len()
+                && !is_exit_option(dialogue.source, index)
+                && matches!(
+                    dialogue.source,
+                    DialogueSource::Market | DialogueSource::Rest
+                );
+            node.display = if show_desc {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        } else if let Some(badge_box) = opt_badge {
+            let index = badge_box.0;
+            let raw = dialogue
+                .options
+                .get(index)
+                .map(String::as_str)
+                .unwrap_or("");
+            let (_, parsed_badge) = split_option_display(raw);
+            let is_exit = is_exit_option(dialogue.source, index);
+            let show_badge = choosing
+                && index < dialogue.options.len()
+                && !is_exit
+                && (matches!(
+                    dialogue.source,
+                    DialogueSource::Market | DialogueSource::Rest
+                ) || parsed_badge.is_some());
+            node.display = if show_badge {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        } else if let Some(action) = opt_action {
+            match *action {
+                Action::Option(index) => {
+                    let visible = choosing && index < dialogue.options.len();
+                    let is_exit = is_exit_option(dialogue.source, index);
+                    node.display = if visible {
+                        Display::Flex
+                    } else {
+                        Display::None
+                    };
+                    if is_exit {
+                        node.width = if compact_units.is_some() {
+                            Val::Percent(100.0)
+                        } else {
+                            Val::Px(286.0)
+                        };
+                        node.flex_grow = 0.0;
+                        node.flex_basis = Val::Auto;
+                        node.margin = UiRect::left(Val::Auto);
+                        node.flex_direction = FlexDirection::Row;
+                        node.align_items = AlignItems::Center;
+                        node.justify_content = JustifyContent::Center;
+                        node.min_height = Val::Px(if compact_units.is_some() {
+                            44.0 * units
+                        } else {
+                            40.0
+                        });
+                        node.padding = UiRect::axes(Val::Px(18.0 * units), Val::Px(8.0 * units));
+                    } else if matches!(dialogue.source, DialogueSource::Market) {
+                        node.width = if compact_units.is_some() {
+                            Val::Percent(100.0)
+                        } else {
+                            Val::Percent(31.4)
+                        };
+                        node.flex_grow = 0.0;
+                        node.flex_basis = Val::Auto;
+                        node.margin = UiRect::DEFAULT;
+                        node.flex_direction = FlexDirection::Column;
+                        node.align_items = AlignItems::Center;
+                        node.justify_content = JustifyContent::SpaceBetween;
+                        node.min_height = Val::Px(if compact_units.is_some() {
+                            44.0 * units
+                        } else {
+                            252.0
+                        });
+                        node.padding = UiRect::axes(Val::Px(16.0 * units), Val::Px(14.0 * units));
+                    } else if matches!(dialogue.source, DialogueSource::Rest) {
+                        if compact_units.is_some() {
+                            node.width = Val::Percent(48.0);
+                            node.flex_grow = 0.0;
+                            node.flex_basis = Val::Auto;
+                        } else {
+                            node.width = Val::Auto;
+                            node.flex_grow = 1.0;
+                            node.flex_basis = Val::Px(0.0);
+                        }
+                        node.margin = UiRect::DEFAULT;
+                        node.flex_direction = FlexDirection::Column;
+                        node.align_items = AlignItems::Center;
+                        node.justify_content = JustifyContent::SpaceBetween;
+                        node.min_height = Val::Px(if compact_units.is_some() {
+                            44.0 * units
+                        } else {
+                            236.0
+                        });
+                        node.padding = UiRect::axes(Val::Px(14.0 * units), Val::Px(13.0 * units));
+                    } else {
+                        let non_exit_count = dialogue.options.len().saturating_sub(usize::from(
+                            matches!(dialogue.source, DialogueSource::Puzzle { .. }),
+                        ));
+                        node.width = if compact_units.is_some() || non_exit_count <= 1 {
+                            Val::Percent(100.0)
+                        } else if non_exit_count == 3
+                            && matches!(dialogue.source, DialogueSource::Puzzle { .. })
+                        {
+                            Val::Percent(31.2)
+                        } else {
+                            Val::Percent(48.5)
+                        };
+                        node.flex_grow = 0.0;
+                        node.flex_basis = Val::Auto;
+                        node.margin = UiRect::DEFAULT;
+                        node.flex_direction = FlexDirection::Column;
+                        node.align_items = AlignItems::FlexStart;
+                        node.justify_content = JustifyContent::SpaceBetween;
+                        node.min_height = Val::Px(if compact_units.is_some() {
+                            44.0 * units
+                        } else {
+                            62.0
+                        });
+                        node.padding = UiRect::axes(Val::Px(15.0 * units), Val::Px(11.0 * units));
+                    }
+                }
+                Action::Continue => {
+                    node.display = if dialogue.active && !choosing {
+                        Display::Flex
+                    } else {
+                        Display::None
+                    };
+                    node.padding = UiRect::axes(Val::Px(26.0 * units), Val::Px(9.0 * units));
+                }
+            }
+        }
     }
 
     let (source_name, _, source_fg) = source_tag_style(dialogue.source);
-    let speaker_name = dialogue
-        .portrait
-        .map(speaker_name_for_portrait)
-        .unwrap_or("");
+    let speaker_name = showcase.map(speaker_name_for_portrait).unwrap_or("");
 
     for (label, mut text, mut color, mut font) in &mut labels {
         font.font_size = label_size(*label, compact_units).into();
@@ -847,7 +1261,7 @@ pub fn update(
             Label::StatHp => format!("{}/{}", stats.hp.max(0), stats.max_hp),
             Label::StatMp => format!("{}/{}", stats.mp.max(0), stats.max_mp),
             Label::StatGold => format!("{} 文", stats.gold),
-            Label::StatPotions => format!("×{}", stats.potions),
+            Label::StatPotions => format!("灵药 ×{}", stats.potions),
             Label::Line => dialogue
                 .lines
                 .get(dialogue.idx)
@@ -864,31 +1278,33 @@ pub fn update(
             Label::Preview => String::new(),
             Label::Continue => "继续 ›".into(),
             Label::Hint if choosing => if compact_units.is_some() {
-                "点击选项卡片确认"
+                "点击卡牌直接选定"
             } else {
-                "↑ ↓ 选择营策/选项 · 空格 / 回车确认 · 鼠标悬停预览、点击选取"
+                "← → / ↑ ↓ 切换卡牌 · 空格 / 回车确认 · 鼠标悬停预览、点击直接选定"
             }
             .into(),
             Label::Hint => if compact_units.is_some() {
                 "点击继续"
             } else {
-                "空格 / 回车继续 · 点击按钮翻页"
+                "空格 / 回车继续 · 点击朱砂印钮翻页"
             }
             .into(),
             Label::Option(index) => {
                 let raw = dialogue.options.get(index).cloned().unwrap_or_default();
-                let (main, _) = split_option_display(&raw);
+                let (parsed_main, _) = split_option_display(&raw);
+                let main = if matches!(dialogue.source, DialogueSource::Market)
+                    && let Some((_, item_title, ..)) = market_card_meta(index)
+                {
+                    item_title.to_string()
+                } else {
+                    parsed_main
+                };
                 let market_shortfall = matches!(dialogue.source, DialogueSource::Market)
-                    && match index {
-                        0 => stats.gold < 40,
-                        1 => stats.gold < 70,
-                        2 => stats.gold < 60,
-                        _ => false,
-                    };
+                    && market_card_meta(index).is_some_and(|(.., price)| stats.gold < price);
                 let prefix = if index == dialogue.selected {
                     "◆ "
                 } else {
-                    "◇ "
+                    ""
                 };
                 color.0 = if index == dialogue.selected {
                     if market_shortfall {
@@ -901,30 +1317,63 @@ pub fn update(
                 } else {
                     theme::TEXT
                 };
-                format!("{prefix}{main}")
+                if is_exit_option(dialogue.source, index) {
+                    format!("{prefix}{main} ›")
+                } else {
+                    format!("{prefix}{main}")
+                }
+            }
+            Label::OptionDesc(index) => {
+                color.0 = theme::MUTED;
+                if matches!(dialogue.source, DialogueSource::Market)
+                    && let Some((_, _, desc, _)) = market_card_meta(index)
+                {
+                    desc.into()
+                } else if matches!(dialogue.source, DialogueSource::Rest) {
+                    let raw = dialogue.options.get(index).cloned().unwrap_or_default();
+                    let (_, badge) = split_option_display(&raw);
+                    badge.unwrap_or_default()
+                } else {
+                    String::new()
+                }
             }
             Label::OptionBadge(index) => {
                 let raw = dialogue.options.get(index).cloned().unwrap_or_default();
                 let (_, parsed_badge) = split_option_display(&raw);
-                let market_shortfall = matches!(dialogue.source, DialogueSource::Market)
-                    && match index {
-                        0 => stats.gold < 40,
-                        1 => stats.gold < 70,
-                        2 => stats.gold < 60,
-                        _ => false,
+                if matches!(dialogue.source, DialogueSource::Market)
+                    && let Some((_, _, _, price)) = market_card_meta(index)
+                {
+                    let shortfall = stats.gold < price;
+                    color.0 = if shortfall {
+                        theme::CORAL
+                    } else {
+                        theme::GOLD_BRIGHT
                     };
-                color.0 = if market_shortfall {
-                    theme::CORAL
-                } else if index == dialogue.selected {
-                    theme::GOLD_BRIGHT
+                    if shortfall {
+                        format!("{price} 文 · 盘缠不足")
+                    } else if index == dialogue.selected {
+                        format!("◆ {price} 文 · 购入")
+                    } else {
+                        format!("{price} 文 · 购入")
+                    }
+                } else if matches!(dialogue.source, DialogueSource::Rest) {
+                    color.0 = if index == dialogue.selected {
+                        theme::GOLD_BRIGHT
+                    } else {
+                        theme::JADE
+                    };
+                    if index == dialogue.selected {
+                        "◆ 择定此营策".into()
+                    } else {
+                        "择定营策".into()
+                    }
                 } else {
-                    theme::JADE
-                };
-                match (parsed_badge, market_shortfall) {
-                    (Some(b), true) => format!("{b} · 钱财不足"),
-                    (None, true) => "钱财不足".into(),
-                    (Some(b), false) => b,
-                    (None, false) => String::new(),
+                    color.0 = if index == dialogue.selected {
+                        theme::GOLD_BRIGHT
+                    } else {
+                        theme::JADE
+                    };
+                    parsed_badge.unwrap_or_default()
                 }
             }
         };

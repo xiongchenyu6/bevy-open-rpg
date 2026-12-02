@@ -156,13 +156,11 @@ impl RunDialogue {
     }
 
     pub fn open_rest(&mut self, run: &RunState) {
-        let mut lines = content::REST_INTRO
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<Vec<_>>();
-        lines.push(run.camp_scene_line());
-        lines.push(run.camp_party_line().to_string());
-        lines.push("篝火映夜，择定今宵休整之策，下一场临阵自见奇效。".to_string());
+        let lines = vec![format!(
+            "{}\n{}",
+            run.camp_scene_line(),
+            run.camp_party_line()
+        )];
         let options = run
             .available_camp_tactics()
             .into_iter()
@@ -179,8 +177,9 @@ impl RunDialogue {
         };
         *self = Self {
             active: true,
-            title: "营地 · 歇脚".to_string(),
+            title: "营地 · 篝火整备".to_string(),
             lines,
+            idx: 0,
             options,
             source: DialogueSource::Rest,
             portrait,
@@ -189,13 +188,16 @@ impl RunDialogue {
     }
 
     pub fn open_market(&mut self) {
+        let lines: Vec<String> = content::MARKET_INTRO
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let last_idx = lines.len().saturating_sub(1);
         *self = Self {
             active: true,
-            title: "集市".to_string(),
-            lines: content::MARKET_INTRO
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            title: "集市 · 奇珍货铺".to_string(),
+            lines,
+            idx: last_idx,
             options: vec![
                 content::MARKET_POTION.to_string(),
                 content::MARKET_TONIC.to_string(),
@@ -303,12 +305,12 @@ pub fn run_dialogue_input(
     }
 
     if dialogue.in_choice() {
-        if intent.up && dialogue.selected > 0 {
+        if (intent.up || intent.left) && dialogue.selected > 0 {
             dialogue.selected -= 1;
             dialogue.choice_error = None;
             dialogue.choice_guard_secs = 0.0;
         }
-        if intent.down && dialogue.selected + 1 < dialogue.options.len() {
+        if (intent.down || intent.right) && dialogue.selected + 1 < dialogue.options.len() {
             dialogue.selected += 1;
             dialogue.choice_error = None;
             dialogue.choice_guard_secs = 0.0;

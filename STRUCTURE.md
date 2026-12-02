@@ -69,8 +69,8 @@ flows — the presence of the `RunState` resource marks a roguelike battle.
 - **`narrative.rs`** — atomic `Cost`, reward previews and actual application,
   named skill/relic duplicate compensation, resolved choice journal,
   geography eligibility, chain completion and honest ending echoes.
-- **`dialogue_ui.rs`** — graphical Xianxia dialogue/choice presentation: framed speaker portrait card (`ui/frame_portrait_card.png` + nameplate), category badge pill, mini HP/MP/Gold/Potion header strip, icon-tagged choice cards with separated right-hand effect/price pills, tactical preview banner, and pointer/keyboard controls.
-- **`inventory_ui.rs`** — graphical 4-tab RPG Codex (`行囊 · 修行录`: `修行总览` / `仙术` / `法宝·妖纹` / `缘忆`) with clickable/keyboard (`←/→`, `1–4`) tab switching, astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 7-chapter seal rack, 7-pip `道心`/`情缘` milestone tracks, elemental skill cards, and HUD bag button (`HudBagButton`).
+- **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` / `item_tonic.png` / `item_whetstone.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`←/→` and `↑/↓` keyboard + pointer controls).
+- **`inventory_ui.rs`** — skeuomorphic 9-slice 4-tab RPG Equipment Bag & Codex (`行囊 · 修行录`: `1 命盘` / `2 仙术` / `3 行囊` / `4 缘忆`) with astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 4 square Equipped Relic quick-sockets, 7-chapter cinnabar seal rack, 3-column vertical Spell Trading Card wall + live Spell Inspector, and 4-column square RPG Item Bag Grid + hand-painted Treasure Inspector (`card_relic.png` / `card_hex.png` / `item_potion.png` / `item_coin_chest.png`).
 - **`event.rs`** — `RunDialogue` overlay for chapter cards, stories, events,
   rests and markets. It checks costs before RNG, records resolved choices
   once, settles pending local commissions, and displays selected-choice
@@ -356,26 +356,31 @@ grid in `RunSceneState` and draw `RunFogTile` overlays from `scene.rs`.
 - `assets/ui/chapter1..7_art.png` / `assets/ui/anim/chapter1..7_sheet.png` —
   七章卷章静帧与 32 帧 atlas;开放 RPG 主线卷章卡播放对应全屏动画,后 5-7
   章由 imagegen 静帧再生成 atlas 补齐。
-- Run 对话框升级为「云纹立绘牌框 + 姓名铭牌 + 顶栏血灵胶囊 + 左右分栏徽章选项卡片」;`assets/ui/icons/` 新增攻防/道心/情缘/法宝/妖纹/章印/行囊及十系元素八角纹章(`elem_*.png`),统一服务于四页签修行录、战斗仙术选单与战后奇珍大卡。
+- `assets/ui/skins/` — 6 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)雕花漆器、黄铜回纹转角、内凹方形法宝槽、乌木描金匾额与朱砂印钮底板(`panel_lacquer.png` / `card_idle.png` / `card_selected.png` / `slot_socket.png` / `plaque_header.png` / `btn_cinnabar.png`)。
+- `assets/ui/cards/` — 11 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_tonic` / `item_whetstone` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism`),驱动集市奇珍货架、篝火营策牌组、秘境机关画卷、行囊奇珍检视台与战后三选一仙缘大卡;`assets/ui/icons/` 提供攻防/道心/情缘/法宝/妖纹/章印/行囊及十系元素八角纹章(`elem_*.png`)。
 
 
 ## Presentation polish (2026-10-06)
 
-- `game/ui.rs` owns the ink/gold palette, panel chrome, clipped vital bars,
-  soft contact shadows and automatic `UiScale` for the camera viewport.
-  `ui::Tooltip` on a node with `Interaction` names an icon-only element in one
-  shared panel while it is hovered or pressed; `ui::vignette` is the
-  screen-edge darkening used by the run map and battle.
-- `game/battle/ui.rs` owns enemy health/intent, compact party vitals, contextual
-  action descriptions and six keyboard/mouse command cards. `SkillPage` retains
-  the current five-spell page when Return is selected; pointer page controls
-  and normal keyboard navigation use the same combat rules. Combat log display
-  keeps the latest nonempty consequence; the model retains the full message.
+- `game/ui.rs` owns the 9-slice carved-lacquer/brass/cinnabar container builders
+  (`lacquer_panel`, `card_frame`, `slot_socket`, `header_plaque`, `cinnabar_button`),
+  ink/gold palette, clipped vital bars, soft contact shadows and automatic `UiScale`
+  for the camera viewport (`AppState::Title` retains pure-Node `panel` so WebGPU's
+  `ReadGate` only fetches core font + `title_bg.png`). `ui::Tooltip` on a node with
+  `Interaction` names an icon-only element in one shared panel while hovered/pressed;
+  `ui::vignette` is the screen-edge darkening used by the run map and battle.
+- `game/battle/ui.rs` leaves the center combat arena open: top 9-slice boss/intent
+  plaque, auto-hiding floating action toast (`BattleMessageBox`), bottom-left party
+  vitals & momentum plaque, and bottom-right 2×3 sculpted talisman command deck with
+  a compact floating skill inspector above it. `SkillPage` retains the current
+  five-spell page when Return is selected.
 - `game/ui_scroll.rs` scrolls the active inventory/ending with wheel, PageUp,
   PageDown, Home and End. Every item/epilogue stays accessible inside a bounded
   viewport; content is not removed to make the panel fit.
-- RunScene HUD has one objective tracker, separate location card and compact
-  hero vitals; complete route receipts and build details stay in the inventory.
+- RunScene HUD uses 9-slice lacquer plaques with iconized stage-marker completion
+  chips (`HudMarkerChip`), 1-line compass direction, and a contextual bottom-center
+  cinnabar prompt (`HudInteractBadge`) when standing beside an interactive marker or
+  unlocked portal.
 - Battle scenery is eight coherent painted perspective environments under
   `assets/backgrounds/battle-*.png`, selected by `EncounterZone`. A single
   generated enemy body avoids overlapping animated body slices. Hero/party

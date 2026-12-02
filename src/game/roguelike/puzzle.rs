@@ -104,10 +104,12 @@ pub fn open(dialogue: &mut RunDialogue, index: usize, map: MapKind, rng: &mut Rn
         data.clues.join(" ")
     ));
     options.push("先退开，再观察一会儿");
+    let last_idx = lines.len().saturating_sub(1);
     *dialogue = RunDialogue {
         active: true,
         title: format!("机关 · {}", data.title),
         lines,
+        idx: last_idx,
         options: options.into_iter().map(str::to_string).collect(),
         source: DialogueSource::Puzzle { index },
         puzzle_answer: Some(answer),
