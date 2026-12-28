@@ -5,7 +5,7 @@ This file provides guidance to coding agents when working with code in this repo
 ## What this repo is
 
 **love-rpg** (仙剑 · 御剑情缘) — a 仙剑奇侠传-style 2D turn-based RPG built
-code-first in **Bevy 0.19.1**, generated and maintained by the `godogen` skill.
+code-first in **Bevy 0.19.1**, maintained with the `engine-guide` and `asset-gen` skills.
 It is a single Cargo package (edition 2024), not a workspace.
 
 - **`STRUCTURE.md` is the architecture source of truth.** Read it before
@@ -15,30 +15,10 @@ It is a single Cargo package (edition 2024), not a workspace.
   expand content in chapters, not isolated scenes.
 - `ASSETS.md` documents the generated-asset pipeline (remote ComfyUI via
   `tools/comfy_batch_assets.mjs`).
-- Use `/godogen` to generate, rebuild, or substantially extend the game.
-- Use the `bevy-help` skill for any Bevy question — API lookup, ECS ownership,
-  rendering/UI, scheduling. Prefer it over guessing an API from memory.
-- The `.Codex/skills/godogen/` stage files (`task-execution.md`,
-  `scene-generation.md`, `quirks.md`, `capture.md`, asset-gen docs) are the
-  detailed playbooks for each stage of work.
-
-**love-rpg** (仙剑 · 御剑情缘) — a 仙剑奇侠传-style 2D turn-based RPG built
-code-first in **Bevy 0.19.0**, generated and maintained by the `godogen` skill.
-It is a single Cargo package (edition 2024), not a workspace.
-
-- **`STRUCTURE.md` is the architecture source of truth.** Read it before
-  changing modules; update it whenever module ownership, state, asset
-  contracts, or verification commands change.
-- `GAME_SCOPE.md` defines the 7-act story scope and what is implemented so far;
-  expand content in chapters, not isolated scenes.
-- `ASSETS.md` documents the generated-asset pipeline (remote ComfyUI via
-  `tools/comfy_batch_assets.mjs`).
-- Use `/godogen` to generate, rebuild, or substantially extend the game.
-- Use the `bevy-help` skill for any Bevy question — API lookup, ECS ownership,
-  rendering/UI, scheduling. Prefer it over guessing an API from memory.
-- The `.claude/skills/godogen/` stage files (`task-execution.md`,
-  `scene-generation.md`, `quirks.md`, `capture.md`, asset-gen docs) are the
-  detailed playbooks for each stage of work.
+- Use the `engine-guide` skill (`bevy.md`) for Bevy work: project shape, silent
+  failures, offscreen capture. Check any API against the installed source under
+  `~/.cargo/registry/src/` rather than from memory.
+- Use the `asset-gen` skill to generate art, 3D and audio.
 
 ## Environment & commands
 
@@ -71,7 +51,7 @@ cargo run --bin capture -- <out_dir> <frame_count> [preset]
 Presets start the script at specific maps/scenes (`river-town`, `moon-cave`,
 `capital`, `battle-river`, …) — see the doc comment at the top of
 `src/bin/capture.rs` for the full list. Works headless via lavapipe. Details in
-`.Codex/skills/godogen/capture.md`.
+the `engine-guide` skill's `bevy.md`.
 
 ```bash
 cargo fmt           # format before checking
@@ -86,7 +66,7 @@ of captured frames. When code and captured media disagree, trust the media.
 Presets start the script at specific maps/scenes (`river-town`, `moon-cave`,
 `capital`, `battle-river`, …) — see the doc comment at the top of
 `src/bin/capture.rs` for the full list. Works headless via lavapipe. Details in
-`.claude/skills/godogen/capture.md`.
+the `engine-guide` skill's `bevy.md`.
 
 ## Architecture
 

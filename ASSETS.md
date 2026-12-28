@@ -105,7 +105,7 @@ it before verification rather than during a build or capture.
 | 面板 | `src/game/ui.rs` | Code-owned ink surface, gold border, rounded corners and soft shadow |
 
 Raw prompts/seeds: see git history of the generation commands; regenerate via
-`python3 .claude/skills/godogen/tools/comfyui_gen.py image --prompt ... -o ...`.
+`python3 ~/.claude/skills/asset-gen/scripts/comfyui_gen.py image --prompt ... -o ...`.
 
 ## Per-map terrain sources (2026-07, ComfyUI, 512×512)
 
