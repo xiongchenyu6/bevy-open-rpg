@@ -16,6 +16,7 @@ use super::animation::{self, AnimationAssets, AnimationClip, AnimationSystems, S
 use super::core::{GameFont, Intent, PlayerStats, Rng};
 use super::lighting::{self, LightingAssets};
 use super::motion::{self, MotionId, MotionState2d};
+use super::roguelike::scene::RunSceneState;
 use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
 use super::skill_vfx::{self, SkillVfxAssets, StatusBurstKind, StatusVfxState};
 use super::state::AppState;
@@ -1960,6 +1961,7 @@ fn battle_tick(
     mut rng: ResMut<Rng>,
     mut next: ResMut<NextState<AppState>>,
     mut run: ResMut<RunState>,
+    mut scene: Option<ResMut<RunSceneState>>,
 ) {
     if state.phase == Phase::Menu {
         return;
@@ -2130,10 +2132,16 @@ fn battle_tick(
         }
         Phase::Won => {
             commands.remove_resource::<PendingEncounter>();
+            if let Some(scene) = scene.as_deref_mut() {
+                scene.finish_battle(true);
+            }
             next.set(AppState::Reward);
         }
         Phase::Fled => {
             commands.remove_resource::<PendingEncounter>();
+            if let Some(scene) = scene.as_deref_mut() {
+                scene.finish_battle(false);
+            }
             run.current_fight = None;
             commands.remove_resource::<RunBattleMods>();
             next.set(AppState::RunScene);

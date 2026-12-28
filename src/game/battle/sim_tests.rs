@@ -1751,3 +1751,50 @@ fn actual_full_mana_guard_reports_zero_with_or_without_camp_bonus() {
         assert!(ui::latest_message(&state.message).contains("恢复 0 点灵力"));
     }
 }
+
+/// A stage whose only marker is being fought for.
+fn stage_in_battle() -> RunSceneState {
+    use crate::game::{
+        core::{MAP_H, MAP_W},
+        roguelike::{graph::NodeKind, grid::Tile, scene::SceneMarker},
+    };
+    RunSceneState {
+        tiles: vec![vec![Tile::Path; MAP_W as usize]; MAP_H as usize],
+        markers: vec![SceneMarker {
+            kind: NodeKind::Fight,
+            col: 3,
+            row: 2,
+            cleared: false,
+        }],
+        battle_marker: Some(0),
+        ..default()
+    }
+}
+
+#[test]
+fn victory_clears_the_marker_that_started_the_battle() {
+    let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 0, 12345);
+    app.insert_resource(stage_in_battle());
+    app.world_mut().resource_mut::<BattleState>().enemy.hp = 1;
+    step(
+        &mut app,
+        Intent {
+            confirm: true,
+            ..default()
+        },
+    );
+    assert!(!app.world().resource::<RunSceneState>().markers[0].cleared);
+    finish_transition(&mut app, AppState::Reward);
+    assert!(app.world().resource::<RunSceneState>().markers[0].cleared);
+}
+
+#[test]
+fn flight_keeps_the_marker_that_started_the_battle() {
+    let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 0, 12345);
+    app.insert_resource(stage_in_battle());
+    app.world_mut().resource_mut::<BattleState>().phase = Phase::Fled;
+    finish_transition(&mut app, AppState::RunScene);
+    let scene = app.world().resource::<RunSceneState>();
+    assert!(!scene.markers[0].cleared);
+    assert_eq!(scene.battle_marker, None);
+}

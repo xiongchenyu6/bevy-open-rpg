@@ -417,12 +417,13 @@ pub fn serialize_run(
         && scene.tiles.iter().all(|row| row.len() == MAP_W as usize)
     {
         lines.push(format!(
-            "scene_meta={},{},{},{},{}",
+            "scene_meta={},{},{},{},{},{}",
             map_to_id(scene.map),
             scene.col,
             scene.row,
             u8::from(scene.facing_left),
-            u8::from(scene.intro_shown)
+            u8::from(scene.intro_shown),
+            u8::from(scene.mimic_awake)
         ));
         let mut tile_str = String::with_capacity((MAP_W * MAP_H) as usize);
         for row in &scene.tiles {
@@ -475,7 +476,7 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
     let mut run = RunState::new(&mut Rng(0x517C_C1B7_2722_0A95));
     run.skills.clear();
 
-    let mut scene_meta: Option<(MapKind, i32, i32, bool, bool)> = None;
+    let mut scene_meta: Option<(MapKind, i32, i32, bool, bool, bool)> = None;
     let mut scene_tiles: Option<Vec<Vec<Tile>>> = None;
     let mut scene_revealed: Vec<Vec<bool>> = Vec::new();
     let mut scene_markers: Vec<SceneMarker> = Vec::new();
@@ -629,13 +630,14 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
             }
             "scene_meta" => {
                 let parts: Vec<&str> = val.split(',').collect();
-                if parts.len() == 5 {
+                if parts.len() == 6 {
                     scene_meta = Some((
                         id_to_map(parts[0].parse().ok()?)?,
                         parts[1].parse().ok()?,
                         parts[2].parse().ok()?,
                         parts[3] == "1",
                         parts[4] == "1",
+                        parts[5] == "1",
                     ));
                 }
             }
@@ -704,29 +706,30 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
         run.skills.push(SkillId::SwordGleam);
     }
 
-    let scene = if let (Some((map_kind, col, row, facing_left, intro_shown)), Some(tiles)) =
-        (scene_meta, scene_tiles)
-    {
-        let mut s = RunSceneState {
-            map: map_kind,
-            tiles: tiles.clone(),
-            revealed: scene_revealed,
-            col,
-            row,
-            facing_left,
-            markers: scene_markers,
-            portals: scene_portals,
-            flow: Vec::new(),
-            hazards: scene_hazards,
-            intro_shown,
-            cooldown: 0.0,
+    let scene =
+        if let (Some((map_kind, col, row, facing_left, intro_shown, mimic_awake)), Some(tiles)) =
+            (scene_meta, scene_tiles)
+        {
+            let mut s = RunSceneState {
+                map: map_kind,
+                tiles: tiles.clone(),
+                revealed: scene_revealed,
+                col,
+                row,
+                facing_left,
+                markers: scene_markers,
+                portals: scene_portals,
+                hazards: scene_hazards,
+                intro_shown,
+                mimic_awake,
+                ..default()
+            };
+            let map = MapData::generated(map_kind, tiles);
+            super::scene::recompute_flow(&mut s, &map);
+            Some(s)
+        } else {
+            None
         };
-        let map = MapData::generated(map_kind, tiles);
-        super::scene::recompute_flow(&mut s, &map);
-        Some(s)
-    } else {
-        None
-    };
 
     Some(SavedRun {
         stats,
@@ -870,6 +873,7 @@ fn checkpoint_fingerprint(stats: &PlayerStats, run: &RunState, scene: &RunSceneS
     mix(scene.col as u64);
     mix(scene.row as u64);
     mix(u64::from(scene.intro_shown));
+    mix(u64::from(scene.mimic_awake));
     let mut cleared_bits = 0u64;
     for (idx, m) in scene.markers.iter().enumerate().take(32) {
         if m.cleared {
@@ -985,7 +989,7 @@ mod tests {
             flow: Vec::new(),
             hazards: vec![(14, 7)],
             intro_shown: true,
-            cooldown: 0.0,
+            ..default()
         };
 
         let encoded = serialize_run(&stats, &rng, &run, Some(&scene));
@@ -1016,5 +1020,15 @@ mod tests {
         assert!(restored_scene.markers[0].cleared);
         assert!(!restored_scene.markers[1].cleared);
         assert_eq!(restored_scene.portals, vec![(27, 8)]);
+    }
+
+    #[test]
+    fn a_save_without_skills_loads_with_a_castable_one() {
+        let mut rng = Rng(7);
+        let mut run = RunState::new(&mut rng);
+        run.skills.clear();
+        let raw = serialize_run(&PlayerStats::default(), &rng, &run, None);
+        let restored = deserialize_run(&raw).expect("valid save");
+        assert_eq!(restored.run.skills, vec![SkillId::SwordGleam]);
     }
 }

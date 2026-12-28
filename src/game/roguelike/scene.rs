@@ -118,7 +118,7 @@ impl SceneMarker {
 /// The current map stage. Persists across battles (the scene rebuilds from it
 /// on re-entry); replaced by `advance_stage` when moving to the next map.
 /// Public fields let the capture driver steer the hero along `flow`.
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub struct RunSceneState {
     pub map: MapKind,
     /// Procedurally generated terrain for this stage (persists across
@@ -141,7 +141,28 @@ pub struct RunSceneState {
     pub hazards: Vec<(i32, i32)>,
     /// One-shot authored route intro for this generated stage.
     pub intro_shown: bool,
+    /// The marker whose battle is under way; grass encounters have none.
+    /// Never saved: a run resumed from a checkpoint is not in a battle.
+    pub battle_marker: Option<usize>,
+    /// The stage's chest has shown itself to be a mimic and is still alive.
+    pub mimic_awake: bool,
     pub cooldown: f32,
+}
+
+impl RunSceneState {
+    /// Settle the marker the battle was fought for: a win completes it, a flight
+    /// leaves it standing so the player can try again.
+    pub fn finish_battle(&mut self, won: bool) {
+        let Some(index) = self.battle_marker.take() else {
+            return;
+        };
+        if won {
+            self.mimic_awake &= self.markers[index].kind != NodeKind::Chest;
+            self.markers[index].cleared = true;
+            let map = MapData::generated(self.map, self.tiles.clone());
+            recompute_flow(self, &map);
+        }
+    }
 }
 
 #[derive(Resource)]
@@ -1329,8 +1350,7 @@ pub fn advance_stage(
         portals,
         flow: Vec::new(),
         hazards,
-        intro_shown: false,
-        cooldown: 0.0,
+        ..default()
     };
     let map = MapData::generated(map_kind, scene.tiles.clone());
     recompute_flow(&mut scene, &map);
@@ -2925,10 +2945,22 @@ pub fn run_scene_movement(
         let kind = scene.markers[index].kind;
         // Navigation records every first visit, including asking a guide for directions.
         // Guide interaction/visuals remain available without attracting the flow again.
-        if kind != NodeKind::Puzzle {
+        // Fights settle in `finish_battle`, puzzles on the right answer.
+        // A mimic the player fled from stays a mimic.
+        let chest_roll = if kind == NodeKind::Chest && !scene.mimic_awake {
+            rng.unit()
+        } else {
+            0.0
+        };
+        let mimic = kind == NodeKind::Chest && chest_roll < 0.20;
+        let battle = mimic || matches!(kind, NodeKind::Fight | NodeKind::Elite | NodeKind::Boss);
+        if battle {
+            scene.battle_marker = Some(index);
+            scene.mimic_awake |= mimic;
+        } else if kind != NodeKind::Puzzle {
             scene.markers[index].cleared = true;
         }
-        if !matches!(kind, NodeKind::Guide | NodeKind::Puzzle) {
+        if !battle && !matches!(kind, NodeKind::Guide | NodeKind::Puzzle) {
             for (entity, visual) in &visuals {
                 if visual.0 == index {
                     commands.entity(entity).despawn();
@@ -2998,8 +3030,7 @@ pub fn run_scene_movement(
                 }
             }
             NodeKind::Chest => {
-                let roll = rng.unit();
-                if roll < 0.20 {
+                if mimic {
                     // 宝箱妖!贪心有价。
                     run.current_fight = Some(FightRank::Elite);
                     commands.insert_resource(PendingEncounter {
@@ -3008,10 +3039,10 @@ pub fn run_scene_movement(
                     });
                     commands.insert_resource(battle_mods_for(&run, FightRank::Elite));
                     next.set(AppState::Battle);
-                } else if roll < 0.35 {
+                } else if chest_roll < 0.35 {
                     let line = super::narrative::grant_random_relic(&mut stats, &mut run, &mut rng);
                     dialogue.open_plain("宝箱", &["箱盖开处灵光扑面——", &line]);
-                } else if roll < 0.60 {
+                } else if chest_roll < 0.60 {
                     stats.potions += 1;
                     dialogue.open_plain("宝箱", &["箱中静静躺着一瓶药水。药水 +1。"]);
                 } else {
@@ -4083,7 +4114,7 @@ mod tests {
             flow: Vec::new(),
             hazards: Vec::new(),
             intro_shown: false,
-            cooldown: 0.0,
+            ..default()
         }
     }
 
@@ -4618,7 +4649,7 @@ mod architecture_visibility_tests {
             flow: Vec::new(),
             hazards: Vec::new(),
             intro_shown: true,
-            cooldown: 0.0,
+            ..default()
         })
         .add_systems(Update, update_architecture_depth);
         let building = SceneArchitecture {

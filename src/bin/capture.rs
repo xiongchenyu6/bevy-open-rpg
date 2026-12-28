@@ -308,7 +308,7 @@ fn main() {
                 flow: Vec::new(),
                 hazards: Vec::new(),
                 intro_shown: true,
-                cooldown: 0.0,
+                ..default()
             });
             app.world_mut()
                 .resource_mut::<NextState<AppState>>()
@@ -426,7 +426,7 @@ fn main() {
                 flow: Vec::new(),
                 hazards: Vec::new(),
                 intro_shown: true,
-                cooldown: 0.0,
+                ..default()
             };
             love_rpg::game::roguelike::scene::seed_flow(&mut scene);
             app.world_mut().insert_resource(scene);
@@ -486,7 +486,7 @@ fn main() {
                 flow: Vec::new(),
                 hazards: Vec::new(),
                 intro_shown: true,
-                cooldown: 0.0,
+                ..default()
             };
             love_rpg::game::roguelike::scene::seed_flow(&mut scene);
             app.world_mut().insert_resource(scene);
@@ -651,7 +651,7 @@ fn main() {
                 flow: Vec::new(),
                 hazards: Vec::new(),
                 intro_shown: true,
-                cooldown: 0.0,
+                ..default()
             };
             love_rpg::game::roguelike::scene::seed_flow(&mut scene);
             app.world_mut().insert_resource(scene);
@@ -701,7 +701,7 @@ fn main() {
                 flow: Vec::new(),
                 hazards: Vec::new(),
                 intro_shown: true,
-                cooldown: 0.0,
+                ..default()
             };
             love_rpg::game::roguelike::scene::seed_flow(&mut scene);
             app.world_mut().insert_resource(scene);
@@ -765,7 +765,7 @@ fn main() {
                 flow: Vec::new(),
                 hazards: Vec::new(),
                 intro_shown: true,
-                cooldown: 0.0,
+                ..default()
             };
             love_rpg::game::roguelike::scene::seed_flow(&mut scene);
             app.world_mut().insert_resource(scene);
@@ -808,7 +808,7 @@ fn main() {
                 flow: Vec::new(),
                 hazards: Vec::new(),
                 intro_shown: true,
-                cooldown: 0.0,
+                ..default()
             };
             love_rpg::game::roguelike::scene::seed_flow(&mut scene);
             app.world_mut().insert_resource(scene);
@@ -1686,7 +1686,7 @@ fn prepare_story_proof_preset(
         flow: Vec::new(),
         hazards: Vec::new(),
         intro_shown: true,
-        cooldown: 0.0,
+        ..default()
     };
     love_rpg::game::roguelike::scene::seed_flow(&mut scene);
     app.world_mut().insert_resource(scene);

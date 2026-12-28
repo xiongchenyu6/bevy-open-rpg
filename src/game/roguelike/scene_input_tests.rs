@@ -30,7 +30,7 @@ fn app(marker: Option<NodeKind>) -> App {
         flow: Vec::new(),
         hazards: Vec::new(),
         intro_shown: true,
-        cooldown: 0.0,
+        ..default()
     };
     let mut rng = Rng(42);
     let mut run = RunState::new(&mut rng);
@@ -170,4 +170,102 @@ fn portal_refuses_unfinished_mandatory_story_without_advancing_or_opening_paperw
             .count(),
         1
     );
+}
+
+fn confirm(app: &mut App) {
+    app.insert_resource(NextState::<AppState>::Unchanged);
+    app.world_mut().resource_mut::<Intent>().confirm = true;
+    app.update();
+}
+
+fn battle_requested(app: &App) -> bool {
+    matches!(
+        app.world().resource::<NextState<AppState>>(),
+        NextState::Pending(AppState::Battle)
+    )
+}
+
+fn saved_and_restored(app: &App) -> RunSceneState {
+    let world = app.world();
+    let raw = super::super::save::serialize_run(
+        world.resource::<PlayerStats>(),
+        world.resource::<Rng>(),
+        world.resource::<RunState>(),
+        world.get_resource::<RunSceneState>(),
+    );
+    let saved = super::super::save::deserialize_run(&raw).expect("checkpoint loads");
+    saved.scene.expect("checkpoint keeps the stage")
+}
+
+#[test]
+fn fight_marker_survives_flight_and_can_be_challenged_again() {
+    for kind in [NodeKind::Fight, NodeKind::Elite] {
+        let mut app = app(Some(kind));
+        for _ in 0..2 {
+            confirm(&mut app);
+            assert!(battle_requested(&app), "{kind:?}");
+            let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+            assert_eq!(scene.battle_marker, Some(0));
+            scene.finish_battle(false);
+            assert!(!scene.markers[0].cleared);
+        }
+        confirm(&mut app);
+        let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+        scene.finish_battle(true);
+        assert!(scene.markers[0].cleared);
+        assert_eq!(scene.battle_marker, None);
+    }
+}
+
+#[test]
+fn checkpoint_saved_during_a_battle_restores_the_marker_uncleared() {
+    let mut app = app(Some(NodeKind::Fight));
+    confirm(&mut app);
+    assert!(battle_requested(&app));
+    let scene = saved_and_restored(&app);
+    assert!(!scene.markers[0].cleared);
+    assert_eq!(scene.battle_marker, None);
+}
+
+#[test]
+fn boss_marker_stays_through_the_taunt_and_into_the_battle() {
+    let mut app = app(Some(NodeKind::Boss));
+    confirm(&mut app);
+    assert!(app.world().resource::<RunDialogue>().active);
+    assert!(!battle_requested(&app));
+    for _ in 0..20 {
+        if battle_requested(&app) {
+            break;
+        }
+        confirm(&mut app);
+    }
+    assert!(battle_requested(&app));
+    assert_eq!(
+        app.world().resource::<RunSceneState>().battle_marker,
+        Some(0)
+    );
+    assert!(!saved_and_restored(&app).markers[0].cleared);
+}
+
+#[test]
+fn a_mimic_stays_a_mimic_until_it_is_beaten() {
+    let mut app = app(Some(NodeKind::Chest));
+    let seed = (1..100)
+        .map(|n: u64| n.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        .find(|seed| Rng(*seed).unit() < 0.20)
+        .expect("one seed in five wakes the mimic");
+    app.insert_resource(Rng(seed));
+    for _ in 0..12 {
+        confirm(&mut app);
+        assert!(battle_requested(&app));
+        app.world_mut()
+            .resource_mut::<RunSceneState>()
+            .finish_battle(false);
+        let restored = saved_and_restored(&app);
+        assert!(restored.mimic_awake && !restored.markers[0].cleared);
+    }
+    confirm(&mut app);
+    let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+    scene.finish_battle(true);
+    assert!(scene.markers[0].cleared && !scene.mimic_awake);
 }
