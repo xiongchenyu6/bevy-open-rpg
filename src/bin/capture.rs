@@ -6,74 +6,8 @@
 //! ScheduleRunnerPlugin) following Bevy's `externally_driven_headless_renderer`
 //! example. Usage:
 //!   capture <out_dir> <frame_count> [preset]
-//! Presets:
-//!   scripted      default quest-pickup route
-//!   chapter-card  start by the first main NPC and show the first chapter card
-//!   chapter-card-final start by the final oracle and show the finale chapter card
-//!   river-town    start directly on the Act 3 river-town map
-//!   moon-cave     start directly in the Act 2 moon cave trial
-//!   moon-corridor start directly on the Act 2 moon-echo corridor route map
-//!   moon-crystal  start at the Act 2 moon-crystal puzzle
-//!   route-mark    start at an optional route-mark checkpoint
-//!   route-detour  start at an optional route branch choice
-//!   task-board-next start by a board after its first local commission is done
-//!   task-board-turn-in start by a completed task-board errand ready to claim
-//!   task-contact start by a local NPC who can hand off a commission
-//!   task-tracker  start with an accepted commission in the quest tracker
-//!   commission-trace start by an accepted commission's on-map field trace
-//!   service-favor start by a discounted service after local commissions
-//!   npc-route-branch start by a local NPC after resolving a route branch
-//!   camp-rest     start by the village rest NPC and show a camp scene
-//!   battle-river  start directly in a companion battle against the river boss
-//!   battle-bond   start directly in a companion battle after the first bond scene
-//!   battle-camp   start directly in a battle with camp preparation active
-//!   plague-village start directly on the Act 4 plague-village map
-//!   plague-shrine-path start directly on the Act 4 shrine route map
-//!   plague-ward  start at the Act 4 plague-ward bell puzzle
-//!   battle-plague start directly in the Act 4 boss battle
-//!   capital       start directly on the Act 5 capital map
-//!   capital-mansion start directly on the Act 5 mansion infiltration map
-//!   mansion-gallery start directly on the Act 5 mirror-gallery route map
-//!   mansion-mirror start at the Act 5 mansion mirror-array puzzle
-//!   battle-capital start directly in the Act 5 boss battle
-//!   thunder-drum-path start directly on the Act 6 thunder-drum route map
-//!   thunder-drum start at the Act 6 thunder-drum totem puzzle
-//!   river-lantern start at the Act 3 river-lantern order puzzle
-//!   treasure-cache start by a one-time exploration reward cache
-//!   shrine-offering start by an explored shrine ready for battle blessing
-//!   shop-gear    start by the village merchant's one-time gear purchase
-//!   battle-blessing start directly in a battle with shrine blessing active
-//!   bond-choice start at a companion lantern response choice
-//!   companion-scene start at a companion personal scene after the first bond
-//!   npc-reaction start by a villager reacting to an accepted task-board errand
-//!   npc-reaction-complete start by a villager after one board errand is completed
-//!   final-task-board start by the Finale task board
-//!   final-waterway start directly on the Finale old-dream waterway route map
-//!   final-lamp start at the Finale memory-lamp puzzle
-//!   final-epilogue start after the final boss by the gatekeeper ending scene
-//!   terrain-harness fixed mixed-terrain scene for seam/blending regression
-//!   route-map-01..15 fixed full-map proofs for every run-mode biome topology
-//!   rogue         roguelike run mode: title → node map → battles/events/rewards
-//!   rogue-audit   accelerated full-run traversal without writing frame PNGs
-//!   rogue-rest    start directly by a run-mode rest marker with the late party
-//!   rogue-guide   start by a run-mode route contact offering a local errand
-//!   rogue-puzzle  start directly by a required run-mode route mechanism
-//!   rogue-cost-proof  MoonBite fallback price matches actual failed cast
-//!   rogue-side-fox    real paid fox repair → receipt → inventory journal
-//!   rogue-side-funds  unaffordable option → free alternative
-//!   rogue-side-qin    paid-patron reunion skill receipt
-//!   rogue-story-reward chapter-two defensive skill choice and receipt
-//!   rogue-story-south show the new southern old-drum story choice
-//!   rogue-story-final show the new finale bell-oath story choice
-//!   rogue-party-battle start directly in a late run-mode battle with full party
-//!   rogue-skill   play all 20 curated skill VFX in a durable battle
-//!   rogue-status  cast poison, burn, freeze and stun through the real battle menu
-//!   rogue-contact cast eight differently timed skills to check hit timing
-//!   rogue-polish-inventory full 22-relic/14-hex/20-skill scroll proof
-//!   rogue-polish-ending complete ending with all seals, vows and chain echoes
-//!   rogue-polish-skills browse all spell pages and Return via real menu inputs
-//!   rogue-tactics real boss windup/guard/riposte/break demo with tactics-trace.csv
-//!   rogue-enemy-motion water-serpent idle/bite/hit animation in real combat
+//! The preset defaults to `rogue`. `PRESETS` describes them all; an unknown name
+//! panics with that list.
 //! Environment: CAPTURE_SIZE=960x540, CAPTURE_UI_AUDIT=1 checks visible button bounds,
 //! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip.
 
@@ -92,23 +26,105 @@ use bevy::{
 use std::{fmt::Write as _, time::Duration};
 
 use love_rpg::{
-    AppState, EncounterRate, GamePlugin, Intent,
+    AppState, GamePlugin, Intent,
     game::{
         battle::{EncounterKind, EncounterZone, PendingEncounter},
-        explore::{CurrentMap, MapKind, PlayerPos},
+        explore::MapKind,
         lighting,
-        quest::{
-            BondResponse, BossKind, FinalLamp, MansionMirrorNode, MoonCrystal, PlagueWard,
-            QuestLog, QuestRole, RiverLantern, RouteDetour, RouteDetourApproach, ShopGear,
-            ShrineBlessing, SideQuest, ThunderDrum, TreasureCache,
-        },
+        quest::BossKind,
     },
 };
 
+/// Every preset with what it shows, next to `route-map-01` to `route-map-15`
+/// (`ROUTE_MAP_STAGES`).
+const PRESETS: &[(&str, &str)] = &[
+    (
+        "rogue",
+        "title, chapter card, maps, battles, events and rewards",
+    ),
+    (
+        "rogue-audit",
+        "accelerated full run; writes run-audit.txt, no frames",
+    ),
+    ("rogue-ch2", "a run that starts in chapter 2"),
+    ("rogue-ch3", "a run that starts in chapter 3"),
+    ("rogue-ch4", "a run that starts in chapter 4"),
+    ("rogue-ch5", "a run that starts in chapter 5"),
+    ("rogue-ch6", "a run that starts in chapter 6"),
+    ("rogue-ch7", "a run that starts in chapter 7"),
+    ("rogue-place-tour", "walk the revealed first location"),
+    (
+        "terrain-harness",
+        "fixed mixed-terrain scene for seams and blending",
+    ),
+    ("rogue-atlas", "the world atlas over a chapter-three map"),
+    ("rogue-inventory", "the Esc inventory of a young run"),
+    (
+        "rogue-polish-inventory",
+        "all 22 relics, 14 hexes and 20 skills, scrolled",
+    ),
+    (
+        "rogue-boss",
+        "boss taunt, then the first boss with its second phase",
+    ),
+    ("rogue-party-battle", "late battle with the full party"),
+    (
+        "rogue-tactics",
+        "boss windup, guard, riposte and break; writes tactics-trace.csv",
+    ),
+    (
+        "rogue-enemy-motion",
+        "water-serpent idle, bite and hit animation",
+    ),
+    (
+        "rogue-cost-proof",
+        "a skill priced out of reach by MoonBite is refused",
+    ),
+    ("rogue-skill", "all 20 skill effects in catalog order"),
+    (
+        "rogue-status",
+        "poison, burn, freeze and stun cast from the battle menu",
+    ),
+    (
+        "rogue-contact",
+        "eight skills of different timing, to check hit contact",
+    ),
+    (
+        "rogue-polish-skills",
+        "every skill page and Return, by menu input",
+    ),
+    ("rogue-market", "a market marker"),
+    ("rogue-rest", "a rest marker with the late party"),
+    ("rogue-guide", "a route contact who offers a local errand"),
+    ("rogue-puzzle", "a required route mechanism"),
+    ("rogue-puzzle-choice", "the mechanism's choices"),
+    ("rogue-puzzle-wrong", "the mechanism after a wrong choice"),
+    (
+        "rogue-side-fox",
+        "paid fox repair, its receipt and the journal",
+    ),
+    (
+        "rogue-side-funds",
+        "an unaffordable option, then the free one",
+    ),
+    ("rogue-side-qin", "the musician's reunion gift for a patron"),
+    (
+        "rogue-story-reward",
+        "chapter-two skill choice and its receipt",
+    ),
+    ("rogue-story-opening", "the opening story choice"),
+    ("rogue-story-south", "the southern old-drum story choice"),
+    ("rogue-story-final", "the finale bell-oath story choice"),
+    ("rogue-reward", "the loot screen after a boss"),
+    ("rogue-ending", "the love ending"),
+    ("rogue-ending-defeat", "the defeat ending"),
+    (
+        "rogue-polish-ending",
+        "a full ending with every seal, vow and echo, scrolled",
+    ),
+];
+
 const R: IVec2 = IVec2::new(1, 0);
-const L: IVec2 = IVec2::new(-1, 0);
-const U: IVec2 = IVec2::new(0, -1);
-const D: IVec2 = IVec2::new(0, 1);
 
 const SETTLE: u32 = 24;
 const RUN_AUDIT_SEED: u64 = 0xC0FFEE_5EED;
@@ -118,9 +134,6 @@ struct CaptureBattleDriver {
     in_battle: bool,
     frame: u32,
 }
-
-#[derive(Resource, Default)]
-struct CaptureUseCombo(bool);
 
 /// 二十式仙术取证:战斗中按固定序列轮放全部独立演出。
 #[derive(Resource, Default)]
@@ -142,60 +155,6 @@ struct CaptureSkillLabel;
 
 #[derive(Resource, Default)]
 struct CaptureTacticsProof(bool);
-
-#[derive(Resource, Default)]
-struct CaptureTaskBoard(bool);
-
-#[derive(Resource, Default)]
-struct CaptureTaskContact(bool);
-
-#[derive(Resource, Default)]
-struct CaptureCommissionTrace(bool);
-
-#[derive(Resource, Default)]
-struct CaptureChapterCard(bool);
-
-#[derive(Resource, Default)]
-struct CaptureTreasureCache(bool);
-
-#[derive(Resource, Default)]
-struct CaptureShrineOffering(bool);
-
-#[derive(Resource, Default)]
-struct CaptureNpcReaction(bool);
-
-#[derive(Resource, Default)]
-struct CaptureBondChoice(bool);
-
-#[derive(Resource, Default)]
-struct CaptureCampRest(bool);
-
-#[derive(Resource, Default)]
-struct CaptureRiverLantern(bool);
-
-#[derive(Resource, Default)]
-struct CaptureMoonCrystal(bool);
-
-#[derive(Resource, Default)]
-struct CaptureRouteMark(bool);
-
-#[derive(Resource, Default)]
-struct CaptureRouteDetour(bool);
-
-#[derive(Resource, Default)]
-struct CapturePlagueWard(bool);
-
-#[derive(Resource, Default)]
-struct CaptureMansionMirror(bool);
-
-#[derive(Resource, Default)]
-struct CaptureThunderDrum(bool);
-
-#[derive(Resource, Default)]
-struct CaptureFinalEpilogue(bool);
-
-#[derive(Resource, Default)]
-struct CaptureFinalLamp(bool);
 
 #[derive(Resource, Default)]
 struct CaptureRogue(bool);
@@ -232,7 +191,8 @@ fn main() {
         .cloned()
         .unwrap_or_else(|| "screenshots/cap".to_string());
     let frames: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(450);
-    let preset = args.get(3).map(String::as_str).unwrap_or("scripted");
+    let preset = args.get(3).map(String::as_str).unwrap_or("rogue");
+    assert_known_preset(preset);
     std::fs::create_dir_all(&out).ok();
 
     let mut app = App::new();
@@ -284,25 +244,6 @@ fn main() {
     app.init_resource::<CaptureSkillProof>();
     app.init_resource::<CaptureTacticsProof>();
     app.init_resource::<CaptureStatusProof>();
-    app.init_resource::<CaptureUseCombo>();
-    app.init_resource::<CaptureTaskBoard>();
-    app.init_resource::<CaptureTaskContact>();
-    app.init_resource::<CaptureCommissionTrace>();
-    app.init_resource::<CaptureChapterCard>();
-    app.init_resource::<CaptureTreasureCache>();
-    app.init_resource::<CaptureShrineOffering>();
-    app.init_resource::<CaptureNpcReaction>();
-    app.init_resource::<CaptureBondChoice>();
-    app.init_resource::<CaptureCampRest>();
-    app.init_resource::<CaptureRiverLantern>();
-    app.init_resource::<CaptureMoonCrystal>();
-    app.init_resource::<CaptureRouteMark>();
-    app.init_resource::<CaptureRouteDetour>();
-    app.init_resource::<CapturePlagueWard>();
-    app.init_resource::<CaptureMansionMirror>();
-    app.init_resource::<CaptureThunderDrum>();
-    app.init_resource::<CaptureFinalEpilogue>();
-    app.init_resource::<CaptureFinalLamp>();
     app.init_resource::<CaptureRogue>();
     app.init_resource::<CaptureInventory>();
     app.init_resource::<CaptureAtlas>();
@@ -317,7 +258,7 @@ fn main() {
         "terrain-harness" => {
             use love_rpg::game::{
                 core::{MAP_H, MAP_W},
-                explore::{MapKind, Tile},
+                explore::Tile,
                 roguelike::{RunState, scene::RunSceneState},
             };
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
@@ -376,11 +317,8 @@ fn main() {
                 .set(AppState::RunScene);
         }
         "rogue-place-tour" => {
-            prepare_route_map_preset(&mut app, "route-map-1");
+            prepare_route_map_preset(&mut app, 0);
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-        }
-        preset if preset.starts_with("route-map-") => {
-            prepare_route_map_preset(&mut app, preset);
         }
         "rogue" => {
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
@@ -446,7 +384,6 @@ fn main() {
                 .set(AppState::NodeMap);
         }
         "rogue-inventory" | "rogue-polish-inventory" => {
-            use love_rpg::game::explore::MapKind;
             use love_rpg::game::roguelike::{
                 Relic, RunState,
                 graph::NodeKind,
@@ -500,7 +437,6 @@ fn main() {
                 .set(AppState::RunScene);
         }
         "rogue-boss" => {
-            use love_rpg::game::explore::MapKind;
             use love_rpg::game::roguelike::{
                 RunChapterVow, RunState,
                 graph::NodeKind,
@@ -606,8 +542,10 @@ fn main() {
                 .set(AppState::Battle);
         }
         "rogue-cost-proof" => {
-            use love_rpg::game::roguelike::{RunBattleMods, RunState, hex::HexMark};
-            prepare_skill_battle(&mut app, Vec::new(), 0xC057);
+            use love_rpg::game::roguelike::{
+                RunBattleMods, RunState, hex::HexMark, skill::SkillId,
+            };
+            prepare_skill_battle(&mut app, vec![SkillId::SwordGleam], 0xC057);
             app.world_mut()
                 .resource_mut::<RunState>()
                 .hexes
@@ -619,7 +557,8 @@ fn main() {
                 stats.max_hp = 80;
                 stats.hp = 80;
                 stats.max_mp = 20;
-                stats.mp = 6;
+                // Enough for the plain price of 4, not for MoonBite's 6.
+                stats.mp = 5;
             }
             {
                 let mut mods = app.world_mut().resource_mut::<RunBattleMods>();
@@ -680,7 +619,6 @@ fn main() {
             );
         }
         "rogue-market" => {
-            use love_rpg::game::explore::MapKind;
             use love_rpg::game::roguelike::{
                 RunState,
                 graph::NodeKind,
@@ -724,7 +662,6 @@ fn main() {
                 .set(AppState::RunScene);
         }
         "rogue-rest" => {
-            use love_rpg::game::explore::MapKind;
             use love_rpg::game::roguelike::{
                 RunState,
                 graph::NodeKind,
@@ -777,7 +714,7 @@ fn main() {
         "rogue-guide" => {
             use love_rpg::game::{
                 core::{MAP_H, MAP_W},
-                explore::{MapKind, Tile},
+                explore::Tile,
                 roguelike::{
                     RunState,
                     graph::NodeKind,
@@ -839,7 +776,6 @@ fn main() {
                 .set(AppState::RunScene);
         }
         "rogue-puzzle" => {
-            use love_rpg::game::explore::MapKind;
             use love_rpg::game::roguelike::{
                 RunState,
                 graph::NodeKind,
@@ -1059,64 +995,10 @@ fn main() {
                 .resource_mut::<NextState<AppState>>()
                 .set(AppState::Battle);
         }
-        "chapter-card" => prepare_chapter_card_preset(&mut app),
-        "chapter-card-final" => prepare_final_chapter_card_preset(&mut app),
-        "task-board" => prepare_task_board_preset(&mut app),
-        "task-contact" => prepare_task_contact_preset(&mut app),
-        "task-board-next" => prepare_task_board_next_preset(&mut app),
-        "task-board-turn-in" => prepare_task_board_turn_in_preset(&mut app),
-        "task-tracker" => prepare_task_tracker_preset(&mut app),
-        "commission-trace" => prepare_commission_trace_preset(&mut app),
-        "camp-rest" => prepare_camp_rest_preset(&mut app),
-        "treasure-cache" => prepare_treasure_cache_preset(&mut app),
-        "shrine-offering" => prepare_shrine_offering_preset(&mut app),
-        "shop-gear" => prepare_shop_gear_preset(&mut app),
-        "npc-reaction" => prepare_npc_reaction_preset(&mut app),
-        "npc-reaction-complete" => prepare_npc_reaction_complete_preset(&mut app),
-        "npc-care" => prepare_npc_care_preset(&mut app),
-        "npc-route-branch" => prepare_npc_route_branch_preset(&mut app),
-        "service-favor" => prepare_service_favor_preset(&mut app),
-        "river-town" => prepare_river_town_preset(&mut app),
-        "river-lantern" => prepare_river_lantern_preset(&mut app),
-        "moon-cave" => prepare_moon_cave_preset(&mut app),
-        "moon-corridor" => prepare_moon_corridor_preset(&mut app),
-        "moon-crystal" => prepare_moon_crystal_preset(&mut app),
-        "route-mark" => prepare_route_mark_preset(&mut app),
-        "route-detour" => prepare_route_detour_preset(&mut app),
-        "battle-river" => prepare_battle_river_preset(&mut app),
-        "battle-bond" => prepare_battle_bond_preset(&mut app),
-        "battle-camp" => prepare_battle_camp_preset(&mut app),
-        "battle-blessing" => prepare_battle_blessing_preset(&mut app),
-        "bond-choice" => prepare_bond_choice_preset(&mut app),
-        "companion-scene" => prepare_companion_scene_preset(&mut app),
-        "river-reed" => prepare_river_reed_preset(&mut app),
-        "plague-village" => prepare_plague_village_preset(&mut app),
-        "plague-shrine-path" => prepare_plague_shrine_path_preset(&mut app),
-        "plague-ward" => prepare_plague_ward_preset(&mut app),
-        "battle-plague" => prepare_battle_plague_preset(&mut app),
-        "capital" => prepare_capital_preset(&mut app),
-        "capital-mansion" => prepare_capital_mansion_preset(&mut app),
-        "mansion-gallery" => prepare_mansion_gallery_preset(&mut app),
-        "mansion-mirror" => prepare_mansion_mirror_preset(&mut app),
-        "battle-capital" => prepare_battle_capital_preset(&mut app),
-        "southern-road" => prepare_southern_road_preset(&mut app),
-        "thunder-drum-path" => prepare_thunder_drum_path_preset(&mut app),
-        "thunder-drum" => prepare_thunder_drum_preset(&mut app),
-        "battle-southern" => prepare_battle_southern_preset(&mut app),
-        "final-sanctum" => prepare_final_sanctum_preset(&mut app),
-        "final-task-board" => prepare_final_task_board_preset(&mut app),
-        "final-waterway" => prepare_final_waterway_preset(&mut app),
-        "final-lamp" => prepare_final_lamp_preset(&mut app),
-        "final-epilogue" => prepare_final_epilogue_preset(&mut app),
-        "battle-final" => prepare_battle_final_preset(&mut app),
-        _ => {}
-    }
-    // Legacy explore presets predate the roguelike Title state and expect to
-    // start on the free-roam overworld. Battle presets set their own state.
-    if preset_starts_in_explore(preset) {
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(AppState::Explore);
+        _ => {
+            let index = route_map_index(preset).expect("a listed preset without a setup");
+            prepare_route_map_preset(&mut app, index);
+        }
     }
     app.finish();
     app.cleanup();
@@ -1138,10 +1020,6 @@ fn main() {
         IsDefaultUiCamera,
         lighting::camera_config(),
     ));
-
-    // The scripted route first demonstrates quest pickup, then enables
-    // guaranteed grass encounters after the dialogue proof.
-    app.world_mut().resource_mut::<EncounterRate>().0 = 0.0;
 
     // Warm-up: let the scene spawn and the font load before capturing.
     for _ in 0..SETTLE {
@@ -1323,11 +1201,12 @@ fn main() {
             .world()
             .resource::<love_rpg::game::battle::BattleAutomationView>();
         let stats = app.world().resource::<love_rpg::game::PlayerStats>();
-        assert_eq!(view.spell_cost, 7);
-        assert_eq!(stats.mp, 6, "rejected spell must not spend mana");
+        assert_eq!(view.spell_cost, 6);
+        assert!(view.menu_open, "a refused cast keeps the turn");
+        assert_eq!(stats.mp, 5, "rejected spell must not spend mana");
         std::fs::write(
             format!("{out}/cost-proof.txt"),
-            "actual_spell_cost=7\nremaining_mp=6\ninsufficient_cast_spends_no_mp=true\n",
+            "actual_spell_cost=6\nremaining_mp=5\ninsufficient_cast_spends_no_mp=true\n",
         )
         .expect("write cost proof");
     }
@@ -1394,7 +1273,9 @@ fn prepare_skill_battle(
 fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Image>) {
     use love_rpg::game::{
         Rng,
-        roguelike::{CHAPTER_COUNT, JOURNEY_ROUTE_STAGES, RunOutcome, RunState},
+        roguelike::{
+            CHAPTER_COUNT, JOURNEY_ROUTE_STAGES, RunOutcome, RunState, skill::starting_skills,
+        },
     };
 
     let started = std::time::Instant::now();
@@ -1442,7 +1323,9 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
             let run = {
                 let mut rng = app.world_mut().resource_mut::<Rng>();
                 rng.0 = RUN_AUDIT_SEED;
-                RunState::new(&mut rng)
+                let mut run = RunState::new(&mut rng);
+                run.skills = starting_skills(&mut rng);
+                run
             };
             app.world_mut().insert_resource(run);
             audit_seed_applied = true;
@@ -1702,30 +1585,49 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
     }
 }
 
-fn prepare_route_map_preset(app: &mut App, preset: &str) {
-    const ROUTE_MAP_STAGES: [(usize, usize); 15] = [
-        (0, 0), // Village
-        (0, 1), // Bamboo
-        (0, 3), // Cave
-        (0, 2), // MoonEchoCorridor
-        (2, 0), // RiverTown
-        (2, 1), // RiverReedBed
-        (3, 1), // PlagueVillage
-        (3, 0), // PlagueShrinePath
-        (4, 0), // Capital
-        (4, 1), // CapitalMansion
-        (4, 2), // MansionMirrorGallery
-        (5, 0), // SouthernRoad
-        (5, 1), // ThunderDrumPath
-        (6, 0), // FinalSanctum
-        (6, 1), // DreamWaterway
-    ];
-    let index = preset
-        .strip_prefix("route-map-")
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|index| (1..=ROUTE_MAP_STAGES.len()).contains(index))
-        .unwrap_or_else(|| panic!("invalid route-map preset: {preset}"));
-    let (chapter, stage) = ROUTE_MAP_STAGES[index - 1];
+/// Chapter and stage that `route-map-01` to `route-map-15` open, one per biome.
+const ROUTE_MAP_STAGES: [(usize, usize); 15] = [
+    (0, 0), // Village
+    (0, 1), // Bamboo
+    (0, 3), // Cave
+    (0, 2), // MoonEchoCorridor
+    (2, 0), // RiverTown
+    (2, 1), // RiverReedBed
+    (3, 1), // PlagueVillage
+    (3, 0), // PlagueShrinePath
+    (4, 0), // Capital
+    (4, 1), // CapitalMansion
+    (4, 2), // MansionMirrorGallery
+    (5, 0), // SouthernRoad
+    (5, 1), // ThunderDrumPath
+    (6, 0), // FinalSanctum
+    (6, 1), // DreamWaterway
+];
+
+/// Index into `ROUTE_MAP_STAGES` for a `route-map-<number>` name.
+fn route_map_index(preset: &str) -> Option<usize> {
+    let number: usize = preset.strip_prefix("route-map-")?.parse().ok()?;
+    number
+        .checked_sub(1)
+        .filter(|index| *index < ROUTE_MAP_STAGES.len())
+}
+
+fn assert_known_preset(preset: &str) {
+    let mut list = String::new();
+    for (name, shows) in PRESETS {
+        if *name == preset {
+            return;
+        }
+        write!(list, "\n  {name:<24}{shows}").unwrap();
+    }
+    assert!(
+        route_map_index(preset).is_some(),
+        "unknown preset {preset:?}; valid presets:{list}\n  route-map-01 to route-map-15, one full map per biome"
+    );
+}
+
+fn prepare_route_map_preset(app: &mut App, index: usize) {
+    let (chapter, stage) = ROUTE_MAP_STAGES[index];
     let mut run = {
         let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
         rng.0 = 0xA71A_5000_0000_0000 ^ ((chapter as u64) << 12) ^ stage as u64;
@@ -1816,930 +1718,6 @@ fn reveal_route_map_capture(
     ];
 }
 
-fn preset_starts_in_explore(preset: &str) -> bool {
-    !preset.starts_with("rogue")
-        && !preset.starts_with("terrain-")
-        && !preset.starts_with("route-map-")
-        && !matches!(
-            preset,
-            "battle-river"
-                | "battle-bond"
-                | "battle-camp"
-                | "battle-blessing"
-                | "battle-plague"
-                | "battle-capital"
-                | "battle-southern"
-                | "battle-final"
-        )
-}
-
-fn prepare_task_board_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 21;
-        pos.row = 2;
-        pos.facing = U;
-    }
-    app.world_mut().resource_mut::<CaptureTaskBoard>().0 = true;
-}
-
-fn prepare_task_contact_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 6;
-        pos.row = 8;
-        pos.facing = U;
-    }
-    app.world_mut().resource_mut::<CaptureTaskContact>().0 = true;
-}
-
-fn prepare_chapter_card_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 22;
-        pos.row = 2;
-        pos.facing = U;
-    }
-    app.world_mut().resource_mut::<CaptureChapterCard>().0 = true;
-}
-
-fn prepare_final_chapter_card_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::FinalSanctum;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 13;
-        pos.row = 7;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_southern_road_complete(&mut quest);
-    }
-    app.world_mut().resource_mut::<CaptureChapterCard>().0 = true;
-}
-
-fn prepare_task_board_turn_in_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 21;
-        pos.row = 2;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.interact_side_quest(SideQuest::VillageTrail);
-        quest.record_side_victory();
-        quest.record_side_victory();
-    }
-    app.world_mut().resource_mut::<CaptureTaskBoard>().0 = true;
-}
-
-fn prepare_task_board_next_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 21;
-        pos.row = 2;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.interact_side_quest(SideQuest::VillageTrail);
-        quest.record_side_victory();
-        quest.record_side_victory();
-        quest.interact_side_quest(SideQuest::VillageTrail);
-    }
-    app.world_mut().resource_mut::<CaptureTaskBoard>().0 = true;
-}
-
-fn prepare_task_tracker_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 18;
-        pos.row = 7;
-        pos.facing = D;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.interact_side_quest(SideQuest::VillageTrail);
-    }
-}
-
-fn prepare_commission_trace_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 15;
-        pos.row = 12;
-        pos.facing = D;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.interact_side_quest(SideQuest::VillageTrail);
-    }
-    app.world_mut().resource_mut::<CaptureCommissionTrace>().0 = true;
-}
-
-fn prepare_camp_rest_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 6;
-        pos.row = 8;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-    }
-    app.world_mut().resource_mut::<CaptureCampRest>().0 = true;
-}
-
-fn prepare_treasure_cache_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 20;
-        pos.row = 5;
-        pos.facing = U;
-    }
-    app.world_mut().resource_mut::<CaptureTreasureCache>().0 = true;
-}
-
-fn prepare_shrine_offering_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 20;
-        pos.row = 5;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.interact_treasure(TreasureCache::VillageShrine);
-    }
-    app.world_mut().resource_mut::<CaptureShrineOffering>().0 = true;
-}
-
-fn prepare_shop_gear_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 16;
-        pos.row = 9;
-        pos.facing = U;
-    }
-    app.world_mut().resource_mut::<CaptureNpcReaction>().0 = true;
-}
-
-fn prepare_npc_reaction_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 6;
-        pos.row = 8;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.interact_side_quest(SideQuest::VillageTrail);
-    }
-    app.world_mut().resource_mut::<CaptureNpcReaction>().0 = true;
-}
-
-fn prepare_npc_reaction_complete_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 6;
-        pos.row = 8;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.interact_side_quest(SideQuest::VillageTrail);
-        quest.record_side_victory();
-        quest.record_side_victory();
-        quest.interact_side_quest(SideQuest::VillageTrail);
-    }
-    app.world_mut().resource_mut::<CaptureNpcReaction>().0 = true;
-}
-
-fn prepare_npc_care_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Bamboo;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 5;
-        pos.row = 7;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_bond_scene();
-        quest.interact_camp_scene();
-    }
-    app.world_mut().resource_mut::<CaptureNpcReaction>().0 = true;
-}
-
-fn prepare_npc_route_branch_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::RiverTown;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 24;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_opening_complete(&mut quest);
-        quest.complete_route_detour(RouteDetour::ReedHiddenFord, RouteDetourApproach::Scout);
-    }
-    app.world_mut().resource_mut::<CaptureNpcReaction>().0 = true;
-}
-
-fn prepare_service_favor_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 16;
-        pos.row = 9;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        complete_side_quest(&mut quest, SideQuest::VillageTrail);
-        complete_side_quest(&mut quest, SideQuest::VillageHerbs);
-        quest.record_shop_gear(ShopGear::VillageSwordTassel);
-    }
-    app.world_mut().resource_mut::<CaptureNpcReaction>().0 = true;
-}
-
-fn prepare_river_town_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::RiverTown;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_opening_complete(&mut quest);
-    }
-}
-
-fn prepare_river_lantern_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::RiverReedBed;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 9;
-        pos.row = 1;
-        pos.facing = D;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_river_lantern_puzzle(&mut quest);
-    }
-    app.world_mut().resource_mut::<CaptureRiverLantern>().0 = true;
-}
-
-fn prepare_moon_cave_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Cave;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 12;
-        pos.row = 4;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Merchant);
-        quest.talk(QuestRole::BambooScout);
-        quest.talk(QuestRole::CavePriestess);
-    }
-}
-
-fn prepare_moon_corridor_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::MoonEchoCorridor;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Merchant);
-        quest.talk(QuestRole::BambooScout);
-        quest.talk(QuestRole::CavePriestess);
-    }
-}
-
-fn prepare_moon_crystal_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::MoonEchoCorridor;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 12;
-        pos.row = 4;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Merchant);
-        quest.talk(QuestRole::BambooScout);
-        quest.talk(QuestRole::CavePriestess);
-        quest.record_victory();
-        quest.record_victory();
-        quest.record_victory();
-    }
-    app.world_mut().resource_mut::<CaptureMoonCrystal>().0 = true;
-}
-
-fn prepare_route_mark_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::MoonEchoCorridor;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 26;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Merchant);
-        quest.talk(QuestRole::BambooScout);
-        quest.talk(QuestRole::CavePriestess);
-    }
-    app.world_mut().resource_mut::<CaptureRouteMark>().0 = true;
-}
-
-fn prepare_route_detour_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::MoonEchoCorridor;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 19;
-        pos.row = 6;
-        pos.facing = L;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Merchant);
-        quest.talk(QuestRole::BambooScout);
-        quest.talk(QuestRole::CavePriestess);
-    }
-    app.world_mut().resource_mut::<CaptureRouteDetour>().0 = true;
-}
-
-fn prepare_battle_river_preset(app: &mut App) {
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-    }
-    app.world_mut().insert_resource(PendingEncounter {
-        zone: EncounterZone::RiverTown,
-        kind: EncounterKind::Boss(BossKind::RiverDemon),
-    });
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Battle);
-}
-
-fn prepare_battle_bond_preset(app: &mut App) {
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_bond_scene();
-        quest.record_bond_response(BondResponse::Courage);
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-    }
-    app.world_mut().insert_resource(PendingEncounter {
-        zone: EncounterZone::RiverTown,
-        kind: EncounterKind::Boss(BossKind::RiverDemon),
-    });
-    app.world_mut().resource_mut::<CaptureUseCombo>().0 = true;
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Battle);
-}
-
-fn prepare_battle_camp_preset(app: &mut App) {
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_camp_scene();
-    }
-    app.world_mut().insert_resource(PendingEncounter {
-        zone: EncounterZone::Village,
-        kind: EncounterKind::Random,
-    });
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Battle);
-}
-
-fn prepare_battle_blessing_preset(app: &mut App) {
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.set_shrine_blessing(ShrineBlessing::Guard);
-    }
-    app.world_mut().insert_resource(PendingEncounter {
-        zone: EncounterZone::Village,
-        kind: EncounterKind::Random,
-    });
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Battle);
-}
-
-fn prepare_bond_choice_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 6;
-        pos.row = 9;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-    }
-    app.world_mut().resource_mut::<CaptureBondChoice>().0 = true;
-}
-
-fn prepare_companion_scene_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Village;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 6;
-        pos.row = 9;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_bond_scene();
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-    }
-    app.world_mut().resource_mut::<CaptureBondChoice>().0 = true;
-}
-
-fn prepare_river_reed_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::RiverReedBed;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_river_town_complete(&mut quest);
-    }
-}
-
-fn prepare_plague_village_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::PlagueVillage;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_river_town_complete(&mut quest);
-    }
-}
-
-fn prepare_plague_shrine_path_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::PlagueShrinePath;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_plague_ward_puzzle(&mut quest);
-    }
-}
-
-fn prepare_plague_ward_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::PlagueShrinePath;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 12;
-        pos.row = 6;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_plague_ward_puzzle(&mut quest);
-    }
-    app.world_mut().resource_mut::<CapturePlagueWard>().0 = true;
-}
-
-fn prepare_battle_plague_preset(app: &mut App) {
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_miasma_boss(&mut quest);
-    }
-    app.world_mut().insert_resource(PendingEncounter {
-        zone: EncounterZone::PlagueVillage,
-        kind: EncounterKind::Boss(BossKind::MiasmaRoot),
-    });
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Battle);
-}
-
-fn prepare_capital_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::Capital;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_plague_village_complete(&mut quest);
-    }
-}
-
-fn prepare_capital_mansion_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::CapitalMansion;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_plague_village_complete(&mut quest);
-        quest.talk(QuestRole::CapitalEnvoy);
-    }
-}
-
-fn prepare_mansion_gallery_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::MansionMirrorGallery;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_mansion_mirror_puzzle(&mut quest);
-    }
-}
-
-fn prepare_mansion_mirror_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::MansionMirrorGallery;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 12;
-        pos.row = 7;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_mansion_mirror_puzzle(&mut quest);
-    }
-    app.world_mut().resource_mut::<CaptureMansionMirror>().0 = true;
-}
-
-fn prepare_battle_capital_preset(app: &mut App) {
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_mirror_boss(&mut quest);
-    }
-    app.world_mut().insert_resource(PendingEncounter {
-        zone: EncounterZone::Capital,
-        kind: EncounterKind::Boss(BossKind::MirrorMinister),
-    });
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Battle);
-}
-
-fn prepare_southern_road_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::SouthernRoad;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_capital_intrigue_complete(&mut quest);
-    }
-}
-
-fn prepare_thunder_drum_path_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::ThunderDrumPath;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_thunder_drum_puzzle(&mut quest);
-    }
-}
-
-fn prepare_thunder_drum_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::ThunderDrumPath;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 12;
-        pos.row = 6;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_thunder_drum_puzzle(&mut quest);
-    }
-    app.world_mut().resource_mut::<CaptureThunderDrum>().0 = true;
-}
-
-fn prepare_battle_southern_preset(app: &mut App) {
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_thunder_qilin_boss(&mut quest);
-    }
-    app.world_mut().insert_resource(PendingEncounter {
-        zone: EncounterZone::SouthernRoad,
-        kind: EncounterKind::Boss(BossKind::ThunderQilin),
-    });
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Battle);
-}
-
-fn prepare_final_sanctum_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::FinalSanctum;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_southern_road_complete(&mut quest);
-        quest.talk(QuestRole::FinalOracle);
-    }
-}
-
-fn prepare_final_task_board_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::FinalSanctum;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 2;
-        pos.row = 4;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_southern_road_complete(&mut quest);
-        quest.talk(QuestRole::FinalOracle);
-    }
-    app.world_mut().resource_mut::<CaptureTaskBoard>().0 = true;
-}
-
-fn prepare_final_waterway_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::DreamWaterway;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 1;
-        pos.row = 1;
-        pos.facing = R;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_southern_road_complete(&mut quest);
-        quest.talk(QuestRole::FinalOracle);
-    }
-}
-
-fn prepare_final_lamp_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::DreamWaterway;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 8;
-        pos.row = 13;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_southern_road_complete(&mut quest);
-        quest.talk(QuestRole::FinalOracle);
-    }
-    app.world_mut().resource_mut::<CaptureFinalLamp>().0 = true;
-}
-
-fn prepare_final_epilogue_preset(app: &mut App) {
-    app.world_mut().resource_mut::<CurrentMap>().0 = MapKind::FinalSanctum;
-    {
-        let mut pos = app.world_mut().resource_mut::<PlayerPos>();
-        pos.col = 13;
-        pos.row = 7;
-        pos.facing = U;
-    }
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_final_boss(&mut quest);
-        quest.record_boss_victory(BossKind::DreamEclipse);
-    }
-    app.world_mut().resource_mut::<CaptureFinalEpilogue>().0 = true;
-}
-
-fn prepare_battle_final_preset(app: &mut App) {
-    {
-        let mut quest = app.world_mut().resource_mut::<QuestLog>();
-        advance_to_final_boss(&mut quest);
-    }
-    app.world_mut().insert_resource(PendingEncounter {
-        zone: EncounterZone::FinalSanctum,
-        kind: EncounterKind::Boss(BossKind::DreamEclipse),
-    });
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Battle);
-}
-
-fn advance_to_opening_complete(quest: &mut QuestLog) {
-    quest.talk(QuestRole::SwordSister);
-    quest.talk(QuestRole::Linger);
-    quest.talk(QuestRole::StarMage);
-    quest.record_victory();
-    quest.record_victory();
-    quest.talk(QuestRole::SwordSister);
-    quest.talk(QuestRole::Merchant);
-    quest.talk(QuestRole::BambooScout);
-    quest.talk(QuestRole::CavePriestess);
-    quest.record_victory();
-    quest.record_victory();
-    quest.record_victory();
-    quest.activate_moon_crystal(MoonCrystal::North);
-    quest.activate_moon_crystal(MoonCrystal::South);
-    quest.record_boss_victory(BossKind::MoonWraith);
-    quest.talk(QuestRole::Linger);
-}
-
-fn complete_side_quest(quest: &mut QuestLog, side: SideQuest) {
-    quest.interact_side_quest(side);
-    for _ in 0..quest.side_quest_goal(side) {
-        quest.record_side_victory();
-    }
-    quest.interact_side_quest(side);
-}
-
-fn advance_to_river_town_complete(quest: &mut QuestLog) {
-    advance_to_river_lantern_puzzle(quest);
-    quest.activate_river_lantern(RiverLantern::Upstream);
-    quest.activate_river_lantern(RiverLantern::Midstream);
-    quest.activate_river_lantern(RiverLantern::Dock);
-    quest.record_boss_victory(BossKind::RiverDemon);
-}
-
-fn advance_to_river_lantern_puzzle(quest: &mut QuestLog) {
-    advance_to_opening_complete(quest);
-    quest.talk(QuestRole::HerbHealer);
-    quest.record_victory();
-    quest.record_victory();
-    quest.talk(QuestRole::HerbHealer);
-    quest.talk(QuestRole::RiverBoatman);
-}
-
-fn advance_to_miasma_boss(quest: &mut QuestLog) {
-    advance_to_plague_ward_puzzle(quest);
-    quest.seal_plague_ward(PlagueWard::OldShrine);
-    quest.seal_plague_ward(PlagueWard::BitterWell);
-    quest.seal_plague_ward(PlagueWard::Sickroom);
-    quest.talk(QuestRole::ShrineKeeper);
-}
-
-fn advance_to_plague_ward_puzzle(quest: &mut QuestLog) {
-    advance_to_river_town_complete(quest);
-    quest.talk(QuestRole::PlagueElder);
-    quest.talk(QuestRole::ShrineKeeper);
-    quest.record_victory();
-    quest.record_victory();
-    quest.record_victory();
-}
-
-fn advance_to_plague_village_complete(quest: &mut QuestLog) {
-    advance_to_miasma_boss(quest);
-    quest.record_boss_victory(BossKind::MiasmaRoot);
-}
-
-fn advance_to_mirror_boss(quest: &mut QuestLog) {
-    advance_to_mansion_mirror_puzzle(quest);
-    quest.align_mansion_mirror(MansionMirrorNode::Ledger);
-    quest.align_mansion_mirror(MansionMirrorNode::Witness);
-    quest.talk(QuestRole::MansionSpy);
-}
-
-fn advance_to_mansion_mirror_puzzle(quest: &mut QuestLog) {
-    advance_to_plague_village_complete(quest);
-    quest.talk(QuestRole::CapitalEnvoy);
-    quest.talk(QuestRole::MansionSpy);
-    quest.record_victory();
-    quest.record_victory();
-}
-
-fn advance_to_capital_intrigue_complete(quest: &mut QuestLog) {
-    advance_to_mirror_boss(quest);
-    quest.record_boss_victory(BossKind::MirrorMinister);
-}
-
-fn advance_to_thunder_qilin_boss(quest: &mut QuestLog) {
-    advance_to_thunder_drum_puzzle(quest);
-    quest.align_thunder_drum(ThunderDrum::Wind);
-    quest.align_thunder_drum(ThunderDrum::Cloud);
-    quest.align_thunder_drum(ThunderDrum::Oath);
-    quest.talk(QuestRole::TribalChief);
-}
-
-fn advance_to_thunder_drum_puzzle(quest: &mut QuestLog) {
-    advance_to_capital_intrigue_complete(quest);
-    quest.talk(QuestRole::SpiritGuide);
-    quest.talk(QuestRole::TribalChief);
-    quest.record_victory();
-    quest.record_victory();
-    quest.record_victory();
-}
-
-fn advance_to_southern_road_complete(quest: &mut QuestLog) {
-    advance_to_thunder_qilin_boss(quest);
-    quest.record_boss_victory(BossKind::ThunderQilin);
-}
-
-fn advance_to_final_boss(quest: &mut QuestLog) {
-    advance_to_southern_road_complete(quest);
-    quest.talk(QuestRole::FinalOracle);
-    quest.light_final_lamp(FinalLamp::Memory);
-    quest.light_final_lamp(FinalLamp::Vow);
-    quest.light_final_lamp(FinalLamp::Fate);
-    quest.talk(QuestRole::FinalOracle);
-}
-
 fn clear_intent(app: &mut App) {
     app.world_mut().resource_mut::<Intent>().clear();
 }
@@ -2803,8 +1781,6 @@ fn drive_skill_showcase(
 
 /// Write the scripted `Intent` for gameplay frame `f`.
 fn set_intent(app: &mut App, f: u32) {
-    app.world_mut().resource_mut::<EncounterRate>().0 = if f < 620 { 0.0 } else { 1.0 };
-
     if app.world().resource::<CaptureRunAudit>().0
         && app
             .world()
@@ -2825,7 +1801,8 @@ fn set_intent(app: &mut App, f: u32) {
         if menu && cursor != 2 {
             intent.down = true;
         }
-        if menu && cursor == 2 && f == 12 {
+        // Open the skill list, then try to cast its only skill.
+        if menu && cursor == 2 && matches!(f, 12 | 36) {
             intent.confirm = true;
         }
         return;
@@ -3023,7 +2000,6 @@ fn set_intent(app: &mut App, f: u32) {
             let skill_menu = view.skill_menu_open;
             let cursor = view.skill_cursor;
             let momentum = view.momentum;
-            let fallback_cost = view.spell_cost;
             let stats = app.world().resource::<love_rpg::game::PlayerStats>();
             let (hp, max_hp, mp, potions) = (stats.hp, stats.max_hp, stats.mp, stats.potions);
             let run = app.world().resource::<RunState>();
@@ -3051,7 +2027,6 @@ fn set_intent(app: &mut App, f: u32) {
                         }
                 })
                 .map(|(index, _)| index);
-            let has_skills = !run.skills.is_empty();
             let burst_need = run.hex_burst_cost();
             let desired = if potions > 0 && hp * 100 <= max_hp * 45 {
                 4
@@ -3061,7 +2036,7 @@ fn set_intent(app: &mut App, f: u32) {
                 3
             } else if opportunity {
                 0
-            } else if chosen_skill.is_some() || (!has_skills && mp >= fallback_cost) {
+            } else if chosen_skill.is_some() {
                 2
             } else {
                 0
@@ -3299,210 +2274,6 @@ fn set_intent(app: &mut App, f: u32) {
             if f % 90 == 48 {
                 intent.down = true;
             }
-        }
-        return;
-    }
-
-    let use_combo = app.world().resource::<CaptureUseCombo>().0;
-    let task_board = app.world().resource::<CaptureTaskBoard>().0;
-    let task_contact = app.world().resource::<CaptureTaskContact>().0;
-    let commission_trace = app.world().resource::<CaptureCommissionTrace>().0;
-    let chapter_card = app.world().resource::<CaptureChapterCard>().0;
-    let treasure_cache = app.world().resource::<CaptureTreasureCache>().0;
-    let shrine_offering = app.world().resource::<CaptureShrineOffering>().0;
-    let npc_reaction = app.world().resource::<CaptureNpcReaction>().0;
-    let bond_choice = app.world().resource::<CaptureBondChoice>().0;
-    let camp_rest = app.world().resource::<CaptureCampRest>().0;
-    let river_lantern = app.world().resource::<CaptureRiverLantern>().0;
-    let moon_crystal = app.world().resource::<CaptureMoonCrystal>().0;
-    let route_mark = app.world().resource::<CaptureRouteMark>().0;
-    let route_detour = app.world().resource::<CaptureRouteDetour>().0;
-    let plague_ward = app.world().resource::<CapturePlagueWard>().0;
-    let mansion_mirror = app.world().resource::<CaptureMansionMirror>().0;
-    let thunder_drum = app.world().resource::<CaptureThunderDrum>().0;
-    let final_epilogue = app.world().resource::<CaptureFinalEpilogue>().0;
-    let final_lamp = app.world().resource::<CaptureFinalLamp>().0;
-
-    let mut intent = app.world_mut().resource_mut::<Intent>();
-    intent.clear();
-    if let Some(battle_frame) = battle_frame {
-        // Cover skill commands deterministically: most battle captures cast 仙术,
-        // while the bond capture moves down to 合击 first.
-        if (use_combo && matches!(battle_frame, 6 | 8 | 10))
-            || (!use_combo && matches!(battle_frame, 6 | 8))
-        {
-            intent.down = true;
-        } else if battle_frame == 12 || (battle_frame > 74 && battle_frame % 28 == 0) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if task_board {
-        if (2..=1000).contains(&f) && (f - 2) % 26 == 0 {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if task_contact {
-        if (2..=366).contains(&f) && (f - 2) % 26 == 0 {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if commission_trace {
-        if matches!(f, 18 | 44 | 70 | 96 | 122) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if chapter_card {
-        if (2..=470).contains(&f) && (f - 2) % 26 == 0 {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if treasure_cache {
-        if matches!(f, 2 | 28 | 54 | 80) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if shrine_offering {
-        if matches!(f, 2 | 28 | 54 | 80) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if npc_reaction {
-        if (2..=184).contains(&f) && (f - 2) % 26 == 0 {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if bond_choice {
-        if matches!(f, 2 | 28 | 54 | 80 | 106 | 132 | 158 | 184 | 210) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if camp_rest {
-        if matches!(
-            f,
-            2 | 28 | 54 | 80 | 106 | 132 | 158 | 184 | 210 | 236 | 262 | 288
-        ) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if river_lantern {
-        if matches!(f, 2 | 28 | 54 | 80 | 106) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if moon_crystal {
-        if matches!(f, 2 | 28 | 54 | 80 | 106) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if route_mark {
-        if matches!(f, 2 | 28 | 54 | 80 | 106) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if route_detour {
-        if matches!(f, 2 | 28 | 54 | 80 | 106 | 132 | 158 | 184 | 210) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if plague_ward {
-        if matches!(f, 2 | 28 | 54 | 80 | 106) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if mansion_mirror {
-        if matches!(f, 2 | 28 | 54 | 80 | 106) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if thunder_drum {
-        if matches!(f, 2 | 28 | 54 | 80 | 106) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if final_lamp {
-        if matches!(f, 2 | 28 | 54 | 80 | 106) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    if final_epilogue {
-        if matches!(f, 2 | 28 | 54 | 80 | 106 | 132 | 158 | 184) {
-            intent.confirm = true;
-        }
-        return;
-    }
-
-    // Grid movement is ~4 frames per tile (0.14s cooldown @ 30 fps). The route:
-    // start (3,7) -> face red sword sister at (22,1) -> Linger (20,3)
-    // for quest progress -> grass encounter proof.
-    if f <= 42 {
-        intent.move_dir = Some(D);
-    } else if f <= 155 {
-        intent.move_dir = Some(R);
-    } else if f <= 221 {
-        intent.move_dir = Some(U);
-    } else if f <= 238 {
-        intent.move_dir = Some(L);
-    } else if f <= 380 {
-        if matches!(f, 246 | 270 | 294 | 318 | 342 | 366) {
-            intent.confirm = true;
-        }
-    } else if f <= 395 {
-        intent.move_dir = Some(D);
-    } else if f <= 412 {
-        intent.move_dir = Some(L);
-    } else if f <= 430 {
-        intent.move_dir = Some(D); // face Linger
-    } else if f <= 620 {
-        if matches!(f, 442 | 466 | 490 | 514 | 538 | 562 | 586 | 610) {
-            intent.confirm = true;
-        }
-    } else if f <= 645 {
-        intent.move_dir = Some(L);
-    } else if f <= 720 {
-        intent.move_dir = Some(D);
-    } else {
-        // Post-battle wander so the back of the clip keeps moving.
-        match (f / 20) % 4 {
-            0 => intent.move_dir = Some(U),
-            1 => intent.move_dir = Some(R),
-            2 => intent.move_dir = Some(D),
-            _ => intent.move_dir = Some(L),
         }
     }
 }
