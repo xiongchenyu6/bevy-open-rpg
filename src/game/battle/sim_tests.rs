@@ -99,7 +99,6 @@ fn simulation(def: &EnemyDef, kind: EncounterKind, chapter: usize, seed: u64) ->
         .insert_resource(run)
         .insert_resource(mods)
         .insert_resource(rng)
-        .insert_resource(QuestLog::default())
         .insert_resource(Intent::default())
         .insert_resource(BattleAutomationView::default())
         .insert_resource(Time::<()>::default())
@@ -1167,7 +1166,7 @@ fn side_story_reward_combat_sweep() {
 }
 
 #[test]
-fn fallback_spell_view_matches_moon_bite_rejection_and_actual_mana_charge() {
+fn spell_view_matches_moon_bite_rejection_and_actual_mana_charge() {
     use crate::game::roguelike::hex::HexMark;
     let mut app = simulation(
         &MOON_WRAITH_BOSS,
@@ -1177,54 +1176,41 @@ fn fallback_spell_view_matches_moon_bite_rejection_and_actual_mana_charge() {
     );
     {
         let mut run = app.world_mut().resource_mut::<RunState>();
-        run.skills.clear();
+        run.skills = vec![skill::SkillId::SwordGleam];
         run.hexes.push(HexMark::MoonBite);
     }
-    let cost = fallback_spell_cost(
-        app.world().resource::<QuestLog>(),
-        Some(app.world().resource::<RunState>()),
+    let cost = skill_cost(
+        skill::SkillId::SwordGleam,
+        app.world().resource::<RunState>(),
     );
     app.world_mut().resource_mut::<PlayerStats>().mp = cost - 1;
-    // Navigate through the real main menu and confirm the fallback spell.
-    step(
-        &mut app,
-        Intent {
-            down: true,
-            ..default()
-        },
-    );
-    step(
-        &mut app,
-        Intent {
-            down: true,
-            ..default()
-        },
-    );
+    // Walk the real menus: down to the spells, open the list, cast its first skill.
+    let down = || Intent {
+        down: true,
+        ..default()
+    };
+    let confirm = || Intent {
+        confirm: true,
+        ..default()
+    };
+    step(&mut app, down());
+    step(&mut app, down());
+    step(&mut app, confirm());
+    assert!(app.world().resource::<BattleState>().skill_menu);
     let hp = app.world().resource::<BattleState>().enemy.hp;
     assert_eq!(
         app.world().resource::<BattleAutomationView>().spell_cost,
         cost
     );
-    step(
-        &mut app,
-        Intent {
-            confirm: true,
-            ..default()
-        },
-    );
+    step(&mut app, confirm());
     assert!(app.world().resource::<BattleState>().phase == Phase::Menu);
     assert_eq!(app.world().resource::<PlayerStats>().mp, cost - 1);
     assert_eq!(app.world().resource::<BattleState>().enemy.hp, hp);
     assert_eq!(app.world().resource::<BattleState>().enemy_turns, 0);
     assert!(app.world().resource::<BattleAutomationView>().menu_open);
     app.world_mut().resource_mut::<PlayerStats>().mp = cost;
-    step(
-        &mut app,
-        Intent {
-            confirm: true,
-            ..default()
-        },
-    );
+    step(&mut app, confirm());
+    step(&mut app, confirm());
     assert!(app.world().resource::<BattleState>().phase == Phase::PlayerActing);
     assert_eq!(app.world().resource::<PlayerStats>().mp, 0);
     assert!(app.world().resource::<BattleState>().enemy.hp < hp);

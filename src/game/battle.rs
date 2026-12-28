@@ -17,16 +17,12 @@ use super::core::{GameFont, Intent, PlayerStats, Rng};
 use super::cutout::COMPANION_BATTLE_SIZE;
 use super::lighting::{self, LightingAssets};
 use super::motion::{self, MotionId, MotionState2d};
-use super::quest::{
-    BondBonus, BondScene, BossKind, CampBonus, CampScene, Chapter, Companion, CompanionScene,
-    QuestLog, ShrineBlessing, SideQuest,
-};
+use super::quest::{BossKind, Companion};
 use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
 use super::skill_vfx::{self, SkillVfxAssets, StatusBurstKind, StatusVfxState};
 use super::state::AppState;
 
-const MENU: [&str; 6] = ["攻击", "御守", "仙术", "合击", "物品", "逃跑"];
-const COMBO_COST: i32 = 8;
+const MENU: [&str; 6] = ["攻击", "御守", "仙术", "绝技", "物品", "逃跑"];
 
 // ---------------------------------------------------------------------------
 // Data
@@ -64,7 +60,8 @@ struct EnemyDef {
     image: &'static str,
     size: f32,
     light: [f32; 4],
-    exp: u32,
+    /// 击败后掉落的文钱(另有固定底数)。
+    gold: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -81,7 +78,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_water_serpent.png",
         size: 210.0,
         light: [0.34, 0.74, 1.0, 0.28],
-        exp: 12,
+        gold: 6,
     },
     EnemyDef {
         name: "苔甲石卫",
@@ -91,7 +88,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_stone_guardian.png",
         size: 214.0,
         light: [0.48, 1.0, 0.56, 0.24],
-        exp: 18,
+        gold: 9,
     },
     EnemyDef {
         name: "洞翼夜魇",
@@ -101,7 +98,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_cave_bat.png",
         size: 210.0,
         light: [0.72, 0.46, 1.0, 0.24],
-        exp: 22,
+        gold: 11,
     },
     EnemyDef {
         name: "火魄灯灵",
@@ -111,7 +108,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_fire_wisp.png",
         size: 196.0,
         light: [1.0, 0.45, 0.12, 0.36],
-        exp: 20,
+        gold: 10,
     },
     EnemyDef {
         name: "雷羽妖鹏",
@@ -121,7 +118,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_thunder_roc.png",
         size: 230.0,
         light: [0.45, 0.82, 1.0, 0.34],
-        exp: 28,
+        gold: 14,
     },
     EnemyDef {
         name: "血刃螳妖",
@@ -131,7 +128,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_blood_mantis.png",
         size: 218.0,
         light: [1.0, 0.18, 0.14, 0.28],
-        exp: 30,
+        gold: 15,
     },
     EnemyDef {
         name: "影面剑魇",
@@ -141,7 +138,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_shadow_swordsman.png",
         size: 226.0,
         light: [0.72, 0.56, 1.0, 0.30],
-        exp: 34,
+        gold: 17,
     },
     EnemyDef {
         name: "苍苔灵龟",
@@ -151,7 +148,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_moss_turtle.png",
         size: 222.0,
         light: [0.46, 1.0, 0.62, 0.26],
-        exp: 32,
+        gold: 16,
     },
     EnemyDef {
         name: "莲华水魅",
@@ -161,7 +158,7 @@ const ENEMIES: [EnemyDef; 9] = [
         image: "creatures/ai_lotus_spirit.png",
         size: 206.0,
         light: [1.0, 0.56, 0.82, 0.30],
-        exp: 24,
+        gold: 12,
     },
 ];
 
@@ -182,7 +179,7 @@ const MOUNTAIN_FIEND_BOSS: EnemyDef = EnemyDef {
     image: "creatures/boss_mountain_fiend.png",
     size: 280.0,
     light: [1.0, 0.34, 0.16, 0.40],
-    exp: 52,
+    gold: 26,
 };
 
 const MOON_WRAITH_BOSS: EnemyDef = EnemyDef {
@@ -193,7 +190,7 @@ const MOON_WRAITH_BOSS: EnemyDef = EnemyDef {
     image: "creatures/boss_moon_wraith.png",
     size: 286.0,
     light: [0.95, 0.55, 1.0, 0.42],
-    exp: 60,
+    gold: 30,
 };
 
 const RIVER_DEMON_BOSS: EnemyDef = EnemyDef {
@@ -204,7 +201,7 @@ const RIVER_DEMON_BOSS: EnemyDef = EnemyDef {
     image: "creatures/boss_river_demon.png",
     size: 292.0,
     light: [0.30, 0.82, 1.0, 0.46],
-    exp: 82,
+    gold: 41,
 };
 
 const MIASMA_ROOT_BOSS: EnemyDef = EnemyDef {
@@ -215,7 +212,7 @@ const MIASMA_ROOT_BOSS: EnemyDef = EnemyDef {
     image: "creatures/boss_miasma_root.png",
     size: 300.0,
     light: [0.50, 0.90, 0.42, 0.44],
-    exp: 104,
+    gold: 52,
 };
 
 const MIRROR_MINISTER_BOSS: EnemyDef = EnemyDef {
@@ -226,7 +223,7 @@ const MIRROR_MINISTER_BOSS: EnemyDef = EnemyDef {
     image: "creatures/boss_mirror_minister.png",
     size: 290.0,
     light: [0.72, 0.62, 1.0, 0.48],
-    exp: 132,
+    gold: 66,
 };
 
 const THUNDER_QILIN_BOSS: EnemyDef = EnemyDef {
@@ -237,7 +234,7 @@ const THUNDER_QILIN_BOSS: EnemyDef = EnemyDef {
     image: "creatures/boss_thunder_qilin.png",
     size: 296.0,
     light: [0.52, 0.88, 1.0, 0.52],
-    exp: 160,
+    gold: 80,
 };
 
 const DREAM_ECLIPSE_BOSS: EnemyDef = EnemyDef {
@@ -248,7 +245,7 @@ const DREAM_ECLIPSE_BOSS: EnemyDef = EnemyDef {
     image: "creatures/boss_dream_eclipse.png",
     size: 300.0,
     light: [0.46, 0.78, 1.0, 0.56],
-    exp: 190,
+    gold: 95,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -322,7 +319,7 @@ struct EnemyInstance {
     max_hp: i32,
     atk: i32,
     def: i32,
-    exp: u32,
+    gold: u32,
 }
 
 #[derive(Resource)]
@@ -359,10 +356,7 @@ struct BattleState {
     /// 中毒/灼烧/冰冻/震慑的统一状态结算。
     statuses: EnemyStatuses,
     message: String,
-    blessing: Option<ShrineBlessing>,
-    camp_bonus: Option<CampBonus>,
     run_camp_tactic: Option<RunCampTactic>,
-    bond_bonus: Option<BondBonus>,
 }
 
 /// Read-only battle state for deterministic traversal and accessibility
@@ -384,6 +378,7 @@ pub struct BattleAutomationView {
     pub exposed: bool,
     pub breaks: u32,
     pub counters: u32,
+    /// Cheapest learned skill at its current price; 0 before any is learned.
     pub spell_cost: i32,
     pub momentum: u32,
     pub poison_stacks: u8,
@@ -469,50 +464,6 @@ fn delayed_visibility(delay: f32) -> Visibility {
     } else {
         Visibility::Inherited
     }
-}
-
-#[derive(Clone, Copy, Debug)]
-struct SpellImpactProfile {
-    core_size: f32,
-    core_duration: f32,
-    core_start_scale: f32,
-    core_end_scale: f32,
-    ring_size: f32,
-    ring_duration: f32,
-    ring_end_scale: f32,
-    flash_radius: f32,
-    flash_alpha: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SpellImpactElement {
-    Village,
-    Moon,
-    River,
-    Plague,
-    Mirror,
-    Thunder,
-    Dream,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct SpellImpactShard {
-    offset: Vec2,
-    size: Vec2,
-    rotation: f32,
-    duration: f32,
-    start_scale: f32,
-    end_scale: f32,
-    spin: f32,
-    color: Color,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct SpellDamageText {
-    amount: i32,
-    offset: Vec2,
-    velocity: Vec2,
-    size: f32,
 }
 
 #[derive(Component)]
@@ -660,12 +611,11 @@ fn spawn_battle(
     asset_server: Res<AssetServer>,
     lights: Res<LightingAssets>,
     anims: Res<AnimationAssets>,
-    mut quest: ResMut<QuestLog>,
     mut rng: ResMut<Rng>,
     mut stats: ResMut<PlayerStats>,
     mut vfx_status: ResMut<StatusVfxState>,
     encounter: Option<Res<PendingEncounter>>,
-    mut run: Option<ResMut<RunState>>,
+    mut run: ResMut<RunState>,
     mods: Option<Res<RunBattleMods>>,
 ) {
     *vfx_status = StatusVfxState::default();
@@ -678,92 +628,54 @@ fn spawn_battle(
         .map(|encounter| encounter.kind)
         .unwrap_or(EncounterKind::Random);
     let teaching_opening = matches!(kind, EncounterKind::Random)
-        && run.as_ref().is_some_and(|r| {
-            r.fights_won == 0 && !r.battle_lessons_seen.contains(&BattleLesson::Charge)
-        });
+        && run.fights_won == 0
+        && !run.battle_lessons_seen.contains(&BattleLesson::Charge);
     let def = if teaching_opening {
         &ENEMIES[0]
     } else {
-        choose_enemy_without_repeat(
-            zone,
-            kind,
-            run.as_ref().and_then(|r| r.last_enemy_image),
-            &mut rng,
-        )
+        choose_enemy_without_repeat(zone, kind, run.last_enemy_image, &mut rng)
     };
     if matches!(kind, EncounterKind::Random) {
-        if let Some(run) = run.as_mut() {
-            run.last_enemy_image = Some(def.image);
-        }
+        run.last_enemy_image = Some(def.image);
     }
     let mut enemy = scaled_enemy(def, mods.as_deref(), &mut rng);
 
-    let blessing = quest.take_shrine_blessing();
-    let camp_bonus = quest.take_camp_bonus();
-    let run_camp_tactic = run.as_mut().and_then(|run| run.take_camp_tactic());
-    let bond_bonus = quest.take_bond_bonus();
+    let run_camp_tactic = run.take_camp_tactic();
     let mut message = format!("一只 {} 拦住了去路！", enemy.name);
-    if let Some(run) = run.as_ref() {
-        apply_run_chapter_vow_to_boss(run, kind, &mut enemy, &mut message);
-        apply_run_route_guidance_to_boss(run, kind, &mut stats, &mut enemy, &mut message);
-    } else if let EncounterKind::Boss(boss) = kind {
-        apply_legacy_boss_preparation_to_boss(boss, &quest, &mut stats, &mut enemy, &mut message);
-    }
+    apply_run_chapter_vow_to_boss(&run, kind, &mut enemy, &mut message);
+    apply_run_route_guidance_to_boss(&run, kind, &mut stats, &mut enemy, &mut message);
 
-    // Relic effects that trigger at battle start (run mode only).
-    if let Some(run) = run.as_ref() {
-        let strike = run.opening_strike();
-        if strike > 0 {
-            enemy.hp = (enemy.hp - strike).max(1);
-            message.push_str(&format!(
-                "\n【雷泽鼓】开战惊雷落下,敌人受了 {strike} 点伤！"
-            ));
-        }
-        let debuff = run.enemy_atk_debuff();
-        if debuff > 0 {
-            enemy.atk = (enemy.atk - debuff).max(1);
-            message.push_str(&format!("\n【阴阳镜】镜光一晃,敌人攻势弱了 {debuff} 分。"));
-        }
-        let start_heal = run.battle_start_heal();
-        if start_heal > 0 && stats.hp < stats.max_hp {
-            let healed = start_heal.min(stats.max_hp - stats.hp);
-            stats.hp += healed;
-            message.push_str(&format!("\n【息壤袋】土息养身,回复 {healed} 点气血。"));
-        }
-        let shield = run.bond_shield();
-        if shield > 0 && stats.hp < stats.max_hp {
-            let healed = shield.min(stats.max_hp - stats.hp);
-            stats.hp += healed;
-            message.push_str(&format!(
-                "\n【情缘·灵息罩】灵儿抢先布下灵息,回复 {healed} 点气血。"
-            ));
-        }
-        let tithe_mp = run.hex_battle_start_mp_loss();
-        if tithe_mp > 0 {
-            stats.mp = (stats.mp - tithe_mp).max(0);
-            message.push_str(&format!("\n【血偿纹】妖血索价,先失 {tithe_mp} 点灵力。"));
-        }
-    }
-    if let Some(bond_bonus) = bond_bonus {
+    // Relic effects that trigger at battle start.
+    let strike = run.opening_strike();
+    if strike > 0 {
+        enemy.hp = (enemy.hp - strike).max(1);
         message.push_str(&format!(
-            "\n【羁绊】{}生效：{}",
-            bond_bonus.name(),
-            bond_bonus.battle_line()
+            "\n【雷泽鼓】开战惊雷落下,敌人受了 {strike} 点伤！"
         ));
     }
-    if let Some(blessing) = blessing {
+    let debuff = run.enemy_atk_debuff();
+    if debuff > 0 {
+        enemy.atk = (enemy.atk - debuff).max(1);
+        message.push_str(&format!("\n【阴阳镜】镜光一晃,敌人攻势弱了 {debuff} 分。"));
+    }
+    let start_heal = run.battle_start_heal();
+    if start_heal > 0 && stats.hp < stats.max_hp {
+        let healed = start_heal.min(stats.max_hp - stats.hp);
+        stats.hp += healed;
+        message.push_str(&format!("\n【息壤袋】土息养身,回复 {healed} 点气血。"));
+    }
+    let shield = run.bond_shield();
+    if shield > 0 && stats.hp < stats.max_hp {
+        let healed = shield.min(stats.max_hp - stats.hp);
+        stats.hp += healed;
         message.push_str(&format!(
-            "\n【祝福】{}生效：{}",
-            blessing.name(),
-            blessing.battle_line()
+            "\n【情缘·灵息罩】灵儿抢先布下灵息,回复 {healed} 点气血。"
         ));
     }
-    if let Some(camp_bonus) = camp_bonus {
-        message.push_str(&format!(
-            "\n【营地】{}生效：{}",
-            camp_bonus.name(),
-            camp_bonus.battle_line()
-        ));
+    let tithe_mp = run.hex_battle_start_mp_loss();
+    if tithe_mp > 0 {
+        stats.mp = (stats.mp - tithe_mp).max(0);
+        message.push_str(&format!("\n【血偿纹】妖血索价,先失 {tithe_mp} 点灵力。"));
     }
     if let Some(tactic) = run_camp_tactic {
         message.push_str(&format!(
@@ -778,7 +690,6 @@ fn spawn_battle(
             message.push_str(&format!("\n【营策】灵纹回稳,回复 {restored} 点灵力。"));
         }
     }
-    let run_ref = run.as_deref();
 
     let boss_heal_budget = if matches!(kind, EncounterKind::Boss(_)) {
         enemy.max_hp / 4
@@ -814,15 +725,12 @@ fn spawn_battle(
         player_shield: 0,
         statuses: EnemyStatuses::default(),
         momentum: 0,
-        blessing,
-        camp_bonus,
         run_camp_tactic,
-        bond_bonus,
     });
 
-    let rainy_night = run.as_ref().is_some_and(|r| {
-        (r.chapter == 0 && r.stage <= 1) || r.chapter == 3 || zone == EncounterZone::PlagueVillage
-    });
+    let rainy_night = (run.chapter == 0 && run.stage <= 1)
+        || run.chapter == 3
+        || zone == EncounterZone::PlagueVillage;
     spawn_battle_backdrop(&mut commands, &asset_server, &lights, zone, rainy_night);
 
     // A single painted body keeps edges intact during breathing and recoil.
@@ -919,7 +827,8 @@ fn spawn_battle(
             enemy_ground_y,
         ));
 
-    if battle_companion_visible(&quest, run_ref, Companion::Linger) {
+    let party = run.party_companions();
+    if party.contains(&Companion::Linger) {
         lighting::spawn_light(
             &mut commands,
             &lights,
@@ -945,7 +854,7 @@ fn spawn_battle(
         ));
     }
 
-    if battle_companion_visible(&quest, run_ref, Companion::SwordSister) {
+    if party.contains(&Companion::SwordSister) {
         lighting::spawn_light(
             &mut commands,
             &lights,
@@ -971,7 +880,7 @@ fn spawn_battle(
         ));
     }
 
-    if battle_companion_visible(&quest, run_ref, Companion::SpiritWitch) {
+    if party.contains(&Companion::SpiritWitch) {
         lighting::spawn_light(
             &mut commands,
             &lights,
@@ -1078,216 +987,6 @@ fn apply_run_route_guidance_to_boss(
     message.push_str(&line);
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LegacyBossPreparationState {
-    Prepared,
-    Partial,
-    Strained,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct LegacyBossPreparation {
-    state: LegacyBossPreparationState,
-    completed: usize,
-    total: usize,
-    hp_loss: i32,
-    atk_delta: i32,
-    hp_restore: i32,
-    mp_restore: i32,
-    pressure_damage: i32,
-}
-
-fn legacy_boss_chapter(boss: BossKind) -> Chapter {
-    match boss {
-        BossKind::MountainFiend => Chapter::VillageOath,
-        BossKind::MoonWraith => Chapter::MoonCave,
-        BossKind::RiverDemon => Chapter::RiverMedicine,
-        BossKind::MiasmaRoot => Chapter::PlagueRain,
-        BossKind::MirrorMinister => Chapter::CapitalMirror,
-        BossKind::ThunderQilin => Chapter::SouthernThunder,
-        BossKind::DreamEclipse => Chapter::FinalDream,
-    }
-}
-
-fn legacy_boss_chapter_label(chapter: Chapter) -> &'static str {
-    match chapter {
-        Chapter::VillageOath => "余杭村",
-        Chapter::MoonCave => "水月洞天",
-        Chapter::RiverMedicine => "江岸药庐",
-        Chapter::PlagueRain => "瘴雨村",
-        Chapter::CapitalMirror => "云都府邸",
-        Chapter::SouthernThunder => "南疆灵道",
-        Chapter::FinalDream => "灵渊终门",
-    }
-}
-
-fn legacy_boss_chapter_rank(chapter: Chapter) -> i32 {
-    match chapter {
-        Chapter::VillageOath => 0,
-        Chapter::MoonCave => 1,
-        Chapter::RiverMedicine => 2,
-        Chapter::PlagueRain => 3,
-        Chapter::CapitalMirror => 4,
-        Chapter::SouthernThunder => 5,
-        Chapter::FinalDream => 6,
-    }
-}
-
-fn legacy_boss_care_scenes(chapter: Chapter) -> (BondScene, CampScene) {
-    match chapter {
-        Chapter::VillageOath => (BondScene::VillageFirstNight, CampScene::VillageHearth),
-        Chapter::MoonCave => (BondScene::MoonCavePromise, CampScene::MoonCavePool),
-        Chapter::RiverMedicine => (BondScene::RiverLampWish, CampScene::RiverTownInn),
-        Chapter::PlagueRain => (BondScene::PlagueRainShelter, CampScene::PlagueSickroom),
-        Chapter::CapitalMirror => (BondScene::CapitalRooftop, CampScene::CapitalSafehouse),
-        Chapter::SouthernThunder => (BondScene::SouthernRoadOath, CampScene::SouthernCampfire),
-        Chapter::FinalDream => (BondScene::FinalGateQuiet, CampScene::FinalStillWater),
-    }
-}
-
-fn legacy_boss_commissions(chapter: Chapter) -> [SideQuest; 2] {
-    match chapter {
-        Chapter::VillageOath => [SideQuest::VillageTrail, SideQuest::VillageHerbs],
-        Chapter::MoonCave => [SideQuest::MoonCaveCrystals, SideQuest::MoonCaveEchoes],
-        Chapter::RiverMedicine => [SideQuest::RiverLanterns, SideQuest::RiverCargo],
-        Chapter::PlagueRain => [SideQuest::PlagueRelief, SideQuest::PlagueMedicine],
-        Chapter::CapitalMirror => [SideQuest::CapitalPatrol, SideQuest::CapitalRumors],
-        Chapter::SouthernThunder => [SideQuest::SouthernThunder, SideQuest::SouthernDrums],
-        Chapter::FinalDream => [SideQuest::FinalDreamEchoes, SideQuest::FinalHomewardVows],
-    }
-}
-
-fn legacy_boss_companion_scenes(chapter: Chapter) -> &'static [CompanionScene] {
-    const NONE: [CompanionScene; 0] = [];
-    const TRAIL: [CompanionScene; 1] = [CompanionScene::SwordSisterTrailGuard];
-    const CAPITAL: [CompanionScene; 1] = [CompanionScene::SwordSisterCapitalMirror];
-    const SOUTHERN: [CompanionScene; 1] = [CompanionScene::SpiritWitchSouthernTotem];
-    const FINAL: [CompanionScene; 2] = [
-        CompanionScene::SwordSisterFinalReturn,
-        CompanionScene::SpiritWitchFinalVow,
-    ];
-
-    match chapter {
-        Chapter::VillageOath | Chapter::MoonCave => &TRAIL,
-        Chapter::RiverMedicine | Chapter::PlagueRain => &NONE,
-        Chapter::CapitalMirror => &CAPITAL,
-        Chapter::SouthernThunder => &SOUTHERN,
-        Chapter::FinalDream => &FINAL,
-    }
-}
-
-fn legacy_boss_preparation(
-    boss: BossKind,
-    quest: &QuestLog,
-    enemy: &EnemyInstance,
-) -> LegacyBossPreparation {
-    let chapter = legacy_boss_chapter(boss);
-    let (bond_scene, camp_scene) = legacy_boss_care_scenes(chapter);
-    let care_ready = quest.has_seen_bond_scene(bond_scene) && quest.has_seen_camp_scene(camp_scene);
-    let commissions = legacy_boss_commissions(chapter);
-    let commissions_ready = commissions
-        .iter()
-        .all(|side| quest.is_side_quest_completed(*side));
-    let companion_scenes = legacy_boss_companion_scenes(chapter);
-    let companion_done = companion_scenes
-        .iter()
-        .filter(|scene| quest.has_seen_companion_scene(**scene))
-        .count();
-    let total = 2 + companion_scenes.len();
-    let completed = usize::from(care_ready) + usize::from(commissions_ready) + companion_done;
-    let rank = legacy_boss_chapter_rank(chapter);
-
-    match completed {
-        count if count == total => LegacyBossPreparation {
-            state: LegacyBossPreparationState::Prepared,
-            completed,
-            total,
-            hp_loss: ((enemy.max_hp as f32 * 0.09).round() as i32 + completed as i32 * 2).max(1),
-            atk_delta: -(2 + companion_done as i32),
-            hp_restore: 8 + completed as i32 * 2,
-            mp_restore: 3 + companion_done as i32,
-            pressure_damage: 0,
-        },
-        0 => LegacyBossPreparation {
-            state: LegacyBossPreparationState::Strained,
-            completed,
-            total,
-            hp_loss: 0,
-            atk_delta: 1 + rank / 2,
-            hp_restore: 0,
-            mp_restore: 0,
-            pressure_damage: 4 + rank,
-        },
-        _ => LegacyBossPreparation {
-            state: LegacyBossPreparationState::Partial,
-            completed,
-            total,
-            hp_loss: ((enemy.max_hp as f32 * 0.04).round() as i32).max(1),
-            atk_delta: -1,
-            hp_restore: 5 + completed as i32,
-            mp_restore: 1,
-            pressure_damage: 0,
-        },
-    }
-}
-
-fn apply_legacy_boss_preparation_to_boss(
-    boss: BossKind,
-    quest: &QuestLog,
-    stats: &mut PlayerStats,
-    enemy: &mut EnemyInstance,
-    message: &mut String,
-) -> LegacyBossPreparation {
-    let prep = legacy_boss_preparation(boss, quest, enemy);
-    let place = legacy_boss_chapter_label(legacy_boss_chapter(boss));
-
-    if prep.hp_loss > 0 {
-        enemy.hp = (enemy.hp - prep.hp_loss).max(1);
-    }
-    enemy.atk = if prep.atk_delta < 0 {
-        (enemy.atk + prep.atk_delta).max(1)
-    } else {
-        enemy.atk + prep.atk_delta
-    };
-    if prep.hp_restore > 0 && stats.hp < stats.max_hp {
-        stats.hp = (stats.hp + prep.hp_restore).min(stats.max_hp);
-    }
-    if prep.mp_restore > 0 && stats.mp < stats.max_mp {
-        stats.mp = (stats.mp + prep.mp_restore).min(stats.max_mp);
-    }
-    if prep.pressure_damage > 0 {
-        stats.hp = (stats.hp - prep.pressure_damage).max(1);
-    }
-
-    let line = match prep.state {
-        LegacyBossPreparationState::Prepared => format!(
-            "【首领照应·周全】{place}照应 {}/{} 已接上，首领开局露出破口：气血 -{}，攻势 {}；队伍回复 {} 气血、{} 灵力。",
-            prep.completed,
-            prep.total,
-            prep.hp_loss,
-            prep.atk_delta,
-            prep.hp_restore,
-            prep.mp_restore
-        ),
-        LegacyBossPreparationState::Partial => format!(
-            "【首领照应·半备】{place}照应 {}/{} 已接上，仍能压住首领一瞬：气血 -{}，攻势 {}；队伍回复 {} 气血、{} 灵力。",
-            prep.completed,
-            prep.total,
-            prep.hp_loss,
-            prep.atk_delta,
-            prep.hp_restore,
-            prep.mp_restore
-        ),
-        LegacyBossPreparationState::Strained => format!(
-            "【首领照应·欠备】{place}照应 {}/{} 未接上，首领抢占先机：攻势 +{}，队伍受 {} 点开局压制。",
-            prep.completed, prep.total, prep.atk_delta, prep.pressure_damage
-        ),
-    };
-    message.push('\n');
-    message.push_str(&line);
-    prep
-}
-
 fn choose_enemy(zone: EncounterZone, kind: EncounterKind, rng: &mut Rng) -> &'static EnemyDef {
     match kind {
         EncounterKind::Boss(BossKind::MountainFiend) => return &MOUNTAIN_FIEND_BOSS,
@@ -1339,72 +1038,6 @@ fn choose_enemy_without_repeat(
         &candidates
     };
     &ENEMIES[eligible[rng.range(0, eligible.len() as i32 - 1) as usize]]
-}
-
-fn battle_companion_visible(
-    quest: &QuestLog,
-    run: Option<&RunState>,
-    companion: Companion,
-) -> bool {
-    quest.has_companion(companion)
-        || run.is_some_and(|run| run.party_companions().contains(&companion))
-}
-
-fn battle_party_summary(quest: &QuestLog, run: Option<&RunState>) -> String {
-    run.map(|run| run.party_summary())
-        .unwrap_or_else(|| quest.party_summary().to_string())
-}
-
-fn battle_has_late_spell(quest: &QuestLog, run: Option<&RunState>) -> bool {
-    quest.has_late_spell()
-        || run.is_some_and(|run| run.party_companions().contains(&Companion::SpiritWitch))
-}
-
-fn battle_spell_name(quest: &QuestLog, run: Option<&RunState>) -> &'static str {
-    if battle_has_late_spell(quest, run) {
-        "万剑诀"
-    } else {
-        quest.spell_name()
-    }
-}
-
-fn battle_spell_cost(quest: &QuestLog, run: Option<&RunState>) -> i32 {
-    if battle_has_late_spell(quest, run) {
-        9
-    } else {
-        quest.spell_cost()
-    }
-}
-
-/// Fallback spell pricing shared by gameplay and read-only automation.
-fn fallback_spell_cost(quest: &QuestLog, run: Option<&RunState>) -> i32 {
-    (battle_spell_cost(quest, run)
-        + run.map_or(0, RunState::spell_cost_delta)
-        + run.map_or(0, RunState::hex_spell_cost_delta))
-    .max(1)
-}
-
-fn battle_spell_power_multiplier(quest: &QuestLog, run: Option<&RunState>) -> i32 {
-    if battle_has_late_spell(quest, run) {
-        3
-    } else {
-        quest.spell_power_multiplier()
-    }
-}
-
-fn battle_spell_chapter(quest: &QuestLog, run: Option<&RunState>) -> Chapter {
-    let Some(run) = run else {
-        return quest.current_chapter();
-    };
-    match run.chapter {
-        0 if run.stage <= 1 => Chapter::VillageOath,
-        0 => Chapter::MoonCave,
-        1 if run.stage <= 2 => Chapter::RiverMedicine,
-        1 => Chapter::PlagueRain,
-        2 if run.stage <= 2 => Chapter::CapitalMirror,
-        2 => Chapter::SouthernThunder,
-        _ => Chapter::FinalDream,
-    }
 }
 
 #[derive(Component)]
@@ -1513,7 +1146,7 @@ fn scaled_enemy(def: &EnemyDef, mods: Option<&RunBattleMods>, rng: &mut Rng) -> 
         max_hp: def.max_hp,
         atk: def.atk,
         def: def.def,
-        exp: def.exp,
+        gold: def.gold,
     };
 
     // Roguelike run: scale enemies by chapter/elite/boss multipliers, and
@@ -1611,9 +1244,8 @@ fn battle_input(
     mut color_materials: ResMut<Assets<ColorMaterial>>,
     mut state: ResMut<BattleState>,
     mut stats: ResMut<PlayerStats>,
-    quest: Res<QuestLog>,
     mut rng: ResMut<Rng>,
-    run: Option<Res<RunState>>,
+    run: Res<RunState>,
 ) {
     if state.phase != Phase::Menu {
         return;
@@ -1621,8 +1253,7 @@ fn battle_input(
 
     // 二十式仙术秘卷子菜单:2列×3行空间导航(↑↓按列走,←→跨列切)且保持全槽可达。
     if state.skill_menu {
-        let skills: Vec<super::roguelike::skill::SkillId> =
-            run.as_ref().map(|r| r.skills.clone()).unwrap_or_default();
+        let skills = &run.skills;
         let total = skills.len() + 1; // 末位是「返回」
         if intent.left || intent.right {
             let page = if state.skill_cursor < skills.len() {
@@ -1665,38 +1296,31 @@ fn battle_input(
             return;
         }
         let id = skills[state.skill_cursor];
-        if let Some(run) = run.as_ref() {
-            if cast_skill(
-                &mut commands,
-                &font,
-                &lights,
-                &vfx_assets,
-                &mut color_materials,
-                &mut state,
-                &mut stats,
-                run,
-                &mut rng,
-                id,
-            ) {
-                state.skill_menu = false;
-                start_player_acting(&mut state, PlayerAction::Spell);
-            } else {
-                // 灵力不足:退回主菜单,不困在技谱里。
-                state.skill_menu = false;
-            }
+        let cast = cast_skill(
+            &mut commands,
+            &font,
+            &lights,
+            &vfx_assets,
+            &mut color_materials,
+            &mut state,
+            &mut stats,
+            &run,
+            &mut rng,
+            id,
+        );
+        // 灵力不足也退回主菜单,不困在技谱里。
+        state.skill_menu = false;
+        if cast {
+            start_player_acting(&mut state, PlayerAction::Spell);
         }
         return;
     }
 
-    // Roguelike relic modifiers (all zero/1.0 outside run mode).
-    let relic_attack = run.as_ref().map_or(0, |r| r.attack_bonus());
-    let relic_spell = run.as_ref().map_or(0, |r| r.spell_bonus());
-    let relic_potion = run.as_ref().map_or(0, |r| r.potion_bonus());
-    let relic_flee = run.as_ref().is_some_and(|r| r.flee_always());
-    let hunter_mul = run.as_ref().map_or(1.0, |r| {
-        r.hunter_multiplier(r.current_fight.unwrap_or(FightRank::Normal))
-    });
-    let run_ref = run.as_deref();
+    let relic_attack = run.attack_bonus();
+    let relic_spell = run.spell_bonus();
+    let relic_potion = run.potion_bonus();
+    let relic_flee = run.flee_always();
+    let hunter_mul = run.hunter_multiplier(run.current_fight.unwrap_or(FightRank::Normal));
     let run_camp_tactic = state.run_camp_tactic;
 
     // 2×3 列优先网格(左列 0/1/2,右列 3/4/5):←→横向切对列,↑↓沿列上下走并顺滑衔接全部6格。
@@ -1717,31 +1341,16 @@ fn battle_input(
     match state.menu_index {
         0 => {
             // 攻击
-            let blessing = state.blessing;
-            let camp_bonus = state.camp_bonus;
-            let bond_bonus = state.bond_bonus;
-            let hex_atk = run
-                .as_ref()
-                .map_or(0, |r| r.hex_atk_delta(stats.hp, stats.max_hp));
+            let hex_atk = run.hex_atk_delta(stats.hp, stats.max_hp);
             let base = (stats.atk + hex_atk - state.enemy.def + rng.range(-2, 3)).max(1);
-            let blessing_bonus = blessing_damage_bonus(blessing, PlayerAction::Attack);
-            let camp_damage = camp_damage_bonus(camp_bonus, PlayerAction::Attack);
             let run_camp_damage = run_camp_damage_bonus(run_camp_tactic, PlayerAction::Attack);
-            let bond_damage = bond_damage_bonus(bond_bonus, PlayerAction::Attack);
             let first_mul = if !state.hex_first_hit_used {
-                run.as_ref().map_or(1.0, |r| r.hex_first_strike_mul())
+                run.hex_first_strike_mul()
             } else {
                 1.0
             };
             state.hex_first_hit_used = true;
-            let dmg = (((base
-                + blessing_bonus
-                + camp_damage
-                + run_camp_damage
-                + bond_damage
-                + relic_attack) as f32)
-                * hunter_mul
-                * first_mul)
+            let dmg = (((base + run_camp_damage + relic_attack) as f32) * hunter_mul * first_mul)
                 .round() as i32;
             let heavy_slash =
                 state.tactics.riposte || state.tactics.broken || state.tactics.exposed;
@@ -1759,10 +1368,7 @@ fn battle_input(
                     .message
                     .push_str(&format!("\n【青锋剑穗】剑势更利,伤害 +{relic_attack}。"));
             }
-            append_blessing_damage_line(&mut state.message, blessing, blessing_bonus);
-            append_camp_damage_line(&mut state.message, camp_bonus, camp_damage);
             append_run_camp_damage_line(&mut state.message, run_camp_tactic, run_camp_damage);
-            append_bond_damage_line(&mut state.message, bond_bonus, bond_damage);
             if let Some(line) = mirror_backlash(&state, &mut stats, dmg) {
                 state.message.push_str(&line);
             }
@@ -1783,9 +1389,7 @@ fn battle_input(
                 dmg,
                 contact,
             );
-            if let Some(extra) =
-                sword_sister_followup(&quest, run_ref, &stats, &mut state.enemy, &mut rng)
-            {
+            if let Some(extra) = sword_sister_followup(&run, &stats, &mut state.enemy, &mut rng) {
                 state
                     .message
                     .push_str(&format!("\n林月衡 补上一剑，追加 {extra} 点伤害！"));
@@ -1805,16 +1409,14 @@ fn battle_input(
         1 => {
             // 御守:本回合卸去大半来势,顺势回灵。
             state.guarding = true;
-            let restore = run
-                .as_ref()
-                .map_or(GUARD_MP_RESTORE, |r| r.guard_mp_restore());
+            let restore = run.guard_mp_restore();
             let run_camp_restore = run_camp_guard_mp_bonus(run_camp_tactic);
-            let hex_mp = run.as_ref().map_or(0, |r| r.hex_guard_mp_delta());
+            let hex_mp = run.hex_guard_mp_delta();
             let total_restore = (restore + run_camp_restore + hex_mp).max(0);
             let before_mp = stats.mp;
             stats.mp = (stats.mp + total_restore).min(stats.max_mp);
             let restored = stats.mp - before_mp;
-            if run.as_ref().is_some_and(|r| r.hex_guard_momentum()) {
+            if run.hex_guard_momentum() {
                 state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
             }
             state.message = format!("李逍遥 剑交左手,凝神御守——气随息回,恢复 {restored} 点灵力。");
@@ -1834,97 +1436,13 @@ fn battle_input(
             spawn_guard_halo(&mut commands, &lights);
         }
         2 => {
-            // 仙术：御剑术 / 万剑诀
-            let late_spell = battle_has_late_spell(&quest, run_ref);
-            // run 模式已拓技能谱:仙术槽打开二十式秘卷子菜单。
-            if run.as_ref().is_some_and(|r| !r.skills.is_empty()) {
-                state.skill_menu = true;
-                state.skill_cursor = 0;
-                return;
-            }
-            let spell_cost = fallback_spell_cost(&quest, run_ref);
-            let spell_name = battle_spell_name(&quest, run_ref);
-            if stats.mp < spell_cost {
-                state.message = format!("灵力不足，无法施展{spell_name}！");
-            } else {
-                let blessing = state.blessing;
-                let camp_bonus = state.camp_bonus;
-                let bond_bonus = state.bond_bonus;
-                stats.mp -= spell_cost;
-                state.spell_contact_secs = feel::BASIC_SPELL_CONTACT_SECS;
-                let roll_max = if late_spell { 10 } else { 6 };
-                let base = (stats.atk * battle_spell_power_multiplier(&quest, run_ref)
-                    - state.enemy.def
-                    + rng.range(0, roll_max))
-                .max(1);
-                let blessing_bonus = blessing_damage_bonus(blessing, PlayerAction::Spell);
-                let camp_damage = camp_damage_bonus(camp_bonus, PlayerAction::Spell);
-                let run_camp_damage = run_camp_damage_bonus(run_camp_tactic, PlayerAction::Spell);
-                let bond_damage = bond_damage_bonus(bond_bonus, PlayerAction::Spell);
-                let dmg = (((base
-                    + blessing_bonus
-                    + camp_damage
-                    + run_camp_damage
-                    + bond_damage
-                    + relic_spell
-                    + run.as_ref().map_or(0, |r| r.hex_spell_bonus()))
-                    as f32)
-                    * hunter_mul)
-                    .round() as i32;
-                let dmg = tactical_damage(&mut state, dmg, StrikeKind::Spell);
-                state.enemy.hp -= dmg;
-                let contact = Contact::of(&state, PlayerAction::Spell);
-                let spell_element = spell_impact_element(battle_spell_chapter(&quest, run_ref));
-                let flavor = spell_impact_flavor(spell_element, late_spell);
-                state.message = format!("李逍遥 施展{spell_name}，{flavor}，造成 {dmg} 点伤害！");
-                if relic_spell > 0 {
-                    state
-                        .message
-                        .push_str(&format!("\n【御剑心诀】术随心动,伤害 +{relic_spell}。"));
-                }
-                append_blessing_damage_line(&mut state.message, blessing, blessing_bonus);
-                append_camp_damage_line(&mut state.message, camp_bonus, camp_damage);
-                append_run_camp_damage_line(&mut state.message, run_camp_tactic, run_camp_damage);
-                append_bond_damage_line(&mut state.message, bond_bonus, bond_damage);
-                if let Some(extra) =
-                    sword_sister_followup(&quest, run_ref, &stats, &mut state.enemy, &mut rng)
-                {
-                    state
-                        .message
-                        .push_str(&format!("\n林月衡 趁势追击，追加 {extra} 点伤害！"));
-                    let followup = contact.followup();
-                    spawn_sword_sister_followup(&mut commands, &anims, &lights, followup.delay);
-                    spawn_damage_text(
-                        &mut commands,
-                        &font,
-                        ENEMY_POS + Vec3::new(150.0, 54.0, 0.0),
-                        extra,
-                        followup,
-                    );
-                }
-                spawn_spell_impact(
-                    &mut commands,
-                    &anims,
-                    &lights,
-                    late_spell,
-                    spell_element,
-                    contact.delay,
-                );
-                spawn_spell_damage_texts(
-                    &mut commands,
-                    &font,
-                    dmg,
-                    late_spell,
-                    spell_element,
-                    contact.delay,
-                );
-                state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
-                start_player_acting(&mut state, PlayerAction::Spell);
-            }
+            // 仙术:展开已习得的秘卷。
+            state.skill_menu = true;
+            state.skill_cursor = 0;
         }
-        3 if run.is_some() => {
+        3 => {
             // 绝技·剑气爆发:气势够层时的一锤定音(妖契纹只需 2 层)。
-            let burst_need = run.as_ref().map_or(MOMENTUM_MAX, |r| r.hex_burst_cost());
+            let burst_need = run.hex_burst_cost();
             if state.momentum < burst_need {
                 state.message = format!(
                     "气势未足({}/{burst_need})——连续攻击或施术蓄满气势,方可施展绝技。",
@@ -1932,7 +1450,7 @@ fn battle_input(
                 );
             } else {
                 let base = (stats.atk * 2 - state.enemy.def + rng.range(2, 9)).max(3);
-                let burst_mul = run.as_ref().map_or(1.0, |r| r.resolve_burst_mul());
+                let burst_mul = run.resolve_burst_mul();
                 let run_camp_damage = run_camp_damage_bonus(run_camp_tactic, PlayerAction::Combo);
                 let dmg = (((base + relic_attack + relic_spell + run_camp_damage) as f32)
                     * hunter_mul
@@ -1947,7 +1465,7 @@ fn battle_input(
                     state.message.push_str("\n【道心·剑意如磐】绝技威力更盛!");
                 }
                 append_run_camp_damage_line(&mut state.message, run_camp_tactic, run_camp_damage);
-                let self_hurt = run.as_ref().map_or(0, |r| r.hex_burst_self_hurt());
+                let self_hurt = run.hex_burst_self_hurt();
                 if self_hurt > 0 {
                     stats.hp = (stats.hp - self_hurt).max(1);
                     state
@@ -1977,54 +1495,6 @@ fn battle_input(
                 start_player_acting(&mut state, PlayerAction::Combo);
             }
         }
-        3 => {
-            // 合击：逍遥、灵儿、林月衡，南瑶入队后扩展为四人阵。
-            if !combo_unlocked(&quest) {
-                state.message = "羁绊未成，暂时无法施展合击。".into();
-            } else if stats.mp < COMBO_COST {
-                state.message = format!("灵力不足，无法施展合击！需要 {COMBO_COST} 点灵力。");
-            } else {
-                let blessing = state.blessing;
-                let camp_bonus = state.camp_bonus;
-                let bond_bonus = state.bond_bonus;
-                stats.mp -= COMBO_COST;
-                let base = combo_damage(&quest, &stats, &state.enemy, &mut rng);
-                let blessing_bonus = blessing_damage_bonus(blessing, PlayerAction::Combo);
-                let camp_damage = camp_damage_bonus(camp_bonus, PlayerAction::Combo);
-                let run_camp_damage = run_camp_damage_bonus(run_camp_tactic, PlayerAction::Combo);
-                let bond_damage = bond_damage_bonus(bond_bonus, PlayerAction::Combo);
-                let dmg = (((base + blessing_bonus + camp_damage + run_camp_damage + bond_damage)
-                    as f32)
-                    * hunter_mul)
-                    .round() as i32;
-                let dmg = tactical_damage(&mut state, dmg, StrikeKind::Burst);
-                state.enemy.hp -= dmg;
-                state.message = combo_party_message(&quest, dmg);
-                append_blessing_damage_line(&mut state.message, blessing, blessing_bonus);
-                append_camp_damage_line(&mut state.message, camp_bonus, camp_damage);
-                append_run_camp_damage_line(&mut state.message, run_camp_tactic, run_camp_damage);
-                append_bond_damage_line(&mut state.message, bond_bonus, bond_damage);
-                spawn_combo_party_casts(&mut commands, &anims, &lights, &quest);
-                let contact = Contact::of(&state, PlayerAction::Combo);
-                skill_vfx::spawn_ultimate_burst_vfx(
-                    &mut commands,
-                    &vfx_assets,
-                    &lights,
-                    HERO_POS,
-                    ENEMY_POS,
-                    contact.delay,
-                );
-                spawn_combo_impact(&mut commands, &anims, &lights, contact.delay);
-                spawn_damage_text(
-                    &mut commands,
-                    &font,
-                    ENEMY_POS + Vec3::new(118.0, 84.0, 0.0),
-                    dmg,
-                    contact,
-                );
-                start_player_acting(&mut state, PlayerAction::Combo);
-            }
-        }
         4 => {
             // 物品：药水
             if stats.potions == 0 {
@@ -2032,7 +1502,7 @@ fn battle_input(
             } else {
                 stats.potions -= 1;
                 let before = stats.hp;
-                let hex_potion = run.as_ref().map_or(0, |r| r.hex_potion_delta());
+                let hex_potion = run.hex_potion_delta();
                 stats.hp = (stats.hp
                     + (PlayerStats::POTION_HEAL + relic_potion + hex_potion).max(5))
                 .min(stats.max_hp);
@@ -2049,10 +1519,7 @@ fn battle_input(
         }
         _ => {
             // 逃跑(首领战避无可避)
-            if run
-                .as_ref()
-                .is_some_and(|r| matches!(r.current_fight, Some(FightRank::Boss)))
-            {
+            if run.current_fight == Some(FightRank::Boss) {
                 state.message = "此战避无可避——首领拦住了所有退路！".into();
                 return;
             }
@@ -2073,13 +1540,10 @@ fn battle_input(
     }
 }
 
-fn battle_lessons(mut state: ResMut<BattleState>, mut run: Option<ResMut<RunState>>) {
+fn battle_lessons(mut state: ResMut<BattleState>, mut run: ResMut<RunState>) {
     if state.phase != Phase::Menu {
         return;
     }
-    let Some(run) = run.as_mut() else {
-        return;
-    };
     let lesson = if state.tactics.riposte {
         Some((
             BattleLesson::Counter,
@@ -2110,11 +1574,9 @@ fn battle_lessons(mut state: ResMut<BattleState>, mut run: Option<ResMut<RunStat
 
 fn sync_battle_automation_view(
     state: Res<BattleState>,
-    quest: Res<QuestLog>,
-    run: Option<Res<RunState>>,
+    run: Res<RunState>,
     mut view: ResMut<BattleAutomationView>,
 ) {
-    let run_ref = run.as_deref();
     *view = BattleAutomationView {
         menu_open: state.phase == Phase::Menu,
         menu_index: state.menu_index,
@@ -2131,16 +1593,12 @@ fn sync_battle_automation_view(
         exposed: state.tactics.exposed,
         breaks: state.tactics.breaks,
         counters: state.tactics.counters,
-        spell_cost: run_ref
-            .filter(|r| !r.skills.is_empty())
-            .map(|r| {
-                r.skills
-                    .iter()
-                    .map(|id| skill_cost(*id, r))
-                    .min()
-                    .unwrap_or(4)
-            })
-            .unwrap_or_else(|| fallback_spell_cost(&quest, run_ref)),
+        spell_cost: run
+            .skills
+            .iter()
+            .map(|id| skill_cost(*id, &run))
+            .min()
+            .unwrap_or(0),
         momentum: state.momentum,
         poison_stacks: state.statuses.poison.stacks,
         burn_turns: state.statuses.burn.turns,
@@ -2188,418 +1646,6 @@ fn start_player_acting(state: &mut BattleState, action: PlayerAction) {
     }
 }
 
-fn spell_impact_profile(late_spell: bool) -> SpellImpactProfile {
-    if late_spell {
-        SpellImpactProfile {
-            core_size: 350.0,
-            core_duration: AnimationClip::SkillImpact.duration() + 0.32,
-            core_start_scale: 0.62,
-            core_end_scale: 1.34,
-            ring_size: 430.0,
-            ring_duration: 0.58,
-            ring_end_scale: 1.52,
-            flash_radius: 430.0,
-            flash_alpha: 0.68,
-        }
-    } else {
-        SpellImpactProfile {
-            core_size: 290.0,
-            core_duration: AnimationClip::SkillImpact.duration() + 0.22,
-            core_start_scale: 0.70,
-            core_end_scale: 1.18,
-            ring_size: 340.0,
-            ring_duration: 0.46,
-            ring_end_scale: 1.30,
-            flash_radius: 340.0,
-            flash_alpha: 0.54,
-        }
-    }
-}
-
-fn spell_impact_element(chapter: Chapter) -> SpellImpactElement {
-    match chapter {
-        Chapter::VillageOath => SpellImpactElement::Village,
-        Chapter::MoonCave => SpellImpactElement::Moon,
-        Chapter::RiverMedicine => SpellImpactElement::River,
-        Chapter::PlagueRain => SpellImpactElement::Plague,
-        Chapter::CapitalMirror => SpellImpactElement::Mirror,
-        Chapter::SouthernThunder => SpellImpactElement::Thunder,
-        Chapter::FinalDream => SpellImpactElement::Dream,
-    }
-}
-
-fn spell_impact_flavor(element: SpellImpactElement, late_spell: bool) -> &'static str {
-    match (element, late_spell) {
-        (SpellImpactElement::Village, false) => "剑气纵横",
-        (SpellImpactElement::Moon, false) => "月水映剑",
-        (SpellImpactElement::River, false) => "水纹破妖",
-        (SpellImpactElement::Plague, false) => "净瘴剑光",
-        (SpellImpactElement::Mirror, false) => "照影成锋",
-        (SpellImpactElement::Thunder, false) => "雷纹引剑",
-        (SpellImpactElement::Dream, false) => "梦水留痕",
-        (SpellImpactElement::Village, true) => "万剑归心",
-        (SpellImpactElement::Moon, true) => "月影万剑",
-        (SpellImpactElement::River, true) => "江潮剑雨",
-        (SpellImpactElement::Plague, true) => "百剑净瘴",
-        (SpellImpactElement::Mirror, true) => "镜光万刃",
-        (SpellImpactElement::Thunder, true) => "万剑引雷",
-        (SpellImpactElement::Dream, true) => "梦水剑阵",
-    }
-}
-
-fn spell_element_colors(element: SpellImpactElement) -> ([f32; 3], [f32; 3]) {
-    match element {
-        SpellImpactElement::Village => ([1.0, 0.78, 0.32], [1.0, 0.96, 0.66]),
-        SpellImpactElement::Moon => ([0.66, 0.82, 1.0], [0.98, 0.74, 1.0]),
-        SpellImpactElement::River => ([0.34, 0.86, 1.0], [0.78, 1.0, 0.88]),
-        SpellImpactElement::Plague => ([0.58, 0.94, 0.46], [0.94, 1.0, 0.58]),
-        SpellImpactElement::Mirror => ([0.70, 0.68, 1.0], [1.0, 0.88, 1.0]),
-        SpellImpactElement::Thunder => ([0.42, 0.78, 1.0], [1.0, 0.92, 0.40]),
-        SpellImpactElement::Dream => ([0.62, 0.58, 1.0], [0.70, 1.0, 0.98]),
-    }
-}
-
-fn boosted_channel(value: f32, late_spell: bool) -> f32 {
-    if late_spell {
-        (value * 1.12 + 0.05).clamp(0.0, 1.0)
-    } else {
-        value
-    }
-}
-
-fn spell_impact_color(
-    element: SpellImpactElement,
-    late_spell: bool,
-    use_accent: bool,
-    alpha: f32,
-) -> Color {
-    let (base, accent) = spell_element_colors(element);
-    let [r, g, b] = if use_accent { accent } else { base };
-    Color::srgba(
-        boosted_channel(r, late_spell),
-        boosted_channel(g, late_spell),
-        boosted_channel(b, late_spell),
-        alpha,
-    )
-}
-
-fn spell_shard_color(element: SpellImpactElement, late_spell: bool, index: usize) -> Color {
-    spell_impact_color(
-        element,
-        late_spell,
-        index % 2 == 0,
-        if late_spell { 0.84 } else { 0.78 },
-    )
-}
-
-fn spell_impact_shards(late_spell: bool) -> Vec<SpellImpactShard> {
-    let mut shards = vec![
-        SpellImpactShard {
-            offset: Vec2::new(-76.0, 52.0),
-            size: Vec2::new(96.0, 220.0),
-            rotation: -0.62,
-            duration: 0.34,
-            start_scale: 0.36,
-            end_scale: 0.92,
-            spin: 0.40,
-            color: Color::srgba(1.0, 0.92, 0.54, 0.88),
-        },
-        SpellImpactShard {
-            offset: Vec2::new(36.0, 18.0),
-            size: Vec2::new(88.0, 190.0),
-            rotation: 0.78,
-            duration: 0.38,
-            start_scale: 0.34,
-            end_scale: 0.88,
-            spin: -0.52,
-            color: Color::srgba(1.0, 0.72, 0.34, 0.84),
-        },
-        SpellImpactShard {
-            offset: Vec2::new(86.0, 82.0),
-            size: Vec2::new(78.0, 170.0),
-            rotation: -0.18,
-            duration: 0.32,
-            start_scale: 0.30,
-            end_scale: 0.78,
-            spin: 0.34,
-            color: Color::srgba(1.0, 0.96, 0.72, 0.80),
-        },
-    ];
-
-    if late_spell {
-        shards.extend([
-            SpellImpactShard {
-                offset: Vec2::new(-122.0, 4.0),
-                size: Vec2::new(74.0, 178.0),
-                rotation: 1.06,
-                duration: 0.40,
-                start_scale: 0.28,
-                end_scale: 0.86,
-                spin: -0.62,
-                color: Color::srgba(0.78, 0.92, 1.0, 0.78),
-            },
-            SpellImpactShard {
-                offset: Vec2::new(-18.0, 116.0),
-                size: Vec2::new(90.0, 220.0),
-                rotation: -0.04,
-                duration: 0.44,
-                start_scale: 0.32,
-                end_scale: 1.02,
-                spin: 0.52,
-                color: Color::srgba(0.88, 0.96, 1.0, 0.82),
-            },
-            SpellImpactShard {
-                offset: Vec2::new(124.0, 28.0),
-                size: Vec2::new(78.0, 188.0),
-                rotation: -1.08,
-                duration: 0.40,
-                start_scale: 0.28,
-                end_scale: 0.86,
-                spin: 0.70,
-                color: Color::srgba(1.0, 0.86, 0.54, 0.78),
-            },
-            SpellImpactShard {
-                offset: Vec2::new(12.0, -44.0),
-                size: Vec2::new(96.0, 190.0),
-                rotation: 0.36,
-                duration: 0.36,
-                start_scale: 0.30,
-                end_scale: 0.92,
-                spin: -0.48,
-                color: Color::srgba(1.0, 0.78, 0.42, 0.82),
-            },
-        ]);
-    }
-
-    shards
-}
-
-fn themed_spell_impact_shards(
-    late_spell: bool,
-    element: SpellImpactElement,
-) -> Vec<SpellImpactShard> {
-    let mut shards = spell_impact_shards(late_spell);
-    for (index, shard) in shards.iter_mut().enumerate() {
-        shard.color = spell_shard_color(element, late_spell, index);
-    }
-    shards
-}
-
-fn spawn_spell_impact(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-    late_spell: bool,
-    element: SpellImpactElement,
-    delay: f32,
-) {
-    let profile = spell_impact_profile(late_spell);
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(profile.core_size));
-    sprite.color = spell_impact_color(
-        element,
-        late_spell,
-        true,
-        if late_spell { 0.98 } else { 0.94 },
-    );
-
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact).delayed(delay),
-        BattleEffect::new(
-            profile.core_duration,
-            profile.core_start_scale,
-            profile.core_end_scale,
-            -0.55,
-        )
-        .after(delay),
-        Transform::from_xyz(ENEMY_POS.x, ENEMY_POS.y + 4.0, 2.8),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    let mut ring = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(profile.ring_size));
-    ring.color = spell_impact_color(
-        element,
-        late_spell,
-        false,
-        if late_spell { 0.70 } else { 0.58 },
-    );
-    commands.spawn((
-        ring,
-        SpriteAnimation::once(AnimationClip::SkillImpact).delayed(delay),
-        BattleEffect::new(profile.ring_duration, 0.20, profile.ring_end_scale, 0.42).after(delay),
-        Transform::from_xyz(ENEMY_POS.x, ENEMY_POS.y + 2.0, 2.55),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    for shard in themed_spell_impact_shards(late_spell, element) {
-        spawn_spell_impact_shard(commands, anims, shard, delay);
-    }
-
-    let flash = lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(ENEMY_POS.x, ENEMY_POS.y + 4.0, 2.1),
-        profile.flash_radius,
-        spell_impact_color(element, late_spell, false, profile.flash_alpha),
-        AppState::Battle,
-    );
-    commands
-        .entity(flash)
-        .insert(BattleEffect::new(0.40, 0.28, 1.12, 0.0).after(delay));
-}
-
-fn spawn_spell_impact_shard(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    shard: SpellImpactShard,
-    delay: f32,
-) {
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, shard.size);
-    sprite.color = shard.color;
-    let mut transform = Transform::from_xyz(
-        ENEMY_POS.x + shard.offset.x,
-        ENEMY_POS.y + shard.offset.y,
-        3.0,
-    );
-    transform.rotation = Quat::from_rotation_z(shard.rotation);
-
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact).delayed(delay),
-        BattleEffect::new(
-            shard.duration,
-            shard.start_scale,
-            shard.end_scale,
-            shard.spin,
-        )
-        .after(delay),
-        transform,
-        DespawnOnExit(AppState::Battle),
-    ));
-}
-
-fn spell_damage_texts(total: i32, late_spell: bool) -> Vec<SpellDamageText> {
-    let slices = spell_damage_slices(total, late_spell);
-    if slices.is_empty() {
-        return Vec::new();
-    }
-
-    let offsets: &[Vec2] = if late_spell {
-        &[
-            Vec2::new(42.0, 112.0),
-            Vec2::new(118.0, 84.0),
-            Vec2::new(76.0, 44.0),
-            Vec2::new(154.0, 32.0),
-            Vec2::new(18.0, 56.0),
-            Vec2::new(138.0, 122.0),
-            Vec2::new(92.0, 18.0),
-        ]
-    } else {
-        &[
-            Vec2::new(64.0, 96.0),
-            Vec2::new(118.0, 56.0),
-            Vec2::new(42.0, 38.0),
-        ]
-    };
-    let velocities: &[Vec2] = if late_spell {
-        &[
-            Vec2::new(-18.0, 86.0),
-            Vec2::new(16.0, 92.0),
-            Vec2::new(-8.0, 78.0),
-            Vec2::new(22.0, 82.0),
-            Vec2::new(-24.0, 74.0),
-            Vec2::new(12.0, 96.0),
-            Vec2::new(-4.0, 72.0),
-        ]
-    } else {
-        &[
-            Vec2::new(-10.0, 78.0),
-            Vec2::new(14.0, 82.0),
-            Vec2::new(-4.0, 72.0),
-        ]
-    };
-
-    slices
-        .into_iter()
-        .enumerate()
-        .map(|(index, amount)| SpellDamageText {
-            amount,
-            offset: offsets[index],
-            velocity: velocities[index],
-            size: if late_spell { 27.0 } else { 31.0 },
-        })
-        .collect()
-}
-
-fn spell_damage_slices(total: i32, late_spell: bool) -> Vec<i32> {
-    if total <= 0 {
-        return Vec::new();
-    }
-    let weights: &[i32] = if late_spell {
-        &[20, 17, 15, 14, 13, 11, 10]
-    } else {
-        &[38, 34, 28]
-    };
-    let hit_count = weights.len().min(total as usize);
-    let weights = &weights[..hit_count];
-    let weight_sum: i32 = weights.iter().sum();
-    let mut slices: Vec<i32> = weights
-        .iter()
-        .map(|weight| ((total * *weight + weight_sum / 2) / weight_sum).max(1))
-        .collect();
-
-    let mut diff = total - slices.iter().sum::<i32>();
-    let mut index = 0;
-    while diff != 0 {
-        let slot = index % slices.len();
-        if diff > 0 {
-            slices[slot] += 1;
-            diff -= 1;
-        } else if slices[slot] > 1 {
-            slices[slot] -= 1;
-            diff += 1;
-        }
-        index += 1;
-    }
-
-    slices
-}
-
-fn spell_damage_text_color(element: SpellImpactElement, late_spell: bool) -> Color {
-    spell_impact_color(
-        element,
-        late_spell,
-        true,
-        if late_spell { 0.96 } else { 0.90 },
-    )
-}
-
-fn spawn_spell_damage_texts(
-    commands: &mut Commands,
-    font: &GameFont,
-    total: i32,
-    late_spell: bool,
-    element: SpellImpactElement,
-    delay: f32,
-) {
-    let color = spell_damage_text_color(element, late_spell);
-    for text in spell_damage_texts(total, late_spell) {
-        spawn_floating_combat_text(
-            commands,
-            font,
-            FloatText {
-                label: format!("-{}", text.amount),
-                pos: ENEMY_POS + Vec3::new(text.offset.x, text.offset.y, 0.0),
-                color,
-                velocity: text.velocity,
-                size: text.size,
-                delay,
-                pop: DAMAGE_POP,
-            },
-        );
-    }
-}
-
 fn spawn_combo_impact(
     commands: &mut Commands,
     anims: &AnimationAssets,
@@ -2629,80 +1675,6 @@ fn spawn_combo_impact(
     commands
         .entity(flash)
         .insert(BattleEffect::new(0.42, 0.34, 1.18, 0.0).after(delay));
-}
-
-fn spawn_combo_party_casts(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-    quest: &QuestLog,
-) {
-    spawn_companion_cast_rune(
-        commands,
-        anims,
-        lights,
-        HERO_POS + Vec3::new(26.0, 92.0, 0.0),
-        Color::srgba(1.0, 0.78, 0.28, 0.78),
-        126.0,
-    );
-    spawn_companion_cast_rune(
-        commands,
-        anims,
-        lights,
-        LINGER_POS + Vec3::new(2.0, 86.0, 0.0),
-        Color::srgba(0.42, 0.92, 1.0, 0.78),
-        118.0,
-    );
-    spawn_companion_cast_rune(
-        commands,
-        anims,
-        lights,
-        SWORD_SISTER_POS + Vec3::new(8.0, 82.0, 0.0),
-        Color::srgba(1.0, 0.46, 0.32, 0.78),
-        118.0,
-    );
-    if quest.has_companion(Companion::SpiritWitch) {
-        spawn_companion_cast_rune(
-            commands,
-            anims,
-            lights,
-            SPIRIT_WITCH_POS + Vec3::new(2.0, 90.0, 0.0),
-            Color::srgba(0.46, 1.0, 0.58, 0.76),
-            114.0,
-        );
-    }
-}
-
-fn spawn_companion_cast_rune(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-    pos: Vec3,
-    color: Color,
-    size: f32,
-) {
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(size));
-    sprite.color = color;
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact),
-        BattleEffect::new(0.42, 0.30, 0.78, 0.65),
-        Transform::from_xyz(pos.x, pos.y, 2.55),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    let srgba = color.to_srgba();
-    let flash = lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(pos.x, pos.y, 1.9),
-        170.0,
-        Color::srgba(srgba.red, srgba.green, srgba.blue, 0.34),
-        AppState::Battle,
-    );
-    commands
-        .entity(flash)
-        .insert(BattleEffect::new(0.34, 0.26, 0.70, 0.0));
 }
 
 fn spawn_sword_sister_followup(
@@ -2983,11 +1955,10 @@ fn battle_tick(
     mut color_materials: ResMut<Assets<ColorMaterial>>,
     mut state: ResMut<BattleState>,
     mut stats: ResMut<PlayerStats>,
-    mut quest: ResMut<QuestLog>,
     encounter: Option<Res<PendingEncounter>>,
     mut rng: ResMut<Rng>,
     mut next: ResMut<NextState<AppState>>,
-    mut run: Option<ResMut<RunState>>,
+    mut run: ResMut<RunState>,
 ) {
     if state.phase == Phase::Menu {
         return;
@@ -3002,103 +1973,53 @@ fn battle_tick(
     match state.phase {
         Phase::PlayerActing => {
             if state.enemy.hp <= 0 {
-                let exp = state.enemy.exp;
-                let kind = encounter.as_ref().map(|encounter| encounter.kind);
-                let boss = matches!(kind, Some(EncounterKind::Boss(_)));
-
-                // Roguelike run: no experience — gold, relic heals, then the
-                // Reward screen (via Phase::Won) does the rest.
-                if let Some(run) = run.as_mut() {
-                    run.fights_won += 1;
-                    let gold = ((battle_gold_reward(exp, boss) as f32
-                        * run.gold_multiplier()
-                        * run.hex_gold_mul())
-                    .round() as u32)
-                        + run.hex_win_gold();
-                    stats.gold += gold;
-                    state.message = format!("{} 被击败了！拾得 {} 文钱。", state.enemy.name, gold);
-                    let tithe = run.hex_kill_heal();
-                    if tithe > 0 && stats.hp < stats.max_hp {
-                        let healed = tithe.min(stats.max_hp - stats.hp);
-                        stats.hp += healed;
-                        state
-                            .message
-                            .push_str(&format!("\n【血偿纹】饮下妖血,回复 {healed} 点气血。"));
-                    }
-                    let burn = run.hex_battle_end_hp_loss();
-                    if burn > 0 {
-                        stats.hp = (stats.hp - burn).max(1);
-                        state
-                            .message
-                            .push_str(&format!("\n【燃魂纹】魂火灼身,失去 {burn} 点气血。"));
-                    }
-                    let heal = run.on_kill_heal();
-                    if heal > 0 && stats.hp < stats.max_hp {
-                        let healed = heal.min(stats.max_hp - stats.hp);
-                        stats.hp += healed;
-                        state
-                            .message
-                            .push_str(&format!("\n【嗜血珠】吸纳妖气，回复 {healed} 点气血。"));
-                    }
-                    let mana = run.on_kill_mana();
-                    if mana > 0 && stats.mp < stats.max_mp {
-                        let restored = mana.min(stats.max_mp - stats.mp);
-                        stats.mp += restored;
-                        state
-                            .message
-                            .push_str(&format!("\n【引魂灯】灯芯一亮，回复 {restored} 点灵力。"));
-                    }
-                    state.phase = Phase::Won;
-                    state.timer = 1.2;
-                    return;
-                }
-
-                let gold = battle_gold_reward(exp, boss);
-                let levels = stats.gain_exp(exp);
+                let boss = matches!(
+                    encounter.as_ref().map(|encounter| encounter.kind),
+                    Some(EncounterKind::Boss(_))
+                );
+                // Gold and relic heals here; the Reward screen (via Phase::Won)
+                // does the rest.
+                run.fights_won += 1;
+                let gold = ((battle_gold_reward(state.enemy.gold, boss) as f32
+                    * run.gold_multiplier()
+                    * run.hex_gold_mul())
+                .round() as u32)
+                    + run.hex_win_gold();
                 stats.gold += gold;
-                state.message = if levels > 0 {
-                    format!(
-                        "{} 被击败了！获得 {} 点经验、{} 文钱。\n境界提升至 Lv.{}！",
-                        state.enemy.name, exp, gold, stats.level
-                    )
-                } else {
-                    format!(
-                        "{} 被击败了！获得 {} 点经验、{} 文钱。",
-                        state.enemy.name, exp, gold
-                    )
-                };
-                let progress = match kind {
-                    Some(EncounterKind::Boss(boss)) => quest.record_boss_victory(boss),
-                    _ => quest.record_victory(),
-                };
-                let main_progressed = progress.is_some();
-                if let Some(progress) = progress {
-                    state.message.push('\n');
-                    state.message.push_str(&progress);
+                state.message = format!("{} 被击败了！拾得 {} 文钱。", state.enemy.name, gold);
+                let tithe = run.hex_kill_heal();
+                if tithe > 0 && stats.hp < stats.max_hp {
+                    let healed = tithe.min(stats.max_hp - stats.hp);
+                    stats.hp += healed;
+                    state
+                        .message
+                        .push_str(&format!("\n【血偿纹】饮下妖血,回复 {healed} 点气血。"));
                 }
-                if main_progressed
-                    && let Some(EncounterKind::Boss(boss)) = kind
-                    && let Some(breakthrough) = apply_legacy_boss_breakthrough(boss, &mut stats)
-                {
-                    state.message.push('\n');
-                    state.message.push_str(&breakthrough);
+                let burn = run.hex_battle_end_hp_loss();
+                if burn > 0 {
+                    stats.hp = (stats.hp - burn).max(1);
+                    state
+                        .message
+                        .push_str(&format!("\n【燃魂纹】魂火灼身,失去 {burn} 点气血。"));
                 }
-                if !matches!(kind, Some(EncounterKind::Boss(_))) {
-                    if let Some(side_progress) = quest.record_side_victory() {
-                        state.message.push('\n');
-                        state.message.push_str(&side_progress);
-                    }
+                let heal = run.on_kill_heal();
+                if heal > 0 && stats.hp < stats.max_hp {
+                    let healed = heal.min(stats.max_hp - stats.hp);
+                    stats.hp += healed;
+                    state
+                        .message
+                        .push_str(&format!("\n【嗜血珠】吸纳妖气，回复 {healed} 点气血。"));
                 }
-                if main_progressed {
-                    if let Some(chapter_card) = quest.take_chapter_card() {
-                        for line in chapter_card {
-                            state.message.push('\n');
-                            state.message.push_str(&line);
-                        }
-                    }
+                let mana = run.on_kill_mana();
+                if mana > 0 && stats.mp < stats.max_mp {
+                    let restored = mana.min(stats.max_mp - stats.mp);
+                    stats.mp += restored;
+                    state
+                        .message
+                        .push_str(&format!("\n【引魂灯】灯芯一亮，回复 {restored} 点灵力。"));
                 }
                 state.phase = Phase::Won;
-                state.timer = 1.6;
+                state.timer = 1.2;
             } else {
                 // Boss 半血:先声夺人的变身回合(不出手),再入真身机制。
                 if let EncounterKind::Boss(boss) = state.encounter_kind
@@ -3107,7 +2028,7 @@ fn battle_tick(
                 {
                     state.boss_phase2 = true;
                     // 终章水影读你这一世的道心与情缘,决定用哪种方式压垮你。
-                    state.eclipse_heart = run.as_ref().is_some_and(|r| r.qingyuan > r.daoxin);
+                    state.eclipse_heart = run.qingyuan > run.daoxin;
                     let heart = state.eclipse_heart;
                     state.message = boss_phase2_transform(boss, &mut state.enemy, heart);
                     state.enemy_turns += 1;
@@ -3123,18 +2044,14 @@ fn battle_tick(
                     state.player_action = None;
                     return;
                 }
-                let relic_guard = run.as_ref().map_or(0, |r| r.incoming_reduction());
-                let strong_guard = run.as_ref().map_or(0, |r| r.strong_hit_guard());
-                let guard_keep = run.as_ref().map_or(35, |r| r.guard_keep_pct());
-                let enemy_first = run.as_ref().map_or(0, |r| r.hex_enemy_first_hit_bonus());
                 let turn = begin_enemy_turn(
                     &mut state,
                     &mut stats,
                     &mut rng,
-                    relic_guard,
-                    strong_guard,
-                    guard_keep,
-                    enemy_first,
+                    run.incoming_reduction(),
+                    run.strong_hit_guard(),
+                    run.guard_keep_pct(),
+                    run.hex_enemy_first_hit_bonus(),
                 );
                 spawn_enemy_turn_result_vfx(
                     &mut commands,
@@ -3157,42 +2074,33 @@ fn battle_tick(
             }
             if stats.hp <= 0 {
                 // 檀木符:一次原地复活。
-                if let Some(run) = run.as_mut() {
-                    if run.try_revive() {
-                        stats.hp = stats.max_hp / 2;
-                        state.message =
-                            "【檀木符】符纸燃尽,一缕暖意把你从鬼门关拽了回来!\n你的回合，请选择行动。"
-                                .into();
-                        state.phase = Phase::Menu;
-                        state.player_action = None;
-                        return;
-                    }
+                if run.try_revive() {
+                    stats.hp = stats.max_hp / 2;
+                    state.message =
+                        "【檀木符】符纸燃尽,一缕暖意把你从鬼门关拽了回来!\n你的回合，请选择行动。"
+                            .into();
+                    state.phase = Phase::Menu;
+                    state.player_action = None;
+                    return;
                 }
                 stats.hp = 0;
-                state.message = if run.is_some() {
-                    "李逍遥 力竭倒地……此世轮回，到此为止。".into()
-                } else {
-                    "李逍遥 力竭倒地……\n（灵气护体，气血已被恢复）".into()
-                };
+                state.message = "李逍遥 力竭倒地……此世轮回，到此为止。".into();
                 state.phase = Phase::Lost;
                 state.timer = 1.6;
             } else {
-                if let Some(run) = run.as_ref() {
-                    let regen = run.bond_regen() + run.hex_enemy_turn_regen();
-                    if regen > 0 && stats.hp > 0 && stats.hp < stats.max_hp {
-                        let healed = regen.min(stats.max_hp - stats.hp);
-                        stats.hp += healed;
-                        spawn_heal_text(
-                            &mut commands,
-                            &font,
-                            HERO_POS + Vec3::new(-24.0, 96.0, 0.0),
-                            healed,
-                        );
-                    }
+                let regen = run.bond_regen() + run.hex_enemy_turn_regen();
+                if regen > 0 && stats.hp > 0 && stats.hp < stats.max_hp {
+                    let healed = regen.min(stats.max_hp - stats.hp);
+                    stats.hp += healed;
+                    spawn_heal_text(
+                        &mut commands,
+                        &font,
+                        HERO_POS + Vec3::new(-24.0, 96.0, 0.0),
+                        healed,
+                    );
                 }
-                let run_ref = run.as_deref();
-                let heal = companion_support(&quest, run_ref, state.bond_bonus, &mut stats);
-                let restored = spirit_witch_support(&quest, run_ref, &mut stats);
+                let heal = companion_support(&run, &mut stats);
+                let restored = spirit_witch_support(&run, &mut stats);
                 state.message.push('\n');
                 state
                     .message
@@ -3221,33 +2129,20 @@ fn battle_tick(
         }
         Phase::Won => {
             commands.remove_resource::<PendingEncounter>();
-            if run.is_some() {
-                next.set(AppState::Reward);
-            } else {
-                next.set(AppState::Explore);
-            }
+            next.set(AppState::Reward);
         }
         Phase::Fled => {
             commands.remove_resource::<PendingEncounter>();
-            if let Some(run) = run.as_mut() {
-                run.current_fight = None;
-                commands.remove_resource::<RunBattleMods>();
-                next.set(AppState::RunScene);
-            } else {
-                next.set(AppState::Explore);
-            }
+            run.current_fight = None;
+            commands.remove_resource::<RunBattleMods>();
+            next.set(AppState::RunScene);
         }
         Phase::Lost => {
             commands.remove_resource::<PendingEncounter>();
-            if let Some(run) = run.as_mut() {
-                run.outcome = Some(RunOutcome::Defeat);
-                run.current_fight = None;
-                commands.remove_resource::<RunBattleMods>();
-                next.set(AppState::Ending);
-            } else {
-                stats.full_restore();
-                next.set(AppState::Explore);
-            }
+            run.outcome = Some(RunOutcome::Defeat);
+            run.current_fight = None;
+            commands.remove_resource::<RunBattleMods>();
+            next.set(AppState::Ending);
         }
         Phase::Menu => {}
     }
@@ -3334,50 +2229,22 @@ fn spawn_enemy_turn_result_vfx(
     }
 }
 
-fn companion_support(
-    quest: &QuestLog,
-    run: Option<&RunState>,
-    bond_bonus: Option<BondBonus>,
-    stats: &mut PlayerStats,
-) -> Option<i32> {
-    if !battle_companion_visible(quest, run, Companion::Linger) || stats.hp >= stats.max_hp {
+fn companion_support(run: &RunState, stats: &mut PlayerStats) -> Option<i32> {
+    if !run.party_companions().contains(&Companion::Linger) || stats.hp >= stats.max_hp {
         return None;
     }
 
-    let bond_heal = if matches!(bond_bonus, Some(BondBonus::Tender)) {
-        2
-    } else {
-        0
-    };
-    let run_bond = run.map_or(0, |run| run.qingyuan.max(0) / 3);
-    let heal = (4
-        + stats.level as i32
-        + quest.bond_level() as i32 * 2
-        + quest.bond_tender_level() as i32
-        + run_bond
-        + bond_heal)
-        .min(stats.max_hp - stats.hp);
+    let heal = (5 + run.qingyuan.max(0) / 3).min(stats.max_hp - stats.hp);
     stats.hp += heal;
     Some(heal)
 }
 
-fn spirit_witch_support(
-    quest: &QuestLog,
-    run: Option<&RunState>,
-    stats: &mut PlayerStats,
-) -> Option<i32> {
-    if !battle_companion_visible(quest, run, Companion::SpiritWitch) || stats.mp >= stats.max_mp {
+fn spirit_witch_support(run: &RunState, stats: &mut PlayerStats) -> Option<i32> {
+    if !run.party_companions().contains(&Companion::SpiritWitch) || stats.mp >= stats.max_mp {
         return None;
     }
 
-    let restore = (2
-        + stats.level as i32 / 3
-        + if battle_has_late_spell(quest, run) {
-            2
-        } else {
-            0
-        })
-    .min(stats.max_mp - stats.mp);
+    let restore = 4.min(stats.max_mp - stats.mp);
     stats.mp += restore;
     Some(restore)
 }
@@ -3397,93 +2264,8 @@ fn party_support_message(heal: Option<i32>, restored: Option<i32>) -> String {
     }
 }
 
-fn battle_gold_reward(exp: u32, boss: bool) -> u32 {
-    exp / 2 + if boss { 40 } else { 6 }
-}
-
-fn apply_legacy_boss_breakthrough(boss: BossKind, stats: &mut PlayerStats) -> Option<String> {
-    let (name, hp, mp, atk, def) = match boss {
-        BossKind::MountainFiend => ("余杭赤火", 16, 6, 4, 2),
-        BossKind::MoonWraith => ("水月灵誓", 18, 8, 4, 2),
-        BossKind::RiverDemon => ("苏州河灯", 20, 8, 5, 2),
-        BossKind::MiasmaRoot => ("白河清瘴", 22, 9, 5, 3),
-        BossKind::MirrorMinister => ("京华破镜", 24, 9, 6, 3),
-        BossKind::ThunderQilin => ("南疆雷誓", 26, 10, 6, 4),
-        BossKind::DreamEclipse => {
-            return Some(
-                "【章末突破】心渊照影：终局不再增长数值，所有章印转为结局回响。".to_string(),
-            );
-        }
-    };
-
-    stats.max_hp += hp;
-    stats.hp = (stats.hp + hp).min(stats.max_hp);
-    stats.max_mp += mp;
-    stats.mp = (stats.mp + mp).min(stats.max_mp);
-    stats.atk += atk;
-    stats.def += def;
-
-    Some(format!(
-        "【章末突破】{name}：气血+{hp} 灵力+{mp} 攻+{atk} 防+{def}。"
-    ))
-}
-
-fn combo_unlocked(quest: &QuestLog) -> bool {
-    quest.has_companion(Companion::Linger)
-        && quest.has_companion(Companion::SwordSister)
-        && quest.bond_level() > 0
-}
-
-fn combo_damage(
-    quest: &QuestLog,
-    stats: &PlayerStats,
-    enemy: &EnemyInstance,
-    rng: &mut Rng,
-) -> i32 {
-    (stats.atk * 3
-        + quest.bond_level() as i32 * 5
-        + quest.bond_courage_level() as i32 * 3
-        + spirit_witch_combo_bonus(quest)
-        + rng.range(4, 12)
-        - enemy.def)
-        .max(6)
-}
-
-fn spirit_witch_combo_bonus(quest: &QuestLog) -> i32 {
-    if quest.has_companion(Companion::SpiritWitch) {
-        6 + if quest.has_late_spell() { 3 } else { 0 }
-    } else {
-        0
-    }
-}
-
-fn combo_party_message(quest: &QuestLog, damage: i32) -> String {
-    if quest.has_companion(Companion::SpiritWitch) {
-        format!(
-            "李逍遥、赵灵儿、林月衡、南瑶 四人定阵，剑光、灵息与雷鼓旧律齐落，造成 {damage} 点伤害！"
-        )
-    } else {
-        format!("李逍遥、赵灵儿、林月衡 心念相合，剑光与灵息齐落，造成 {damage} 点伤害！")
-    }
-}
-
-fn blessing_damage_bonus(blessing: Option<ShrineBlessing>, action: PlayerAction) -> i32 {
-    match (blessing, action) {
-        (Some(ShrineBlessing::Sword), PlayerAction::Attack) => 4,
-        (Some(ShrineBlessing::Sword), PlayerAction::Spell | PlayerAction::Combo) => 3,
-        (Some(ShrineBlessing::Spirit), PlayerAction::Spell | PlayerAction::Combo) => 6,
-        _ => 0,
-    }
-}
-
-fn camp_damage_bonus(bonus: Option<CampBonus>, action: PlayerAction) -> i32 {
-    match (bonus, action) {
-        (Some(CampBonus::Warmth), PlayerAction::Attack | PlayerAction::Spell) => 1,
-        (Some(CampBonus::Warmth), PlayerAction::Combo) => 2,
-        (Some(CampBonus::Focus), PlayerAction::Attack | PlayerAction::Spell) => 2,
-        (Some(CampBonus::Focus), PlayerAction::Combo) => 3,
-        _ => 0,
-    }
+fn battle_gold_reward(enemy_gold: u32, boss: bool) -> u32 {
+    enemy_gold + if boss { 40 } else { 6 }
 }
 
 fn run_camp_damage_bonus(tactic: Option<RunCampTactic>, action: PlayerAction) -> i32 {
@@ -3541,39 +2323,6 @@ fn run_camp_guard_mp_bonus(tactic: Option<RunCampTactic>) -> i32 {
     }
 }
 
-fn bond_damage_bonus(bonus: Option<BondBonus>, action: PlayerAction) -> i32 {
-    match (bonus, action) {
-        (Some(BondBonus::Courage), PlayerAction::Attack) => 2,
-        (Some(BondBonus::Courage), PlayerAction::Spell) => 1,
-        (Some(BondBonus::Courage), PlayerAction::Combo) => 4,
-        (Some(BondBonus::Tender), PlayerAction::Spell | PlayerAction::Combo) => 2,
-        _ => 0,
-    }
-}
-
-fn append_blessing_damage_line(message: &mut String, blessing: Option<ShrineBlessing>, bonus: i32) {
-    if bonus <= 0 {
-        return;
-    }
-
-    if let Some(blessing) = blessing {
-        message.push_str(&format!(
-            "\n【祝福】{}追加 {bonus} 点威力。",
-            blessing.name()
-        ));
-    }
-}
-
-fn append_camp_damage_line(message: &mut String, bonus: Option<CampBonus>, damage: i32) {
-    if damage <= 0 {
-        return;
-    }
-
-    if let Some(bonus) = bonus {
-        message.push_str(&format!("\n【营地】{}追加 {damage} 点威力。", bonus.name()));
-    }
-}
-
 fn append_run_camp_damage_line(message: &mut String, tactic: Option<RunCampTactic>, damage: i32) {
     if damage <= 0 {
         return;
@@ -3587,36 +2336,17 @@ fn append_run_camp_damage_line(message: &mut String, tactic: Option<RunCampTacti
     }
 }
 
-fn append_bond_damage_line(message: &mut String, bonus: Option<BondBonus>, damage: i32) {
-    if damage <= 0 {
-        return;
-    }
-
-    if let Some(bonus) = bonus {
-        message.push_str(&format!("\n【羁绊】{}追加 {damage} 点威力。", bonus.name()));
-    }
-}
-
 fn sword_sister_followup(
-    quest: &QuestLog,
-    run: Option<&RunState>,
+    run: &RunState,
     stats: &PlayerStats,
     enemy: &mut EnemyInstance,
     rng: &mut Rng,
 ) -> Option<i32> {
-    if !battle_companion_visible(quest, run, Companion::SwordSister) || enemy.hp <= 0 {
+    if !run.party_companions().contains(&Companion::SwordSister) || enemy.hp <= 0 {
         return None;
     }
 
-    let run_edge = run.map_or(0, |run| run.daoxin.max(0) / 4);
-    let dmg = (stats.atk / 2
-        + stats.level as i32
-        + quest.bond_level() as i32
-        + quest.bond_courage_level() as i32
-        + run_edge
-        + rng.range(0, 4)
-        - enemy.def / 2)
-        .max(2);
+    let dmg = (stats.atk / 2 + 1 + run.daoxin.max(0) / 4 + rng.range(0, 4) - enemy.def / 2).max(2);
     enemy.hp -= dmg;
     Some(dmg)
 }
@@ -3852,23 +2582,9 @@ fn begin_enemy_turn(
         let raw = ((state.enemy.atk as f32 * mult) as i32 + first_bonus - stats.def
             + rng.range(-2, 4))
         .max(1);
-        let blocked = blessing_guard_block(state.blessing, raw);
-        let camp_blocked = camp_guard_block(state.camp_bonus, raw - blocked);
-        let run_camp_blocked =
-            run_camp_guard_block(state.run_camp_tactic, raw - blocked - camp_blocked);
-        let bond_blocked = bond_guard_block(
-            state.bond_bonus,
-            raw - blocked - camp_blocked - run_camp_blocked,
-        );
+        let camp_blocked = run_camp_guard_block(state.run_camp_tactic, raw);
         let strong_cut = if strong { strong_guard } else { 0 };
-        let mut dmg = (raw
-            - blocked
-            - camp_blocked
-            - run_camp_blocked
-            - bond_blocked
-            - relic_guard
-            - strong_cut)
-            .max(0);
+        let mut dmg = (raw - camp_blocked - relic_guard - strong_cut).max(0);
         let mut guard_note = String::new();
         if guarding {
             let absorbed = dmg - dmg * guard_keep / 100;
@@ -3902,10 +2618,7 @@ fn begin_enemy_turn(
                 state.enemy.name
             ),
         };
-        append_blessing_guard_line(&mut state.message, blocked);
-        append_camp_guard_line(&mut state.message, state.camp_bonus, camp_blocked);
-        append_run_camp_guard_line(&mut state.message, state.run_camp_tactic, run_camp_blocked);
-        append_bond_guard_line(&mut state.message, state.bond_bonus, bond_blocked);
+        append_run_camp_guard_line(&mut state.message, state.run_camp_tactic, camp_blocked);
         append_relic_guard_line(&mut state.message, relic_guard);
         state.message.push_str(&guard_note);
         (dmg, strong)
@@ -4089,22 +2802,8 @@ fn begin_boss_special_turn(
     }
 
     let (raw, message, mp_drain, enemy_heal) = boss_special_attack(boss, state, stats, rng);
-    let blocked = blessing_guard_block(state.blessing, raw);
-    let camp_blocked = camp_guard_block(state.camp_bonus, raw - blocked);
-    let run_camp_blocked =
-        run_camp_guard_block(state.run_camp_tactic, raw - blocked - camp_blocked);
-    let bond_blocked = bond_guard_block(
-        state.bond_bonus,
-        raw - blocked - camp_blocked - run_camp_blocked,
-    );
-    let mut dmg = (raw
-        - blocked
-        - camp_blocked
-        - run_camp_blocked
-        - bond_blocked
-        - relic_guard
-        - strong_guard)
-        .max(0);
+    let camp_blocked = run_camp_guard_block(state.run_camp_tactic, raw);
+    let mut dmg = (raw - camp_blocked - relic_guard - strong_guard).max(0);
     let mut guard_note = String::new();
     if guarding {
         let absorbed = dmg - dmg * guard_keep / 100;
@@ -4126,10 +2825,7 @@ fn begin_boss_special_turn(
 
     state.message = format!("{message}造成 {dmg} 点伤害！{shield_note}");
     append_relic_guard_line(&mut state.message, relic_guard + strong_guard);
-    append_blessing_guard_line(&mut state.message, blocked);
-    append_camp_guard_line(&mut state.message, state.camp_bonus, camp_blocked);
-    append_run_camp_guard_line(&mut state.message, state.run_camp_tactic, run_camp_blocked);
-    append_bond_guard_line(&mut state.message, state.bond_bonus, bond_blocked);
+    append_run_camp_guard_line(&mut state.message, state.run_camp_tactic, camp_blocked);
     state.message.push_str(&guard_note);
     if mp_drain > 0 {
         state
@@ -4281,23 +2977,6 @@ fn boss_special_attack(
     }
 }
 
-fn blessing_guard_block(blessing: Option<ShrineBlessing>, raw_damage: i32) -> i32 {
-    if blessing != Some(ShrineBlessing::Guard) {
-        return 0;
-    }
-
-    5.min(raw_damage.saturating_sub(1))
-}
-
-fn camp_guard_block(bonus: Option<CampBonus>, remaining_damage: i32) -> i32 {
-    let block = match bonus {
-        Some(CampBonus::Warmth) => 1,
-        Some(CampBonus::Vigil) => 3,
-        Some(CampBonus::Focus) | None => 0,
-    };
-    block.min(remaining_damage.saturating_sub(1))
-}
-
 fn run_camp_guard_block(tactic: Option<RunCampTactic>, remaining_damage: i32) -> i32 {
     let block = match tactic {
         Some(RunCampTactic::Breath) => 1,
@@ -4306,34 +2985,6 @@ fn run_camp_guard_block(tactic: Option<RunCampTactic>, remaining_damage: i32) ->
         Some(RunCampTactic::SpiritFocus) | None => 0,
     };
     block.min(remaining_damage.saturating_sub(1))
-}
-
-fn bond_guard_block(bonus: Option<BondBonus>, remaining_damage: i32) -> i32 {
-    let block = match bonus {
-        Some(BondBonus::Tender) => 2,
-        Some(BondBonus::Courage) => 1,
-        None => 0,
-    };
-    block.min(remaining_damage.saturating_sub(1))
-}
-
-fn append_blessing_guard_line(message: &mut String, blocked: i32) {
-    if blocked > 0 {
-        message.push_str(&format!("\n【祝福】护身香火挡下 {blocked} 点伤害。"));
-    }
-}
-
-fn append_camp_guard_line(message: &mut String, bonus: Option<CampBonus>, blocked: i32) {
-    if blocked <= 0 {
-        return;
-    }
-
-    if let Some(bonus) = bonus {
-        message.push_str(&format!(
-            "\n【营地】{}挡下 {blocked} 点伤害。",
-            bonus.name()
-        ));
-    }
 }
 
 fn append_run_camp_guard_line(message: &mut String, tactic: Option<RunCampTactic>, blocked: i32) {
@@ -4354,19 +3005,6 @@ fn append_relic_guard_line(message: &mut String, blocked: i32) {
         return;
     }
     message.push_str(&format!("\n【龟灵甲】护住要害，减免 {blocked} 点伤害。"));
-}
-
-fn append_bond_guard_line(message: &mut String, bonus: Option<BondBonus>, blocked: i32) {
-    if blocked <= 0 {
-        return;
-    }
-
-    if let Some(bonus) = bonus {
-        message.push_str(&format!(
-            "\n【羁绊】{}挡下 {blocked} 点伤害。",
-            bonus.name()
-        ));
-    }
 }
 
 fn update_tactical_feedback(
@@ -5320,34 +3958,6 @@ fn sync_status_vfx_state(state: Res<BattleState>, mut vfx: ResMut<StatusVfxState
     };
 }
 
-fn battle_blessing_summary(blessing: Option<ShrineBlessing>) -> &'static str {
-    match blessing {
-        Some(ShrineBlessing::Guard) => "祝福 护身",
-        Some(ShrineBlessing::Sword) => "祝福 剑心",
-        Some(ShrineBlessing::Spirit) => "祝福 灵息",
-        None => "祝福 无",
-    }
-}
-
-fn battle_camp_summary(bonus: Option<CampBonus>, tactic: Option<RunCampTactic>) -> String {
-    match (bonus, tactic) {
-        (Some(bonus), Some(tactic)) => format!("营地 {} / 营策 {}", bonus.name(), tactic.name()),
-        (_, Some(tactic)) => format!("营策 {}", tactic.name()),
-        (Some(CampBonus::Warmth), None) => "营地 余温".to_string(),
-        (Some(CampBonus::Focus), None) => "营地 静心".to_string(),
-        (Some(CampBonus::Vigil), None) => "营地 守夜".to_string(),
-        (None, None) => "营地 无".to_string(),
-    }
-}
-
-fn battle_bond_summary(bonus: Option<BondBonus>) -> &'static str {
-    match bonus {
-        Some(BondBonus::Courage) => "护念 勇心",
-        Some(BondBonus::Tender) => "护念 柔心",
-        None => "护念 无",
-    }
-}
-
 // ---------------------------------------------------------------------------
 // 二十式仙术秘卷:逐招结算与独立特效
 // ---------------------------------------------------------------------------
@@ -5539,9 +4149,6 @@ fn cast_skill(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::quest::{
-        BondResponse, MansionMirrorNode, MoonCrystal, PlagueWard, QuestRole, RiverLantern,
-    };
     use crate::game::roguelike::RunChapterVow;
     use crate::game::roguelike::graph::NodeKind;
 
@@ -5553,7 +4160,7 @@ mod tests {
                 max_hp: 100,
                 atk: 8,
                 def: 2,
-                exp: 0,
+                gold: 0,
             },
             encounter_kind,
             phase: Phase::PlayerActing,
@@ -5581,10 +4188,7 @@ mod tests {
             player_shield: 0,
             statuses: EnemyStatuses::default(),
             message: String::new(),
-            blessing: None,
-            camp_bonus: None,
             run_camp_tactic: None,
-            bond_bonus: None,
         }
     }
 
@@ -5692,8 +4296,8 @@ mod tests {
         assert_eq!(state.phase_duration, action_duration(PlayerAction::Spell));
     }
 
-    #[test]
-    fn run_party_companions_are_visible_in_run_battles() {
+    /// A run past the first meeting, so Linger travels along.
+    fn run_with_linger() -> RunState {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
         crate::game::roguelike::event::settle_story(
@@ -5704,82 +4308,107 @@ mod tests {
             &mut run,
             &mut rng,
         );
-        run.stage = 3;
-        let quest = QuestLog::default();
-        assert!(battle_companion_visible(
-            &quest,
-            Some(&run),
-            Companion::Linger
-        ));
-        assert!(!battle_companion_visible(
-            &quest,
-            Some(&run),
-            Companion::SwordSister
-        ));
-
-        run.chapter = 5;
-        run.stage = 0;
-        assert!(battle_companion_visible(
-            &quest,
-            Some(&run),
-            Companion::SpiritWitch
-        ));
-        assert_eq!(
-            battle_party_summary(&quest, Some(&run)),
-            run.party_summary()
-        );
-        assert_eq!(battle_spell_name(&quest, Some(&run)), "万剑诀");
-        assert_eq!(battle_spell_cost(&quest, Some(&run)), 9);
-        assert_eq!(battle_spell_power_multiplier(&quest, Some(&run)), 3);
+        run.qingyuan = 0;
+        run.daoxin = 0;
+        run
     }
 
-    #[test]
-    fn run_party_companions_drive_support_and_followups() {
-        let mut rng = Rng::default();
-        let quest = QuestLog::default();
-        let mut run = RunState::new(&mut rng);
-        crate::game::roguelike::event::settle_story(
-            0,
-            0,
-            1,
-            &mut PlayerStats::default(),
-            &mut run,
-            &mut rng,
-        );
-        run.stage = 3;
-        run.qingyuan = 3;
-
-        let mut stats = PlayerStats::default();
-        stats.hp = stats.max_hp - 20;
-        assert_eq!(
-            companion_support(&quest, Some(&run), None, &mut stats),
-            Some(6)
-        );
-
-        run.chapter = 3;
-        run.stage = 1;
-        run.daoxin = 4;
-        let mut enemy = EnemyInstance {
+    fn trial_enemy() -> EnemyInstance {
+        EnemyInstance {
             name: "试炼妖".into(),
             hp: 40,
             max_hp: 40,
             atk: 1,
             def: 4,
-            exp: 0,
-        };
-        let before = enemy.hp;
-        let dmg = sword_sister_followup(&quest, Some(&run), &stats, &mut enemy, &mut rng)
-            .expect("run sword sister should follow up");
-        assert!(dmg >= 2);
-        assert_eq!(enemy.hp, before - dmg);
+            gold: 0,
+        }
+    }
+
+    #[test]
+    fn linger_heals_only_after_joining_the_party() {
+        let mut stats = PlayerStats::default();
+        stats.hp = stats.max_hp - 10;
+        let alone = RunState::new(&mut Rng::default());
+        assert_eq!(companion_support(&alone, &mut stats), None);
+
+        let joined = run_with_linger();
+        assert_eq!(companion_support(&joined, &mut stats), Some(5));
+        assert_eq!(stats.hp, stats.max_hp - 5);
+    }
+
+    #[test]
+    fn linger_heals_more_with_affection_and_never_past_full_health() {
+        let mut stats = PlayerStats::default();
+        stats.hp = stats.max_hp - 20;
+        let mut run = run_with_linger();
+        run.qingyuan = 6;
+        assert_eq!(companion_support(&run, &mut stats), Some(7));
+
+        stats.hp = stats.max_hp - 3;
+        assert_eq!(companion_support(&run, &mut stats), Some(3));
+        assert_eq!(companion_support(&run, &mut stats), None);
+    }
+
+    #[test]
+    fn spirit_witch_restores_mana_from_the_southern_chapter_on() {
+        let mut stats = PlayerStats::default();
+        stats.mp = stats.max_mp - 6;
+        let mut run = run_with_linger();
+        assert_eq!(spirit_witch_support(&run, &mut stats), None);
 
         run.chapter = 5;
-        run.stage = 0;
-        stats.mp = stats.max_mp - 8;
+        assert_eq!(spirit_witch_support(&run, &mut stats), Some(4));
+        assert_eq!(spirit_witch_support(&run, &mut stats), Some(2));
+        assert_eq!(spirit_witch_support(&run, &mut stats), None);
+    }
+
+    #[test]
+    fn support_message_names_who_helped() {
+        let both = party_support_message(Some(5), Some(4));
+        assert!(both.contains("赵灵儿") && both.contains("恢复 5 点气血"));
+        assert!(both.contains("南瑶 叩响袖中铜铃，回稳 4 点灵力"));
+        let witch = party_support_message(None, Some(2));
+        assert!(!witch.contains("赵灵儿"));
+        assert!(witch.contains("南瑶 叩响袖中铜铃，回稳 2 点灵力"));
+        assert_eq!(party_support_message(None, None), "你的回合，请选择行动。");
+    }
+
+    #[test]
+    fn sword_sister_follows_up_only_after_joining_and_only_on_the_living() {
+        let stats = PlayerStats::default();
+        let mut rng = Rng::default();
+        let mut run = run_with_linger();
+        let mut enemy = trial_enemy();
         assert_eq!(
-            spirit_witch_support(&quest, Some(&run), &mut stats),
-            Some(4)
+            sword_sister_followup(&run, &stats, &mut enemy, &mut rng),
+            None
         );
+        assert_eq!(enemy.hp, 40);
+
+        run.chapter = 3;
+        let dmg = sword_sister_followup(&run, &stats, &mut enemy, &mut rng)
+            .expect("joined sword sister should follow up");
+        assert!(dmg >= 2);
+        assert_eq!(enemy.hp, 40 - dmg);
+
+        enemy.hp = 0;
+        assert_eq!(
+            sword_sister_followup(&run, &stats, &mut enemy, &mut rng),
+            None
+        );
+    }
+
+    #[test]
+    fn sword_sister_followup_scales_with_resolve() {
+        let stats = PlayerStats::default();
+        let mut run = run_with_linger();
+        run.chapter = 3;
+        let base =
+            sword_sister_followup(&run, &stats, &mut trial_enemy(), &mut Rng::default()).unwrap();
+        run.daoxin = 8;
+        let resolved =
+            sword_sister_followup(&run, &stats, &mut trial_enemy(), &mut Rng::default()).unwrap();
+        assert_eq!(resolved, base + 2);
     }
 
     #[test]
@@ -5793,7 +4422,7 @@ mod tests {
             max_hp: 100,
             atk: 30,
             def: 6,
-            exp: 0,
+            gold: 0,
         };
         let mut message = "一只赤鬼山妖拦住了去路！".to_string();
 
@@ -5816,7 +4445,7 @@ mod tests {
             max_hp: 100,
             atk: 30,
             def: 7,
-            exp: 0,
+            gold: 0,
         };
         let mut boss_message = String::new();
         apply_run_chapter_vow_to_boss(
@@ -5835,7 +4464,7 @@ mod tests {
             max_hp: 100,
             atk: 30,
             def: 4,
-            exp: 0,
+            gold: 0,
         };
         apply_run_chapter_vow_to_boss(&run, EncounterKind::Random, &mut random, &mut boss_message);
         assert_eq!(random.max_hp, 100);
@@ -5866,7 +4495,7 @@ mod tests {
             max_hp: 100,
             atk: 50,
             def: 6,
-            exp: 0,
+            gold: 0,
         };
         let mut message = "一只 赤鬼山妖 拦住了去路！".to_string();
 
@@ -5903,7 +4532,7 @@ mod tests {
             max_hp: 100,
             atk: 50,
             def: 6,
-            exp: 0,
+            gold: 0,
         };
         let mut message = String::new();
 
@@ -5929,7 +4558,7 @@ mod tests {
             max_hp: 100,
             atk: 50,
             def: 4,
-            exp: 0,
+            gold: 0,
         };
         let mut random_message = String::new();
         apply_run_route_guidance_to_boss(
@@ -5942,161 +4571,6 @@ mod tests {
         assert_eq!(random_enemy.max_hp, 100);
         assert_eq!(random_enemy.atk, 50);
         assert!(random_message.is_empty());
-    }
-
-    fn complete_battle_side_quest(quest: &mut QuestLog, side: SideQuest) {
-        quest.interact_side_quest(side);
-        for _ in 0..quest.side_quest_goal(side) {
-            quest.record_side_victory();
-        }
-        quest.interact_side_quest(side);
-    }
-
-    fn quest_at_river_boss() -> QuestLog {
-        let mut quest = QuestLog::default();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Merchant);
-        quest.talk(QuestRole::BambooScout);
-        quest.talk(QuestRole::CavePriestess);
-        quest.record_victory();
-        quest.record_victory();
-        quest.record_victory();
-        quest.activate_moon_crystal(MoonCrystal::North);
-        quest.activate_moon_crystal(MoonCrystal::South);
-        quest.record_boss_victory(BossKind::MoonWraith);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::HerbHealer);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::HerbHealer);
-        quest.talk(QuestRole::RiverBoatman);
-        quest.activate_river_lantern(RiverLantern::Upstream);
-        quest.activate_river_lantern(RiverLantern::Midstream);
-        quest.activate_river_lantern(RiverLantern::Dock);
-        quest
-    }
-
-    #[test]
-    fn legacy_boss_opening_reflects_chapter_preparation() {
-        let mut prepared = quest_at_river_boss();
-        prepared.interact_bond_scene();
-        prepared.interact_camp_scene();
-        complete_battle_side_quest(&mut prepared, SideQuest::RiverLanterns);
-        complete_battle_side_quest(&mut prepared, SideQuest::RiverCargo);
-        let mut stats = PlayerStats::default();
-        stats.hp = stats.max_hp - 20;
-        stats.mp = stats.max_mp - 8;
-        let mut enemy = EnemyInstance {
-            name: "河魇蛟".into(),
-            hp: 184,
-            max_hp: 184,
-            atk: 26,
-            def: 8,
-            exp: 76,
-        };
-        let mut message = "一只 河魇蛟 拦住了去路！".to_string();
-
-        let prep = apply_legacy_boss_preparation_to_boss(
-            BossKind::RiverDemon,
-            &prepared,
-            &mut stats,
-            &mut enemy,
-            &mut message,
-        );
-
-        assert_eq!(prep.state, LegacyBossPreparationState::Prepared);
-        assert_eq!((prep.completed, prep.total), (2, 2));
-        assert!(enemy.hp < enemy.max_hp);
-        assert_eq!(enemy.atk, 24);
-        assert!(stats.hp > stats.max_hp - 20);
-        assert!(stats.mp > stats.max_mp - 8);
-        assert!(message.contains("首领照应·周全"));
-        assert!(message.contains("江岸药庐照应 2/2"));
-
-        let unprepared = quest_at_river_boss();
-        let mut stats = PlayerStats::default();
-        stats.hp = stats.max_hp - 20;
-        let mut enemy = EnemyInstance {
-            name: "河魇蛟".into(),
-            hp: 184,
-            max_hp: 184,
-            atk: 26,
-            def: 8,
-            exp: 76,
-        };
-        let mut message = String::new();
-
-        let prep = apply_legacy_boss_preparation_to_boss(
-            BossKind::RiverDemon,
-            &unprepared,
-            &mut stats,
-            &mut enemy,
-            &mut message,
-        );
-
-        assert_eq!(prep.state, LegacyBossPreparationState::Strained);
-        assert_eq!((prep.completed, prep.total), (0, 2));
-        assert_eq!(enemy.hp, enemy.max_hp);
-        assert_eq!(enemy.atk, 28);
-        assert!(stats.hp < stats.max_hp - 20);
-        assert!(message.contains("首领照应·欠备"));
-        assert!(message.contains("队伍受 6 点开局压制"));
-    }
-
-    fn quest_with_spirit_witch() -> QuestLog {
-        let mut quest = QuestLog::default();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_bond_scene();
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Merchant);
-        quest.talk(QuestRole::BambooScout);
-        quest.talk(QuestRole::CavePriestess);
-        quest.record_victory();
-        quest.record_victory();
-        quest.record_victory();
-        quest.activate_moon_crystal(MoonCrystal::North);
-        quest.activate_moon_crystal(MoonCrystal::South);
-        quest.record_boss_victory(BossKind::MoonWraith);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::HerbHealer);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::HerbHealer);
-        quest.talk(QuestRole::RiverBoatman);
-        quest.activate_river_lantern(RiverLantern::Upstream);
-        quest.activate_river_lantern(RiverLantern::Midstream);
-        quest.activate_river_lantern(RiverLantern::Dock);
-        quest.record_boss_victory(BossKind::RiverDemon);
-        quest.talk(QuestRole::PlagueElder);
-        quest.talk(QuestRole::ShrineKeeper);
-        quest.record_victory();
-        quest.record_victory();
-        quest.record_victory();
-        quest.seal_plague_ward(PlagueWard::OldShrine);
-        quest.seal_plague_ward(PlagueWard::BitterWell);
-        quest.seal_plague_ward(PlagueWard::Sickroom);
-        quest.talk(QuestRole::ShrineKeeper);
-        quest.record_boss_victory(BossKind::MiasmaRoot);
-        quest.talk(QuestRole::CapitalEnvoy);
-        quest.talk(QuestRole::MansionSpy);
-        quest.record_victory();
-        quest.record_victory();
-        quest.align_mansion_mirror(MansionMirrorNode::Ledger);
-        quest.align_mansion_mirror(MansionMirrorNode::Witness);
-        quest.talk(QuestRole::MansionSpy);
-        quest.record_boss_victory(BossKind::MirrorMinister);
-        quest.talk(QuestRole::SpiritGuide);
-        quest.talk(QuestRole::TribalChief);
-        quest
     }
 
     #[test]
@@ -6202,84 +4676,6 @@ mod tests {
     }
 
     #[test]
-    fn spell_impacts_have_multihit_visual_layers() {
-        let basic = spell_impact_profile(false);
-        let late = spell_impact_profile(true);
-        let basic_shards = spell_impact_shards(false);
-        let late_shards = spell_impact_shards(true);
-
-        assert!(basic.core_size >= 280.0);
-        assert_eq!(basic_shards.len(), 3);
-        assert!(late.core_size > basic.core_size);
-        assert!(late.flash_radius > basic.flash_radius);
-        assert!(late_shards.len() > basic_shards.len());
-        assert!(late_shards.iter().any(|shard| shard.offset.y > 100.0));
-        assert!(late_shards.iter().any(|shard| shard.offset.y < -30.0));
-        assert!(late_shards.iter().any(|shard| shard.offset.x.abs() > 110.0));
-
-        let basic_numbers = spell_damage_texts(31, false);
-        let late_numbers = spell_damage_texts(83, true);
-        assert_eq!(basic_numbers.len(), 3);
-        assert_eq!(late_numbers.len(), 7);
-        assert_eq!(
-            basic_numbers.iter().map(|text| text.amount).sum::<i32>(),
-            31
-        );
-        assert_eq!(late_numbers.iter().map(|text| text.amount).sum::<i32>(), 83);
-        assert!(basic_numbers.iter().all(|text| text.amount > 0));
-        assert!(late_numbers.iter().all(|text| text.amount > 0));
-        assert!(
-            late_numbers
-                .iter()
-                .map(|text| text.offset.x)
-                .fold(0.0_f32, |spread, x| spread.max(x))
-                > basic_numbers
-                    .iter()
-                    .map(|text| text.offset.x)
-                    .fold(0.0_f32, |spread, x| spread.max(x))
-        );
-        assert_eq!(spell_damage_slices(2, false), vec![1, 1]);
-    }
-
-    #[test]
-    fn spell_impact_theme_tracks_story_chapter() {
-        assert_eq!(
-            spell_impact_element(Chapter::MoonCave),
-            SpellImpactElement::Moon
-        );
-        assert_eq!(
-            spell_impact_element(Chapter::SouthernThunder),
-            SpellImpactElement::Thunder
-        );
-        assert_eq!(
-            spell_impact_flavor(SpellImpactElement::Moon, false),
-            "月水映剑"
-        );
-        assert_eq!(
-            spell_impact_flavor(SpellImpactElement::Thunder, true),
-            "万剑引雷"
-        );
-
-        let river = spell_impact_color(SpellImpactElement::River, false, false, 0.5).to_srgba();
-        let plague = spell_impact_color(SpellImpactElement::Plague, false, false, 0.5).to_srgba();
-        assert!(river.blue > plague.blue);
-        assert!(plague.green >= river.green);
-
-        let moon_shards = themed_spell_impact_shards(false, SpellImpactElement::Moon);
-        let thunder_shards = themed_spell_impact_shards(true, SpellImpactElement::Thunder);
-        assert_eq!(moon_shards.len(), spell_impact_shards(false).len());
-        assert_eq!(thunder_shards.len(), spell_impact_shards(true).len());
-        assert_ne!(
-            moon_shards[0].color.to_srgba().blue,
-            thunder_shards[0].color.to_srgba().blue
-        );
-
-        let dream_number = spell_damage_text_color(SpellImpactElement::Dream, true).to_srgba();
-        assert!(dream_number.alpha > 0.9);
-        assert!(dream_number.blue >= dream_number.red);
-    }
-
-    #[test]
     fn battle_environments_are_distinct_and_shipped_for_every_encounter_zone() {
         let zones = [
             EncounterZone::Village,
@@ -6306,50 +4702,6 @@ mod tests {
     }
 
     #[test]
-    fn shrine_blessings_adjust_next_battle_numbers() {
-        assert_eq!(
-            blessing_damage_bonus(Some(ShrineBlessing::Sword), PlayerAction::Attack),
-            4
-        );
-        assert_eq!(
-            blessing_damage_bonus(Some(ShrineBlessing::Spirit), PlayerAction::Spell),
-            6
-        );
-        assert_eq!(
-            blessing_damage_bonus(Some(ShrineBlessing::Guard), PlayerAction::Attack),
-            0
-        );
-        assert_eq!(blessing_guard_block(Some(ShrineBlessing::Guard), 9), 5);
-        assert_eq!(blessing_guard_block(Some(ShrineBlessing::Guard), 3), 2);
-        assert_eq!(
-            battle_blessing_summary(Some(ShrineBlessing::Spirit)),
-            "祝福 灵息"
-        );
-    }
-
-    #[test]
-    fn camp_bonuses_adjust_next_battle_numbers() {
-        assert_eq!(
-            camp_damage_bonus(Some(CampBonus::Warmth), PlayerAction::Attack),
-            1
-        );
-        assert_eq!(
-            camp_damage_bonus(Some(CampBonus::Focus), PlayerAction::Combo),
-            3
-        );
-        assert_eq!(
-            camp_damage_bonus(Some(CampBonus::Vigil), PlayerAction::Spell),
-            0
-        );
-        assert_eq!(camp_guard_block(Some(CampBonus::Vigil), 9), 3);
-        assert_eq!(camp_guard_block(Some(CampBonus::Warmth), 1), 0);
-        assert_eq!(
-            battle_camp_summary(Some(CampBonus::Focus), None),
-            "营地 静心"
-        );
-    }
-
-    #[test]
     fn run_camp_tactics_adjust_next_battle_numbers() {
         assert_eq!(
             run_camp_damage_bonus(Some(RunCampTactic::SwordGuard), PlayerAction::Attack),
@@ -6368,250 +4720,12 @@ mod tests {
         assert_eq!(run_camp_start_heal_amount(RunCampTactic::LingerWard), 10);
         assert_eq!(run_camp_start_mana_amount(RunCampTactic::SpiritFocus), 8);
         assert_eq!(run_camp_guard_mp_bonus(Some(RunCampTactic::SpiritFocus)), 2);
-        assert_eq!(
-            battle_camp_summary(None, Some(RunCampTactic::SpiritFocus)),
-            "营策 凝灵"
-        );
-    }
-
-    #[test]
-    fn linger_support_heals_after_joining_party() {
-        let mut quest = QuestLog::default();
-        let mut stats = PlayerStats::default();
-        stats.hp = stats.max_hp - 10;
-
-        assert_eq!(companion_support(&quest, None, None, &mut stats), None);
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-
-        assert_eq!(companion_support(&quest, None, None, &mut stats), Some(5));
-        assert_eq!(stats.hp, stats.max_hp - 5);
-    }
-
-    #[test]
-    fn linger_support_scales_with_bond_level() {
-        let mut quest = QuestLog::default();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_bond_scene();
-
-        let mut stats = PlayerStats::default();
-        stats.hp = stats.max_hp - 20;
-
-        assert_eq!(quest.bond_level(), 1);
-        assert_eq!(companion_support(&quest, None, None, &mut stats), Some(7));
-        assert_eq!(stats.hp, stats.max_hp - 13);
-    }
-
-    #[test]
-    fn tender_bond_response_improves_linger_support() {
-        let mut quest = QuestLog::default();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_bond_scene();
-        quest.record_bond_response(BondResponse::Tender);
-
-        let mut stats = PlayerStats::default();
-        stats.hp = stats.max_hp - 20;
-
-        assert_eq!(quest.bond_tender_level(), 1);
-        assert_eq!(
-            companion_support(&quest, None, Some(BondBonus::Tender), &mut stats),
-            Some(10)
-        );
-        assert_eq!(stats.hp, stats.max_hp - 10);
-    }
-
-    #[test]
-    fn spirit_witch_support_restores_mp_after_southern_join() {
-        let quest = quest_with_spirit_witch();
-        let mut stats = PlayerStats::default();
-        stats.mp = stats.max_mp - 6;
-
-        assert_eq!(
-            spirit_witch_support(&QuestLog::default(), None, &mut stats),
-            None
-        );
-        assert_eq!(spirit_witch_support(&quest, None, &mut stats), Some(2));
-        assert_eq!(stats.mp, stats.max_mp - 4);
-        assert!(party_support_message(None, Some(2)).contains("南瑶 叩响袖中铜铃，回稳 2 点灵力"));
-    }
-
-    #[test]
-    fn bond_bonuses_adjust_next_battle_numbers() {
-        assert_eq!(
-            bond_damage_bonus(Some(BondBonus::Courage), PlayerAction::Attack),
-            2
-        );
-        assert_eq!(
-            bond_damage_bonus(Some(BondBonus::Courage), PlayerAction::Combo),
-            4
-        );
-        assert_eq!(
-            bond_damage_bonus(Some(BondBonus::Tender), PlayerAction::Spell),
-            2
-        );
-        assert_eq!(bond_guard_block(Some(BondBonus::Tender), 9), 2);
-        assert_eq!(bond_guard_block(Some(BondBonus::Courage), 9), 1);
-        assert_eq!(battle_bond_summary(Some(BondBonus::Tender)), "护念 柔心");
     }
 
     #[test]
     fn battle_gold_reward_scales_for_bosses() {
-        assert_eq!(battle_gold_reward(12, false), 12);
-        assert_eq!(battle_gold_reward(60, true), 70);
-    }
-
-    #[test]
-    fn legacy_boss_breakthrough_grants_chapter_growth() {
-        let mut stats = PlayerStats::default();
-        stats.hp = 40;
-        stats.mp = 6;
-        let hp = stats.max_hp;
-        let mp = stats.max_mp;
-        let atk = stats.atk;
-        let def = stats.def;
-
-        let line = apply_legacy_boss_breakthrough(BossKind::RiverDemon, &mut stats)
-            .expect("river boss should grant a breakthrough");
-
-        assert!(line.contains("章末突破"));
-        assert!(line.contains("苏州河灯"));
-        assert_eq!(stats.max_hp, hp + 20);
-        assert_eq!(stats.hp, 60);
-        assert_eq!(stats.max_mp, mp + 8);
-        assert_eq!(stats.mp, 14);
-        assert_eq!(stats.atk, atk + 5);
-        assert_eq!(stats.def, def + 2);
-
-        let hp = stats.max_hp;
-        let mp = stats.max_mp;
-        let atk = stats.atk;
-        let def = stats.def;
-        let final_line = apply_legacy_boss_breakthrough(BossKind::DreamEclipse, &mut stats)
-            .expect("final boss should still report chapter closure");
-
-        assert!(final_line.contains("心渊照影"));
-        assert_eq!(stats.max_hp, hp);
-        assert_eq!(stats.max_mp, mp);
-        assert_eq!(stats.atk, atk);
-        assert_eq!(stats.def, def);
-    }
-
-    #[test]
-    fn combo_unlock_requires_two_companions_and_bond() {
-        let mut quest = QuestLog::default();
-        assert!(!combo_unlocked(&quest));
-
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_bond_scene();
-        assert!(!combo_unlocked(&quest));
-
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-        assert!(combo_unlocked(&quest));
-    }
-
-    #[test]
-    fn combo_damage_uses_bond_and_party_stats() {
-        let mut quest = QuestLog::default();
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.interact_bond_scene();
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-
-        let stats = PlayerStats::default();
-        let enemy = EnemyInstance {
-            name: "试炼妖".into(),
-            hp: 80,
-            max_hp: 80,
-            atk: 1,
-            def: 4,
-            exp: 0,
-        };
-        let mut rng = Rng::default();
-        let dmg = combo_damage(&quest, &stats, &enemy, &mut rng);
-
-        assert!(dmg >= stats.atk * 3 + quest.bond_level() as i32 * 5 - enemy.def + 4);
-    }
-
-    #[test]
-    fn spirit_witch_extends_late_party_combo() {
-        let mut core_party = QuestLog::default();
-        core_party.talk(QuestRole::SwordSister);
-        core_party.talk(QuestRole::Linger);
-        core_party.interact_bond_scene();
-        core_party.talk(QuestRole::StarMage);
-        core_party.record_victory();
-        core_party.record_victory();
-        core_party.talk(QuestRole::SwordSister);
-        let full_party = quest_with_spirit_witch();
-
-        let stats = PlayerStats::default();
-        let enemy = EnemyInstance {
-            name: "试炼妖".into(),
-            hp: 80,
-            max_hp: 80,
-            atk: 1,
-            def: 4,
-            exp: 0,
-        };
-        let mut rng_a = Rng::default();
-        let mut rng_b = Rng::default();
-
-        let core = combo_damage(&core_party, &stats, &enemy, &mut rng_a);
-        let full = combo_damage(&full_party, &stats, &enemy, &mut rng_b);
-
-        assert_eq!(spirit_witch_combo_bonus(&full_party), 6);
-        assert_eq!(full, core + 6);
-        assert!(combo_party_message(&full_party, full).contains("南瑶"));
-        assert!(!combo_party_message(&core_party, core).contains("南瑶"));
-    }
-
-    #[test]
-    fn courage_bond_response_improves_combo_damage() {
-        let mut base_quest = QuestLog::default();
-        base_quest.talk(QuestRole::SwordSister);
-        base_quest.talk(QuestRole::Linger);
-        base_quest.interact_bond_scene();
-        base_quest.talk(QuestRole::StarMage);
-        base_quest.record_victory();
-        base_quest.record_victory();
-        base_quest.talk(QuestRole::SwordSister);
-
-        let mut courage_quest = QuestLog::default();
-        courage_quest.talk(QuestRole::SwordSister);
-        courage_quest.talk(QuestRole::Linger);
-        courage_quest.interact_bond_scene();
-        courage_quest.record_bond_response(BondResponse::Courage);
-        courage_quest.talk(QuestRole::StarMage);
-        courage_quest.record_victory();
-        courage_quest.record_victory();
-        courage_quest.talk(QuestRole::SwordSister);
-
-        let stats = PlayerStats::default();
-        let enemy = EnemyInstance {
-            name: "试炼妖".into(),
-            hp: 80,
-            max_hp: 80,
-            atk: 1,
-            def: 4,
-            exp: 0,
-        };
-        let mut rng_a = Rng::default();
-        let mut rng_b = Rng::default();
-
-        let base = combo_damage(&base_quest, &stats, &enemy, &mut rng_a);
-        let courage = combo_damage(&courage_quest, &stats, &enemy, &mut rng_b);
-
-        assert_eq!(courage_quest.bond_courage_level(), 1);
-        assert!(courage >= base + 3);
+        assert_eq!(battle_gold_reward(6, false), 12);
+        assert_eq!(battle_gold_reward(30, true), 70);
     }
 
     #[test]
@@ -6623,7 +4737,7 @@ mod tests {
                 max_hp: 60,
                 atk: 12,
                 def: 3,
-                exp: 12,
+                gold: 6,
             },
             encounter_kind: EncounterKind::Random,
             phase: Phase::PlayerActing,
@@ -6648,10 +4762,7 @@ mod tests {
             statuses: EnemyStatuses::default(),
             momentum: 0,
             message: String::new(),
-            blessing: None,
-            camp_bonus: None,
             run_camp_tactic: None,
-            bond_bonus: None,
         };
         let mut stats = PlayerStats::default();
         let before = stats.hp;
@@ -6668,58 +4779,6 @@ mod tests {
     }
 
     #[test]
-    fn guard_blessing_reduces_enemy_turn_damage() {
-        let mut state = BattleState {
-            enemy: EnemyInstance {
-                name: "碧水妖蛇".to_string(),
-                hp: 30,
-                max_hp: 60,
-                atk: 12,
-                def: 3,
-                exp: 12,
-            },
-            encounter_kind: EncounterKind::Random,
-            phase: Phase::PlayerActing,
-            timer: 0.0,
-            enemy_turns: 0,
-            tactics: Tactics::new(EnemyStyle::Assault, false),
-            executing_intent: EnemyIntent::Strike,
-            enemy_attacked: false,
-            phase_duration: 0.8,
-            menu_index: 0,
-            player_action: Some(PlayerAction::Attack),
-            spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
-            intent: EnemyIntent::Strike,
-            guarding: false,
-            boss_phase2: false,
-            boss_heal_remaining: 25,
-            eclipse_heart: false,
-            hex_first_hit_used: false,
-            skill_menu: false,
-            skill_cursor: 0,
-            player_shield: 0,
-            statuses: EnemyStatuses::default(),
-            momentum: 0,
-            message: String::new(),
-            blessing: Some(ShrineBlessing::Guard),
-            camp_bonus: None,
-            run_camp_tactic: None,
-            bond_bonus: None,
-        };
-        let mut stats = PlayerStats::default();
-        let before = stats.hp;
-        let mut rng = Rng::default();
-
-        let turn = begin_enemy_turn(&mut state, &mut stats, &mut rng, 0, 0, 35, 0);
-        let attack = turn.attack.expect("normal strike should attack");
-
-        assert!(attack.damage > 0);
-        assert!(attack.damage < 7);
-        assert_eq!(stats.hp, before - attack.damage);
-        assert!(state.message.contains("护身香火"));
-    }
-
-    #[test]
     fn advertised_boss_signature_uses_its_signature_move() {
         let mut state = BattleState {
             enemy: EnemyInstance {
@@ -6728,7 +4787,7 @@ mod tests {
                 max_hp: 128,
                 atk: 26,
                 def: 7,
-                exp: 60,
+                gold: 30,
             },
             encounter_kind: EncounterKind::Boss(BossKind::MoonWraith),
             phase: Phase::PlayerActing,
@@ -6753,10 +4812,7 @@ mod tests {
             statuses: EnemyStatuses::default(),
             momentum: 0,
             message: String::new(),
-            blessing: None,
-            camp_bonus: None,
             run_camp_tactic: None,
-            bond_bonus: None,
         };
         let mut stats = PlayerStats::default();
         stats.mp = 10;
@@ -6783,7 +4839,7 @@ mod tests {
                 max_hp: 288,
                 atk: 43,
                 def: 15,
-                exp: 190,
+                gold: 95,
             },
             encounter_kind: EncounterKind::Boss(BossKind::DreamEclipse),
             phase: Phase::PlayerActing,
@@ -6808,10 +4864,7 @@ mod tests {
             statuses: EnemyStatuses::default(),
             momentum: 0,
             message: String::new(),
-            blessing: None,
-            camp_bonus: None,
             run_camp_tactic: None,
-            bond_bonus: None,
         };
         let mut stats = PlayerStats::default();
         let mut rng = Rng::default();
@@ -6914,86 +4967,6 @@ mod tests {
         );
         assert!(strike_y >= 0.0);
         assert!(strike_scale > 1.05);
-    }
-
-    #[test]
-    fn sword_sister_followup_requires_joining_party() {
-        let mut quest = QuestLog::default();
-        let stats = PlayerStats::default();
-        let mut rng = Rng::default();
-        let mut enemy = EnemyInstance {
-            name: "试炼妖".into(),
-            hp: 30,
-            max_hp: 30,
-            atk: 1,
-            def: 4,
-            exp: 0,
-        };
-
-        assert_eq!(
-            sword_sister_followup(&quest, None, &stats, &mut enemy, &mut rng),
-            None
-        );
-        assert_eq!(enemy.hp, 30);
-
-        quest.talk(QuestRole::SwordSister);
-        quest.talk(QuestRole::Linger);
-        quest.talk(QuestRole::StarMage);
-        quest.record_victory();
-        quest.record_victory();
-        quest.talk(QuestRole::SwordSister);
-
-        let before = enemy.hp;
-        let dmg = sword_sister_followup(&quest, None, &stats, &mut enemy, &mut rng)
-            .expect("joined sword sister should follow up");
-        assert!(dmg >= 2);
-        assert_eq!(enemy.hp, before - dmg);
-    }
-
-    #[test]
-    fn sword_sister_followup_scales_with_bond_level() {
-        let stats = PlayerStats::default();
-        let mut base_quest = QuestLog::default();
-        base_quest.talk(QuestRole::SwordSister);
-        base_quest.talk(QuestRole::Linger);
-        base_quest.talk(QuestRole::StarMage);
-        base_quest.record_victory();
-        base_quest.record_victory();
-        base_quest.talk(QuestRole::SwordSister);
-
-        let mut bonded_quest = QuestLog::default();
-        bonded_quest.talk(QuestRole::SwordSister);
-        bonded_quest.talk(QuestRole::Linger);
-        bonded_quest.interact_bond_scene();
-        bonded_quest.talk(QuestRole::StarMage);
-        bonded_quest.record_victory();
-        bonded_quest.record_victory();
-        bonded_quest.talk(QuestRole::SwordSister);
-
-        let mut rng_a = Rng::default();
-        let mut rng_b = Rng::default();
-        let mut enemy_a = EnemyInstance {
-            name: "试炼妖".into(),
-            hp: 40,
-            max_hp: 40,
-            atk: 1,
-            def: 4,
-            exp: 0,
-        };
-        let mut enemy_b = EnemyInstance {
-            name: "试炼妖".into(),
-            hp: 40,
-            max_hp: 40,
-            atk: 1,
-            def: 4,
-            exp: 0,
-        };
-
-        let base =
-            sword_sister_followup(&base_quest, None, &stats, &mut enemy_a, &mut rng_a).unwrap();
-        let bonded =
-            sword_sister_followup(&bonded_quest, None, &stats, &mut enemy_b, &mut rng_b).unwrap();
-        assert_eq!(bonded, base + 1);
     }
 
     #[test]

@@ -886,7 +886,7 @@ pub(super) fn menu_pointer_input(
     interactive: Option<Res<crate::game::InteractiveInputState>>,
     mut state: ResMut<BattleState>,
     mut intent: ResMut<Intent>,
-    run: Option<Res<RunState>>,
+    run: Res<RunState>,
     cards: Query<(&MenuCard, &Interaction), Changed<Interaction>>,
     pages: Query<(&PageButton, &Interaction), Changed<Interaction>>,
     mut page: ResMut<SkillPage>,
@@ -910,7 +910,7 @@ pub(super) fn menu_pointer_input(
         .find_map(|(kc, slot)| k.just_pressed(kc).then_some(slot));
         if let Some(slot) = digit_slot {
             if state.skill_menu {
-                let count = run.as_ref().map_or(0, |r| r.skills.len());
+                let count = run.skills.len();
                 let idx = if slot == 5 { count } else { page.0 * 5 + slot };
                 if idx < count || slot == 5 {
                     state.skill_cursor = idx;
@@ -925,7 +925,7 @@ pub(super) fn menu_pointer_input(
         }
     }
     if state.skill_menu {
-        let count = run.as_ref().map_or(0, |r| r.skills.len());
+        let count = run.skills.len();
         if state.skill_cursor < count {
             page.0 = state.skill_cursor / 5;
         }
@@ -949,7 +949,7 @@ pub(super) fn menu_pointer_input(
             continue;
         }
         if state.skill_menu {
-            let count = run.as_ref().map_or(0, |r| r.skills.len());
+            let count = run.skills.len();
             let index = if card.0 == 5 {
                 count
             } else {
@@ -968,25 +968,23 @@ pub(super) fn menu_pointer_input(
     }
 }
 
-fn command_detail(
-    state: &BattleState,
-    quest: &QuestLog,
-    run: Option<&RunState>,
-    stats: &PlayerStats,
-) -> (String, String) {
+fn command_detail(state: &BattleState, run: &RunState, stats: &PlayerStats) -> (String, String) {
     if state.skill_menu {
-        if let Some(id) = run.and_then(|r| r.skills.get(state.skill_cursor)) {
+        if let Some(id) = run.skills.get(state.skill_cursor) {
             let def = super::super::roguelike::skill::skill(*id);
-            let cost = run.map_or(def.cost, |r| skill_cost(*id, r));
+            let cost = skill_cost(*id, run);
+            let mastery = skill_mastery_bonus(run);
             return (
                 def.name().into(),
                 format!(
                     "{} · 灵力 {}{}\n{}{}",
                     def.grade.name(),
                     cost,
-                    run.filter(|run| skill_mastery_bonus(run) > 0)
-                        .map(|run| format!(" · 修习威力 +{}", skill_mastery_bonus(run)))
-                        .unwrap_or_default(),
+                    if mastery > 0 {
+                        format!(" · 修习威力 +{mastery}")
+                    } else {
+                        String::new()
+                    },
                     format!(
                         "{}\n{}",
                         def.desc(),
@@ -1038,31 +1036,16 @@ fn command_detail(
                 "降低受击伤害，恢复灵力。\n蓄力或凝气回合不会触发反击。".into()
             },
         ),
-        2 if run.is_some_and(|r| !r.skills.is_empty()) => (
+        2 => (
             "秘卷 · 仙术".into(),
             "仙术穿透架甲，通常施压 1。\n缠缚、连击、震荡类施压 2；疗伤/护罩不施压。".into(),
         ),
-        2 => (
-            battle_spell_name(quest, run).into(),
-            format!(
-                "消耗灵力 {}，施放本章仙术。",
-                fallback_spell_cost(quest, run)
-            ),
-        ),
-        3 if run.is_some() => (
+        3 => (
             "绝技 · 剑气爆发".into(),
             format!(
                 "需要气势 {}，释放剑气。\n先用攻击积势，再寻找出手机会。",
-                run.map_or(MOMENTUM_MAX, |r| r.hex_burst_cost())
+                run.hex_burst_cost()
             ),
-        ),
-        3 => (
-            "同心 · 合击".into(),
-            if combo_unlocked(quest) {
-                format!("消耗灵力 {COMBO_COST}，与同伴共同出招。")
-            } else {
-                "尚未解锁，继续旅途结识同伴。".into()
-            },
         ),
         4 => (
             "补给 · 药水".into(),
@@ -1070,7 +1053,7 @@ fn command_detail(
         ),
         _ => (
             "退避 · 逃跑".into(),
-            if run.is_some_and(|r| matches!(r.current_fight, Some(FightRank::Boss))) {
+            if run.current_fight == Some(FightRank::Boss) {
                 "退路被首领封住，必须迎战。".into()
             } else {
                 "逃跑成功率 50%；失败消耗回合，敌人继续出招。".into()
@@ -1145,8 +1128,7 @@ pub(super) fn update(
     feel: Res<BattleFeel>,
     state: Res<BattleState>,
     stats: Res<PlayerStats>,
-    quest: Res<QuestLog>,
-    run: Option<Res<RunState>>,
+    run: Res<RunState>,
     mut bars: ParamSet<(
         Query<&mut Node, With<EnemyHpFill>>,
         Query<&mut Node, With<PlayerHpFill>>,
@@ -1243,8 +1225,7 @@ pub(super) fn update(
     if let Ok(mut n) = bars.p3().single_mut() {
         n.width = ratio(state.tactics.pressure as i32, state.tactics.limit as i32);
     }
-    let run = run.as_deref();
-    let skills = run.map(|r| r.skills.as_slice()).unwrap_or_default();
+    let skills = run.skills.as_slice();
     if state.skill_menu && state.skill_cursor < skills.len() {
         page.0 = state.skill_cursor / 5;
     }
@@ -1264,22 +1245,22 @@ pub(super) fn update(
     }
 
     // Sync Graphical Status Chips, Shield Chip, Companion Chips, Camp Buff Chip & Keycaps
-    let camp_str = if state.camp_bonus.is_some() || state.run_camp_tactic.is_some() {
-        Some(battle_camp_summary(state.camp_bonus, state.run_camp_tactic))
-    } else {
-        None
-    };
+    let camp_str = state
+        .run_camp_tactic
+        .map(|tactic| format!("营策 {}", tactic.name()));
     let status_active = [
         state.statuses.poison.turns > 0,
         state.statuses.burn.turns > 0,
         state.statuses.frozen,
         state.statuses.stunned,
     ];
+    let party = run.party_companions();
     let comp_visible = [
-        battle_companion_visible(&quest, run, Companion::Linger),
-        battle_companion_visible(&quest, run, Companion::SwordSister),
-        battle_companion_visible(&quest, run, Companion::SpiritWitch),
-    ];
+        Companion::Linger,
+        Companion::SwordSister,
+        Companion::SpiritWitch,
+    ]
+    .map(|companion| party.contains(&companion));
     for (st_chip, sh_chip, cp_chip, cb_chip, key_badge, mut node) in &mut extra_nodes {
         if let Some(sc) = st_chip {
             node.display = if status_active[sc.0.min(3)] {
@@ -1416,22 +1397,12 @@ pub(super) fn update(
             d_icon.image = handle;
         }
     }
-    let (title, mut detail) = command_detail(&state, &quest, run, &stats);
+    let (title, mut detail) = command_detail(&state, &run, &stats);
     if state.player_shield > 0 {
         detail.push_str(&format!("\n护罩 {}", state.player_shield));
     }
-    let mut bonuses = Vec::new();
-    if state.bond_bonus.is_some() {
-        bonuses.push(battle_bond_summary(state.bond_bonus).to_string());
-    }
-    if state.blessing.is_some() {
-        bonuses.push(battle_blessing_summary(state.blessing).to_string());
-    }
-    if state.camp_bonus.is_some() || state.run_camp_tactic.is_some() {
-        bonuses.push(battle_camp_summary(state.camp_bonus, state.run_camp_tactic));
-    }
-    if !bonuses.is_empty() {
-        detail.push_str(&format!("\n{}", bonuses.join(" · ")));
+    if let Some(camp) = &camp_str {
+        detail.push_str(&format!("\n{camp}"));
     }
     let mut badge_parts = Vec::new();
     if let Ok((ms, _)) = enemy_motion.single()
@@ -1466,6 +1437,7 @@ pub(super) fn update(
         .take(2)
         .collect::<Vec<_>>()
         .join(" · ");
+    let burst_need = run.hex_burst_cost();
     for (label, mut text, mut color) in &mut labels {
         text.0 = match *label {
             BattleLabel::Enemy => format!(
@@ -1521,7 +1493,7 @@ pub(super) fn update(
                 }
             }
             BattleLabel::MotionBadge => motion_badge_text.clone(),
-            BattleLabel::Party => battle_party_summary(&quest, run),
+            BattleLabel::Party => run.party_summary(),
             BattleLabel::Vitals => format!(
                 "气血 {}/{}   灵力 {}/{}",
                 hero_hp.max(0),
@@ -1542,9 +1514,7 @@ pub(super) fn update(
             }
             BattleLabel::Command(slot) => {
                 let selected = state.phase == Phase::Menu && slot == selected_slot;
-                let burst_ready = !state.skill_menu
-                    && slot == 3
-                    && run.is_some_and(|r| state.momentum >= r.hex_burst_cost());
+                let burst_ready = !state.skill_menu && slot == 3 && state.momentum >= burst_need;
                 *color = TextColor(if selected || burst_ready {
                     theme::GOLD_BRIGHT
                 } else {
@@ -1559,7 +1529,7 @@ pub(super) fn update(
                             .get(index)
                             .map(|id| {
                                 let def = super::super::roguelike::skill::skill(*id);
-                                let cost = run.map_or(def.cost, |r| skill_cost(*id, r));
+                                let cost = skill_cost(*id, &run);
                                 if !selected {
                                     *color = TextColor(def.grade.color());
                                 }
@@ -1567,18 +1537,10 @@ pub(super) fn update(
                             })
                             .unwrap_or_else(|| "—".into())
                     }
+                } else if burst_ready {
+                    "◆ 绝技就绪".into()
                 } else {
-                    match slot {
-                        2 => "仙术".into(),
-                        3 if run.is_some() => {
-                            if burst_ready {
-                                "◆ 绝技就绪".into()
-                            } else {
-                                "绝技".into()
-                            }
-                        }
-                        _ => MENU[slot].into(),
-                    }
+                    MENU[slot].into()
                 }
             }
         };
@@ -1587,7 +1549,6 @@ pub(super) fn update(
     let idle_skin = assets.load("ui/skins/card_idle.png");
     let sock_skin = assets.load("ui/skins/slot_socket.png");
     let celestial_skin = assets.load("ui/skins/card_rarity_celestial.png");
-    let burst_need = run.map_or(MOMENTUM_MAX, |r| r.hex_burst_cost());
     for (card, mut img, mut node) in &mut icon_queries.p2() {
         node.height = Val::Px(if state.skill_menu { 44.0 } else { 48.0 });
         let empty_skill_slot =
@@ -1604,8 +1565,7 @@ pub(super) fn update(
             } else {
                 idle_skin.clone()
             }
-        } else if !state.skill_menu && card.0 == 3 && run.is_some() && state.momentum >= burst_need
-        {
+        } else if !state.skill_menu && card.0 == 3 && state.momentum >= burst_need {
             celestial_skin.clone()
         } else {
             idle_skin.clone()
@@ -1822,19 +1782,19 @@ mod tests {
     }
 
     #[test]
-    fn fallback_command_text_includes_hex_and_relic_price_modifiers() {
+    fn skill_text_includes_hex_and_relic_price_modifiers() {
         let mut state = super::super::tests::status_test_state(EncounterKind::Random);
         state.phase = Phase::Menu;
-        state.menu_index = 2;
-        let quest = QuestLog::default();
+        state.skill_menu = true;
         let stats = PlayerStats::default();
         for (hex, relic, expected) in [
-            (false, false, 5),
-            (true, false, 7),
-            (false, true, 3),
-            (true, true, 5),
+            (false, false, 4),
+            (true, false, 6),
+            (false, true, 2),
+            (true, true, 4),
         ] {
             let mut run = RunState::new(&mut Rng::default());
+            run.skills = vec![crate::game::roguelike::skill::SkillId::SwordGleam];
             if hex {
                 run.hexes
                     .push(crate::game::roguelike::hex::HexMark::MoonBite);
@@ -1843,8 +1803,8 @@ mod tests {
                 run.relics
                     .push(crate::game::roguelike::Relic::SpiritPendant);
             }
-            let (_, text) = command_detail(&state, &quest, Some(&run), &stats);
-            assert!(text.contains(&format!("消耗灵力 {expected}，")), "{text}");
+            let (_, text) = command_detail(&state, &run, &stats);
+            assert!(text.contains(&format!("灵力 {expected}\n")), "{text}");
         }
     }
 

@@ -13,7 +13,7 @@ use crate::game::animation::AnimationHold;
 
 /// Fraction of the hero's sword action at which the blade reaches the enemy.
 pub(super) const ATTACK_CONTACT_FRACTION: f32 = 0.30;
-/// Spell choreographies land their main burst about this long after the cast.
+/// Landing time assumed until a cast sets its own choreography's.
 pub(super) const BASIC_SPELL_CONTACT_SECS: f32 = 0.38;
 /// Fraction of an enemy action at which its lunge peaks on the hero.
 pub(super) const ENEMY_CONTACT_FRACTION: f32 = 0.5;
