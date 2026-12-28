@@ -23,7 +23,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::{
     asset::RenderAssetUsages,
-    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
     mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
     prelude::*,
     reflect::TypePath,
@@ -134,7 +134,6 @@ pub struct SkillVfxAssets {
     pub beam: Handle<Mesh>,
     pub noise_tex: Handle<Image>,
     pub flow_tex: Handle<Image>,
-    pub ring: Handle<Image>,
 }
 
 impl SkillVfxAssets {
@@ -149,21 +148,12 @@ impl SkillVfxAssets {
             beam: Handle::default(),
             noise_tex: Handle::default(),
             flow_tex: Handle::default(),
-            ring: Handle::default(),
         }
     }
 }
 
 impl FromWorld for SkillVfxAssets {
     fn from_world(world: &mut World) -> Self {
-        let ring = world
-            .resource::<AssetServer>()
-            .load_builder()
-            .with_settings(|s: &mut ImageLoaderSettings| {
-                s.sampler = ImageSampler::linear();
-            })
-            .load("effects/spell-ring.png");
-
         let noise_img = bake_vfx_noise_atlas(224);
         let flow_img = bake_flow_and_smoke_atlas(160);
         let (noise_tex, flow_tex) = {
@@ -180,7 +170,6 @@ impl FromWorld for SkillVfxAssets {
             beam: meshes.add(build_tapered_beam_mesh(18)),
             noise_tex,
             flow_tex,
-            ring,
         }
     }
 }

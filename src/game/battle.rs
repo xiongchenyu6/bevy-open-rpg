@@ -14,13 +14,14 @@ use tactics::{EnemyStyle, StrikeKind, Tactics};
 
 use super::animation::{self, AnimationAssets, AnimationClip, AnimationSystems, SpriteAnimation};
 use super::core::{GameFont, Intent, PlayerStats, Rng};
-use super::cutout::COMPANION_BATTLE_SIZE;
 use super::lighting::{self, LightingAssets};
 use super::motion::{self, MotionId, MotionState2d};
-use super::quest::{BossKind, Companion};
 use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
 use super::skill_vfx::{self, SkillVfxAssets, StatusBurstKind, StatusVfxState};
 use super::state::AppState;
+use super::world::{BossKind, Companion};
+
+const COMPANION_BATTLE_SIZE: f32 = 212.0;
 
 const MENU: [&str; 6] = ["攻击", "御守", "仙术", "绝技", "物品", "逃跑"];
 
@@ -4654,10 +4655,6 @@ mod tests {
 
         for (index, boss) in bosses.iter().enumerate() {
             assert!(boss.image.starts_with("creatures/boss_"));
-            assert_eq!(
-                super::super::cutout::cutout_source_px_for_path(boss.image),
-                512.0
-            );
             for previous in &bosses[..index] {
                 assert_ne!(boss.image, previous.image);
             }

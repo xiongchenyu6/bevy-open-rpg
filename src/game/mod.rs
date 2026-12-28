@@ -4,27 +4,21 @@ use bevy::prelude::*;
 pub mod animation;
 pub mod battle;
 pub mod core;
-pub mod cutout;
-pub mod explore;
-pub mod fog;
 pub mod lighting;
 pub mod motion;
-pub mod paperdoll;
-pub mod quest;
 pub mod roguelike;
 pub mod skill_vfx;
 pub mod state;
 pub mod ui;
 pub mod ui_scroll;
 pub mod web_runtime;
+pub mod world;
 
-pub use core::{EncounterRate, Intent, PlayerStats, Rng};
+pub use core::{Intent, PlayerStats, Rng};
 pub use state::AppState;
 
 use core::GameFont;
 use lighting::LightingAssets;
-use paperdoll::PaperdollAssets;
-use quest::QuestLog;
 
 /// Core game: state, shared resources, scene plugins. Deliberately does NOT
 /// spawn a camera or read input — those differ between the desktop build and
@@ -33,8 +27,7 @@ pub struct GamePlugin;
 
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(bevy_paperdoll::PaperdollPlugin)
-            .add_plugins(lighting::LightingPlugin)
+        app.add_plugins(lighting::LightingPlugin)
             .add_plugins(ui_scroll::UiScrollPlugin)
             .add_systems(Update, (ui::scale_to_viewport, ui::show_tooltips))
             .add_systems(
@@ -44,32 +37,25 @@ impl Plugin for GamePlugin {
 
         // Load the font here (AssetServer already exists, since DefaultPlugins
         // is added first) so `GameFont` is present before the initial
-        // OnEnter(Explore) runs — a Startup system would apply too late.
+        // OnEnter(Title) runs — a Startup system would apply too late.
         let assets = app.world().resource::<AssetServer>().clone();
         let font = assets.load("fonts/NotoSansCJKsc-Regular.otf");
-        let paperdoll_assets = PaperdollAssets::load(&assets);
         let lighting_assets = LightingAssets::load(&assets);
         let animation_assets = {
             let mut layouts = app.world_mut().resource_mut::<Assets<TextureAtlasLayout>>();
             animation::AnimationAssets::load(&assets, &mut layouts)
         };
         app.insert_resource(GameFont(font))
-            .insert_resource(paperdoll_assets)
             .insert_resource(lighting_assets)
             .insert_resource(animation_assets)
             .init_state::<AppState>()
             .init_resource::<PlayerStats>()
             .init_resource::<Rng>()
             .init_resource::<Intent>()
-            .init_resource::<EncounterRate>()
-            .init_resource::<QuestLog>()
             .add_plugins(animation::AnimationPlugin)
             .add_plugins(motion::MotionPlugin)
-            .add_plugins(paperdoll::PaperdollRuntimePlugin)
-            .add_plugins(explore::ExplorePlugin)
             .add_plugins(skill_vfx::SkillVfxPlugin)
             .add_plugins(battle::BattlePlugin)
-            .add_plugins(fog::FogPlugin)
             .add_plugins(roguelike::RoguelikePlugin);
     }
 }

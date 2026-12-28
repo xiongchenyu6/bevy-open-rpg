@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
-use super::quest::Companion;
 use super::state::AppState;
+use super::world::Companion;
 
 #[derive(Clone)]
 struct AtlasClipAsset {
@@ -17,7 +17,6 @@ pub struct AnimationAssets {
     linger: AtlasClipAsset,
     yueheng: AtlasClipAsset,
     nanyao: AtlasClipAsset,
-    monster: AtlasClipAsset,
     skill_vfx: AtlasClipAsset,
 }
 
@@ -36,7 +35,6 @@ impl AnimationAssets {
             linger: clip.clone(),
             yueheng: clip.clone(),
             nanyao: clip.clone(),
-            monster: clip.clone(),
             skill_vfx: clip,
         }
     }
@@ -74,16 +72,6 @@ impl AnimationAssets {
                 image: assets.load("actors/nanyao-motion.png"),
                 layout: actor_layout,
             },
-            monster: AtlasClipAsset {
-                image: assets.load("actors/monster-actions-sheet.png"),
-                layout: layouts.add(TextureAtlasLayout::from_grid(
-                    UVec2::splat(512),
-                    8,
-                    4,
-                    None,
-                    None,
-                )),
-            },
             skill_vfx: AtlasClipAsset {
                 image: assets.load("effects/skill-vfx-sheet.png"),
                 layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -113,7 +101,6 @@ impl AnimationAssets {
             AnimationClip::CompanionIdle(c)
             | AnimationClip::CompanionWalk(c)
             | AnimationClip::CompanionAction(c) => self.companion_asset(c),
-            AnimationClip::MonsterIdle | AnimationClip::MonsterAttack => &self.monster,
             AnimationClip::SkillImpact => &self.skill_vfx,
         }
     }
@@ -140,17 +127,15 @@ pub enum AnimationClip {
     CompanionIdle(Companion),
     CompanionWalk(Companion),
     CompanionAction(Companion),
-    MonsterIdle,
-    MonsterAttack,
     SkillImpact,
 }
 
 impl AnimationClip {
     fn first_frame(self) -> usize {
         match self {
-            Self::HeroIdle | Self::CompanionIdle(_) | Self::MonsterIdle | Self::SkillImpact => 0,
+            Self::HeroIdle | Self::CompanionIdle(_) | Self::SkillImpact => 0,
             Self::HeroWalk | Self::CompanionWalk(_) => 8,
-            Self::HeroAttack | Self::CompanionAction(_) | Self::MonsterAttack => 16,
+            Self::HeroAttack | Self::CompanionAction(_) => 16,
         }
     }
 
@@ -161,9 +146,7 @@ impl AnimationClip {
             | Self::HeroAttack
             | Self::CompanionIdle(_)
             | Self::CompanionWalk(_)
-            | Self::CompanionAction(_)
-            | Self::MonsterIdle
-            | Self::MonsterAttack => 8,
+            | Self::CompanionAction(_) => 8,
             Self::SkillImpact => 4,
         }
     }
@@ -173,7 +156,7 @@ impl AnimationClip {
         match self {
             // Non-uniform martial keyframe cadence:
             // quick drop -> tense coil -> shoulder poise -> 42ms whip slash -> 115ms impact hold -> ease-out settle
-            Self::HeroAttack | Self::CompanionAction(_) | Self::MonsterAttack => {
+            Self::HeroAttack | Self::CompanionAction(_) => {
                 const ACTION_BEATS: [f32; 8] =
                     [0.055, 0.095, 0.075, 0.042, 0.115, 0.085, 0.095, 0.105];
                 ACTION_BEATS[idx]
@@ -185,7 +168,7 @@ impl AnimationClip {
                 WALK_BEATS[idx]
             }
             // Organic breathing holds at inhale/exhale peaks instead of robotic metronome ticks
-            Self::HeroIdle | Self::CompanionIdle(_) | Self::MonsterIdle => {
+            Self::HeroIdle | Self::CompanionIdle(_) => {
                 const IDLE_BEATS: [f32; 8] =
                     [0.185, 0.150, 0.145, 0.185, 0.185, 0.150, 0.145, 0.185];
                 IDLE_BEATS[idx]
@@ -325,9 +308,7 @@ pub fn set_clip(
     animation.elapsed = 0.0;
     animation.repeat = !matches!(
         clip,
-        AnimationClip::HeroAttack
-            | AnimationClip::CompanionAction(_)
-            | AnimationClip::MonsterAttack
+        AnimationClip::HeroAttack | AnimationClip::CompanionAction(_)
     );
     sprite.image = asset.image.clone();
     sprite.texture_atlas = Some(TextureAtlas {

@@ -1,7 +1,7 @@
 //! Map stages (地图关卡) — the roguelike run IS the map.
 //!
-//! Each chapter is a chain of real walkable tile maps (reusing the authored
-//! Explore map topology and art). Every normal stage scatters at least three
+//! Each chapter is a chain of real walkable tile maps (authored
+//! topology in `grid`). Every normal stage scatters at least three
 //! objective markers (battles / events / story / rest / market / mechanisms);
 //! once all are cleared the
 //! glowing portal tile leads to the next stage. The chapter's final stage is
@@ -18,20 +18,19 @@ use bevy::sprite::Text2dShadow;
 use super::super::animation::{self, AnimationAssets, AnimationClip, SpriteAnimation};
 use super::super::battle::{EncounterZone, PendingEncounter};
 use super::super::core::{GameFont, Intent, MAP_H, MAP_W, PlayerStats, Rng, TILE, tile_to_world};
-use super::super::cutout::{COMPANION_OVERWORLD_SIZE, HERO_OVERWORLD_SIZE};
-use super::super::explore::{
-    ExploreAssets, MapData, MapKind, TerrainMaterial, Tile, spawn_terrain_map,
-};
 use super::super::lighting::{self, LightingAssets};
 use super::super::motion::{self, MotionId, MotionState2d};
-use super::super::paperdoll::PaperdollAssets;
-use super::super::quest::Companion;
+use super::super::world::{Companion, MapKind};
 use super::event::RunDialogue;
 use super::graph::NodeKind;
+use super::grid::{GridAssets, MapData, TerrainMaterial, Tile, spawn_terrain_map};
 use super::{FightRank, RunState, battle_mods_for, encounter_kind_for};
 use super::{dialogue_ui, puzzle};
 use crate::game::state::AppState;
 use crate::game::ui as theme;
+
+const HERO_SIZE: f32 = 68.0;
+const COMPANION_SIZE: f32 = 66.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ArchitectureRole {
@@ -1346,9 +1345,8 @@ pub fn advance_stage(
 pub(crate) fn spawn_run_scene(
     mut commands: Commands,
     font: Res<GameFont>,
-    assets: Res<ExploreAssets>,
+    assets: Res<GridAssets>,
     anims: Res<AnimationAssets>,
-    dolls: Res<PaperdollAssets>,
     lights: Res<LightingAssets>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
@@ -1425,7 +1423,7 @@ pub(crate) fn spawn_run_scene(
         &anims,
         AnimationClip::HeroIdle,
         Vec3::new(p.x, p.y, 10.0),
-        Vec2::splat(HERO_OVERWORLD_SIZE),
+        Vec2::splat(HERO_SIZE),
         AppState::RunScene,
     );
     commands
@@ -1460,7 +1458,6 @@ pub(crate) fn spawn_run_scene(
         spawn_marker_visual(
             &mut commands,
             &font,
-            &dolls,
             &lights,
             &asset_server,
             &scene,
@@ -2372,7 +2369,6 @@ fn marker_icon_path(kind: NodeKind) -> &'static str {
 fn spawn_marker_visual(
     commands: &mut Commands,
     font: &GameFont,
-    _dolls: &PaperdollAssets,
     lights: &LightingAssets,
     asset_server: &AssetServer,
     scene: &RunSceneState,
@@ -3437,7 +3433,7 @@ pub fn sync_run_party_followers(
             follower_depth_z(target.y, hero_world.y, slot),
         );
         let clip = AnimationClip::CompanionIdle(companion);
-        let mut init_sprite = anims.sprite(clip, Vec2::splat(COMPANION_OVERWORLD_SIZE));
+        let mut init_sprite = anims.sprite(clip, Vec2::splat(COMPANION_SIZE));
         init_sprite.flip_x = scene.facing_left;
         init_sprite.color = run_companion_tint(companion, rainy_night, 0.0);
         let follower = commands
@@ -4565,7 +4561,7 @@ mod tests {
 
     #[test]
     fn character_and_landmark_scales_keep_human_to_architecture_proportions() {
-        let ratio = COMPANION_OVERWORLD_SIZE / HERO_OVERWORLD_SIZE;
+        let ratio = COMPANION_SIZE / HERO_SIZE;
         assert!(
             (0.90..=1.0).contains(&ratio),
             "companion/hero ratio out of range: {ratio}"
@@ -4573,8 +4569,8 @@ mod tests {
         let village = places::landmarks(MapKind::Village, 0);
         let inn = village.iter().find(|l| l.asset == "inn").unwrap();
         let market = village.iter().find(|l| l.asset == "market").unwrap();
-        assert!(inn.visual_size() >= HERO_OVERWORLD_SIZE * 4.0);
-        assert!(market.visual_size() >= HERO_OVERWORLD_SIZE * 2.5);
+        assert!(inn.visual_size() >= HERO_SIZE * 4.0);
+        assert!(market.visual_size() >= HERO_SIZE * 2.5);
     }
 
     #[test]

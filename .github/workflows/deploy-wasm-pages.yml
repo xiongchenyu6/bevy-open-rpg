@@ -71,9 +71,6 @@ jobs:
             sudo apt-get install -y binaryen
           fi
 
-      - name: Verify paperdoll decoding without filesystem extraction
-        run: cargo test --locked -p paperdoll-tar
-
       - name: Validate resource manifest tooling
         run: python3 -m unittest discover -s tools -p 'test_*.py'
 

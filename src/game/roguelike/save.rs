@@ -15,10 +15,10 @@ use js_sys::wasm_bindgen::JsCast;
 
 use super::super::battle::BattleLesson;
 use super::super::core::{MAP_H, MAP_W, PlayerStats, Rng};
-use super::super::explore::{MapData, MapKind, Tile};
-use super::super::quest::BossKind;
+use super::super::world::{BossKind, MapKind};
 use super::event::RunDialogue;
 use super::graph::NodeKind;
+use super::grid::{MapData, Tile};
 use super::hex::ALL_HEXES;
 use super::narrative::{NarrativeKind, NarrativeRecord};
 use super::scene::{RunSceneState, SceneMarker};
@@ -27,9 +27,9 @@ use super::{
     ALL_RELICS, CHAPTER_COUNT, RunCampTactic, RunChapterVow, RunRouteCommission, RunState,
 };
 
-const SAVE_HEADER: &str = "LOVE_RPG_SAVE_V1";
+const SAVE_HEADER: &str = "LOVE_RPG_SAVE_V2";
 #[cfg(target_arch = "wasm32")]
-const WEB_STORAGE_KEY: &str = "love-rpg-run-v1";
+const WEB_STORAGE_KEY: &str = "love-rpg-run-v2";
 
 pub struct SavedRun {
     pub stats: PlayerStats,
@@ -294,8 +294,7 @@ pub fn serialize_run(
     lines.push(SAVE_HEADER.to_string());
     lines.push(format!("name={}", escape_field(&stats.name)));
     lines.push(format!(
-        "stats={},{},{},{},{},{},{},{},{}",
-        stats.level,
+        "stats={},{},{},{},{},{},{},{}",
         stats.hp,
         stats.max_hp,
         stats.mp,
@@ -305,7 +304,6 @@ pub fn serialize_run(
         stats.potions,
         stats.gold
     ));
-    lines.push(format!("exp={}", stats.exp));
     lines.push(format!("rng={}", rng.0));
     lines.push(format!("chapter={}", run.chapter));
     lines.push(format!("stage={}", run.stage));
@@ -492,20 +490,18 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
             "name" => stats.name = unescape_field(val),
             "stats" => {
                 let parts: Vec<&str> = val.split(',').collect();
-                if parts.len() != 9 {
+                if parts.len() != 8 {
                     return None;
                 }
-                stats.level = parts[0].parse().ok()?;
-                stats.hp = parts[1].parse().ok()?;
-                stats.max_hp = parts[2].parse().ok()?;
-                stats.mp = parts[3].parse().ok()?;
-                stats.max_mp = parts[4].parse().ok()?;
-                stats.atk = parts[5].parse().ok()?;
-                stats.def = parts[6].parse().ok()?;
-                stats.potions = parts[7].parse().ok()?;
-                stats.gold = parts[8].parse().ok()?;
+                stats.hp = parts[0].parse().ok()?;
+                stats.max_hp = parts[1].parse().ok()?;
+                stats.mp = parts[2].parse().ok()?;
+                stats.max_mp = parts[3].parse().ok()?;
+                stats.atk = parts[4].parse().ok()?;
+                stats.def = parts[5].parse().ok()?;
+                stats.potions = parts[6].parse().ok()?;
+                stats.gold = parts[7].parse().ok()?;
             }
-            "exp" => stats.exp = val.parse().unwrap_or(0),
             "rng" => {
                 let seed = val.parse::<u64>().ok()?;
                 rng = Rng(if seed == 0 { 1 } else { seed });
@@ -755,7 +751,7 @@ fn native_save_path() -> Option<std::path::PathBuf> {
         return Some(
             std::path::PathBuf::from(xdg)
                 .join("love-rpg")
-                .join("run_save_v1.txt"),
+                .join("run_save_v2.txt"),
         );
     }
     let home = std::env::var("HOME").ok()?;
@@ -767,7 +763,7 @@ fn native_save_path() -> Option<std::path::PathBuf> {
             .join(".local")
             .join("share")
             .join("love-rpg")
-            .join("run_save_v1.txt"),
+            .join("run_save_v2.txt"),
     )
 }
 

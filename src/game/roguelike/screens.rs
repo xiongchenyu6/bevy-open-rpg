@@ -4,7 +4,6 @@ use crate::game::ui as theme;
 use bevy::prelude::*;
 
 use super::super::core::{GameFont, Intent, PlayerStats, Rng};
-use super::super::quest::QuestLog;
 use super::content;
 use super::narrative;
 use super::{CHAPTER_COUNT, FightRank, Grade, Relic, RunOutcome, RunState};
@@ -307,7 +306,6 @@ pub fn title_input(
     mut menu: Option<ResMut<TitleMenuState>>,
     mut intent: ResMut<Intent>,
     mut stats: ResMut<PlayerStats>,
-    mut quest: ResMut<QuestLog>,
     mut rng: ResMut<Rng>,
     mut next: ResMut<NextState<AppState>>,
     mut buttons: Query<(
@@ -364,7 +362,6 @@ pub fn title_input(
         }
         *stats = saved.stats;
         *rng = saved.rng;
-        *quest = QuestLog::default();
         commands.insert_resource(saved.run);
         if let Some(scene) = saved.scene {
             commands.insert_resource(scene);
@@ -389,12 +386,9 @@ pub fn title_input(
     // desktop launch rolls a different world (capture presets re-seed after
     // this for determinism).
     *stats = PlayerStats::default();
-    // Run-mode baseline: a touch sturdier than the levelled campaign's Lv.1,
-    // since there is no grinding to fall back on.
     stats.atk += 2;
     stats.def += 1;
     stats.potions += 1;
-    *quest = QuestLog::default();
     // Mix real-time entropy into the seed. wasm32-unknown-unknown has no
     // SystemTime, so the web build stirs in Bevy's boot-relative clock
     // (frame-exact press timing) instead of the wall clock.

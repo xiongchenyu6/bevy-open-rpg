@@ -9,9 +9,9 @@ use super::{
 use crate::game::{
     animation::{self, AnimationAssets, AnimationClip},
     core::{GameFont, Intent, PlayerStats},
-    quest::Companion,
     state::AppState,
     ui as theme,
+    world::Companion,
 };
 use bevy::prelude::*;
 

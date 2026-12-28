@@ -43,11 +43,7 @@ bevy = { version = "0.19.1", default-features = false, features = [
 
   "multi_threaded",
 ] }
-bevy-paperdoll = "0.9.1"
 bevy_firefly = { version = "0.19.0", default-features = false }
-bevy_fog_of_war = { version = "0.4.0", default-features = false, features = [
-  "format-json",
-] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
@@ -60,7 +56,6 @@ webgpu = ["bevy/web", "bevy/webgpu"]
 
 [patch.crates-io]
 bevy_firefly = { path = "vendor/bevy_firefly" }
-paperdoll-tar = { path = "vendor/paperdoll-tar" }
 
 [profile.release]
 codegen-units = 1

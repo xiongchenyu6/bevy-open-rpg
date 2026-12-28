@@ -3,7 +3,7 @@ use super::ALL_RELICS;
 use super::content::{Effect, Outcome};
 use super::{RunState, skill};
 use crate::game::core::{PlayerStats, Rng};
-use crate::game::explore::MapKind;
+use crate::game::world::MapKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cost {

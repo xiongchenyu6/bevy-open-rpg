@@ -29,9 +29,8 @@ use love_rpg::{
     AppState, GamePlugin, Intent,
     game::{
         battle::{EncounterKind, EncounterZone, PendingEncounter},
-        explore::MapKind,
         lighting,
-        quest::BossKind,
+        world::{BossKind, MapKind},
     },
 };
 
@@ -258,8 +257,7 @@ fn main() {
         "terrain-harness" => {
             use love_rpg::game::{
                 core::{MAP_H, MAP_W},
-                explore::Tile,
-                roguelike::{RunState, scene::RunSceneState},
+                roguelike::{RunState, grid::Tile, scene::RunSceneState},
             };
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
             let mut run = {
@@ -714,10 +712,10 @@ fn main() {
         "rogue-guide" => {
             use love_rpg::game::{
                 core::{MAP_H, MAP_W},
-                explore::Tile,
                 roguelike::{
                     RunState,
                     graph::NodeKind,
+                    grid::Tile,
                     scene::{RunSceneState, SceneMarker},
                 },
             };

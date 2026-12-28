@@ -2071,10 +2071,10 @@ pub const EVENTS: [RandomEvent; 29] = [
 /// prop cutouts from the asset library.
 /// 章末决战前的对峙台词(踏入魔门先礼后兵,再入战斗)。
 pub fn boss_taunt(
-    boss: super::super::quest::BossKind,
+    boss: super::super::world::BossKind,
     heart_over_resolve: bool,
 ) -> (&'static str, &'static [&'static str]) {
-    use super::super::quest::BossKind;
+    use super::super::world::BossKind;
     match boss {
         BossKind::MountainFiend => (
             "决战 · 赤鬼山妖",

@@ -3,12 +3,12 @@ use super::{
     CHAPTER_COUNT, CHAPTERS, JOURNEY_ROUTE_STAGES, RunState,
     event::RunDialogue,
     graph::NodeKind,
+    grid::Tile,
     inventory_ui::InventoryTab,
     scene::{InventoryOpen, RunSceneState},
 };
 use crate::game::{
     core::{GameFont, Intent, MAP_H, MAP_W},
-    explore::Tile,
     state::AppState,
     ui as theme,
 };

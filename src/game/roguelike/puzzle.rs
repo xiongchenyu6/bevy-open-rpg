@@ -1,7 +1,7 @@
 //! Small, readable route riddles. Observation precedes a real player decision.
 use super::RunState;
 use super::event::{DialogueSource, RunDialogue};
-use crate::game::explore::MapKind;
+use crate::game::world::MapKind;
 use crate::game::{PlayerStats, Rng};
 
 pub struct Riddle {
