@@ -9,7 +9,7 @@ and in battle.
 ## Stage 1: Remove the retired free-roam mode
 **Goal**: `explore.rs`, `quest.rs`, their presets, tests and unused assets are gone; run mode still plays.
 **Success Criteria**: build without new warnings, `cargo test --lib` green, `rogue-audit` passes.
-**Status**: In Progress
+**Status**: Complete
 
 ## Stage 2: One finished location
 **Goal**: the inn courtyard at final quality: painted map, water, rain, lights, occlusion, free movement, party, NPCs.
