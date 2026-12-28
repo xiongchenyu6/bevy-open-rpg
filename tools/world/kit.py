@@ -14,6 +14,7 @@ import bpy
 from mathutils import Matrix, Vector, noise
 
 RNG = random.Random(7)
+LAMPS = []  # x, y, z, kind: every flame and lantern, for flicker and for the light on people nearby
 
 
 # ---------------------------------------------------------------- materials
@@ -30,6 +31,7 @@ PALETTE = {
     "water": ((0.015, 0.045, 0.055), 0.08), "cloth_red": ((0.42, 0.030, 0.022), 0.8),
     "cloth_blue": ((0.035, 0.085, 0.20), 0.8), "cloth_pale": ((0.50, 0.42, 0.30), 0.9),
     "clay": ((0.105, 0.045, 0.028), 0.45), "iron": ((0.04, 0.04, 0.045), 0.45),
+    "mud": ((0.030, 0.024, 0.018), 0.35),
     "gold": ((0.52, 0.31, 0.07), 0.4), "straw": ((0.36, 0.25, 0.10), 0.95),
     "lantern": ((1.0, 0.20, 0.06), 0.6), "blossom": ((0.62, 0.22, 0.28), 0.8),
 }
@@ -223,8 +225,9 @@ def roof(b, w, d, z, rise, gable=None, skirt=None, lift=0.38, pitch=0.25, tile="
             x, y, zz = place(c, 0, 0)  # round drip tile and rafter end under every row
             nx, ny, _ = place(c, -0.05, 0)
             b.tube([(x, y, zz + r * 0.2), (nx, ny, zz + r * 0.1)], r * 1.25, ridge, 8)
-            ix, iy, _ = place(c, 0.9, 0)
-            b.beam((ix, iy, zz + 0.02), (x, y, zz - 0.07), 0.07, 0.07, "wood")
+            if span > 0.8 and s1 > 1.0:
+                ix, iy, iz = place(c, 0.9, 0)
+                b.beam((ix, iy, iz - 0.10), (x, y, zz - 0.09), 0.07, 0.07, "wood")
 
     hip = lambda x: hw - abs(x)
     for sgn in (-1, 1):
@@ -233,16 +236,28 @@ def roof(b, w, d, z, rise, gable=None, skirt=None, lift=0.38, pitch=0.25, tile="
         if g > 0:
             rows(d, lambda c: min(g, span, hd - abs(c)),
                  lambda c, s, dz, q=sgn: (q * (hw - s), c * q, z + height(max(s, 0)) + dz + up(hw - s, c)))
-    under = 0.10  # boarded underside
-    ring = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
+    # boarded underside: follows the curve just below the tiles, so it never shows from above
+    under = lambda s: z + height(s) - (0.15 + 0.05 * s / span if span > 0.8 else 0.03)
+    for q in (-1, 1):
+        for wide, half, deep, stop in ((True, hw, hd, span), (False, hd, hw, min(g, span))):
+            if stop < 0.05:
+                continue
+            across = [math.sin(math.pi / 2 * (2 * i / 12 - 1)) for i in range(13)]  # denser at the ends, where the corners lift
+            verts = []
+            for k in range(seg + 1):
+                s = stop * k / seg
+                e = half - (min(s, g) if wide else s)
+                verts += [(c * e, q * (deep - s), under(s) + up(c * e, deep - s)) if wide else (q * (deep - s), c * e, under(s) + up(deep - s, c * e)) for c in across]
+            b.add(verts, [(13 * k + i, 13 * k + i + 1, 13 * k + i + 14, 13 * k + i + 13) for k in range(seg) for i in range(12)], "wood_dark")
     if not skirt:
-        b.add([(x, y, z - under + lift * 0.4) for x, y in ring] + [(-hw + g, 0, z + rise - 0.2), (hw - g, 0, z + rise - 0.2)],
-              [(1, 0, 4, 5), (3, 2, 5, 4), (0, 3, 4), (2, 1, 5)], "wood_dark")
         xr = hw - g
-        tail = 0.45 + rise * 0.09
-        spine = [(-xr - 0.30, tail), (-xr - 0.12, tail * 0.62), (-xr + 0.25, 0.22), (-xr + 0.9, 0.05), (0, 0), (xr - 0.9, 0.05), (xr - 0.25, 0.22), (xr + 0.12, tail * 0.62), (xr + 0.30, tail)]
+        if span > 0.8:
+            tail = 0.45 + rise * 0.09
+            spine = [(-xr - 0.30, tail), (-xr - 0.12, tail * 0.62), (-xr + 0.25, 0.22), (-xr + 0.9, 0.05), (0, 0), (xr - 0.9, 0.05), (xr - 0.25, 0.22), (xr + 0.12, tail * 0.62), (xr + 0.30, tail)]
+        else:  # wall coping: a level ridge
+            spine = [(-xr, -0.02), (xr, -0.02)]
         for (x0, h0), (x1, h1) in zip(spine, spine[1:]):
-            b.beam((x0, 0, z + rise + 0.12 + h0), (x1, 0, z + rise + 0.12 + h1), 0.20, 0.34, ridge)
+            b.beam((x0, 0, z + rise + 0.12 + h0), (x1, 0, z + rise + 0.12 + h1), 0.20, 0.34 if span > 0.8 else 0.22, ridge)
         if 0 <= g < hd:  # gable triangle, set back under the slope
             for q in (-1, 1):
                 x = q * (xr - 0.18); hg = height(g)
@@ -324,7 +339,13 @@ def railing(b, w, d, z, h=0.75, sides=(0, 1, 2, 3), frame="wood_red"):
                 b.box(x - 0.012, -off - 0.012, z + 0.12, x + 0.012, -off + 0.012, z + h * 0.55, frame)
 
 
+def lamp(b, x, y, z, kind="lantern"):
+    """Registers a light source at a point of the builder's current frame."""
+    LAMPS.append([round(c, 2) for c in b.stack[-1] @ Vector((x, y, z))] + [kind])
+
+
 def lantern(b, x, y, z, r=0.17, drop=0.25):
+    lamp(b, x, y, z)
     b.tube([(x, y, z + drop), (x, y, z)], 0.012, "iron", 4)
     with b.at(x, y, z - r * 1.25):
         b.lathe([(r * 0.45, -r * 1.15), (r * 0.9, -r * 0.7), (r, 0), (r * 0.9, r * 0.7), (r * 0.45, r * 1.15)], "lantern", 12)
@@ -436,14 +457,14 @@ def moon_gate(x, y, rz=0.0, w=3.6, h=3.0, r=1.05, th=0.36, name="moon_gate"):
         rim = [(cx * 1.0, z) for cx, z in circle]
         for (ax, az), (bx, bz) in zip(rim, rim[1:] + rim[:1]):
             if az > 0.02 or bz > 0.02:
-                b.beam((ax, 0, az), (bx, 0, bz), 0.16, th + 0.16, "stone_pale") if False else b.add(
+                b.add(
                     [(ax, -th / 2 - .06, az), (bx, -th / 2 - .06, bz), (bx, th / 2 + .06, bz), (ax, th / 2 + .06, az),
                      (ax * 1.13, -th / 2 - .06, cz + (az - cz) * 1.13), (bx * 1.13, -th / 2 - .06, cz + (bz - cz) * 1.13),
                      (bx * 1.13, th / 2 + .06, cz + (bz - cz) * 1.13), (ax * 1.13, th / 2 + .06, cz + (az - cz) * 1.13)],
                     [(0, 1, 2, 3), (3, 2, 1, 0), (0, 4, 5, 1), (1, 5, 4, 0), (3, 2, 6, 7), (7, 6, 2, 3)], "stone_pale")
-        b.box(-w / 2, -th / 2, h - 0.02, w / 2, th / 2, h + 0.1, "plaster")
-        with b.at(-w / 2):
-            coping(b, w, h + 0.1, th)
+        b.box(-w / 2, -th / 2, h - 0.02, w / 2, th / 2, h + 0.35, "plaster")
+        with b.at(-w / 2 + th / 2):
+            coping(b, w - th, h + 0.35, th)
     return b.done()
 
 
@@ -531,7 +552,37 @@ def water(z, size=90, name="water"):
     return b.done(block=False)
 
 
+def blocker(x, y, w, d, rz=0.0, h=2.0, z=0.0):
+    """Invisible obstacle, for places the picture shows but nobody may enter."""
+    b = Build("blocker")
+    with b.at(x, y, z, rz):
+        b.box(-w / 2, -d / 2, 0, w / 2, d / 2, h, "stone")
+    o = b.done(); o["ghost"] = True
+    return o
+
+
 # ---------------------------------------------------------------- props
+def campfire(x, y, z=0.0, logs=True):
+    b = Build("campfire")
+    with b.at(x, y, z):
+        for i in range(9):
+            with b.at(math.cos(i * .698) * .52, math.sin(i * .698) * .52, .08):
+                b.blob(.17, "stone_dark", .8, .3, 1)
+        for i in range(5):
+            a = i * 1.26; b.tube([(math.cos(a) * .42, math.sin(a) * .42, .05), (-math.cos(a) * .1, -math.sin(a) * .1, .52)], .05, "bark", 6)
+        for r, h in ((.20, .42), (.13, .62), (.07, .85)):
+            with b.at(0, 0, h * .45):
+                b.blob(r, "lantern", h / r * .5, .35, 2)
+        lamp(b, 0, 0, .5, "fire")
+    b.done()
+    if logs:
+        b = Build("logs")
+        for lx, ly, a in ((-1.25, .75, .7), (.75, -1.3, 2.9)):
+            with b.at(x + lx, y + ly, z + .18, a):
+                b.tube([(-.8, 0, 0), (.8, 0, 0)], .18, "bark", 9)
+        b.done()
+
+
 def well(x, y, z=0.0):
     b = Build("well")
     with b.at(x, y, z):
@@ -664,7 +715,7 @@ def stone_lantern(x, y, z=0.0, s=1.0):
     b = Build("stone_lantern")
     with b.at(x, y, z, 0, s):
         b.lathe([(0.36, 0), (0.36, .14), (.16, .22), (.13, .85), (.30, .95), (.30, 1.05)], "stone", 6); b.lathe([(.19, 1.05), (.19, 1.38)], "paper", 6)
-        b.lathe([(.46, 1.36), (.40, 1.46), (.12, 1.66), (.07, 1.70), (.10, 1.80), (.02, 1.92)], "stone", 6)
+        b.lathe([(.46, 1.36), (.40, 1.46), (.12, 1.66), (.07, 1.70), (.10, 1.80), (.02, 1.92)], "stone", 6); lamp(b, 0, 0, 1.2)
     return b.done()
 
 
@@ -704,21 +755,19 @@ def willow(x, y, z=0.0, h=5.6, lean=0.5, seed=0):
     b = Build("willow")
     with b.at(x, y, z, r.uniform(0, 6)):
         trunk = [(lean * (k / 6) ** 1.4 + 0.10 * math.sin(k * 1.7), 0.12 * math.sin(k), h * 0.52 * k / 6) for k in range(7)]
-        b.tube(trunk, [0.34 - 0.03 * k for k in range(7)], "bark", 9)
+        b.tube(trunk, [0.30 - 0.03 * k for k in range(7)], "bark", 9)
         top = Vector(trunk[-1])
-        for i in range(13):
-            a = i * 2.4 + r.uniform(-.3, .3); reach = r.uniform(1.2, 2.5); rise = r.uniform(0.9, 2.2)
+        for i in range(17):
+            a = i * 2.4 + r.uniform(-.3, .3); reach = r.uniform(0.8, 2.5); rise = r.uniform(1.1, 2.4)
             arc = [top + Vector((math.cos(a) * reach * t, math.sin(a) * reach * t, rise * math.sin(t * math.pi * 0.62))) for t in (0, .25, .5, .75, 1)]
-            b.tube(arc, [0.11, .08, .055, .035, .02], "bark", 6)
-            for k in range(12):
-                t = r.uniform(0.3, 1.0); j = min(3, int(t * 4)); p = arc[j].lerp(arc[j + 1], t * 4 - j)
-                p = p + Vector((r.uniform(-.25, .25), r.uniform(-.25, .25), 0)); fall = r.uniform(1.4, 3.1) * (0.6 + 0.4 * t)
-                out = Vector((math.cos(a), math.sin(a), 0)) * r.uniform(.05, .35)
-                m = int(fall / 0.17)
-                b.tube([p, p + out * .5 + Vector((0, 0, -fall * .5)), p + out + Vector((0, 0, -fall))], 0.008, "leaf_pale", 3, False)
+            b.tube(arc, [0.09, .06, .04, .025, .012], "bark", 5)
+            for k in range(20):
+                t = r.uniform(0.25, 1.0); j = min(3, int(t * 4)); p = arc[j].lerp(arc[j + 1], t * 4 - j)
+                p = p + Vector((r.uniform(-.3, .3), r.uniform(-.3, .3), 0)); fall = r.uniform(1.2, 3.0) * (0.6 + 0.4 * t)
+                out = Vector((math.cos(a), math.sin(a), 0)) * r.uniform(.05, .35); m = int(fall / 0.15)
                 for q in range(m):
                     tq = q / m; c = p + out * tq + Vector((0, 0, -fall * tq))
-                    b.leaf(c, (r.uniform(-1, 1), r.uniform(-1, 1), -1.3), 0.26, 0.055, "leaf_pale" if q % 3 else "leaf")
+                    b.leaf(c, (r.uniform(-.8, .8), r.uniform(-.8, .8), -1.4), 0.28, 0.075, "leaf_pale" if q % 3 else "leaf")
     return b.done()
 
 
@@ -803,3 +852,263 @@ def scatter(poly, n, seed=1, keep=None):
         if inside and (keep is None or keep(x, y)):
             out.append((x, y))
     return out
+
+
+# ---------------------------------------------------------------- natural edges and dressing
+def wobble(poly, amp=0.35, step=0.7, seed=1, keep=None):
+    """The outline with every edge broken up, for lawns, banks and dirt. keep(x, y) leaves a point where it is."""
+    out = []
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / step))
+        for i in range(n):
+            x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
+            if keep is None or not keep(x, y):
+                d = noise.noise_vector(Vector((x * .45 + seed * 9.1, y * .45, seed))) * 1.3 + noise.noise_vector(Vector((x * 1.7, y * 1.7, seed * 3.3))) * .5
+                x, y = x + d.x * amp, y + d.y * amp
+            out.append((x, y))
+    return out
+
+
+def terrain(name, x0, y0, x1, y1, height, material, step=0.4, walk=True, inside=None):
+    """Ground that follows height(x, y); inside(x, y) cuts it to a shape."""
+    b = Build(name); nx, ny = round((x1 - x0) / step), round((y1 - y0) / step)
+    p = lambda i, j: (x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny)
+    verts = [(*p(i, j), height(*p(i, j))) for j in range(ny + 1) for i in range(nx + 1)]
+    faces = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i)
+             for j in range(ny) for i in range(nx) if inside is None or inside(*p(i + .5, j + .5))]
+    b.add(verts, faces, material, True)
+    return b.done(walk=walk, block=False)
+
+
+def reeds(points, z=0.0, h=1.7, plumes=True, seed=0):
+    r = random.Random(seed + 77); b = Build("reeds")
+    for x, y in points:
+        for _ in range(r.randint(7, 12)):
+            a, bend = r.uniform(0, 6.3), r.uniform(.15, .5); hh = h * r.uniform(.6, 1.1); px, py = x + r.gauss(0, .16), y + r.gauss(0, .16)
+            line = [(px + math.cos(a) * bend * t * t, py + math.sin(a) * bend * t * t, z + hh * t) for t in (0, .35, .7, 1)]
+            b.tube(line, [.012, .010, .008, .004], "leaf_pale", 3, False)
+            for t in (1, 2):
+                q = r.uniform(0, 6.3); b.leaf(line[t], (math.cos(q), math.sin(q), .9), .55, .035, "leaf_pale" if r.random() < .6 else "straw", .5)
+            if plumes and r.random() < .3:
+                with b.at(*line[3]): b.blob(.045, "straw", 3.2, .3, 1)
+    return b.done(block=False)
+
+
+def lotus(x, y, z, spread=1.8, n=16, flowers=3, seed=0):
+    r = random.Random(seed + int(x * 7 + y * 3)); b = Build("lotus")
+    for i in range(n):
+        a, d, s = r.uniform(0, 6.3), spread * math.sqrt(r.random()), r.uniform(.24, .46); up = r.uniform(.02, .06) if r.random() < .7 else r.uniform(.2, .5)
+        with b.at(x + math.cos(a) * d, y + math.sin(a) * d, z + up, r.uniform(0, 6)):
+            k = 14; rim = [(s * math.cos(q * 5.7 / k + .3), s * math.sin(q * 5.7 / k + .3), .03 * math.sin(q * 2)) for q in range(k + 1)]
+            b.add([(0, 0, -.02)] + rim, [(0, q + 1, q + 2) for q in range(k)], "leaf" if i % 3 else "leaf_pale")
+            if i < flowers:
+                b.tube([(0, 0, -.3), (0, 0, .32)], .015, "leaf_pale", 4)
+                for q in range(9):
+                    b.leaf((0, 0, .30), (math.cos(q * .7), math.sin(q * .7), .7 + (q % 2) * .8), .24, .11, "blossom", -.1)
+    return b.done(block=False)
+
+
+def stones(points, z=0.0, r_=0.36, material="stone_pale", seed=0):
+    """Flat stepping stones."""
+    r = random.Random(seed + 5); b = Build("stones")
+    for x, y in points:
+        n, s, a0 = r.randint(6, 8), r_ * r.uniform(.8, 1.15), r.uniform(0, 6)
+        poly = [(x + math.cos(a0 + k * math.tau / n) * s * r.uniform(.85, 1.1), y + math.sin(a0 + k * math.tau / n) * s * r.uniform(.8, 1.05)) for k in range(n)]
+        b.prism(poly, z - .1, z + .05, material, "stone")
+    return b.done(walk=True, block=False)
+
+
+def along(points, gap):
+    """Points every gap metres along a line."""
+    out, left = [], 0.0
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        L = math.hypot(x1 - x0, y1 - y0); d = left
+        while d < L:
+            out.append((x0 + (x1 - x0) * d / L, y0 + (y1 - y0) * d / L)); d += gap
+        left = d - L
+    return out
+
+
+def fence(points, z=0.0, h=0.95, seed=0):
+    """Woven bamboo garden fence."""
+    r = random.Random(seed + 3); b = Build("fence")
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        L, a = math.hypot(x1 - x0, y1 - y0), math.atan2(y1 - y0, x1 - x0)
+        with b.at(x0, y0, z, a):
+            for i in range(int(L / 1.5) + 2):
+                px = min(L, i * 1.5); b.tube([(px, 0, 0), (px, 0, h * 1.12)], .045, "bamboo", 6)
+            for k in (.25, .85):
+                b.tube([(0, .03, h * k), (L, .03, h * k)], .024, "bamboo", 5)
+            for i in range(int(L / .17)):
+                px = (i + .5) * .17; b.tube([(px + r.uniform(-.03, .03), 0, 0), (px + r.uniform(-.03, .03), 0, h * r.uniform(.88, 1.06))], .017, "straw" if i % 3 else "bamboo", 4)
+    return b.done()
+
+
+def drying_rack(x, y, z=0.0, rz=0.0, tiers=3):
+    """Herbs drying on round bamboo trays."""
+    b = Build("drying_rack")
+    with b.at(x, y, z, rz):
+        for px in (-1.1, 1.1):
+            for py in (-.35, .35): b.tube([(px, py, 0), (px, py * .4, 1.7)], .035, "bamboo", 6)
+        for t in range(tiers):
+            hh = .45 + t * .48
+            for py in (-.3, .3): b.tube([(-1.2, py * (1 - .25 * t), hh), (1.2, py * (1 - .25 * t), hh)], .025, "bamboo", 5)
+            for k in range(3):
+                with b.at(-.75 + k * .75, 0, hh + .02):
+                    b.lathe([(.32, 0), (.35, .02), (.35, .06)], "straw", 14); b.blob(.26, ("leaf_pale", "clay", "gold", "moss")[(t + k) % 4], .22, .35, 1)
+    return b.done()
+
+
+def clothesline(x0, y0, x1, y1, z=0.0, h=2.1, cloths=("cloth_pale", "cloth_blue", "cloth_pale")):
+    b = Build("clothesline"); L, a = math.hypot(x1 - x0, y1 - y0), math.atan2(y1 - y0, x1 - x0)
+    with b.at(x0, y0, z, a):
+        for px in (0, L): b.tube([(px, 0, 0), (px, 0, h + .1)], .045, "bamboo", 6)
+        sag = lambda t: h - .22 * math.sin(math.pi * t); b.tube([(L * i / 10, 0, sag(i / 10)) for i in range(11)], .012, "straw", 4)
+        w = L / (len(cloths) + .6)
+        for i, c in enumerate(cloths):
+            u0 = (i + .3) * w / L; n, m = 8, 6; drop = 1.05 + .18 * (i % 2)
+            vs = [(L * u0 + w * .82 * p / n, .10 * math.sin(p * 1.4 + i) * q / m, sag(u0 + w * .82 * p / n / L) - drop * q / m) for q in range(m + 1) for p in range(n + 1)]
+            fs = [(q * (n + 1) + p, q * (n + 1) + p + 1, (q + 1) * (n + 1) + p + 1, (q + 1) * (n + 1) + p) for q in range(m) for p in range(n)]
+            b.add(vs, fs + [f[::-1] for f in fs], c, True)
+    return b.done()
+
+
+def wheel(b, x, y, z, r=0.5):
+    with b.at(x, y, z, 0, 1, math.pi / 2):
+        ring = [(math.cos(k * math.tau / 16) * r, math.sin(k * math.tau / 16) * r, 0) for k in range(17)]; b.tube(ring, .05, "wood", 6, False)
+        for k in range(8): b.beam((0, 0, 0), (math.cos(k * .785) * r, math.sin(k * .785) * r, 0), .05, .04, "wood")
+        b.lathe([(.09, -.09), (.09, .09)], "wood_dark", 8)
+
+
+def cart(x, y, z=0.0, rz=0.0, load="straw"):
+    b = Build("cart")
+    with b.at(x, y, z, rz):
+        for s in (-1, 1):
+            wheel(b, 0, s * .62, .5); b.beam((-1.0, s * .42, .62), (2.0, s * .42, .52), .07, .09, "wood"); b.box(-1.0, s * .5 - .03, .66, 1.0, s * .5 + .03, 1.0, "wood_pale.plank")
+        b.box(-1.0, -.5, .62, 1.0, .5, .68, "wood_pale.plank"); b.box(-1.03, -.5, .66, -.97, .5, 1.0, "wood_pale"); b.tube([(1.7, .42, .55), (1.7, .42, 0)], .035, "wood", 5)
+        if load == "straw":
+            for i in range(5):
+                with b.at(-.65 + i * .32, (i % 2) * .2 - .1, .95): b.blob(.42, "straw", .75, .5, 2)
+        else:
+            for i in range(5): jar(b, -.7 + (i % 3) * .6, -.22 + (i // 3) * .45, .68, .25, .6)
+    return b.done()
+
+
+def basket(b, x, y, z=0.0, r=0.28, h=0.42, fill="leaf_pale"):
+    with b.at(x, y, z):
+        b.lathe([(r * .7, 0), (r, h * .7), (r * 1.05, h)], "straw", 14)
+        if fill:
+            with b.at(0, 0, h * .95): b.blob(r * .85, fill, .5, .5, 2)
+
+
+def baskets(x, y, z=0.0, n=3, fills=("leaf_pale", "cloth_red", "gold")):
+    b = Build("baskets")
+    for i in range(n): basket(b, x + (i % 2) * .6 + RNG.uniform(-.06, .06), y + (i // 2) * .6 + RNG.uniform(-.06, .06), z, RNG.uniform(.24, .32), RNG.uniform(.34, .5), fills[i % len(fills)])
+    return b.done()
+
+
+def pots(points, z=0.0, seed=0):
+    r = random.Random(seed + 31); b = Build("pots")
+    for i, (x, y) in enumerate(points):
+        s = r.uniform(.8, 1.25)
+        with b.at(x, y, z, 0, s):
+            b.lathe([(.14, 0), (.22, .22), (.24, .30), (.20, .30)], ("clay", "cloth_blue", "stone_pale")[i % 3], 12)
+            for _ in range(38):
+                a, e = r.uniform(0, 6.3), r.uniform(.1, 1.2); b.leaf((math.cos(a) * .05, math.sin(a) * .05, .28 + r.uniform(0, .25)), (math.cos(a), math.sin(a), e), r.uniform(.18, .34), .06, "leaf" if r.random() < .6 else "leaf_pale")
+            for _ in range(5 if i % 2 else 0):
+                with b.at(r.uniform(-.16, .16), r.uniform(-.16, .16), r.uniform(.45, .65)): b.blob(.05, "blossom", .8, .3, 1)
+    return b.done()
+
+
+def crops(x0, y0, x1, y1, z=0.0, rows=5, kind="leaf_pale", seed=0):
+    """Tilled bed with rows of greens."""
+    r = random.Random(seed + 13); b = Build("bed"); L = y1 - y0
+    b.prism(wobble([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], .08, .5, seed + 2), z - .05, z + .06, "earth"); bed = b.done(walk=False, block=False)
+    g = Build("shrub")
+    for i in range(rows):
+        cx = x0 + (x1 - x0) * (i + .5) / rows
+        for j in range(int(L / .42)):
+            cy = y0 + (j + .5) * .42; s = r.uniform(.7, 1.15)
+            for k in range(11):
+                a = k * 2.4 + r.uniform(-.3, .3); g.leaf((cx, cy, z + .05), (math.cos(a), math.sin(a), .45 + .12 * k), .22 * s, .13 * s, kind if k % 3 else "leaf", .3)
+    g.done(block=False)
+    return bed
+
+
+def decals(points, z, size, material, name="decal", seed=0):
+    """Thin stains on the ground: puddles, mud, scorch marks. points: (x, y) or (x, y, angle) with size (length, width)."""
+    r = random.Random(seed + 41); b = Build(name)
+    for p in points:
+        x, y = p[:2]; a = p[2] if len(p) > 2 else r.uniform(0, 6.3); lx, ly = size; n = 12
+        with b.at(x, y, z, a):
+            b.add([(math.cos(k * math.tau / n) * lx * .5 * r.uniform(.85, 1.1), math.sin(k * math.tau / n) * ly * .5 * r.uniform(.85, 1.1), 0) for k in range(n)], [tuple(range(n))], material)
+    return b.done(walk=True, block=False)
+
+
+def footprints(points, z=0.0, stride=0.62):
+    """Muddy bare-foot prints along a line."""
+    walk = along(points, stride); prints = []
+    for i, (x, y) in enumerate(walk[:-1]):
+        a = math.atan2(walk[i + 1][1] - y, walk[i + 1][0] - x); s = .13 if i % 2 else -.13
+        prints += [(x - math.sin(a) * s, y + math.cos(a) * s, a)]
+    return decals(prints, z, (.34, .15), "mud", "decal")
+
+
+def haystack(x, y, z=0.0, r=1.1):
+    b = Build("haystack")
+    with b.at(x, y, z):
+        b.tube([(0, 0, 0), (0, 0, r * 2.3)], .05, "wood", 6); b.lathe([(r, 0), (r * 1.08, r * .5), (r * .95, r * 1.1), (r * .5, r * 1.75), (r * .08, r * 2.1)], "straw", 18)
+        for k in range(160):
+            a, q = RNG.uniform(0, 6.3), RNG.random(); rr = r * (1.05 - .8 * max(0, q - .4) / .6); b.leaf((math.cos(a) * rr, math.sin(a) * rr, r * 2 * q), (math.cos(a), math.sin(a), -1.2), .35, .04, "straw")
+    return b.done()
+
+
+def shrine(x, y, z=0.0, rz=0.0):
+    """Small roadside earth-god shrine with offerings."""
+    b = Build("shrine")
+    with b.at(x, y, z, rz):
+        b.box(-.8, -.6, 0, .8, .6, .35, "stone.block"); b.box(-.6, -.35, .35, .6, .5, 1.25, "stone_pale"); b.box(-.35, -.37, .5, .35, -.33, 1.05, "wood_red")
+        with b.at(0, 0, 1.25): roof(b, 1.2, .85, 0, .45, None, None, .14, .12)
+        b.lathe([(.12, .35), (.15, .47)], "iron", 10); b.tube([(-.3, -.5, .35), (-.3, -.5, .5)], .03, "cloth_red", 6); b.tube([(.3, -.5, .35), (.3, -.5, .5)], .03, "cloth_red", 6); lamp(b, 0, -.5, .55)
+    return b.done()
+
+
+def puddles(points, z=0.0, seed=0):
+    """Rain water left on paving: a few joined pools with broken edges."""
+    r = random.Random(seed + 9)
+    for i, (x, y) in enumerate(points):
+        for k in range(3):
+            a, l, w = r.uniform(-.5, .5), r.uniform(.5, 1.1) * (1 - .22 * k), r.uniform(.22, .42); cx, cy = x + r.uniform(-.6, .6) * (k > 0), y + r.uniform(-.35, .35) * (k > 0)
+            ring = [(cx + math.cos(q * .2618) * l * math.cos(a) - math.sin(q * .2618) * w * math.sin(a), cy + math.cos(q * .2618) * l * math.sin(a) + math.sin(q * .2618) * w * math.cos(a)) for q in range(24)]
+            patch("puddle", wobble(ring, .13, .3, seed + i * 5 + k), z + .001 * k, "water")
+
+
+def thatch(b, w, d, z, rise, thick=0.28):
+    """Straw roof over a w x d eave rectangle, ridge along X."""
+    hw, hd, r = w / 2, d / 2, random.Random(int(w * 100 + d * 10)); xr = max(.2, hw - hd * .75)
+    ring = lambda k, drop: [(sx * (hw * (1 - k) + xr * k), sy * hd * (1 - k), z + rise * k ** .85 - drop) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    levels = [ring(k / 6, 0) for k in range(7)]; verts = [p for l in levels for p in l]
+    b.add(verts, [(4 * k + i, 4 * k + (i + 1) % 4, 4 * k + 4 + (i + 1) % 4, 4 * k + 4 + i) for k in range(6) for i in range(4)], "straw", True)
+    low, eave = ring(0, 0), ring(0, thick); b.add(eave + low, [(i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i) for i in range(4)] + [(3, 2, 1, 0)], "straw")
+    b.tube([(-xr - .15, 0, z + rise + .04), (0, 0, z + rise + .02), (xr + .15, 0, z + rise + .04)], .13, "straw", 7)
+    for _ in range(int(w * d * 26)):  # loose straw breaks up the faces and the eave
+        k, side = r.random() ** 1.3, r.randrange(4); a, c = levels[0][side], levels[0][(side + 1) % 4]; t = r.random(); q = levels[min(5, int(k * 6))]; a2, c2 = q[side], q[(side + 1) % 4]
+        p = Vector(a2).lerp(Vector(c2), t); out = Vector(((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, 0)).normalized()
+        b.leaf(p + Vector((0, 0, .05)), out + Vector((r.uniform(-.3, .3), r.uniform(-.3, .3), -.75)), r.uniform(.3, .55), .05, "straw", .15)
+
+
+def hut(name, x, y, w, d, rz=0.0, h=2.2, rise=1.5, z=0.0, lit=True, wall="earth", door=0.0):
+    """Mud-walled cottage with a straw roof."""
+    b = Build(name)
+    with b.at(x, y, z, rz):
+        b.box(-w / 2, -d / 2, 0, w / 2, d / 2, h, wall); b.box(-w / 2 - .05, -d / 2 - .05, 0, w / 2 + .05, d / 2 + .05, .28, "stone.block")
+        for px in (-w / 2, w / 2):
+            for py in (-d / 2, d / 2): b.tube([(px, py, 0), (px, py, h + .1)], .09, "wood", 7)
+        b.beam((-w / 2, -d / 2 - .03, h * .98), (w / 2, -d / 2 - .03, h * .98), .12, .14, "wood")
+        with b.at(door, -d / 2 - .02):
+            b.box(-.55, -.09, 0, .55, .05, 1.9, "wood_dark"); b.box(-.46, -.12, .04, .46, -.07, 1.82, "wood_pale.plank")
+        for wx in (door - 1.5, door + 1.5):
+            if abs(wx) < w / 2 - .45: lattice(b, wx - .38, wx + .38, .95, 1.6, -d / 2 - .05, lit)
+        with b.at(rz=math.pi / 2): lattice(b, -.4, .4, .95, 1.6, -w / 2 - .05, lit)
+        thatch(b, w + 1.2, d + 1.2, h - .02, rise)
+    return b.done()

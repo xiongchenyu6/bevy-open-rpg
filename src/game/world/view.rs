@@ -1,0 +1,115 @@
+//! The camera of a location: always at the painter's angle, gliding after its subject.
+
+use bevy::{camera::ScalingMode, core_pipeline::tonemapping::Tonemapping, prelude::*};
+
+use super::{Place, WorldSet, painting::Scenery};
+
+/// Metres visible from top to bottom at zoom 1: one painted pixel per screen pixel on a 1080p screen.
+pub const HEIGHT: f32 = 11.25;
+const DISTANCE: f32 = 100.0;
+
+#[derive(Component, Debug, Clone)]
+pub struct PlaceCamera {
+    /// World point to keep in view.
+    pub target: Vec3,
+    /// Above 1 is closer.
+    pub zoom: f32,
+    /// Jump instead of gliding on the next frame.
+    pub cut: bool,
+    /// Offset in picture metres, for impacts.
+    pub shake: Vec2,
+    at: Vec2,
+    speed: Vec2,
+    zoom_now: f32,
+}
+
+impl Default for PlaceCamera {
+    fn default() -> Self {
+        Self { target: Vec3::ZERO, zoom: 1.0, cut: true, shake: Vec2::ZERO, at: Vec2::ZERO, speed: Vec2::ZERO, zoom_now: 1.0 }
+    }
+}
+
+/// Camera components for a location. The caller adds the render target where there is no window.
+pub fn camera() -> impl Bundle {
+    (
+        Camera3d::default(),
+        Projection::from(OrthographicProjection {
+            scaling_mode: ScalingMode::FixedVertical { viewport_height: HEIGHT },
+            near: 0.1,
+            far: 260.0,
+            ..OrthographicProjection::default_3d()
+        }),
+        Tonemapping::None,
+        Msaa::Sample4,
+        PlaceCamera::default(),
+    )
+}
+
+pub struct ViewPlugin;
+
+impl Plugin for ViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, follow.in_set(WorldSet::Show).run_if(resource_exists::<Scenery>));
+    }
+}
+
+/// Critically damped spring: reaches the goal in about `time` seconds without overshooting.
+fn spring(at: &mut Vec2, speed: &mut Vec2, goal: Vec2, time: f32, dt: f32) {
+    let omega = 2.0 / time;
+    let x = omega * dt;
+    let decay = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    let change = *at - goal;
+    let temp = (*speed + omega * change) * dt;
+    *speed = (*speed - omega * temp) * decay;
+    *at = goal + (change + temp) * decay;
+}
+
+fn follow(
+    time: Res<Time>,
+    scenery: Res<Scenery>,
+    places: Res<Assets<Place>>,
+    mut cameras: Query<(&mut PlaceCamera, &mut Transform, &mut Projection, &Camera)>,
+) {
+    let Some(place) = places.get(&scenery.place) else { return };
+    let frame = place.frame;
+    for (mut c, mut transform, mut projection, camera) in &mut cameras {
+        let aspect = camera.logical_viewport_size().map_or(16.0 / 9.0, |s| s.x / s.y.max(1.0));
+        // a tall window sees the same width as a wide one, not a keyhole
+        let height = HEIGHT * (1.25 / aspect).max(1.0);
+        let dt = time.delta_secs().min(0.05);
+        c.zoom_now = if c.cut { c.zoom } else { c.zoom_now + (c.zoom - c.zoom_now) * (1.0 - (-3.2 * dt).exp()) };
+        let half = Vec2::new(height * aspect, height) / (2.0 * c.zoom_now);
+        let room = (frame.size / 2.0 - half - 0.4).max(Vec2::ZERO);
+        let goal = frame.plane(c.target).clamp(-room, room);
+        if c.cut {
+            (c.at, c.speed, c.cut) = (goal, Vec2::ZERO, false);
+        } else {
+            let (mut at, mut speed) = (c.at, c.speed);
+            spring(&mut at, &mut speed, goal, 0.42, dt);
+            (c.at, c.speed) = (at.clamp(-room, room), speed);
+        }
+        let plane = c.at + c.shake;
+        transform.translation = frame.centre + frame.right * plane.x + frame.up * plane.y - frame.view * DISTANCE;
+        transform.rotation = frame.rotation();
+        if let Projection::Orthographic(p) = &mut *projection {
+            p.scaling_mode = ScalingMode::FixedVertical { viewport_height: height / c.zoom_now };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_camera_settles_without_overshoot_at_any_frame_rate() {
+        for fps in [15.0, 60.0, 240.0] {
+            let (mut at, mut speed) = (Vec2::ZERO, Vec2::ZERO);
+            for _ in 0..(fps * 2.0) as usize {
+                spring(&mut at, &mut speed, Vec2::X, 0.42, 1.0 / fps);
+                assert!(at.x < 1.02, "{fps} fps overshoots to {}", at.x);
+            }
+            assert!((at.x - 1.0).abs() < 0.01, "{fps} fps ends at {}", at.x);
+        }
+    }
+}

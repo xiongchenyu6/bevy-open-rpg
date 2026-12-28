@@ -1,0 +1,224 @@
+//! One painted location as the rules see it: the picture's frame, the ground, lamps and named spots.
+//!
+//! `tools/world/export.py` writes the file from the same geometry the painting follows, so a spot that
+//! looks like water or wall is water or wall here too.
+//!
+//! Map coordinates are metres: +x runs to the lower right of the picture, +y to the upper right. Bevy's
+//! world has the height on y, so map (x, y) at height h is world (x, h, -y).
+
+use std::collections::HashMap;
+
+use bevy::{
+    asset::{AssetLoader, LoadContext, io::Reader},
+    prelude::*,
+};
+use serde::Deserialize;
+
+use super::ground::Ground;
+
+/// Ground point and height to Bevy world position.
+pub fn world(map: Vec2, height: f32) -> Vec3 {
+    Vec3::new(map.x, height, -map.y)
+}
+
+/// Bevy world position to ground point.
+pub fn map_of(world: Vec3) -> Vec2 {
+    Vec2::new(world.x, -world.z)
+}
+
+/// Orthographic frame shared by the painting and the camera.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    /// Metres the picture covers.
+    pub size: Vec2,
+    pub centre: Vec3,
+    pub right: Vec3,
+    pub up: Vec3,
+    /// From the viewer into the picture.
+    pub view: Vec3,
+}
+
+impl Frame {
+    pub fn new(size: Vec2, centre: Vec3, elevation: f32) -> Self {
+        let (sin, cos, r) = (elevation.sin(), elevation.cos(), std::f32::consts::FRAC_1_SQRT_2);
+        Self {
+            size,
+            centre,
+            right: Vec3::new(r, 0.0, -r),
+            up: Vec3::new(-sin * r, cos, -sin * r),
+            view: Vec3::new(-cos * r, -sin, -cos * r),
+        }
+    }
+
+    /// Metres right of and above the picture's centre.
+    pub fn plane(&self, p: Vec3) -> Vec2 {
+        let d = p - self.centre;
+        Vec2::new(d.dot(self.right), d.dot(self.up))
+    }
+
+    /// Picture position, 0..1 from the top left.
+    pub fn uv(&self, p: Vec3) -> Vec2 {
+        let q = self.plane(p) / self.size;
+        Vec2::new(q.x + 0.5, 0.5 - q.y)
+    }
+
+    /// The point of the horizontal plane at `height` that is drawn at `plane`.
+    pub fn at_height(&self, plane: Vec2, height: f32) -> Vec3 {
+        let b = self.centre + self.right * plane.x + self.up * plane.y;
+        b + self.view * ((height - b.y) / self.view.y)
+    }
+
+    /// Ground direction that points `screen.x` right and `screen.y` up in the picture.
+    pub fn ground_direction(&self, screen: Vec2) -> Vec2 {
+        let right = map_of(self.right);
+        let up = map_of(Vec3::new(self.up.x, 0.0, self.up.z)).normalize();
+        (right * screen.x + up * screen.y).normalize_or_zero()
+    }
+
+    pub fn rotation(&self) -> Quat {
+        Quat::from_mat3(&Mat3::from_cols(self.right, self.up, -self.view))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    pub position: Vec3,
+    pub fire: bool,
+}
+
+/// A named spot: where to stand, which way to face (radians from +x), how close counts as there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Anchor {
+    pub at: Vec2,
+    pub facing: f32,
+    pub reach: f32,
+}
+
+#[derive(Asset, TypePath, Debug)]
+pub struct Place {
+    pub frame: Frame,
+    pub ground: Ground,
+    /// Direction towards the light that throws the shadows.
+    pub key: Vec3,
+    pub lamps: Vec<Lamp>,
+    pub anchors: HashMap<String, Anchor>,
+}
+
+#[derive(Deserialize)]
+struct Header {
+    size: [f32; 2],
+    centre: [f32; 3],
+    elevation: f32,
+    grid: [usize; 2],
+    cell: f32,
+    origin: [f32; 2],
+    key: [f32; 3],
+    lamps: Vec<(f32, f32, f32, String)>,
+    anchors: HashMap<String, Vec<f32>>,
+}
+
+impl Place {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let head = bytes.strip_prefix(b"PLC1").ok_or("not a place file")?;
+        let (len, rest) = head.split_at_checked(4).ok_or("place header cut off")?;
+        let len = u32::from_le_bytes(len.try_into().expect("four bytes")) as usize;
+        let (json, body) = rest.split_at_checked(len).ok_or("place header cut off")?;
+        let h: Header = serde_json::from_slice(json).map_err(|e| format!("place header: {e}"))?;
+        let mut raw = Vec::new();
+        std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(body), &mut raw)
+            .map_err(|e| format!("place grid: {e}"))?;
+        let ground = Ground::new(h.grid, h.cell, h.origin.into(), &raw)?;
+        let bevy = |v: [f32; 3]| world(Vec2::new(v[0], v[1]), v[2]);
+        Ok(Self {
+            frame: Frame::new(h.size.into(), bevy(h.centre), h.elevation),
+            ground,
+            key: bevy(h.key).normalize(),
+            lamps: h
+                .lamps
+                .into_iter()
+                .map(|(x, y, z, kind)| Lamp { position: bevy([x, y, z]), fire: kind == "fire" })
+                .collect(),
+            anchors: h
+                .anchors
+                .into_iter()
+                .map(|(name, a)| {
+                    let anchor = Anchor {
+                        at: Vec2::new(a[0], a[1]),
+                        facing: a.get(2).copied().unwrap_or(0.0).to_radians(),
+                        reach: a.get(3).copied().unwrap_or(1.6),
+                    };
+                    (name, anchor)
+                })
+                .collect(),
+        })
+    }
+
+    /// The anchor called `name`, moved onto ground where a body of `radius` fits.
+    pub fn anchor(&self, name: &str, radius: f32) -> Option<Anchor> {
+        let a = *self.anchors.get(name)?;
+        Some(Anchor { at: self.ground.nearest_open(a.at, radius)?, ..a })
+    }
+
+    pub fn stand(&self, at: Vec2) -> Vec3 {
+        world(at, self.ground.height(at))
+    }
+}
+
+#[derive(Default, TypePath)]
+pub struct PlaceLoader;
+
+impl AssetLoader for PlaceLoader {
+    type Asset = Place;
+    type Settings = ();
+    type Error = std::io::Error;
+
+    async fn load(&self, reader: &mut dyn Reader, _: &(), _: &mut LoadContext<'_>) -> Result<Place, Self::Error> {
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).await?;
+        Place::from_bytes(&bytes).map_err(std::io::Error::other)
+    }
+
+    fn extensions(&self) -> &[&str] {
+        &["place"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame() -> Frame {
+        Frame::new(Vec2::new(48.0, 30.0), Vec3::ZERO, 36f32.to_radians())
+    }
+
+    #[test]
+    fn frame_axes_are_orthonormal_and_face_the_viewer() {
+        let f = frame();
+        for (a, b) in [(f.right, f.up), (f.up, f.view), (f.view, f.right)] {
+            assert!(a.dot(b).abs() < 1e-6);
+            assert!((a.length() - 1.0).abs() < 1e-6);
+        }
+        assert!(f.right.cross(f.up).dot(-f.view) > 0.999);
+    }
+
+    #[test]
+    fn picture_and_ground_convert_both_ways() {
+        let f = frame();
+        let p = world(Vec2::new(3.0, -7.5), 0.55);
+        assert!(f.at_height(f.plane(p), 0.55).distance(p) < 1e-4);
+    }
+
+    #[test]
+    fn screen_up_walks_up_the_picture() {
+        let f = frame();
+        let up = f.ground_direction(Vec2::Y);
+        let q = f.plane(world(up, 0.0));
+        assert!(q.x.abs() < 1e-5 && q.y > 0.5, "{q}");
+    }
+
+    #[test]
+    fn a_damaged_file_is_an_error() {
+        assert!(Place::from_bytes(b"PLC1\xff\0\0\0").is_err());
+        assert!(Place::from_bytes(b"nonsense").is_err());
+    }
+}

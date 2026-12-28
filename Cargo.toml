@@ -6,7 +6,8 @@ default-run = "love-rpg"
 
 [dependencies]
 # default-features disabled to avoid native system deps we don't need:
-# bevy_audio -> alsa-sys, bevy_gilrs -> libudev-sys. This is a 2D sprite+UI game.
+# bevy_audio -> alsa-sys, bevy_gilrs -> libudev-sys. Locations are paintings with
+# 3D people standing in them (src/game/world), so the mesh pipeline and glTF are on.
 # Windowing is Wayland-only, following ../protect-carrot's native setup.
 bevy = { version = "0.19.1", default-features = false, features = [
   "std",
@@ -38,7 +39,15 @@ bevy = { version = "0.19.1", default-features = false, features = [
   "bevy_shader",
   "bevy_material",
 
+  "bevy_pbr",
+  "bevy_light",
+  "bevy_gltf",
+  "bevy_animation",
+  "gltf_animation",
+  "bevy_world_serialization",
+
   "png",
+  "webp",
   "hdr",
 
   "multi_threaded",
@@ -48,6 +57,9 @@ bevy_firefly = { version = "0.19.0", default-features = false }
 bevy_fog_of_war = { version = "0.4.0", default-features = false, features = [
   "format-json",
 ] }
+flate2 = "1.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"

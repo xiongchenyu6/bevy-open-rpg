@@ -17,6 +17,7 @@ pub mod state;
 pub mod ui;
 pub mod ui_scroll;
 pub mod web_runtime;
+pub mod world;
 
 pub use core::{EncounterRate, Intent, PlayerStats, Rng};
 pub use state::AppState;

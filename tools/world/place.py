@@ -1,9 +1,9 @@
 """Build one location, render its reference passes and export its walkable ground.
 
-blender -b -P tools/world/place.py -- <place> <outdir> [--scale 44] [--only beauty,data,walk] [--samples 64]
+blender -b -P tools/world/place.py -- <place> <outdir> [--scale 42.67] [--only beauty,data,walk] [--samples 48] [--mood night]
 
-Outputs: beauty.png (lit reference for the painter), pos.npy (world position per pixel), normal.npy,
-ids.npy (object index per pixel), walk.npz (height and walkable grid), place.json (camera, anchors, objects).
+Outputs: beauty.png (lit reference for the painter), data.npz (height, normal and object id per pixel),
+walk.npz (height, open and reachable cells), place.json (camera, anchors, lamps, objects). export.py turns them into game files.
 """
 import argparse
 import importlib.util
@@ -84,7 +84,7 @@ def emission(name, build):
 
 
 def data_passes(out):
-    """Point-sampled world position, normal and object id for every pixel."""
+    """Point-sampled height, normal and object id for every pixel, packed into data.npz."""
     sc = bpy.context.scene; vl = bpy.context.view_layer
     sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = 1; sc.cycles.use_denoising = False; sc.cycles.max_bounces = 0
     sc.cycles.pixel_filter_type = "BOX"; sc.cycles.filter_width = 0.01; sc.render.film_transparent = True
@@ -98,18 +98,19 @@ def data_passes(out):
 
     def ident(nt, em):
         info, comb = nt.nodes.new("ShaderNodeObjectInfo"), nt.nodes.new("ShaderNodeCombineXYZ")
-        nt.links.new(info.outputs["Object Index"], comb.inputs[0]); nt.links.new(info.outputs["Material Index"], comb.inputs[1])
-        nt.links.new(comb.outputs[0], em.inputs["Color"])
+        nt.links.new(info.outputs["Object Index"], comb.inputs[0]); nt.links.new(comb.outputs[0], em.inputs["Color"])
 
+    raw = {}
     for name, build in (("pos", geometry("Position")), ("normal", geometry("Normal")), ("ids", ident)):
         vl.material_override = emission(name, build)
         path = os.path.join(out, name + ".exr"); sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
         img = bpy.data.images.load(path); img.colorspace_settings.name = "Non-Color"
         a = np.empty(len(img.pixels), np.float32); img.pixels.foreach_get(a)
-        a = a.reshape(img.size[1], img.size[0], 4)[::-1, :, :3]
-        np.save(os.path.join(out, name + ".npy"), a if name != "ids" else np.rint(a[..., 0]).astype(np.uint16)); os.remove(path)
+        raw[name] = a.reshape(img.size[1], img.size[0], 4)[::-1, :, :3]; os.remove(path)
     vl.material_override = None
+    np.savez_compressed(os.path.join(out, "data.npz"), z=np.clip(np.rint((raw["pos"][..., 2] + 8) * 1000), 0, 65535).astype(np.uint16),
+                        normal=np.clip(np.rint(raw["normal"] * 127), -127, 127).astype(np.int8), ids=np.rint(raw["ids"][..., 0]).astype(np.uint16))
 
 
 def triangles(objects):
@@ -178,6 +179,10 @@ def walk_grid(out, place):
     for axis in (0, 1):
         for s in (1, -1):
             blocked |= (np.abs(np.roll(height, s, axis) - height) > 0.42) & (np.roll(height, s, axis) < height)
+    # nobody leaves the picture: feet stay inside it, with room above for the head
+    gx, gy = np.meshgrid(lo[0] + (np.arange(w) + 0.5) * CELL, lo[1] + (np.arange(h) + 0.5) * CELL)
+    d = np.stack([gx - place.CENTRE[0], gy - place.CENTRE[1], height - place.CENTRE[2]], -1); across, along = np.abs(d @ np.array(RIGHT)), d @ np.array(UP)
+    blocked |= (across > place.SIZE[0] / 2 - 0.7) | (along < 0.4 - place.SIZE[1] / 2) | (along > place.SIZE[1] / 2 - 1.7)
     solid = dilate(blocked, RADIUS / CELL)
     sx, sy = place.ANCHORS["spawn"][:2]; seed = (int((sy - lo[1]) / CELL), int((sx - lo[0]) / CELL))
     free = ~solid; seen = np.zeros_like(free); front = np.zeros_like(free); front[seed] = free[seed]
@@ -189,7 +194,7 @@ def walk_grid(out, place):
             for s in (1, -1):
                 step = np.roll(front, s, axis) & (np.abs(np.roll(height, s, axis) - height) < 0.42); grow |= step
         front = grow & free & ~seen
-    np.savez_compressed(os.path.join(out, "walk.npz"), height=height, walk=seen, origin=lo, cell=CELL)
+    np.savez_compressed(os.path.join(out, "walk.npz"), height=height, walk=seen, blocked=blocked, origin=lo, cell=CELL)
     lost = []
     for name, a in place.ANCHORS.items():
         cy, cx = int((a[1] - lo[1]) / CELL), int((a[0] - lo[0]) / CELL); r = int((a[3] if len(a) > 3 else 1.2) / CELL)
@@ -200,8 +205,8 @@ def walk_grid(out, place):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("place"); ap.add_argument("out"); ap.add_argument("--scale", type=float, default=44)
-    ap.add_argument("--only", default="beauty,data,walk"); ap.add_argument("--samples", type=int, default=64); ap.add_argument("--mood")
+    ap = argparse.ArgumentParser(); ap.add_argument("place"); ap.add_argument("out"); ap.add_argument("--scale", type=float, default=128 / 3)
+    ap.add_argument("--only", default="beauty,data,walk"); ap.add_argument("--samples", type=int, default=48); ap.add_argument("--mood")
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:]); os.makedirs(a.out, exist_ok=True); steps = a.only.split(",")
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.preferences.addon_enable(module="cycles")
     spec = importlib.util.spec_from_file_location(a.place, os.path.join(HERE, "places", a.place + ".py")); place = importlib.util.module_from_spec(spec); spec.loader.exec_module(place)
@@ -209,6 +214,8 @@ def main():
     names = {}
     for i, o in enumerate(o for o in bpy.context.scene.objects if o.type == "MESH"):
         o.pass_index = i + 1; names[i + 1] = [o.name, bool(o["walk"]), bool(o["block"])]
+    for o in bpy.context.scene.objects:
+        o.hide_render = bool(o.get("ghost"))
     camera(place.SIZE, place.CENTRE, a.scale)
     if "walk" in steps:
         walk_grid(a.out, place)
@@ -217,7 +224,7 @@ def main():
     if "data" in steps:
         data_passes(a.out)
     json.dump({"size": place.SIZE, "centre": place.CENTRE, "scale": a.scale, "elevation": ELEV, "anchors": place.ANCHORS,
-               "lights": getattr(place, "LIGHTS", []), "objects": names}, open(os.path.join(a.out, "place.json"), "w"), indent=1)
+               "lamps": sys.modules["kit"].LAMPS, "key": MOODS[a.mood or place.MOOD][0][0], "objects": names}, open(os.path.join(a.out, "place.json"), "w"), indent=1)
     print("PLACE", a.place, len(names), "objects", sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"), "faces")
 
 

@@ -1,0 +1,271 @@
+{
+ "style_human": "Stylised wuxia action role-playing game character, sculpted in 3D and painted by hand: visible gouache brush strokes on cloth and skin, crisp dark ink accents in folds and seams, graphic planes of light and shadow, rich slightly muted colours with one vivid accent. Elegant heroic proportions seven and a half heads tall, small head, attractive East Asian face with fine brows. Clothing of ancient China: cross-collar garments that wrap over and close with cloth ties or a sash, no buttons, no shirt collar, no zip, no pockets, no modern shoes. Full-body front view, standing straight in a symmetrical A-pose, both arms held out from the body at 45 degrees, hands in relaxed loose fists, legs slightly apart, whole figure from hair to shoes inside the frame with margin, plain flat neutral grey background, even soft light, no cast shadow, no weapon, no text.",
+ "style_plain": "Stylised wuxia action role-playing game character, sculpted in 3D and painted by hand: visible gouache brush strokes on cloth and skin, crisp dark ink accents in folds and seams, graphic planes of light and shadow, rich slightly muted colours with one vivid accent. Believable proportions seven heads tall, expressive East Asian face with character. Clothing of ancient China: cross-collar garments that wrap over and close with cloth ties or a sash, no buttons, no shirt collar, no zip, no pockets, no modern shoes. Full-body front view, standing straight in a symmetrical A-pose, both arms held out from the body at 45 degrees, hands in relaxed loose fists, legs slightly apart, whole figure from head to shoes inside the frame with margin, plain flat neutral grey background, even soft light, no cast shadow, nothing in the hands, no text.",
+ "style_demon": "Stylised monster for a wuxia action role-playing game, sculpted in 3D and painted by hand: visible gouache brush strokes, crisp dark ink accents in cracks and seams, graphic planes of light and shadow, rich slightly muted colours with one vivid glowing accent, strong readable silhouette, menacing. Full-body front view, standing upright in a symmetrical A-pose, both arms held out from the body at 45 degrees, legs apart, whole figure inside the frame with margin, plain flat neutral grey background, even soft light, no cast shadow, no weapon, no text.",
+ "style_beast": "Stylised creature for a wuxia action role-playing game, sculpted in 3D and painted by hand: visible gouache brush strokes, crisp dark ink accents, graphic planes of light and shadow, rich slightly muted colours with one vivid glowing accent, strong readable silhouette. Whole creature inside the frame with margin, plain flat neutral grey background, even soft light, no cast shadow, no text.",
+ "cast": {
+  "hero": {
+   "style": "human",
+   "height": 1.78,
+   "text": "A nineteen-year-old wandering swordsman of ancient China, youthful handsome clean-shaven face with a roguish half-smile, slim athletic build; black hair in a high topknot tied with a long red ribbon, loose strands at the temples; brick-red cross-collar robe with narrow sleeves under a sand-coloured sleeveless linen travelling coat that reaches the knees with a worn hem and dark brown border, broad dark red cloth sash knotted at the front, leather bracers, dark maroon trousers bound at the calves with cloth strips, black cloth boots with white soles."
+  },
+  "linger": {
+   "style": "human",
+   "height": 1.64,
+   "text": "A graceful eighteen-year-old spirit maiden, serene; very long straight black hair to the waist with two white silk ribbons and a jade hairpin; layered hanfu in white and clear teal with silver cloud embroidery, wide sleeves, teal sash with a small golden bell, skirt to the ankles, white embroidered shoes.",
+   "pick": 0
+  },
+  "yueheng": {
+   "style": "human",
+   "height": 1.7,
+   "text": "A proud, lively eighteen-year-old swordswoman; one very long high ponytail of black hair falling forward over her left shoulder down to the waist, held by a slim gold clasp; fitted crimson martial robe with cream lapels and gold phoenix embroidery, split skirt panels over dark trousers, narrow sleeves with black leather bracers, orange silk sash, dark red knee boots.",
+   "pick": 1
+  },
+  "nanyao": {
+   "style": "human",
+   "height": 1.66,
+   "text": "A calm twenty-year-old shaman of the southern mountain tribes; long black braids with silver rings, an ornate silver Miao headdress with small horns and pendants, broad silver collar necklace; indigo batik jacket with turquoise and red cross-stitch trim, knee-length pleated indigo skirt over wrapped leggings, embroidered apron, red sash with silver bells, soft indigo boots.",
+   "pick": 1
+  },
+  "aunt": {
+   "style": "plain",
+   "height": 1.58,
+   "text": "A kind, stout fifty-year-old innkeeper woman of ancient China with a warm round face, greying hair in a low bun wrapped with a blue cloth kerchief; faded plum hanfu jacket whose front panels cross over the chest and tie at the side, wide sleeves tied back with a cord, long indigo cloth apron, grey ankle-length wrap skirt, flat black cotton shoes with white soles."
+  },
+  "herb_healer": {
+   "style": "plain",
+   "height": 1.62,
+   "text": "A thirty-year-old village herbalist woman with gentle tired eyes; dark hair in a side bun held by a wooden hairpin; cream cross-collar robe with moss-green trim, russet sash hung with an orange calabash gourd and herb bundles, sleeves tied back with cord, straw sandals.",
+   "pick": 1
+  },
+  "bamboo_scout": {
+   "style": "plain",
+   "height": 1.6,
+   "text": "A wiry fifteen-year-old boy scout of an ancient Chinese mountain village; short topknot of black hair with loose strands and a green cloth headband; dark green hemp cross-collar tunic with a rope belt, short cape woven from bamboo leaves, forearms wrapped with cloth strips, brown hemp trousers bound at the calves with cloth strips, straw sandals."
+  },
+  "cave_priestess": {
+   "style": "human",
+   "height": 1.7,
+   "text": "A dignified thirty-year-old priestess who guards a cave shrine; long black hair under a deep-blue hood; royal blue and lilac layered robe with silver moon-phase embroidery, wide sleeves, crescent pendant, pale blue underskirt to the floor.",
+   "pick": 1
+  },
+  "merchant": {
+   "style": "plain",
+   "height": 1.72,
+   "text": "A cheerful forty-year-old travelling pedlar of ancient China with a full black beard and round belly; burnt orange quilted cotton robe to the knees whose front panels cross over, teal sash, teal cloth scarf, soft cloth cap, a tall bamboo-frame pack on his back hung with small paper lanterns and gourds, baggy grey trousers bound at the calves, straw sandals over cloth socks."
+  },
+  "plague_elder": {
+   "style": "plain",
+   "height": 1.62,
+   "text": "A seventy-year-old village elder with a thin face and long grey beard; ragged moss-green hemp cloak over a patched grey robe, cloth head wrap, rope belt with a wooden charm, straw shoes.",
+   "pick": 1
+  },
+  "shrine_keeper": {
+   "style": "plain",
+   "height": 1.74,
+   "text": "A gaunt twenty-five-year-old temple keeper, pale face with dark circles under the eyes, black topknot; tattered white outer robe over a sage-green inner robe, wooden prayer beads, rope belt hung with one bronze bell, straw sandals.",
+   "pick": 1
+  },
+  "capital_envoy": {
+   "style": "human",
+   "height": 1.78,
+   "text": "An elegant twenty-eight-year-old secret envoy of the capital; black hair in a small gold crown pin; white brocade robe with navy blue lining and gold cloud borders, jade belt, navy cape, black court boots.",
+   "pick": 1
+  },
+  "mansion_spy": {
+   "style": "human",
+   "height": 1.68,
+   "text": "A slender woman informant, lower face hidden by a black veil; black hair in a tight bun; dark violet and black layered night clothes with wrapped sleeves, short shoulder cape, soft boots.",
+   "pick": 1
+  },
+  "tribal_chief": {
+   "style": "plain",
+   "height": 1.86,
+   "text": "A powerful bearded fifty-year-old drum chief of the southern mountain tribes; long black hair with feathers and bone beads; indigo and rust woven vest, bare tattooed arms, dark fur mantle on the shoulders, bronze belt plate, short kilt over trousers, leather boots.",
+   "pick": 1
+  },
+  "final_oracle": {
+   "style": "human",
+   "height": 1.8,
+   "text": "A pale ageless young man, a guide of dreams; long loose black hair with a thin silver crown, half-closed calm eyes; flowing ice-blue and white hanfu robe down to the ankles beneath a long black silk outer robe with silver star embroidery and very wide sleeves, soft white cloth boots with upturned toes."
+  },
+  "fox_spirit": {
+   "style": "human",
+   "height": 1.58,
+   "text": "A graceful adult woman of thirty, a fox spirit in human form, sly knowing smile; long silver-white hair with two white fox ears, amber eyes, small vermilion mark on the brow; layered white hanfu that covers her from neck to ankles, vermilion collar and wide sash with red tassels, long wide sleeves, floor-length pleated skirt, one large fluffy white fox tail behind her, white cloth shoes."
+  },
+  "boatman": {
+   "style": "plain",
+   "height": 1.66,
+   "text": "A weathered sixty-year-old river boatman with sun-dark skin and a short grey beard; wide conical bamboo hat, straw rain cape over a faded blue tunic, trousers rolled to the knee, straw sandals.",
+   "pick": 1
+  },
+  "lantern_girl": {
+   "style": "plain",
+   "height": 1.18,
+   "text": "An eight-year-old girl of an ancient Chinese village with child proportions five heads tall, round cheeks, two round hair buns tied with red ribbons; small patched pink cotton hanfu jacket whose front panels cross over and tie at the side, wide short sleeves, long moss-green wrap skirt to the ankles, red embroidered cloth shoes."
+  },
+  "old_doctor": {
+   "style": "plain",
+   "height": 1.68,
+   "text": "A kind sixty-five-year-old physician with a long white beard and black scholar's cap; dark teal long robe with a grey over-vest, a medicine gourd at the belt, cloth shoes.",
+   "pick": 1
+  },
+  "villager_m": {
+   "style": "plain",
+   "height": 1.72,
+   "text": "A sturdy thirty-year-old peasant man with an honest face; cloth headwrap, brown hemp short jacket tied with rope, dark blue trousers, straw sandals.",
+   "pick": 1
+  },
+  "villager_f": {
+   "style": "plain",
+   "height": 1.6,
+   "text": "A twenty-five-year-old peasant woman of ancient China; black hair in a plain bun with a cloth kerchief; faded green hemp hanfu jacket whose front panels cross over the chest and tie at the waist, sleeves tied back, beige cloth apron, dark brown ankle-length wrap skirt, black cotton shoes."
+  },
+  "qin_player": {
+   "style": "human",
+   "height": 1.65,
+   "text": "A blind young zither musician with a strip of white gauze across her eyes; long black hair loosely tied low; pale lavender and ash-grey layered hanfu with long sleeves, silver tassel at the waist, grey shoes.",
+   "pick": 1
+  },
+  "taoist": {
+   "style": "plain",
+   "height": 1.76,
+   "text": "An old Taoist immortal with long white hair in a bun with a wooden crown and a long white beard; grey-blue Taoist robe with an eight-trigram pattern on the hem, wide sleeves, black sash, cloth shoes.",
+   "pick": 1
+  },
+  "escort": {
+   "style": "plain",
+   "height": 1.8,
+   "text": "A grizzled fifty-year-old caravan guard captain of ancient China with a topknot, a scar over the brow and a short beard; rust-red cross-collar martial robe to the knees, over it a vest of small overlapping lacquered lamellar plates laced with cord, broad cloth waist sash, grey trousers bound at the calves, black cloth boots with white soles."
+  },
+  "scholar": {
+   "style": "plain",
+   "height": 1.74,
+   "text": "A thin gentle young scholar of the Song dynasty; hair in a topknot under a soft square black gauze cap with two ribbons hanging down the back; pale blue-grey long cross-collar robe with frayed cuffs and dark borders, cloth sash, cloth book bag across the shoulder, black cloth shoes with white soles."
+  },
+  "monk": {
+   "style": "plain",
+   "height": 1.74,
+   "text": "A bald old monk with long white eyebrows and a white beard; brown monastic robe over an ochre inner robe, large wooden prayer beads around the neck, straw sandals.",
+   "pick": 1
+  },
+  "city_lady": {
+   "style": "human",
+   "height": 1.66,
+   "text": "A fashionable city lady; high coiffure with gold hairpins and red silk flowers; crimson and gold high-waisted long dress with a translucent peach shawl, pearl earrings, embroidered shoes.",
+   "pick": 1
+  },
+  "city_man": {
+   "style": "plain",
+   "height": 1.72,
+   "text": "A prosperous forty-year-old city shopkeeper with a thin moustache; dark green silk robe with a brown brocade over-vest, black cap with a jade button, purse at the belt, black boots.",
+   "pick": 0
+  },
+  "guard": {
+   "style": "plain",
+   "height": 1.8,
+   "text": "A stern mansion guard of the Song dynasty with a thin moustache; armour of many small overlapping black iron scales laced with red cord over a dark red robe, round shoulder guards of the same scales, black iron helmet with a red horsehair tassel on top and cloth neck guard, wide sash, black cloth boots with white soles."
+  },
+  "tribal_woman": {
+   "style": "human",
+   "height": 1.63,
+   "text": "A smiling young woman of the southern mountain tribes in festival dress; tall silver crown with dangling leaves, silver collar; black jacket with dense red and gold embroidery, knee-length pleated red and black skirt, embroidered leg wraps, black cloth shoes.",
+   "pick": 0
+  },
+  "shadow_swordsman": {
+   "style": "demon",
+   "height": 2.05,
+   "text": "A spectral swordsman demon: tall gaunt figure in a tattered black hooded robe with blood-red lining, a cracked white theatrical mask with one red brush mark for a face, clawed iron gauntlets, ragged smoky black hem.",
+   "pick": 0
+  },
+  "stone_guardian": {
+   "style": "demon",
+   "height": 2.35,
+   "text": "A massive temple guardian golem of mossy carved stone blocks with a fierce stone lion face, thick arms and legs, stone armour plates with swirl carvings, moss and small ferns in the cracks, amber light glowing from the seams.",
+   "pick": 0
+  },
+  "lotus_spirit": {
+   "style": "demon",
+   "height": 1.95,
+   "text": "A river lotus demon queen: pale aqua skin, stern face with glowing pink eyes, long hair like dark water weeds under a crown made of one open pink lotus; high-collared armour-like robe of overlapping dark green lotus leaves that covers the whole body from neck to feet, wide sleeves of layered pink lotus petals, skirt of ragged lotus leaves and hanging roots."
+  },
+  "blood_mantis": {
+   "style": "demon",
+   "height": 2.15,
+   "text": "An upright mantis warrior demon: black chitin armour with crimson edges, triangular insect head with glowing red compound eyes and long antennae, forearms shaped as long serrated scythes, folded crimson membrane wings on the back, armoured legs.",
+   "pick": 0
+  },
+  "mountain_fiend": {
+   "style": "demon",
+   "height": 2.7,
+   "text": "A hulking red-skinned mountain ogre: black curved horns, tusks, wild black mane and beard; spiked dark green iron shoulder armour and belly plate, tiger-skin loincloth, huge fists with iron bracers, bare clawed feet.",
+   "pick": 1
+  },
+  "moon_wraith": {
+   "style": "demon",
+   "height": 2.3,
+   "text": "A pale moon demoness queen: cold severe face, violet slit eyes, extremely long black hair, tall crescent-moon crown of silver; high-collared layered court gown in violet and white that covers the whole body from neck to floor, serpent-scale pattern, broad stiff shoulders, very long wide sleeves with ragged ends, pale violet glow at the hem."
+  },
+  "miasma_root": {
+   "style": "demon",
+   "height": 2.8,
+   "text": "A plague tree demon: humanoid body of twisted black roots, chest hollow glowing crimson, head a mass of thick crimson root tendrils with one glowing eye, heavy root legs, shelf fungus on the shoulders, dripping dark sap.",
+   "pick": 0
+  },
+  "mirror_minister": {
+   "style": "demon",
+   "height": 2.25,
+   "text": "A sinister imperial grand preceptor: tall and gaunt, green-bronze theatrical mask with gold eyes, tall gold crown; black and bronze court robe with round bronze mirrors on chest and shoulders, very wide sleeves, long metal nails.",
+   "pick": 0
+  },
+  "dream_eclipse": {
+   "style": "demon",
+   "height": 2.75,
+   "text": "A horned lord of drowned dreams: white skull mask with branching antlers, black hole of an eclipse with a silver ring on the chest, long robe of dark indigo water and ink that ends in ragged waves, long thin clawed hands, silver star points on the shoulders.",
+   "pick": 0
+  },
+  "water_serpent": {
+   "style": "beast",
+   "height": 1.7,
+   "text": "A river water-dragon serpent with sapphire blue scales, pale belly, fin crest along the back, whiskers, two short horns and glowing cyan eyes; raised neck and head, the long body lying behind it in one wide S-curve on the ground. Seen from the front three-quarter view, slightly from above.",
+   "pick": 0
+  },
+  "river_demon": {
+   "style": "beast",
+   "height": 3.0,
+   "text": "A black river flood dragon with antlers, long whiskers, teal belly plates and torn fins, glowing orange eyes, an old broken ship lantern hooked on one antler; raised neck and head, thick long body lying behind it in one wide S-curve on the ground. Seen from the front three-quarter view, slightly from above.",
+   "pick": 1
+  },
+  "thunder_roc": {
+   "style": "beast",
+   "height": 2.1,
+   "text": "A giant storm eagle with dark slate feathers, golden wing edges and crest, glowing yellow eyes and small lightning markings on the chest; standing on strong talons with both wings half spread symmetrically to the sides. Front view.",
+   "pick": 0
+  },
+  "cave_bat": {
+   "style": "beast",
+   "height": 1.5,
+   "text": "A monstrous cave bat with charcoal fur, magenta wing membranes with torn edges, large ears, small tusked face and glowing violet eyes; hovering with both wings fully spread symmetrically to the sides, feet hanging. Front view.",
+   "pick": 0
+  },
+  "fire_wisp": {
+   "style": "beast",
+   "height": 1.3,
+   "text": "A haunted paper lantern spirit: an old round red paper lantern with a torn grin and one large burning eye, flames for hair rising from the top, black iron rim, a tattered paper tongue and red tassels hanging below. Floating. Front view.",
+   "pick": 0
+  },
+  "moss_turtle": {
+   "style": "beast",
+   "height": 1.5,
+   "text": "An ancient armoured turtle beast: a high domed stone-like shell overgrown with moss, ferns and a tiny bonsai pine, thick scaled legs, horned beak head with calm golden eyes, spiked tail; standing on four legs. Front three-quarter view, slightly from above.",
+   "pick": 1
+  },
+  "thunder_qilin": {
+   "style": "beast",
+   "height": 2.5,
+   "text": "A majestic qilin: horse-like body with teal dragon scales, white flowing mane and tail, two golden antlers, glowing pale blue eyes, small lightning clouds painted on the flanks, cloven hooves; standing on four straight legs. Side view facing left, whole body visible.",
+   "pick": 0
+  }
+ }
+}
