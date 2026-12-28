@@ -446,6 +446,13 @@ pub fn roll_skill(known: &[SkillId], rng: &mut Rng) -> Option<SkillId> {
     pool.last().copied()
 }
 
+/// 开局技能:御剑·流光保底输出,再随机拓一式(每局起手不同)。
+pub fn starting_skills(rng: &mut Rng) -> Vec<SkillId> {
+    let mut skills = vec![SkillId::SwordGleam];
+    skills.extend(roll_skill(&skills, rng));
+    skills
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -477,5 +484,16 @@ mod tests {
             known.push(id);
         }
         assert!(roll_skill(&known, &mut rng).is_none());
+    }
+
+    #[test]
+    fn a_run_starts_with_the_sword_gleam_and_one_other_skill() {
+        let mut rng = Rng::default();
+        for _ in 0..100 {
+            let skills = starting_skills(&mut rng);
+            assert_eq!(skills.len(), 2);
+            assert_eq!(skills[0], SkillId::SwordGleam);
+            assert_ne!(skills[1], SkillId::SwordGleam);
+        }
     }
 }

@@ -410,11 +410,7 @@ pub fn title_input(
     };
     rng.0 ^= (wall_nanos << 16) | 1;
     let mut run = RunState::new(&mut rng);
-    // 开局技能:御剑·流光保底输出,再随机拓一式(每局起手不同)。
-    run.skills.push(super::skill::SkillId::SwordGleam);
-    if let Some(id) = super::skill::roll_skill(&run.skills, &mut rng) {
-        run.skills.push(id);
-    }
+    run.skills = super::skill::starting_skills(&mut rng);
     commands.insert_resource(run);
     next.set(AppState::NodeMap);
 }
