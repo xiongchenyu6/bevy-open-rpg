@@ -8,7 +8,9 @@ mkdir -p "$OUT/opening" "$OUT/southern-drum" "$OUT/finale-bell"
 cd "$ROOT"
 
 echo "[story-harness] checking capacity, authored choices, chronological draws, and retained history"
-cargo test --lib story_content_
+cargo test --lib story_content_ | tee "$OUT/tests.log"
+# A filter that matches nothing also exits 0.
+grep -q '^test result: ok\. [1-9]' "$OUT/tests.log"
 
 echo "[story-harness] building deterministic dialogue captures"
 cargo build --bin capture

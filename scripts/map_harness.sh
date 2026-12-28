@@ -14,7 +14,9 @@ mkdir -p "$OUT"
 cd "$ROOT"
 
 echo "[map-harness] checking topology, connectivity, space, and route variants"
-cargo test --lib map_topology_
+cargo test --lib map_topology_ | tee "$OUT/tests.log"
+# A filter that matches nothing also exits 0.
+grep -q '^test result: ok\. [1-9]' "$OUT/tests.log"
 
 echo "[map-harness] building deterministic offscreen capture"
 cargo build --bin capture

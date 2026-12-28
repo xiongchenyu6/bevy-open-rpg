@@ -11,9 +11,9 @@ EXCLUDED = {'sw.js', 'asset-manifest.json', 'build.json', 'release-index.json', 
 
 def resource_group(path: str):
     import re
-    chapter = re.match(r'assets/ui/(?:anim/)?chapter([1-7])_', path)
+    chapter = re.match(r'assets/ui/(?:anim/)?chapter([2-7])_', path)
     if chapter:
-        return 'optional' if chapter[1] == '1' else 'chapter' + chapter[1]
+        return 'chapter' + chapter[1]
     if path.startswith('assets/') and path.endswith(('.txt', '.md', '.json')):
         return 'optional'
     if not path.startswith('assets/') or path.startswith('assets/fonts/') or path == 'assets/ui/title_bg.png':

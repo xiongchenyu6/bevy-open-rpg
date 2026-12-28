@@ -143,7 +143,7 @@ if fingerprint(pathlib.Path.cwd())[0] != sys.argv[1]:
     raise SystemExit('Compiled inputs changed during build; rebuild before publishing.')
 root=pathlib.Path('web')
 shutil.rmtree(root/'assets', ignore_errors=True)
-shutil.copytree('assets',root/'assets',ignore=lambda directory,names: ['generated'] if pathlib.Path(directory)==pathlib.Path('assets') else [])
+shutil.copytree('assets',root/'assets')
 wasm=root/'pkg/love_rpg_bg.wasm'
 (root/'build.json').write_text(json.dumps({'revision':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'engine_inputs_sha256':sys.argv[1],'wasm_sha256':hashlib.sha256(wasm.read_bytes()).hexdigest(),'wasm_bytes':wasm.stat().st_size},indent=2)+'\n')
 PYBUILD

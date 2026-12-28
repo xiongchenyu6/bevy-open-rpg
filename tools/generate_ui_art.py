@@ -59,8 +59,8 @@ for y in range(64):
         pix[x,y]=(4,8,12,int(218*max(0,1-r)**1.65))
 im.save('assets/effects/contact_shadow.png')
 import math
-# Soft, engraved spell rings: colored in-engine, transparency does the shading.
-for name,inner in [('spell-ring',.86),('spell-ring-wide',.70)]:
+# Soft engraved hazard ring: colored in-engine, transparency does the shading.
+for name,inner in [('spell-ring-wide',.70)]:
     im=Image.new('RGBA',(256,256)); pix=im.load()
     for y in range(256):
         for x in range(256):
@@ -71,13 +71,6 @@ for name,inner in [('spell-ring',.86),('spell-ring-wide',.70)]:
             alpha=min(1,core*.75+rim+etch*.5)*max(0,min(1,(1-r)/.012))
             pix[x,y]=(255,255,255,int(alpha*255))
     im.save(f'assets/effects/{name}.png')
-im=Image.new('RGBA',(184,256));d=ImageDraw.Draw(im)
-d.polygon([(92,3),(19,245),(165,245)],fill=(170,205,223,210))
-d.polygon([(92,3),(92,240),(19,245)],fill=(247,252,255,235))
-d.polygon([(92,3),(165,245),(112,214)],fill=(91,143,184,130))
-d.line([(92,8),(92,230),(27,240)],fill=(255,255,255,230),width=3)
-d.line([(92,144),(65,174),(87,213)],fill=(225,245,255,160),width=2)
-im.save('assets/effects/spell-shard.png')
 # Screen-edge vignette: transparent centre, ink corners; stretched over the view.
 im=Image.new('RGBA',(256,144)); pix=im.load()
 for y in range(144):
