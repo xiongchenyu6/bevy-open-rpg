@@ -104,8 +104,8 @@ it before verification rather than during a build or capture.
 | 章节过场动画 ×7 | `assets/ui/anim/chapter1..7_sheet.png` | 32-frame 8×4 atlas (640×352/frame, 16fps loop); chapters 1-4 are Wan2.2 i2v, chapters 5-7 are imagegen-derived pan/zoom light atlases for Explore卷章卡 |
 | 面板 | `src/game/ui.rs` | Code-owned ink surface, gold border, rounded corners and soft shadow |
 
-Raw prompts/seeds: see git history of the generation commands; regenerate via
-`python3 ~/.claude/skills/asset-gen/scripts/comfyui_gen.py image --prompt ... -o ...`.
+Raw prompts/seeds: see git history of the generation commands; regenerate with
+the `asset-gen` skill.
 
 ## Per-map terrain sources (2026-07, ComfyUI, 512×512)
 
