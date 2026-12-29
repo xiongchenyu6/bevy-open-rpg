@@ -39,9 +39,9 @@ async function main() {
   for (const revision of ['v1', 'v2', 'v3', 'v4']) {
     const directory = path.join(temporary, revision);
     await fs.mkdir(path.join(directory, 'assets/models'), {recursive: true});
-    await fs.mkdir(path.join(directory, 'assets/ui/anim'), {recursive: true});
-    await fs.writeFile(path.join(directory, 'assets/ui/anim/chapter2_sheet.png'), 'chapter-two-cinematic');
-    await fs.writeFile(path.join(directory, 'assets/ui/anim/chapter3_sheet.png'), 'later-chapter');
+    for (const place of ['moon_stair', 'ferry']) await fs.mkdir(path.join(directory, 'assets/places', place), {recursive: true});
+    await fs.writeFile(path.join(directory, 'assets/places/moon_stair/stair.webp'), 'chapter-two-painting');
+    await fs.writeFile(path.join(directory, 'assets/places/ferry/fog.webp'), 'later-chapter');
     await fs.mkdir(path.join(directory, 'assets/licenses'), {recursive: true});
     const shell = revision === 'v1' ? 'v1' : 'v2';
     await fs.writeFile(path.join(directory, 'index.html'), `<!doctype html><html><head><link rel="icon" href="data:,"></head><body><h1>${shell}</h1><p>On-demand update integration fixture</p></body></html>`);
@@ -139,7 +139,7 @@ async function main() {
     save('second-chapter-shared'); pass('first chapter fetches shared world once; another chapter reuses shared world with zero downloads');
 
     assert.equal((await rpc(page, 'controller', 'PREPARE', {groups:['chapter2']})).type, 'DONE');
-    assert.deepEqual(requests.filter(r=>r.path !== 'sw.js').map(r=>r.path), ['assets/ui/anim/chapter2_sheet.png']);
+    assert.deepEqual(requests.filter(r=>r.path !== 'sw.js').map(r=>r.path), ['assets/places/moon_stair/stair.webp']);
     save('second-chapter-art-only'); pass('entering chapter two fetches only its cinematic; chapter three stays absent');
     current = 'v3'; await candidate(page); requests.length = 0;
     await accept(page, ['core', 'common', 'chapter2']);

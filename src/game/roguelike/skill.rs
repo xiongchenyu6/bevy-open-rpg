@@ -4,7 +4,7 @@
 //! 现在只保留二十个手工编排的技能：结算规则仍然数据驱动，但每一式
 //! 都有独立名称、数值、状态与 [`VfxStyle`]。
 
-use super::super::core::Rng;
+use super::super::core::{PlayerStats, Rng};
 use super::Grade;
 use bevy::prelude::Color;
 
@@ -54,6 +54,8 @@ pub enum SkillKind {
     Execute,
 }
 
+/// What a skill leaves on the foe. `damage` is a turn's, in the list of skills in percent of the hero's
+/// attack; [`SkillDef::affliction`] turns it into points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SkillStatus {
     Burn { damage: i32, turns: u8 },
@@ -143,6 +145,8 @@ pub struct SkillDef {
     pub kind: SkillKind,
     pub status: Option<SkillStatus>,
     pub vfx: VfxStyle,
+    /// In percent of the hero's attack; for what protects him, of his full vigour. So a skill is worth its
+    /// spirit at every point of the journey, and its description stays true.
     pub power: i32,
     pub cost: i32,
     pub grade: Grade,
@@ -179,7 +183,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Slash,
             None,
             VfxStyle::SwordGleam,
-            15,
+            120,
             4,
             Grade::Fine,
         ),
@@ -188,11 +192,11 @@ pub fn skill(id: SkillId) -> SkillDef {
             Element::Fire,
             SkillKind::Burst,
             Some(SkillStatus::Burn {
-                damage: 5,
+                damage: 33,
                 turns: 3,
             }),
             VfxStyle::CinderMeteor,
-            25,
+            165,
             8,
             Grade::Epic,
         ),
@@ -202,7 +206,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Stun,
             Some(SkillStatus::Freeze { chance: 0.55 }),
             VfxStyle::FrostLance,
-            10,
+            90,
             6,
             Grade::Epic,
         ),
@@ -212,7 +216,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Flurry,
             None,
             VfxStyle::StormChain,
-            8,
+            75,
             7,
             Grade::Superior,
         ),
@@ -222,7 +226,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Mend,
             None,
             VfxStyle::WindSpiral,
-            18,
+            25,
             5,
             Grade::Common,
         ),
@@ -232,7 +236,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Bind,
             None,
             VfxStyle::EarthRift,
-            10,
+            100,
             5,
             Grade::Fine,
         ),
@@ -242,7 +246,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Execute,
             None,
             VfxStyle::TidalDragon,
-            13,
+            135,
             7,
             Grade::Epic,
         ),
@@ -251,11 +255,11 @@ pub fn skill(id: SkillId) -> SkillDef {
             Element::Wood,
             SkillKind::Bind,
             Some(SkillStatus::Poison {
-                damage: 3,
+                damage: 18,
                 turns: 3,
             }),
             VfxStyle::ThornCage,
-            9,
+            80,
             5,
             Grade::Superior,
         ),
@@ -265,7 +269,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Ward,
             None,
             VfxStyle::MoonHalo,
-            16,
+            28,
             5,
             Grade::Fine,
         ),
@@ -275,7 +279,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Drain,
             None,
             VfxStyle::SoulLantern,
-            12,
+            105,
             6,
             Grade::Superior,
         ),
@@ -284,11 +288,11 @@ pub fn skill(id: SkillId) -> SkillDef {
             Element::Fire,
             SkillKind::Corrode,
             Some(SkillStatus::Burn {
-                damage: 4,
+                damage: 28,
                 turns: 4,
             }),
             VfxStyle::KarmaLotus,
-            8,
+            85,
             6,
             Grade::Superior,
         ),
@@ -298,7 +302,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Burst,
             Some(SkillStatus::Freeze { chance: 0.35 }),
             VfxStyle::GlacierCrown,
-            23,
+            155,
             8,
             Grade::Epic,
         ),
@@ -308,7 +312,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Stun,
             Some(SkillStatus::Stun { chance: 0.60 }),
             VfxStyle::ThunderPrison,
-            11,
+            100,
             7,
             Grade::Epic,
         ),
@@ -318,7 +322,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Flurry,
             None,
             VfxStyle::BladeStorm,
-            8,
+            65,
             6,
             Grade::Superior,
         ),
@@ -328,7 +332,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Ward,
             None,
             VfxStyle::MountainAegis,
-            19,
+            35,
             6,
             Grade::Fine,
         ),
@@ -338,7 +342,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Drain,
             None,
             VfxStyle::WhaleBreath,
-            14,
+            130,
             7,
             Grade::Superior,
         ),
@@ -348,7 +352,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Mend,
             None,
             VfxStyle::WorldTreeBloom,
-            24,
+            34,
             6,
             Grade::Common,
         ),
@@ -358,7 +362,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Burst,
             None,
             VfxStyle::Starfall,
-            29,
+            245,
             10,
             Grade::Celestial,
         ),
@@ -367,11 +371,11 @@ pub fn skill(id: SkillId) -> SkillDef {
             Element::Dark,
             SkillKind::Corrode,
             Some(SkillStatus::Poison {
-                damage: 6,
+                damage: 33,
                 turns: 3,
             }),
             VfxStyle::Eclipse,
-            10,
+            95,
             8,
             Grade::Epic,
         ),
@@ -381,7 +385,7 @@ pub fn skill(id: SkillId) -> SkillDef {
             SkillKind::Execute,
             None,
             VfxStyle::SwordArray,
-            16,
+            180,
             9,
             Grade::Celestial,
         ),
@@ -393,35 +397,70 @@ impl SkillDef {
         self.name
     }
 
-    pub fn desc(&self) -> String {
-        let base = match self.kind {
-            SkillKind::Slash => format!("单体 {} 点元素伤害", self.power),
-            SkillKind::Burst => format!("高爆 {} 点元素伤害", self.power),
-            SkillKind::Corrode => format!("{} 点伤害并留下持续侵蚀", self.power),
-            SkillKind::Bind => format!("{} 点伤害并削去敌防 3 点", self.power),
-            SkillKind::Drain => format!("{} 点伤害并吸取等量五成气血", self.power),
-            SkillKind::Flurry => format!("连击 2~3 段，每段 {} 点", self.power),
-            SkillKind::Ward => format!("结 {} 点护罩，先于气血抵伤", self.power),
-            SkillKind::Mend => format!("回复 {} 点气血", self.power),
-            SkillKind::Stun => format!("{} 点伤害并尝试控制敌人", self.power),
-            SkillKind::Execute => format!("{} 点伤害，敌血三成以下翻倍", self.power),
+    /// Whether it protects the hero instead of hurting the foe.
+    pub fn protects(&self) -> bool {
+        matches!(self.kind, SkillKind::Ward | SkillKind::Mend)
+    }
+
+    /// What it does in the hands of this hero, before the foe's armour.
+    pub fn force(&self, stats: &PlayerStats) -> i32 {
+        let of = if self.protects() {
+            stats.max_hp
+        } else {
+            stats.atk
         };
+        share(of, self.power)
+    }
+
+    /// What it leaves on the foe in the hands of this hero, in points.
+    pub fn affliction(&self, stats: &PlayerStats) -> Option<SkillStatus> {
+        self.status.map(|status| match status {
+            SkillStatus::Burn { damage, turns } => SkillStatus::Burn {
+                damage: share(stats.atk, damage),
+                turns,
+            },
+            SkillStatus::Poison { damage, turns } => SkillStatus::Poison {
+                damage: share(stats.atk, damage),
+                turns,
+            },
+            other => other,
+        })
+    }
+
+    pub fn desc(&self) -> String {
+        let power = self.power;
+        let base = match self.kind {
+            SkillKind::Slash | SkillKind::Burst | SkillKind::Corrode | SkillKind::Stun => {
+                format!("伤害为攻击的 {power}%")
+            }
+            SkillKind::Bind => format!("伤害为攻击的 {power}%，削去敌防 3 点"),
+            SkillKind::Drain => format!("伤害为攻击的 {power}%，一半化作自身气血"),
+            SkillKind::Flurry => format!("连击 2~3 段，每段为攻击的 {power}%"),
+            SkillKind::Execute => format!("伤害为攻击的 {power}%，敌血不足三成时翻倍"),
+            SkillKind::Ward => format!("结一层护罩，可挡气血上限 {power}% 的伤害"),
+            SkillKind::Mend => format!("回复气血上限的 {power}%"),
+        };
+        let percent = |chance: f32| (chance * 100.0).round() as i32;
         match self.status {
             Some(SkillStatus::Burn { damage, turns }) => {
-                format!("{base};灼烧 {damage}×{turns}回合")
+                format!("{base}；灼烧 {turns} 回合，每回合 {damage}%")
             }
             Some(SkillStatus::Poison { damage, turns }) => {
-                format!("{base};中毒 {damage}×{turns}回合，最多3层")
+                format!("{base}；中毒 {turns} 回合，每回合 {damage}%，可叠三层")
             }
             Some(SkillStatus::Freeze { chance }) => {
-                format!("{base};{}%冰冻", (chance * 100.0).round() as i32)
+                format!("{base}；{}% 冻住对手一回合，对首领减半", percent(chance))
             }
             Some(SkillStatus::Stun { chance }) => {
-                format!("{base};{}%震慑", (chance * 100.0).round() as i32)
+                format!("{base}；{}% 震慑对手一回合，对首领减半", percent(chance))
             }
             None => base,
         }
     }
+}
+
+fn share(of: i32, percent: i32) -> i32 {
+    (of * percent + 50) / 100
 }
 
 /// 从未习得的技能里按品级权重抽取一式。

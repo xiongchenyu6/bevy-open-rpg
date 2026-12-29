@@ -7,6 +7,7 @@ use std::{collections::HashMap, time::Duration};
 
 use bevy::{
     animation::{AnimatedBy, AnimationTargetId, RepeatAnimation, transition::AnimationTransitions},
+    asset::AssetEventSystems,
     camera::visibility::NoFrustumCulling,
     gltf::{Gltf, GltfAssetLabel},
     light::NotShadowCaster,
@@ -173,7 +174,7 @@ impl Held {
 }
 
 /// Middle of the closed fist in the axes of the hand's bone.
-const GRIP: Vec3 = Vec3::new(-0.030, 0.082, 0.0);
+pub const GRIP: Vec3 = Vec3::new(-0.030, 0.082, 0.0);
 
 fn hand_over(
     mut commands: Commands,
@@ -297,6 +298,10 @@ impl Material for InkMaterial {
         "shaders/people.wgsl".into()
     }
 
+    fn prepass_fragment_shader() -> ShaderRef {
+        "shaders/people.wgsl".into()
+    }
+
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::AlphaToCoverage
     }
@@ -335,6 +340,7 @@ impl Plugin for PeoplePlugin {
                 PostUpdate,
                 light
                     .after(TransformSystems::Propagate)
+                    .before(AssetEventSystems)
                     .run_if(resource_exists::<Scenery>),
             );
     }

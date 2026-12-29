@@ -11,9 +11,11 @@
 //! Environment: CAPTURE_SIZE=960x540, CAPTURE_UI_AUDIT=1 checks visible button bounds,
 //! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip, other words on the
 //! first whose tooltip has them.
+//! CAPTURE_TOUCH="118:640,420 150-190:900,300" taps and holds the ground at these frames.
 
 use bevy::{
     camera::RenderTarget,
+    input::touch::{TouchInput, TouchPhase},
     prelude::*,
     render::{
         RenderPlugin,
@@ -36,7 +38,10 @@ use love_rpg::{
             graph::NodeKind,
             scene::{RunSceneState, SceneMarker},
         },
-        world::{Place, painting::Scenery},
+        world::{
+            Place,
+            painting::{Pointed, Scenery},
+        },
     },
 };
 
@@ -95,7 +100,15 @@ const PRESETS: &[(&str, &str)] = &[
         "rogue-cost-proof",
         "a skill priced out of reach by MoonBite is refused",
     ),
-    ("rogue-skill", "all 20 skill effects in catalog order"),
+    (
+        "rogue-skill",
+        "casts all 20 skills, or CAPTURE_SKILL=<1..20>,...; keeps only the frames of each cast, as s<skill>_<frame>.png; \
+         CAPTURE_STAGE=<chapter>.<stage> fights in another location",
+    ),
+    (
+        "rogue-foe",
+        "the blows of one foe, CAPTURE_FOE=<its model in assets/people>; the hero only swings the sword. CAPTURE_SECOND_FORM=1: his first blow brings a boss to its second form",
+    ),
     (
         "rogue-status",
         "poison, burn, freeze and stun cast from the battle menu",
@@ -148,10 +161,6 @@ struct CaptureBattleDriver {
     frame: u32,
 }
 
-/// 二十式仙术取证：战斗中按固定序列轮放全部独立演出。
-#[derive(Resource, Default)]
-struct CaptureSkillProof(bool);
-
 /// 状态取证：从正常战斗菜单施放技能并等待真实回合结算。
 #[derive(Resource, Default)]
 struct CaptureStatusProof {
@@ -161,10 +170,17 @@ struct CaptureStatusProof {
     /// waiting for a status to stick.
     advance_per_cast: bool,
     cast_confirmed: bool,
+    /// Numbers of the skills to cast; frames between the casts are not kept.
+    only_casts: Vec<usize>,
+    since_cast: u32,
 }
 
-#[derive(Component)]
-struct CaptureSkillLabel;
+/// A foe strikes, the hero answers with the sword.
+#[derive(Resource, Default)]
+struct CaptureFoeProof {
+    on: bool,
+    blows: u32,
+}
 
 #[derive(Resource, Default)]
 struct CaptureTacticsProof(bool);
@@ -174,6 +190,58 @@ struct CaptureRogue(bool);
 
 #[derive(Resource, Default)]
 struct CaptureInventory(bool);
+
+/// Fingers on the glass, from CAPTURE_TOUCH. The script does not walk then.
+#[derive(Resource, Default)]
+struct CaptureTouch(Vec<Finger>);
+
+#[derive(Clone, Copy)]
+struct Finger {
+    first: u32,
+    last: u32,
+    at: Vec2,
+}
+
+impl CaptureTouch {
+    fn from_env() -> Self {
+        let finger = |text: &str| {
+            let (when, at) = text.split_once(':')?;
+            let (first, last) = when.split_once('-').unwrap_or((when, when));
+            let (x, y) = at.split_once(',')?;
+            Some(Finger {
+                first: first.parse().ok()?,
+                last: last.parse().ok()?,
+                at: Vec2::new(x.parse().ok()?, y.parse().ok()?),
+            })
+        };
+        let text = std::env::var("CAPTURE_TOUCH").unwrap_or_default();
+        Self(
+            text.split_whitespace()
+                .map(|t| finger(t).unwrap_or_else(|| panic!("CAPTURE_TOUCH: {t}")))
+                .collect(),
+        )
+    }
+
+    fn touch(app: &mut App, frame: u32) {
+        let fingers = app.world().resource::<Self>().0.clone();
+        for (id, finger) in (0..).zip(fingers) {
+            let phase = if frame == finger.first {
+                TouchPhase::Started
+            } else if frame == finger.last + 1 {
+                TouchPhase::Ended
+            } else {
+                continue;
+            };
+            app.world_mut().write_message(TouchInput {
+                phase,
+                position: finger.at,
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id,
+            });
+        }
+    }
+}
 
 #[derive(Resource, Default)]
 struct CaptureAtlas(bool);
@@ -254,11 +322,12 @@ fn main() {
             hover_first_tooltip.after(bevy::ui::UiSystems::Focus),
         );
     }
-    app.init_resource::<CaptureSkillProof>();
     app.init_resource::<CaptureTacticsProof>();
     app.init_resource::<CaptureStatusProof>();
+    app.init_resource::<CaptureFoeProof>();
     app.init_resource::<CaptureRogue>();
     app.init_resource::<CaptureInventory>();
+    app.insert_resource(CaptureTouch::from_env());
     app.init_resource::<CaptureAtlas>();
     app.init_resource::<CaptureRouteMap>();
     app.init_resource::<CaptureStoryProof>();
@@ -266,7 +335,6 @@ fn main() {
     app.init_resource::<CaptureNarrativeProof>();
     app.init_resource::<CaptureRunAudit>();
     app.add_systems(PreUpdate, reveal_route_map_capture);
-    app.add_systems(Update, drive_skill_showcase);
     match preset {
         "stage" => {
             let stage = asked_stage().unwrap_or(0);
@@ -442,12 +510,31 @@ fn main() {
             );
         }
         "rogue-skill" => {
-            app.world_mut().resource_mut::<CaptureSkillProof>().0 = true;
-            prepare_skill_battle(
-                &mut app,
-                love_rpg::game::roguelike::skill::ALL_SKILLS.to_vec(),
-                0xB055_F16D,
-            );
+            let wanted = std::env::var("CAPTURE_SKILL").unwrap_or_default();
+            let mut order: Vec<usize> = wanted.split(',').filter_map(|n| n.parse().ok()).collect();
+            if order.is_empty() {
+                order = (1..=love_rpg::game::roguelike::skill::SKILL_COUNT).collect();
+            }
+            let skills = order
+                .iter()
+                .map(|n| love_rpg::game::roguelike::skill::ALL_SKILLS[n - 1])
+                .collect();
+            let mut proof = app.world_mut().resource_mut::<CaptureStatusProof>();
+            proof.enabled = true;
+            proof.advance_per_cast = true;
+            proof.only_casts = order;
+            prepare_skill_battle(&mut app, skills, 0xB055_F16D);
+        }
+        "rogue-foe" => {
+            use love_rpg::game::{PlayerStats, roguelike::RunBattleMods};
+            prepare_skill_battle(&mut app, vec![], 0xF0E);
+            app.world_mut().resource_mut::<RunBattleMods>().atk_mul = 1.0;
+            let mut stats = app.world_mut().resource_mut::<PlayerStats>();
+            (stats.max_hp, stats.hp) = (200, 200);
+            if std::env::var_os("CAPTURE_SECOND_FORM").is_some() {
+                (stats.max_hp, stats.hp, stats.atk) = (999, 999, 30_000);
+            }
+            app.world_mut().resource_mut::<CaptureFoeProof>().on = true;
         }
         "rogue-status" => {
             use love_rpg::game::roguelike::skill::SkillId;
@@ -694,6 +781,27 @@ fn main() {
         clear_intent(&mut app);
         app.update();
     }
+    // nobody can fight before the location is there
+    if *app.world().resource::<State<AppState>>().get() == AppState::Battle {
+        let begun = std::time::Instant::now();
+        let scenery = |app: &App| {
+            let scenery = app.world().get_resource::<Scenery>();
+            scenery.map_or((String::new(), false), |s| (s.name.clone(), s.ready))
+        };
+        while let (name, false) = scenery(&app) {
+            assert!(
+                begun.elapsed().as_secs() < 60,
+                "assets/places/{name} does not load"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+            clear_intent(&mut app);
+            app.update();
+        }
+        for _ in 0..SETTLE {
+            clear_intent(&mut app);
+            app.update();
+        }
+    }
 
     if app.world().resource::<CaptureRunAudit>().0 {
         run_full_audit(&mut app, frames, &out, &handle);
@@ -708,6 +816,7 @@ fn main() {
     let audit_ui = std::env::var_os("CAPTURE_UI_AUDIT").is_some();
     for f in 0..frames {
         set_intent(&mut app, f);
+        CaptureTouch::touch(&mut app, f);
         if preset == "rogue-polish-ending" {
             clear_intent(&mut app);
         }
@@ -739,10 +848,23 @@ fn main() {
             // back to the journey, and out of the atlas
             intent.cancel = matches!(f, 130 | 170);
         }
-        let path = format!("{}/frame{:05}.png", out, f);
-        app.world_mut()
-            .spawn(Screenshot::image(handle.clone()))
-            .observe(save_to_disk(path));
+        let mut proof = app.world_mut().resource_mut::<CaptureStatusProof>();
+        let path = if proof.only_casts.is_empty() {
+            Some(format!("{out}/frame{f:05}.png"))
+        } else {
+            // two seconds from the frame of the command
+            let n = proof.since_cast;
+            proof.since_cast = if proof.cast_confirmed { n + 1 } else { 0 };
+            let skill = proof.only_casts.get(proof.step);
+            skill
+                .filter(|_| proof.cast_confirmed && n < 60)
+                .map(|skill| format!("{out}/s{skill:02}_{n:03}.png"))
+        };
+        if let Some(path) = path {
+            app.world_mut()
+                .spawn(Screenshot::image(handle.clone()))
+                .observe(save_to_disk(path));
+        }
         app.update();
         if app.world().resource::<CaptureTacticsProof>().0 {
             let v = app
@@ -956,10 +1078,14 @@ fn open_stage<'a>(
     app.world_mut().resource_mut::<RunState>()
 }
 
-/// Sends the hero to the nearest thing left to do, by the same walking a click starts.
+/// Sends the hero to the nearest thing left to do, by the same walking a click starts. Right after a
+/// fight that a preset has set up there is no scene to walk in yet.
 fn walk_on(app: &mut App) {
+    if !app.world().resource::<CaptureTouch>().0.is_empty() {
+        return;
+    }
     app.world_mut()
-        .resource_scope(|world, mut scene: Mut<RunSceneState>| {
+        .try_resource_scope(|world, mut scene: Mut<RunSceneState>| {
             let Some(place) = world
                 .get_resource::<Scenery>()
                 .and_then(|s| world.resource::<Assets<Place>>().get(&s.place))
@@ -969,8 +1095,10 @@ fn walk_on(app: &mut App) {
             if scene.placed
                 && scene.route.is_empty()
                 && let Some((to, errand)) = scene.next_goal()
+                && scene.go(place, to, errand)
             {
-                scene.go(place, to, errand);
+                let at = place.stand(to);
+                world.write_message(Pointed(at));
             }
         });
 }
@@ -988,6 +1116,15 @@ fn prepare_skill_battle(
         RunState::new(&mut rng)
     };
     run.card_shown = true;
+    if let Ok(place) = std::env::var("CAPTURE_STAGE") {
+        let mut at = place
+            .split('.')
+            .map(|n| n.parse::<usize>().ok().and_then(|n| n.checked_sub(1)));
+        let (Some(Some(chapter)), Some(Some(stage))) = (at.next(), at.next()) else {
+            panic!("CAPTURE_STAGE={place} is not <chapter>.<stage>, both counted from 1");
+        };
+        (run.chapter, run.stage) = (chapter, stage);
+    }
     run.accept_journey_task();
     run.skills = skills;
     run.current_fight = Some(FightRank::Normal);
@@ -1006,15 +1143,32 @@ fn prepare_skill_battle(
         atk_mul: 0.01,
         rank: FightRank::Normal,
     });
+    let (kind, foe) = wanted_foe();
     app.world_mut().insert_resource(PendingEncounter {
         zone: EncounterZone::Bamboo,
-        kind: EncounterKind::Random,
-        foe: 1,
+        kind,
+        foe,
         opening: default(),
     });
     app.world_mut()
         .resource_mut::<NextState<AppState>>()
         .set(AppState::Battle);
+}
+
+/// CAPTURE_FOE=<model in assets/people>, an ordinary enemy or a boss; the stone guardian without it.
+fn wanted_foe() -> (EncounterKind, usize) {
+    use love_rpg::game::{
+        battle::{boss_person, foe_person},
+        roguelike::CHAPTERS,
+    };
+    let model = std::env::var("CAPTURE_FOE").unwrap_or("stone_guardian".into());
+    let mut bosses = CHAPTERS.iter().flat_map(|chapter| chapter.bosses);
+    if let Some(boss) = bosses.find(|boss| boss_person(**boss).model == model) {
+        return (EncounterKind::Boss(*boss), 0);
+    }
+    let foe = (0..9).find(|&foe| foe_person(foe).model == model);
+    let foe = foe.unwrap_or_else(|| panic!("CAPTURE_FOE={model} is no enemy"));
+    (EncounterKind::Random, foe)
 }
 
 fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Image>) {
@@ -1416,63 +1570,6 @@ fn clear_intent(app: &mut App) {
     app.world_mut().resource_mut::<Intent>().clear();
 }
 
-fn drive_skill_showcase(
-    mut commands: Commands,
-    proof: Res<CaptureSkillProof>,
-    app_state: Res<State<AppState>>,
-    mut frame: Local<u32>,
-    assets: Res<love_rpg::game::skill_vfx::SkillVfxAssets>,
-    lights: Res<love_rpg::game::lighting::LightingAssets>,
-    font: Res<love_rpg::game::core::GameFont>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-    mut label: Query<(&mut Text2d, &mut TextColor), With<CaptureSkillLabel>>,
-) {
-    if !proof.0 || *app_state.get() != AppState::Battle {
-        return;
-    }
-
-    let current = *frame;
-    *frame += 1;
-    const FIRST: u32 = SETTLE + 5;
-    const CADENCE: u32 = 43;
-    if current < FIRST || !(current - FIRST).is_multiple_of(CADENCE) {
-        return;
-    }
-    let index = ((current - FIRST) / CADENCE) as usize;
-    let Some(id) = love_rpg::game::roguelike::skill::ALL_SKILLS
-        .get(index)
-        .copied()
-    else {
-        return;
-    };
-    let definition = love_rpg::game::roguelike::skill::skill(id);
-    love_rpg::game::skill_vfx::spawn_skill_vfx(
-        &mut commands,
-        &mut materials,
-        &assets,
-        &lights,
-        definition.vfx,
-        love_rpg::game::battle::HERO_POS + Vec3::new(18.0, 38.0, 2.0),
-        love_rpg::game::battle::ENEMY_POS + Vec3::new(0.0, 12.0, 2.1),
-    );
-
-    let title = format!("仙术演武  {:02}/20  「{}」", index + 1, definition.name());
-    if let Ok((mut text, mut color)) = label.single_mut() {
-        text.0 = title;
-        *color = TextColor(definition.element.color());
-    } else {
-        commands.spawn((
-            CaptureSkillLabel,
-            Text2d::new(title),
-            font.text_font(30.0),
-            TextColor(definition.element.color()),
-            TextLayout::justify(Justify::Center),
-            Transform::from_xyz(0.0, 146.0, 6.4),
-            DespawnOnExit(AppState::Battle),
-        ));
-    }
-}
-
 /// Write the scripted `Intent` for gameplay frame `f`.
 fn set_intent(app: &mut App, f: u32) {
     if app.world().resource::<CaptureRunAudit>().0
@@ -1665,9 +1762,23 @@ fn set_intent(app: &mut App, f: u32) {
         return;
     }
 
-    // 二十式取证由 `drive_skill_showcase` 直接调用真实 VFX 入口。
-    if app.world().resource::<CaptureSkillProof>().0 {
-        clear_intent(app);
+    if app.world().resource::<CaptureFoeProof>().on {
+        let menu_open = app
+            .world()
+            .resource::<love_rpg::game::battle::BattleAutomationView>()
+            .menu_open;
+        let strike = menu_open && f.is_multiple_of(12);
+        let mut proof = app.world_mut().resource_mut::<CaptureFoeProof>();
+        proof.blows += strike as u32;
+        if proof.blows == 2 {
+            let mut stats = app
+                .world_mut()
+                .resource_mut::<love_rpg::game::PlayerStats>();
+            stats.atk = stats.atk.min(16);
+        }
+        let mut intent = app.world_mut().resource_mut::<Intent>();
+        intent.clear();
+        intent.confirm = strike;
         return;
     }
 

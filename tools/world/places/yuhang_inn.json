@@ -2,5 +2,9 @@
  "night": {
   "seed": 3,
   "look": "Night just after rain: deep teal and indigo shadows, warm amber lantern light pooling on wet paving stones, glowing paper windows, soft reflections of the lamps in dark calm river water."
+ },
+ "dream": {
+  "seed": 1,
+  "look": "A remembered golden evening at home: low honey-coloured sun from the left, long soft violet shadows across the courtyard, sunlit plaster and thatch glowing, the river a calm sheet of pale gold and rose with soft reflections of the bank, lamps already lit in the windows, fresh green willows and garden, every colour a little purer than in life, tender and dreamlike, deep rich mid-tones over the whole picture to every edge."
  }
 }

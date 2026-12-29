@@ -191,7 +191,7 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         stage("nuwa_altar", lit("mirror", CAVE)).puzzle(),
         stage("old_palace", lit("lamps", FIRE)).events(&[18, 1]),
         stage("dream_waterway", lit("scales", FOG)),
-        stage("yuhang_inn", lit("dream", RAIN))
+        stage("yuhang_inn", lit("dream", DAWN))
             .told_by("aunt")
             .events(&[6, 3]),
         stage("nuwa_altar", lit("lifeline", CAVE)),

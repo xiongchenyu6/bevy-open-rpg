@@ -317,7 +317,7 @@ pub(super) fn spawn(
             ground,
             Node {
                 position_type: PositionType::Absolute,
-                padding: UiRect::axes(Val::Px(24.0), Val::Px(10.0)),
+                padding: UiRect::new(Val::Px(24.0), Val::Px(56.0), Val::Px(10.0), Val::Px(10.0)),
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(10.0),
                 display: Display::None,
@@ -545,9 +545,10 @@ fn whereabouts(
                 ..default()
             })
             .with_children(|below| {
+                // the brush runs dry beyond the words
                 below.spawn((
                     ground,
-                    at_corner(Val::Px(-22.0), Val::Px(-22.0), Val::ZERO, Val::ZERO),
+                    at_corner(Val::Px(-22.0), Val::Px(-64.0), Val::ZERO, Val::ZERO),
                 ));
                 below.spawn((
                     kit.title(
@@ -863,8 +864,12 @@ pub(super) fn point_out(
             continue;
         };
         let aimed = matches!(target, Some(Target::Marker(i) | Target::Part(i, _)) if i == badge.0);
-        node.display = shown(!quiet && !marker.cleared && !aimed);
         pinned.at = above(marker.at, 2.15);
+        // what is said about it stands in the same spot
+        let told = rising
+            .iter()
+            .any(|(_, _, note, _)| note.at.distance(pinned.at) < 0.5);
+        node.display = shown(!quiet && !marker.cleared && !aimed && !told);
         pinned.lift = bob;
         // far ones stay in the background
         let near = scene
@@ -903,7 +908,8 @@ pub(super) fn point_out(
                 Drawn::after(0.0, 0.18),
                 Node {
                     position_type: PositionType::Absolute,
-                    padding: UiRect::axes(Val::Px(30.0), Val::Px(8.0)),
+                    // the brush runs dry beyond the words
+                    padding: UiRect::new(Val::Px(30.0), Val::Px(58.0), Val::Px(8.0), Val::Px(8.0)),
                     ..default()
                 },
                 GlobalZIndex(8),
@@ -913,7 +919,8 @@ pub(super) fn point_out(
     for (entity, mut note, mut pinned, children) in &mut rising {
         let before = note.age;
         note.age += time.delta_secs();
-        pinned.lift = 34.0 * (1.0 - (-note.age * 3.0).exp());
+        // above the badge of what it is about
+        pinned.lift = 44.0 + 34.0 * (1.0 - (-note.age * 3.0).exp());
         if note.age >= note.life {
             commands.entity(entity).despawn();
         } else if before < note.life - 0.4 && note.age >= note.life - 0.4 {
@@ -930,7 +937,8 @@ pub(super) fn pin(
     footing: Footing,
     scale: Res<UiScale>,
     cameras: Query<(&Camera, &Transform, &Projection), With<PlaceCamera>>,
-    mut labels: Query<(&Pinned, &mut Node, &ComputedNode)>,
+    fixed: Query<(&ComputedNode, &UiGlobalTransform), With<HudRoot>>,
+    mut labels: Query<(&Pinned, &mut Node, &ComputedNode), Without<HudRoot>>,
 ) {
     let (Some(place), Ok((camera, transform, projection))) = (footing.place(), cameras.single())
     else {
@@ -941,13 +949,28 @@ pub(super) fn pin(
     };
     let per_metre = size.y / view::visible_height(projection);
     let eye = place.frame.plane(transform.translation);
+    let taken: Vec<Rect> = fixed
+        .iter()
+        .map(|(node, at)| {
+            let unit = node.inverse_scale_factor();
+            Rect::from_center_size(at.translation * unit, node.size() * unit)
+        })
+        .collect();
     for (pinned, mut node, computed) in &mut labels {
         let spot = (place.frame.plane(pinned.at) - eye) * per_metre;
         let screen = Vec2::new(size.x / 2.0 + spot.x, size.y / 2.0 - spot.y) / scale.0;
-        let own = computed.size() * computed.inverse_scale_factor() / scale.0;
+        let own = computed.size() * computed.inverse_scale_factor();
         let limit = size / scale.0 - own - 6.0;
-        node.left = Val::Px((screen.x - own.x / 2.0).clamp(6.0, limit.x.max(6.0)));
-        node.top = Val::Px((screen.y - own.y - pinned.lift).max(6.0));
+        let left = (screen.x - own.x / 2.0).clamp(6.0, limit.x.max(6.0));
+        let mut top = (screen.y - own.y - pinned.lift).max(6.0);
+        for piece in &taken {
+            let label = Rect::from_corners(Vec2::new(left, top), Vec2::new(left, top) + own);
+            // under the vitals and the map, not on them
+            if piece.min.y < 40.0 && !piece.intersect(label).is_empty() {
+                top = piece.max.y + 4.0;
+            }
+        }
+        (node.left, node.top) = (Val::Px(left), Val::Px(top));
     }
 }
 

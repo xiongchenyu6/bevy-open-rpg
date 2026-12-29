@@ -27,9 +27,11 @@ pub mod scene;
 pub mod screens;
 pub mod skill;
 pub mod stages;
+#[cfg(test)]
+mod web_files;
 
 use super::battle::{EncounterKind, EncounterZone};
-use super::core::Rng;
+use super::core::{PlayerStats, Rng};
 use super::journey::{BossKind, Companion, MapKind};
 use super::state::AppState;
 use graph::NodeKind;
@@ -927,7 +929,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         seal: "余杭赤火印",
         line: "赤鬼倒下，铜环内刻着“水月”，环边还沾着黑鳞水印。前往水月洞天查这枚环从何而来。",
         hp: 16,
-        mp: 6,
+        mp: 2,
         atk: 4,
         def: 2,
     },
@@ -935,7 +937,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         seal: "水月灵誓印",
         line: "月影散去，阵盘背面露出苏州漕印。灵泉黑水随运船进城，下一站沿漕路查船。",
         hp: 18,
-        mp: 8,
+        mp: 2,
         atk: 4,
         def: 2,
     },
@@ -943,7 +945,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         seal: "苏州河灯印",
         line: "蛟巢里找到药船残页和白河医札；获救船工染上疫水。带医札去白河，先救人再问源头。",
         hp: 20,
-        mp: 8,
+        mp: 3,
         atk: 5,
         def: 2,
     },
@@ -951,7 +953,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         seal: "白河清瘴印",
         line: "母根断裂，根匣中藏着国师署名的镇水符。疫水不是天灾，须赴京查符是谁送来的。",
         hp: 22,
-        mp: 9,
+        mp: 3,
         atk: 5,
         def: 3,
     },
@@ -959,7 +961,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         seal: "京华破镜印",
         line: "镜阵碎开，密图标出南疆引雷祭道。图上还留着守鼓族印，须先找到守鼓人问明锁麟旧债。",
         hp: 24,
-        mp: 9,
+        mp: 3,
         atk: 6,
         def: 3,
     },
@@ -967,7 +969,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         seal: "南疆雷誓印",
         line: "雷麟解开锁阵，黑水支流通向心渊。带着六地证物进终门，封住把妖祸送往人间的水路。",
         hp: 26,
-        mp: 10,
+        mp: 3,
         atk: 6,
         def: 4,
     },
@@ -1152,6 +1154,8 @@ pub struct RunState {
     pub outcome: Option<RunOutcome>,
     /// Totals for the ending screen.
     pub fights_won: u32,
+    /// Lost fights, each of which he was sent back to.
+    pub falls: u32,
     pub battle_lessons_seen: Vec<crate::game::battle::BattleLesson>,
     /// The last ordinary enemy met.
     pub last_foe: Option<usize>,
@@ -1204,6 +1208,7 @@ impl RunState {
             route_puzzles_solved: 0,
             outcome: None,
             fights_won: 0,
+            falls: 0,
             battle_lessons_seen: Vec::new(),
             last_foe: None,
             puzzle_mistakes: 0,
@@ -1215,6 +1220,14 @@ impl RunState {
             qin_stage: 0,
             qin_kind: 0,
         }
+    }
+
+    /// A bell rings and he stands before the lost fight again: whole, but with a third of his coins gone.
+    pub fn rise(&mut self, stats: &mut PlayerStats) {
+        self.falls += 1;
+        stats.gold -= stats.gold / 3;
+        stats.full_restore();
+        stats.potions = stats.potions.max(2);
     }
 
     /// Advance to the next chapter.
@@ -2047,12 +2060,10 @@ pub struct RunBattleMods {
 pub fn battle_mods_for(run: &RunState, rank: FightRank) -> RunBattleMods {
     let def = run.chapter_def();
     match rank {
-        // Chapter seals increase player stats; boss danger must grow alongside them.
-        // Keep the first boss approachable, then let warning-aware play matter.
-        // Late attack growth caps before missed guards become a guaranteed death spiral.
+        // Each boss belongs to one chapter; its own numbers are made for the hero who gets there.
         FightRank::Boss => RunBattleMods {
-            hp_mul: 0.76 + run.chapter as f32 * 0.17,
-            atk_mul: (0.70 + run.chapter as f32 * 0.16).min(1.42),
+            hp_mul: 1.0,
+            atk_mul: 1.0,
             rank,
         },
         FightRank::Elite => RunBattleMods {
@@ -2194,7 +2205,7 @@ impl Plugin for RoguelikePlugin {
             )
             .add_systems(
                 OnEnter(AppState::Ending),
-                (save::clear_checkpoint_on_ending, screens::spawn_ending).chain(),
+                (save::settle_on_ending, screens::spawn_ending).chain(),
             )
             .add_systems(
                 Update,
