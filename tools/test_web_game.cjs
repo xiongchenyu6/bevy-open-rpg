@@ -48,7 +48,7 @@ const visible = (page, png) => page.evaluate(async data => {
 const picture = async (page, name) => {
   for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(1500); // what has just opened is still fading in
-    const png = await page.screenshot({path: path.join(OUT, name + '.png'), timeout: 90_000});
+    const png = await page.screenshot({path: path.join(OUT, name + '.png'), scale: 'css', timeout: 90_000});
     if (await visible(page, png)) return;
   }
   throw Error(`nothing to see in ${name}.png`);
@@ -192,7 +192,7 @@ async function main() {
     const context = await chromium.launchPersistentContext(profile, {
       executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, ignoreDefaultArgs: true, locale: 'zh-CN',
       args: [...DRAWS, ...process.env.HEADED === '1' ? [] : ['--headless=new'], `--user-data-dir=${profile}`, `--window-size=${size.width},${size.height}`, 'about:blank'],
-      viewport: size, hasTouch: phone, isMobile: phone, recordVideo: phone ? {dir: path.join(OUT, 'film'), size} : undefined,
+      viewport: size, hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1, recordVideo: phone ? {dir: path.join(OUT, 'film'), size} : undefined,
     });
     try {
       await context.setOffline(phone);
