@@ -21,10 +21,13 @@ use bevy::{
     window::ExitCondition,
     winit::WinitPlugin,
 };
-use love_rpg::game::world::{
-    Motion, Person, Place, PlaceCamera, WorldPlugin, WorldSet,
-    painting::{self, Mood, Scenery},
-    people, view, world,
+use love_rpg::game::{
+    roguelike::scene::BODY,
+    world::{
+        Motion, Person, Place, PlaceCamera, WorldPlugin, WorldSet,
+        painting::{self, Mood, Scenery},
+        people, view, world,
+    },
 };
 
 /// Follows a list of spots, then stands still.
@@ -191,7 +194,7 @@ fn enter(
     let first = options.walk.first().map_or("start", String::as_str);
     let spot = |name: &str| {
         place
-            .anchor(name, 0.3)
+            .anchor(name, BODY)
             .unwrap_or_else(|| panic!("no spot called {name}: {:?}", place.anchors.keys()))
     };
     let start = spot(first);
@@ -205,7 +208,7 @@ fn enter(
             * 0.95;
         let at = place
             .ground
-            .nearest_open(start.at + side, 0.3)
+            .nearest_open(start.at + side, BODY)
             .unwrap_or(start.at);
         let model: &'static str = Box::leak(name.clone().into_boxed_str());
         let person = people::spawn(
@@ -220,12 +223,12 @@ fn enter(
         for name in options.walk.iter().skip(1) {
             let to = place
                 .ground
-                .nearest_open(spot(name).at + side, 0.3)
+                .nearest_open(spot(name).at + side, BODY)
                 .unwrap_or(spot(name).at);
             stops.extend(
                 place
                     .ground
-                    .path(from, to, 0.3)
+                    .path(from, to, BODY)
                     .unwrap_or_else(|| panic!("no way to {name}")),
             );
             from = to;
@@ -258,7 +261,7 @@ fn walk(
             if way.length() <= step {
                 w.stops.remove(0);
             }
-            w.at = place.ground.slide(w.at, way.clamp_length_max(step), 0.28);
+            w.at = place.ground.slide(w.at, way.clamp_length_max(step), BODY);
             let turn = (way.to_angle() - w.facing + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
