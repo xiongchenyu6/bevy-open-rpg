@@ -594,6 +594,41 @@ pub fn scroll(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::roguelike::{
+        ALL_RELICS, graph::NodeKind, hex::ALL_HEXES, hud::marker_icon, skill::ALL_SKILLS,
+    };
+
+    #[test]
+    fn every_relic_art_mark_and_sign_has_its_own_picture() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let signs = [
+            NodeKind::Fight,
+            NodeKind::Elite,
+            NodeKind::Event,
+            NodeKind::Story,
+            NodeKind::Rest,
+            NodeKind::Market,
+            NodeKind::Puzzle,
+            NodeKind::Boss,
+            NodeKind::Chest,
+            NodeKind::Spring,
+            NodeKind::Guide,
+        ];
+        let pictures: Vec<String> = ALL_RELICS
+            .iter()
+            .map(|relic| relic_picture(*relic))
+            .chain(ALL_SKILLS.iter().map(|skill| skill_picture(*skill)))
+            .chain(ALL_HEXES.iter().map(|mark| hex_picture(*mark)))
+            .chain(signs.map(|kind| format!("ui/icons/{}.webp", marker_icon(kind))))
+            .collect();
+        for (index, path) in pictures.iter().enumerate() {
+            assert!(assets.join(path).is_file(), "{path}");
+            assert!(
+                !pictures[..index].contains(path),
+                "{path} stands for two things"
+            );
+        }
+    }
 
     #[test]
     fn a_short_text_stays_on_one_row() {

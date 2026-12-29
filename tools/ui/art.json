@@ -1,21 +1,38 @@
 {
- "about": "Pictures of the interface, painted by tools/ui/art.py. kind: draft (only painted over by another), card (whole picture), icon and mask (black ink on white, kept as white with alpha and tinted in the game), cut (an object on a plain ground, which is removed). size: as painted. out: size in the game, 0 = in proportion. seeds: how many are painted to choose from; pick: the chosen one. trim: the part of its height that is cut off at the top. over: the raw picture, name.seed, that this one paints over.",
+ "about": "Pictures of the interface, painted by tools/ui/art.py. kind: draft (only painted over by another), card (whole picture), icon and mask (black ink on white, kept as white with alpha and tinted in the game), cut (an object on a plain ground, which is removed). size: as painted. out: size in the game, 0 = in proportion. seeds: how many are painted to choose from; pick: the chosen one. over: the raw picture, name.seed, that this one paints over. drawn: a sketch or a reference that is kept with the raw pictures. The picked seeds of title/*, ending/*, events/09, events/10 and icons/flee were retouched by hand after painting: painting them again does not bring that back.",
  "art": {
   "cards/sword_tassel": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of the hilt and guard of a straight Chinese jian sword seen from near by, only the upper third of its black lacquered scabbard in the picture, a long thick blue silk tassel with a knotted cord and a green jade bead hanging down from the end of its hilt. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 4
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: a long blue silk sword tassel hangs from the round pommel of a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel, whose dark wooden scabbard comes in from the upper right; the blue cord is tied into a flat decorative Chinese knot, below it one round green jade bead, below it the long straight blue silk threads of the tassel, bound at the top with golden thread. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "inset": 0.0,
+   "over": "cards/sword_tassel_shape.1"
+  },
+  "cards/sword_tassel_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: a long blue silk sword tassel hangs from the round pommel of a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel, whose dark wooden scabbard comes in from the upper right; the blue cord is tied into a flat decorative Chinese knot, below it one round green jade bead, below it the long straight blue silk threads of the tassel, bound at the top with golden thread.",
+   "seeds": 1
   },
   "cards/sword_sutra": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a thin soft Chinese booklet stitched with white thread along its spine, lying open, its yellowed rice-paper pages painted with small brush figures in sword stances, a narrow blade of pale light hovering above it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
-   "pick": 2,
-   "inset": 0.08
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: an old Chinese thread-bound book lies flat, with a soft dark blue paper cover stitched along its right edge with white thread, a narrow cream paper label with a small painted sword on the cover and many thin yellowed pages; upright above it floats a straight slender Chinese jian sword made of pale blue light that shines on the cover. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 3,
+   "over": "cards/sword_sutra_shape.1"
+  },
+  "cards/sword_sutra_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: an old Chinese thread-bound book lies flat, with a soft dark blue paper cover stitched along its right edge with white thread, a narrow cream paper label with a small painted sword on the cover and many thin yellowed pages; upright above it floats a straight slender Chinese jian sword made of pale blue light that shines on the cover.",
+   "seeds": 1
   },
   "cards/jade_vial": {
    "kind": "card",
@@ -30,8 +47,8 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration of a curved horn-shaped white jade pendant on a braided cord, a thin line of soft blue light running through it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 2,
+   "prompt": "Painted game card illustration, ancient China, of a pendant of milky white jade carved as one slender curved rhinoceros horn that rests on small carved clouds, polished and half transparent; one thin bright pale-blue line of light runs inside the jade along the whole horn from its foot to its tip; it hangs on a red braided silk cord with a flat Chinese knot and a short red tassel. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4,
    "pick": 1
   },
   "cards/tortoise_armor": {
@@ -47,10 +64,9 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a white silk hanfu robe with extremely wide long sleeves spread out on a plain wooden clothes stand, grey clouds embroidered along the sleeves, their ends lifted by the wind, nobody wearing it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
-   "pick": 3,
-   "inset": 0.08
+   "prompt": "Painted game card illustration, ancient China, of a long robe of white silk that floats and dances in the air by itself, empty, without any person: the left front laid over the right with a broad pale blue border, a wide pale blue silk sash tied round the waist, two extremely long wide sleeves that swing out to both sides in big curves like drifting clouds, grey-blue swirling clouds embroidered along the sleeves. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 3
   },
   "cards/sandal_charm": {
    "kind": "card",
@@ -72,17 +88,17 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration of a small bronze war drum with thunder spiral patterns, tiny sparks of lightning jumping on its skin. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 2,
+   "prompt": "Painted game card illustration, ancient China, of an old Chinese war drum, a round red-lacquered barrel with a row of bronze studs round its pale hide and two bronze rings held by beast heads at its sides, bronze bands with square thunder spirals, on a low dark wooden stand; small blue sparks of lightning jump on its skin. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4,
    "pick": 1
   },
   "cards/pixiu_pouch": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration of an embroidered silk money pouch with a small golden winged lion on it, round copper coins with square holes spilling out. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game card illustration, ancient China, of a small round drawstring purse of dark red silk brocade with a green cord and two tassels; on it, embroidered in gold thread, a crouching Chinese pixiu, a stout guardian lion with a dragon's head, one horn, a curled mane and small wings like flames; a few round old copper coins with square holes beside it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4,
+   "pick": 4
   },
   "cards/kunlun_mirror": {
    "kind": "card",
@@ -138,10 +154,17 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a gilded bronze Tibetan dorje vajra lying diagonally, a short sceptre with a round knob in the middle and at each of its two ends four curved prongs closing into a point like a lotus bud. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
-   "pick": 2,
-   "inset": 0.07
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: an old Buddhist vajra of gilded bronze lies diagonally: a round grip in the middle between two rings of lotus petals, at both ends a bud of curved claw-shaped prongs that close around one straight prong; it is worn smooth and glows with warm golden light. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "cards/vajra_pestle_shape.1"
+  },
+  "cards/vajra_pestle_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: an old Buddhist vajra of gilded bronze lies diagonally: a round grip in the middle between two rings of lotus petals, at both ends a bud of curved claw-shaped prongs that close around one straight prong; it is worn smooth and glows with warm golden light.",
+   "seeds": 1
   },
   "cards/breath_soil": {
    "kind": "card",
@@ -164,57 +187,85 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration of a small six-sided paper lantern on a bamboo stick with a pale blue flame inside. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game card illustration, ancient China, of a small six-sided lantern of white paper with a dark wooden frame, a closed little roof with upturned corners and a short tassel below; it hangs by a cord from the end of a thin bent bamboo stick; one pale blue flame burns inside it behind the paper, no flame outside. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4,
+   "pick": 4
   },
   "cards/ginseng_root": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration of an old human-shaped ginseng root with leaves and red berries, tied with a red thread. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game card illustration, ancient China, of one old wild ginseng root shaped like a little old man, its body forks into two crossed legs and two thin arms of root with many long fine root hairs, pale ochre skin with rings and wrinkles, a slender stem on its head with a few leaves and one cluster of red berries, a thin red thread tied round its waist in a bow; it lies on a square of dark red cloth. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4,
+   "pick": 2,
+   "inset": 0.06
   },
   "cards/tiger_talisman": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of one single ancient bronze tiger tally: a small figurine of a crouching tiger seen from the side, its flat back covered with inlaid gold lines, a thin straight seam running along its whole length where its two halves meet. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 1,
+   "inset": 0.05
   },
   "cards/potion": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a dried calabash gourd shaped like the figure eight, small round upper part and larger round lower part, tan and glossy, a red silk cord tied round its narrow waist, a small wooden stopper, a warm red glow around it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
-   "pick": 2,
-   "inset": 0.08
+   "prompt": "Painted game card illustration, ancient China, of one small round-bellied white porcelain medicine bottle with a slender neck, a piece of red cloth tied with a thin cord over its stopper, a soft highlight on the smooth glaze, a faint painted blue orchid on its side. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 6,
+   "pick": 3,
+   "inset": 0.06
   },
   "cards/tonic": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
+   "prompt": "Keep this painting as it is, the same lacquer box, silk, light and brushwork, and change only the pill: one perfectly smooth round dark red medicine pill with a soft golden sheen, its surface plain, without any seam, line or stitch.",
+   "seeds": 4,
+   "pick": 3,
+   "over": "cards/tonic_draft.1"
+  },
+  "cards/tonic_draft": {
+   "kind": "draft",
+   "size": "768x768",
    "prompt": "Painted game card illustration of one round dark red medicine pill with a golden sheen lying in a small open lacquer box. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "seeds": 1
   },
   "cards/whetstone": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a long dark grey whetstone wet with water on a low wooden cradle, a straight Chinese jian sword blade laid across it, fine sparks. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
-   "pick": 3,
-   "inset": 0.08
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel lies across a big wet dark grey whetstone on a low wooden stand, a burst of fine golden sparks and drops of water where its edge touches the stone. The stone is one smooth clean block. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "inset": 0.02,
+   "over": "cards/whetstone_shape.1"
+  },
+  "cards/whetstone_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel lies across a big wet dark grey whetstone on a low wooden stand, a burst of fine golden sparks and drops of water where its edge touches the stone. The stone is one smooth clean block.",
+   "seeds": 1
   },
   "cards/coins": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of three long strings of old round copper coins threaded through the square holes in their middle on red cord, coiled into a heap; the faces of the coins are worn completely smooth and blank. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 4
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: a heap of old Chinese bronze cash coins threaded on a red silk cord and a few loose coins in front; every coin is perfectly round with one square hole in its middle and a raised rim, all their faces are worn smooth and blank; warm light glints on the rims, dark green patina in the hollows. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 3,
+   "inset": 0.03,
+   "over": "cards/coins_shape.1"
+  },
+  "cards/coins_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: a heap of old Chinese bronze cash coins threaded on a red silk cord and a few loose coins in front; every coin is perfectly round with one square hole in its middle and a raised rim, all their faces are worn smooth and blank; warm light glints on the rims, dark green patina in the hollows.",
+   "seeds": 1
   },
   "cards/camp_breath": {
    "kind": "card",
@@ -228,10 +279,17 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a straight Chinese jian sword in a dark scabbard leaning against a mossy rock beside a small campfire at night. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
-   "pick": 2,
-   "inset": 0.08
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel rests in its slender dark red-brown lacquered wooden scabbard with bronze bands, a short red silk tassel at the pommel, and leans against a mossy grey boulder at night, beside it a small campfire whose warm light falls on the stone and the scabbard. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 1,
+   "over": "cards/camp_sword_shape.1"
+  },
+  "cards/camp_sword_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel rests in its slender dark red-brown lacquered wooden scabbard with bronze bands, a short red silk tassel at the pommel, and leans against a mossy grey boulder at night, beside it a small campfire whose warm light falls on the stone and the scabbard.",
+   "seeds": 1
   },
   "cards/camp_lotus": {
    "kind": "card",
@@ -254,10 +312,17 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a heavy round stone dial with a bronze needle, eight carved moons from new to full around its rim, some of them glowing blue, no numbers and no letters. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
-   "pick": 3,
-   "inset": 0.08
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: three big round moon stones stand in a row on low rough stone bases at the edge of shallow dark water; the left one is dark like a new moon with only one thin bright sickle at its rim, the middle one is half bright and half dark like a half moon, the right one shines whole and white like a full moon; pale light on the ripples. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 6,
+   "pick": 2,
+   "over": "cards/mechanism_shape.1"
+  },
+  "cards/mechanism_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: three big round moon stones stand in a row on low rough stone bases at the edge of shallow dark water; the left one is dark like a new moon with only one thin bright sickle at its rim, the middle one is half bright and half dark like a half moon, the right one shines whole and white like a full moon; pale light on the ripples.",
+   "seeds": 1
   },
   "cards/oddity": {
    "kind": "card",
@@ -273,16 +338,25 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of two small round brass jingle bells hanging side by side from one red cord with a red Chinese knot, each bell with one long dark slot across its lower half that ends in two round holes, a little loose ball visible inside the slot. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 1,
+   "inset": 0.05
   },
   "skills/sword_gleam": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a straight slender Chinese jian sword flying point first through the air, a narrow blade and a very small guard, trailing a wide crescent of silver light. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
-   "pick": 1,
-   "inset": 0.06
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel flies point first towards the upper right in front of a wide crescent of silver light, thin streaks of light trail along its polished blade. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "skills/sword_gleam_shape.1"
+  },
+  "skills/sword_gleam_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel flies point first towards the upper right in front of a wide crescent of silver light, thin streaks of light trail along its polished blade.",
+   "seeds": 1
   },
   "skills/cinder_meteor": {
    "kind": "card",
@@ -338,8 +412,8 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration of a round cage of twisted thorny green vines closing. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 2,
+   "prompt": "Painted game card illustration of a trap made of plants: a ring of thick twisted green vines with long sharp thorns rises from the dark ground and bends together at the top into a closed cage, empty inside, a faint green glow between the vines, a few torn leaves in the air. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
    "pick": 1
   },
   "skills/moon_halo": {
@@ -388,10 +462,17 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a whirlwind made of dozens of flying straight Chinese jian swords, all pointing along the spiral, streaks of pale wind between them. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3,
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: a whirlwind of pale green wind seen from above, painted with long sweeping dry brush strokes that spiral into a bright centre; many straight slender Chinese jian swords fly round in it one after the other, all following the turn of the wind. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
    "pick": 1,
-   "inset": 0.075
+   "over": "skills/blade_storm_shape.1"
+  },
+  "skills/blade_storm_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: a whirlwind of pale green wind seen from above, painted with long sweeping dry brush strokes that spiral into a bright centre; many straight slender Chinese jian swords fly round in it one after the other, all following the turn of the wind.",
+   "seeds": 1
   },
   "skills/mountain_aegis": {
    "kind": "card",
@@ -438,25 +519,50 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration of a great circle of many glowing swords floating in the air with their points down. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: twelve identical straight slender Chinese jian swords float in a perfect circle around a ball of golden light, all their points outward, each with a small bronze guard and a wrapped grip, thin rings of golden light run through the circle, small sparks fly. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "inset": 0.01,
+   "over": "skills/sword_array_shape.1"
+  },
+  "skills/sword_array_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: twelve identical straight slender Chinese jian swords float in a perfect circle around a ball of golden light, all their points outward, each with a small bronze guard and a wrapped grip, thin rings of golden light run through the circle, small sparks fly.",
+   "seeds": 1
   },
   "icons/attack": {
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of one broad heavy sword blade held diagonally, short and very thick, with a small guard and a ring at the end of the hilt, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: one straight double-edged Chinese sword that strikes diagonally upwards, with a small cloud-shaped guard, a wrapped grip and a round pommel, and two curved strokes of its swing beside it, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
    "seeds": 4,
-   "pick": 1
+   "pick": 2,
+   "over": "icons/attack_shape.1"
+  },
+  "icons/attack_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: one straight double-edged Chinese sword that strikes diagonally upwards, with a small cloud-shaped guard, a wrapped grip and a round pommel, and two curved strokes of its swing beside it, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/guard": {
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of a tall Chinese war shield seen from the front, pointed at the bottom, with a white gap line running round just inside its edge and a white round boss in the middle, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 4
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: a round old Chinese rattan shield seen from the front, a thick outer ring, woven rings inside it and one big round boss in the middle, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "icons/guard_shape.1"
+  },
+  "icons/guard_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: a round old Chinese rattan shield seen from the front, a thick outer ring, woven rings inside it and one big round boss in the middle, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/spell": {
    "kind": "icon",
@@ -478,16 +584,33 @@
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of a double gourd bottle, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 3,
-   "pick": 3
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: a bottle gourd with a short bent stem and a ribbon tied round its waist, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 5,
+   "pick": 2,
+   "over": "icons/item_shape.1"
+  },
+  "icons/item_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: a bottle gourd with a short bent stem and a ribbon tied round its waist, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/flee": {
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of a person in a short robe running away to the left at full speed, seen from the side, one leg stretched far back, a scarf flying behind, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: a swallow darting away to the upper left with two long wings swept back, a deeply forked tail and two short speed strokes, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "icons/flee_shape.1"
+  },
+  "icons/flee_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: a swallow darting away to the upper left with two long wings swept back, a deeply forked tail and two short speed strokes, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/health": {
    "kind": "icon",
@@ -517,9 +640,17 @@
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of a suit of armour, only the breastplate, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 3,
-   "pick": 1
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: old Chinese armour seen from the front: wide layered shoulder guards, one round mirror plate in the middle of the chest on crossed straps, a belt with a round buckle and a split skirt of scales, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "icons/defence_shape.1"
+  },
+  "icons/defence_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: old Chinese armour seen from the front: wide layered shoulder guards, one round mirror plate in the middle of the chest on crossed straps, a belt with a round buckle and a split skirt of scales, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/bag": {
    "kind": "icon",
@@ -628,10 +759,7 @@
   "icons/time": {
    "kind": "icon",
    "size": "512x512",
-   "out": [
-    128,
-    128
-   ],
+   "out": [128, 128],
    "prompt": "One bold simple pictogram of an hourglass with sand in both halves, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
    "seeds": 3,
    "pick": 2
@@ -700,71 +828,6 @@
    "seeds": 3,
    "pick": 3
   },
-  "icons/charge": {
-   "kind": "icon",
-   "size": "512x512",
-   "out": [128, 128],
-   "prompt": "One bold simple pictogram of three thick curved strokes that whirl inwards to one solid round dot in the middle, like a gathering storm, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 3
-  },
-  "icons/heavy": {
-   "kind": "icon",
-   "size": "512x512",
-   "out": [128, 128],
-   "prompt": "One bold simple pictogram of one huge clenched fist seen from the front, punching straight down, with three short thick impact strokes below the knuckles, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 3
-  },
-  "icons/curse": {
-   "kind": "icon",
-   "size": "512x512",
-   "out": [128, 128],
-   "prompt": "One bold simple pictogram of one wide open demon eye with a narrow slit pupil and three flames rising from its upper lid, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 4
-  },
-  "icons/drain": {
-   "kind": "icon",
-   "size": "512x512",
-   "out": [128, 128],
-   "prompt": "One bold simple pictogram of one thick whirlpool spiral that pulls a single drop of water into its middle from above, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 3
-  },
-  "icons/broken": {
-   "kind": "icon",
-   "size": "512x512",
-   "out": [128, 128],
-   "prompt": "One bold simple pictogram of a round shield that has burst into four separate pieces, with wide white cracks between the pieces, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 4
-  },
-  "icons/counter": {
-   "kind": "icon",
-   "size": "512x512",
-   "out": [128, 128],
-   "prompt": "One bold simple pictogram of one thick arrow that turns back on itself in a half circle, its head shaped like the point of a sword, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 4
-  },
-  "icons/drop": {
-   "kind": "icon",
-   "size": "512x512",
-   "out": [128, 128],
-   "prompt": "One bold simple pictogram of one single plump drop of ink, pointed at the top and round at the bottom, completely filled with black, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 3
-  },
-  "icons/miasma": {
-   "kind": "icon",
-   "size": "512x512",
-   "out": [128, 128],
-   "prompt": "One bold simple pictogram of a skull with two large round eye holes that hangs in poisonous mist, its lower half dissolves into two thick curling wisps of smoke, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 1,
-   "trim": 0.094
-  },
   "icons/exit": {
    "kind": "icon",
    "size": "512x512",
@@ -801,9 +864,17 @@
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of a straight sword pointing up, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 3,
-   "pick": 3
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: one straight slender double-edged Chinese sword, point up, with a small cloud-shaped guard, a wrapped grip and a round pommel, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 2,
+   "over": "icons/elem_sword_shape.1"
+  },
+  "icons/elem_sword_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: one straight slender double-edged Chinese sword, point up, with a small cloud-shaped guard, a wrapped grip and a round pommel, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/elem_fire": {
    "kind": "icon",
@@ -841,9 +912,17 @@
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of a mountain of three stacked rocks, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 3,
-   "pick": 1
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: three big angular boulders piled up, with thin white edges between their faces, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 2,
+   "over": "icons/elem_earth_shape.1"
+  },
+  "icons/elem_earth_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: three big angular boulders piled up, with thin white edges between their faces, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/elem_water": {
    "kind": "icon",
@@ -995,105 +1074,113 @@
    "pick": 4,
    "tone": [0.92, 1.0, 0.8]
   },
-  "events/00": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a small thatched tavern halfway up a misty mountain at dusk, warm lantern light in the doorway, stacked wine jars, the tip of a white fox tail just vanishing behind the door curtain. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
   "events/01": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a grass-grown burial mound in a misty valley, many old straight Chinese jian swords with small guards and faded tassels stuck upright in its earth, one of them at the top glows faintly pale blue. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3,
-   "pick": 2,
-   "inset": 0.05
+   "prompt": "Repaint this rough collage as one finished painted game illustration with the same composition: a big round broken bronze mirror on a low wooden stand beside an old stone door with a bronze ring at night in a ruined palace court with violet shadows; cracks divide it into large shards, and in every shard stands the same young swordsman at another age: in one he smiles, in one he carries a stack of dishes, in one his hair and beard are white, in the lowest shard he is seen from behind practising with a slender straight sword; small burning oil lamps stand on the paving. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 6,
+   "pick": 5,
+   "over": "events/01_shape.1"
+  },
+  "events/01_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: a big round broken bronze mirror on a low wooden stand beside an old stone door with a bronze ring at night in a ruined palace court with violet shadows; cracks divide it into large shards, and in every shard stands the same young swordsman at another age: in one he smiles, in one he carries a stack of dishes, in one his hair and beard are white, in the lowest shard he is seen from behind practising with a slender straight sword; small burning oil lamps stand on the paving.",
+   "seeds": 1
   },
   "events/02": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a pedlar's two carrying baskets overturned on a muddy mountain road, spilled cloth and jars, large claw marks in the mud, one intact red wooden chest in front. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same man as in the first reference image, with the same face and cloth headscarf, a frightened pedlar in a patched brown coat on a sandy beach at night, who shrinks back and presses a small wooden box to his chest under his coat with both hands; cloth bundles lie scattered under wooden racks of drying fish, one wet drag mark runs up the sand from the dark water, lit windows of a fishing village far behind. The second reference image shows the place from high above: paint this same place behind, with the same buildings, plants and colours, but seen by a person who stands there, at eye level. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 4,
+   "over": [
+    "refs/villager_m.1",
+    "refs/place_harbour.1"
+   ]
   },
   "events/03": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of the inside of an abandoned Taoist shrine, a big round old bronze mirror on a dusty altar, in the mirror an old man with long white hair and beard holds out his open palm. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
+   "prompt": "Painted game illustration of a broken round bronze mirror that lies on the floor of a wooden gallery at night, seen from close above, its plain disc full of cracks; behind the cracks, inside the mirror, the glowing pale image of an old Taoist with long white hair and a white beard who stretches out one open hand towards the viewer, a square red seal mark on its palm; red pillars and other round mirrors on stands in the dark behind. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
    "pick": 1
   },
   "events/04": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a night market of animal spirits in fog lit by one green paper lantern, a raccoon dog wearing a straw hat sits behind a cloth spread with odd wares and one thing hidden under a cloth. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Keep the first picture as it is, the same wooden chest with its lifted lid, straw hat, old wares on the cloth, lanterns, paving, light and composition, and change only the animal in the chest: it is the brown raccoon dog of the second picture, with the same round fluffy brown face, dark brown cheeks, light forehead, small black nose and small rounded brown ears, and its paw on the edge of the chest is dark brown; it looks out with round watchful eyes. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 5,
+   "pick": 2,
+   "over": [
+    "events/04_draft.4",
+    "faces/tanuki.3"
+   ]
+  },
+  "events/04_draft": {
+   "kind": "draft",
+   "size": "768x768",
+   "prompt": "Painted game illustration of an odd lot of old wares spread on a cloth on the paving of a lantern market at night, old pots, a cracked flute, a bronze lamp, a paper fan; behind them a big wooden chest whose lid is lifted a hand's breadth, out of the gap look a worn straw hat, two round shining eyes and the furry face of exactly the same animal as in the reference image, with the same straw hat, one furry paw reaches out and rests on something small under a grey cloth; red and yellow lanterns far behind. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "over": "refs/face_tanuki.1",
+   "seeds": 6
   },
   "events/05": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a tiny glowing firefly spirit with wet wings sinking in a dark night pool, its soft golden light spreading through the water. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
-  "events/06": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of an unfinished game of go with black and white stones on a stone table in a mountain pavilion at dusk, one figure in white robes sits opposite, a wide veiled bamboo hat hides the face. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3,
-   "pick": 3,
-   "inset": 0.06
+   "prompt": "Painted game illustration of a tiny firefly spirit, a small round insect with a softly glowing golden body, big gentle dark eyes, two feelers and four wet drooping wings, that sinks in shallow dark water between reeds at a moonlit sandbank; its golden light spreads through the water in rings; wild white flowers on the bank, the wide still water of a cave lake behind. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 6,
+   "pick": 4
   },
   "events/07": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a ruined little temple with an earth god statue whose shoulder has broken off, one stick of incense smoking in a clean bronze burner on the altar. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 2,
-   "inset": 0.06
+   "prompt": "Painted game illustration of a big old jade Buddha statue who sits at the top of ruined stone steps at dusk under black cliffs; on the left side of the picture burns one golden fire, on the right side one green fire, their two lights meet on his calm face; before him a round stone seal in the paving is cracked into pieces with green light in the cracks; on the edge of his plinth three small polished bronze cups with a folded slip of paper under them. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 4
   },
   "events/08": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a spring glowing pale jade green in a cleft of dark rock, mist lying on the water, a wooden ladle on the mossy edge. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Repaint this rough sketch as one finished painted game illustration with the same composition: an old mossy stone stele with a blank face beside a round stone basin in an emerald green cave; the water in the basin is half shining white and half black like a half moon, with a sharp straight line between; a stone lamp glows at one side, green water and small white flowers around, a thin waterfall far behind. Ink outlines with rich painterly brushwork, soft emerald light from the water and warm lamp light from one side, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 6,
+   "pick": 2,
+   "over": "events/08_shape.1"
+  },
+  "events/08_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: an old mossy stone stele with a blank face beside a round stone basin in an emerald green cave; the water in the basin is half shining white and half black like a half moon, with a sharp straight line between; a stone lamp glows at one side, green water and small white flowers around, a thin waterfall far behind.",
+   "seeds": 1
   },
   "events/09": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a campfire at night beside loaded two-wheeled Chinese carts and resting camels of a caravan, an old grey-bearded guard in a padded hemp robe holds out a steaming bowl. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same man as in the first reference image, with the same scarred face, black topknot, moustache and beard and the same red-brown armour of small plates: he crouches at a campfire at the end of a wooden cliff bridge in afternoon sun and stares with a frown into a pot of soup that gives no steam although the fire burns; beside him an overturned two-wheeled wooden cart with spilled crates, short arrows stuck in the ground and in the cart; high golden rock pillars with pine trees behind. The second reference image shows the place from high above: paint this same place behind, with the same buildings, plants and colours, but seen by a person who stands there, at eye level. Ink outlines with rich painterly brushwork, low golden sunlight from one side and cool blue shadows, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 3,
+   "over": [
+    "refs/escort.1",
+    "refs/place_plank.1"
+   ]
   },
   "events/10": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of an old grey river dragon with long white whiskers floating in a wide misty river and carrying a small half-collapsed pavilion on its back, yawning. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
-  "events/11": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a tiny mountain shrine with a bamboo cup full of fortune sticks, an old monkey in a patched robe dozing beside it with a palm-leaf fan. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 2,
-   "inset": 0.06
+   "prompt": "Painted game illustration of an enormous old pale river dragon with exactly the same head as in the reference image, long white whiskers and beard and mossy horns, who rests his chin on a wet black reef and looks sleepily at the viewer; beside his head a small ring of low wooden posts round a white blank stone tablet; on his long scaly back, which rises from the green stormy sea, stands half of a collapsed old wooden pavilion; storm clouds, spray. Ink outlines with rich painterly brushwork, cold storm light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 6,
+   "pick": 4,
+   "over": "refs/face_old_dragon.1"
   },
   "events/12": {
    "kind": "card",
@@ -1103,134 +1190,115 @@
    "seeds": 2,
    "pick": 1
   },
-  "events/13": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a thin young Confucian scholar in a long pale blue robe and a black cloth cap, hugging a tall stack of thread-bound books at a fork of a forest road beside a crooked old tree, looking lost. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3,
-   "pick": 1
-  },
-  "events/14": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a lone old house with lit windows on a bare mountain in heavy night rain, on the bright paper window of the kitchen the shadow of nine fox tails. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
   "events/15": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a big blue-black boulder in the middle of a clear stream with a smooth groove worn into its top, water sparkling around it, a straight sword leaning against it. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
-  "events/16": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a huge golden-red honeycomb hanging from a cliff in the sun, wild bees around it, an old half-built wooden scaffold below. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
+   "prompt": "Painted game illustration of many small burning oil lamps on the stone floor of a dark palace court, their flames in rows into the distance; large in front, at the very edge, one single small old bronze oil lamp that is not lit, filled to the brim with clear oil, its new white wick untouched, a small framed panel cut into its foot in shadow; violet darkness and red pillars behind. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 6,
    "pick": 1
   },
   "events/17": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a giant purple lingzhi mushroom with a golden rim growing from a crack in a sheer cliff, withered vines beside it, clouds far below. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
-  "events/18": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of an old battlefield overgrown with tall grass, rusted armour and broken halberds, a broken sabre with a faded red cord on its grip standing in the ground. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
+   "prompt": "Repaint this rough sketch as one finished painted game illustration with the same composition, the same objects in the same places and the same shapes: three closed red bridal sedan chairs with green roofs, golden trim and long black carrying poles that stand in a row beside a grey tiled spirit wall in the forecourt of a mansion at night, nobody there; in front a small iron bowl of glowing embers and a low tea table with one steaming cup; the red curtain of the nearest chair is pushed aside by a finger's breadth from inside, darkness behind it; blue moonlight on the paving. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 5,
    "pick": 2,
-   "inset": 0.05
+   "over": "events/17_shape.1"
+  },
+  "events/17_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: three closed red bridal sedan chairs with green roofs, golden trim and long black carrying poles that stand in a row beside a grey tiled spirit wall in the forecourt of a mansion at night, nobody there; in front a small iron bowl of glowing embers and a low tea table with one steaming cup; the red curtain of the nearest chair is pushed aside by a finger's breadth from inside, darkness behind it; blue moonlight on the paving.",
+   "seeds": 1
   },
   "events/19": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a forked mountain path in thick fog, on the left side warm light and drifting flower petals, on the right side cold blue light and a lonely grave mound. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same man as in the reference image, with the same face and cloth headscarf, a cheerful boatman in dry brown clothes who stands at a wooden table in the back yard of an old inn in low evening sun and pours wine from a jug into a bowl, laughing at the viewer; behind him a clear line of dark wet footprints leads over the dry paving from the river steps; white walls, tiled roofs, a willow. Ink outlines with rich painterly brushwork, low golden sunlight from one side and cool blue shadows, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 4,
+   "over": "refs/villager_m.1"
   },
   "events/20": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a wooden notice board under the roof of a rainy roadside pavilion with one big yellow imperial notice showing an ink drawing of a demon face, rough swordsmen resting below it. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
-  "events/21": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a white tiger circling below a tree in a forest while a frightened woodcutter clings to a high branch. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same soldier as in the first reference image, with the same black iron helmet with a red plume, moustache and scale armour: he stands with a spear beside a roofed wooden notice board at a lantern market on a dry night and looks away to the side; on the board hangs one large fresh sheet of cream paper, completely blank except for one small red seal in its corner, wet paste shines at its edges; warm lanterns and market stalls behind. The second reference image shows the place from high above: paint this same place behind, with the same buildings, plants and colours, but seen by a person who stands there, at eye level. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 3,
+   "over": [
+    "refs/guard.1",
+    "refs/place_market.1"
+   ]
   },
   "events/22": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a white fox with a snowy tail lying beside a mountain path with one hind paw held in an iron trap, its amber eyes looking straight at the viewer, trusting and silent. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
+   "prompt": "Painted game illustration of a white fox with a big snowy tail that lies beside a puddle in a dark bamboo grove in night rain, one hind leg pinned under the fallen door of a small cage trap woven of bamboo sticks, a little red on the white fur; it lifts its head and looks straight at the viewer with amber eyes, silent; rings of raindrops in the puddle, wet ferns. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 6,
    "pick": 1
   },
   "events/23": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a woman in white robes under an oiled paper umbrella in night rain, smiling, holding out a piece of warm glowing jade, behind her on the wet ground the shadow of a fox tail. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same woman as in the reference image, with the same white fox ears, long silver hair, red mark on her forehead and white robe with a red collar and red sash: she stands in thick river fog in the morning and smiles warmly at the viewer, on her open palm lies a small glowing piece of warm yellow jade; beside her on the grey paving stands an open red oiled paper umbrella on its rim; pale outlines of old tiled houses and a stone bridge in the fog. Ink outlines with rich painterly brushwork, soft pale light through thick grey-green fog, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 1,
+   "over": "refs/fox_spirit.1"
   },
   "events/24": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a white fox at the corner of a rainy town lane at night, ears flat, turning away and looking back warily over its shoulder. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same woman as in the first reference image, with the same white fox ears, long silver hair, red mark on her forehead and white robe with a red collar and red sash: she stands half turned away in thick river fog in the morning, half a step back, her weight on one leg, one hand gathers her robe, wary amber eyes, lips closed, no smile; beside her on the grey paving lies an open red oiled paper umbrella on its rim; pale outlines of old tiled houses and a stone bridge in the fog. The second reference image shows the place from high above: paint this same place behind, with the same buildings, plants and colours, but seen by a person who stands there, at eye level. Ink outlines with rich painterly brushwork, soft pale light through thick grey-green fog, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 2,
+   "over": [
+    "refs/fox_spirit.1",
+    "refs/place_ferry.1"
+   ]
   },
   "events/25": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a woman in white robes standing on a high tree branch in front of a full moon, nine long white fox tails spread like a fan behind her. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same woman as in the reference image, with the same white fox ears, long silver hair, red mark on her forehead and white robe with a red collar and red sash: she stands on a small grassy islet in black water at night under an old tree covered with white blossom and smiles gently at the viewer; on her open left hand lies a small brown cloth bag, on her open right hand a small bronze charm shaped like a crouching tiger; white petals fall, small white lotus lamps drift on the water. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 4,
+   "over": "refs/fox_spirit.1"
   },
   "events/26": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a great nine-tailed fox demon with dark fur blocking a mountain road in a storm wind, red glowing eyes, tails lashing. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same woman as in the reference image, with the same white fox ears, long silver hair, red mark on her forehead and white robe with a red collar and red sash: she leans with her back against the trunk of an old tree covered with white blossom on a small islet in black water at night, one leg weak and bent, both hands empty, cold amber eyes that look at the viewer, no smile; white petals fall, small white lotus lamps drift on the water. Ink outlines with rich painterly brushwork, soft warm lamp light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 2,
+   "over": "refs/fox_spirit.1"
   },
   "events/27": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a blind zither player with white gauze across her eyes sitting at a river ferry at dusk with an old guqin on her lap, mist on the water, a lantern beside her. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same young woman as in the reference image, with the same white gauze band that covers both her eyes completely, the same long black hair and pale lavender robe: she sits behind a flat stone under a willow at a river at dusk and plays a guqin, a long narrow flat zither of dark lacquered wood with seven strings, that lies flat on the stone before her, both hands on its strings; the water is dark rust red and covered with many pale white lotus lamps; reeds and mist. Ink outlines with rich painterly brushwork, the last warm light of dusk from one side and cool shadows, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 1,
+   "over": "refs/qin_player.1"
   },
   "events/28": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
-   "prompt": "Painted game illustration of a blind zither player with white gauze across her eyes playing a guqin under a rain shelter at night, tired travellers sitting around a lantern and listening. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
+   "prompt": "Painted game illustration of exactly the same young woman as in the reference image, with the same white gauze band that covers both her eyes completely, the same long black hair and pale lavender robe: she stands before a small open water pavilion with red pillars and a dark tiled roof on a green islet and turns her head to listen, one hand at her ear; behind her on the bench of the pavilion lies a guqin, a long narrow flat zither of dark lacquered wood with seven strings; at both sides thin curtains of falling water, pink blossom, a rose-coloured dusk sky. Ink outlines with rich painterly brushwork, the last warm light of dusk from one side and cool shadows, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 1,
+   "over": "refs/qin_player.1"
   },
   "events/chest": {
    "kind": "card",
@@ -1243,11 +1311,11 @@
   "faces/tanuki": {
    "kind": "card",
    "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game character portrait, close-up of the head and shoulders of a sly raccoon dog spirit merchant, furry animal face with dark eye patches, wearing a wide straw hat and a patched indigo hemp robe with crossed collar of an ancient Chinese pedlar, toothy trader's grin filling the frame, looking at the viewer. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no white paper, no torn edges, no text, no border.",
-   "seeds": 3,
-   "pick": 1,
-   "inset": 0.06
+   "out": [512, 512],
+   "prompt": "Painted game character portrait, close-up of the head and shoulders of a raccoon dog spirit merchant, a tanuki, with exactly the same wide straw hat, patched indigo robe and crossed leather straps as in the reference image: a round fluffy brown face like a fat little fox-like dog, a short blunt muzzle with a small black nose, dark brown fur on the cheeks below round friendly eyes, light brown forehead between the eyes, small rounded brown ears, a sly trader's grin, looking at the viewer. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no letters, no border, no frame.",
+   "seeds": 6,
+   "pick": 3,
+   "over": "refs/face_tanuki.1"
   },
   "faces/old_dragon": {
    "kind": "card",
@@ -1265,89 +1333,190 @@
    "seeds": 3,
    "pick": 1
   },
-  "title/wide_draft": {
+  "title/wide_base": {
    "kind": "draft",
-   "size": "1536x864",
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. Seen from behind and slightly below at the right third of the picture, a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, stands at the edge of a high mossy cliff, robe and ribbon streaming in the night wind, one hand on his sword hilt. Below him a wide misty lake with a hundred tiny floating river lanterns drifting towards distant island mountains and a small moonlit waterfall cave, a huge pale full moon half behind torn clouds, long ink-washed mountain ridges. The left half of the picture is calm dark sky and mist, empty and quiet.",
-   "seeds": 6
+   "drawn": true,
+   "size": "2048x1152",
+   "prompt": "The first painting, enlarged to this size.",
+   "seeds": 1
+  },
+  "title/wide_clean": {
+   "kind": "draft",
+   "size": "2048x1152",
+   "over": "title/wide_base.1",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light and colours. Correct only the following things. The young man carries no weapon at all: nothing is on his back, no strap crosses his robe, nothing hangs at his belt and nothing is in his hands. Both his hands are empty, open and relaxed and hang down naturally at his sides. All his long black hair is combed up from the neck into a topknot tied with a red silk ribbon. His hair is jet black, not red. He wears old Chinese black cloth boots with thick white soles. The full moon is one smooth luminous disc with a few soft grey shadows, without cracks or thin lines. The clouds are soft ink washes with smooth round edges.",
+   "seeds": 4
+  },
+  "title/wide_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "2048x1152",
+   "prompt": "title/wide_clean.2 with the sword drawn onto it by hand, in its true shape, size and place.",
+   "seeds": 1
   },
   "title/wide": {
    "kind": "card",
-   "size": "1536x864",
-   "over": "title/wide_draft.1",
+   "size": "2048x1152",
+   "over": "title/wide_shape.1",
    "out": [1920, 0],
-   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The swordsman carries exactly one weapon: a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel, slung diagonally across his back on a leather strap, its hilt above his right shoulder. There is no other sword. Both his hands are empty and hang relaxed at his sides.",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light, darkness and colours. Only one thing is not finished yet: the sheathed Chinese jian on his back is still a flat drawing. Paint it in the same ink outlines, brushwork and dim blue moonlight as his robe, with soft shadows below it on the robe, without changing its shape, size, angle or place: a straight slender dark red-brown lacquered wooden scabbard with bronze bands and a rounded bronze tip, a bronze guard shaped like a small cloud, a grip wrapped in black cord, a round bronze pommel with a red silk tassel, held by a narrow brown leather strap. Everything else stays the same: the deep dark blue night sky, the smooth bright full moon, the mist, the lake with its small lanterns. Both his hands are empty. No text, no writing, no seal.",
+   "seeds": 6,
+   "pick": 3,
+   "inset": 0.0
+  },
+  "title/tall_base": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1152x2048",
+   "prompt": "The first painting, enlarged to this size.",
+   "seeds": 1
+  },
+  "title/tall_clean": {
+   "kind": "draft",
+   "size": "1152x2048",
+   "over": "title/tall_base.1",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light and colours. Correct only the following things. The young man carries no weapon at all: nothing is on his back, no strap crosses his robe, nothing hangs at his belt and nothing is in his hands. Both his hands are empty, open and relaxed and hang down naturally at his sides. Behind his left shoulder there is only the misty lake. All his long black hair is combed up from the neck into a topknot tied with a red silk ribbon. He wears old Chinese black cloth boots with thick white soles. His robe has a plain straight band of dark red cloth as its collar, it is not a shirt collar.",
    "seeds": 4
   },
-  "title/tall_draft": {
+  "title/tall_shape": {
    "kind": "draft",
-   "size": "864x1536",
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. Tall picture. Seen from behind in the lower third of the picture, a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, stands at the edge of a high mossy cliff, robe and ribbon streaming in the night wind, one hand on his sword hilt. Below and beyond him a wide misty lake with a hundred tiny floating river lanterns drifting towards distant island mountains, long ink-washed mountain ridges, a huge pale full moon above. The upper half of the picture is calm dark night sky and mist, empty and quiet.",
-   "seeds": 5
+   "drawn": true,
+   "size": "1152x2048",
+   "prompt": "title/tall_clean.4 with the sword drawn onto it by hand, in its true shape, size and place.",
+   "seeds": 1
   },
   "title/tall": {
    "kind": "card",
-   "size": "864x1536",
-   "over": "title/tall_draft.1",
+   "size": "1152x2048",
+   "over": "title/tall_shape.1",
    "out": [1080, 0],
-   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The swordsman carries exactly one weapon: a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel, slung diagonally across his back on a leather strap, its hilt above his left shoulder. There is no other sword. Both his hands are empty and hang relaxed at his sides.",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light, darkness and colours. Only one thing is not finished yet: the sheathed Chinese jian on his back and the dark red band of his collar are still flat drawings. Paint them in the same ink outlines, brushwork and dim cool moonlight as his robe, with soft shadows below them on the robe, without changing their shape, size, angle or place: a straight slender dark red-brown lacquered wooden scabbard with bronze bands and a rounded bronze tip, a bronze guard shaped like a small cloud, a grip wrapped in black cord, a round bronze pommel with a red silk tassel, held by a narrow brown leather strap. Everything else stays the same: the deep dark blue night sky, the pale full moon, the misty lake with its small glowing lanterns. Both his hands are empty. No text, no writing, no seal.",
+   "seeds": 5,
+   "pick": 1,
+   "inset": 0.02
+  },
+  "ending/love_base": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "The first painting, enlarged to this size.",
+   "seeds": 1
+  },
+  "ending/love_clean": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "over": "ending/love_base.1",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light and colours. Correct only the following things. The young man carries no weapon at all: behind his back there is only the lake and the pale morning sky. The house on the right shore is an old Chinese inn of a water town: white plaster walls, dark tiled roofs with upturned corners, wooden lattice windows with paper lit from inside.",
    "seeds": 4
   },
-  "ending/love_draft": {
+  "ending/love_shape": {
    "kind": "draft",
-   "size": "1344x768",
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A warm ending: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, and a gentle young woman with long black hair tied with white ribbons, white robe with teal-green collar and sash, sit side by side in a small wooden boat on a still lake at dawn, floating lanterns fading in the first light, a village inn with lit windows on the far shore, soft mist, pale gold and rose sky. Tender and peaceful, seen from a distance.",
-   "seeds": 4
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "ending/love_clean.4 with the sword drawn onto it by hand, in its true shape, size and place.",
+   "seeds": 1
   },
   "ending/love": {
    "kind": "card",
-   "size": "1344x768",
-   "over": "ending/love_draft.1",
+   "size": "1792x1024",
+   "over": "ending/love_shape.1",
    "out": [1344, 0],
-   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The sword on the back of the young man is a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel. The woman carries nothing.",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light, darkness and colours. Only one thing is not finished yet: the upper end of the sheathed Chinese jian behind his right shoulder and the narrow leather belt with a small bronze buckle across his chest are still flat drawings. Paint them in the same ink outlines, brushwork and warm dawn light as his robe, without changing their shape, size, angle or place: a straight slender dark red-brown lacquered wooden scabbard with bronze bands and a rounded bronze tip, a bronze guard shaped like a small cloud, a grip wrapped in black cord, a round bronze pommel with a red silk tassel. Everything else stays the same: both faces, hands and robes, the boat, the lake, the pale gold and rose sky. No text, no writing, no seal.",
+   "seeds": 4,
+   "pick": 1,
+   "inset": 0.012
+  },
+  "ending/resolve_base": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "The first painting, enlarged to this size.",
+   "seeds": 1
+  },
+  "ending/resolve_clean": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "over": "ending/resolve_base.1",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light and colours. Correct only the following things. The young man carries no weapon at all: nothing is on his back, no strap crosses his robe, nothing hangs at his belt and nothing is in his hands. Both his hands are empty, open and relaxed and hang down naturally at his sides. He holds no bells. All his long black hair is combed up from the neck into a topknot tied with a red silk ribbon. He wears old Chinese black cloth boots with thick white soles. The two birds are white cranes in flight with long necks stretched forward, black wing tips and long thin legs trailing behind. No ribbons lie on the rocks or float in the clouds.",
    "seeds": 4
   },
-  "ending/resolve_draft": {
+  "ending/resolve_shape": {
    "kind": "draft",
-   "size": "1344x768",
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A solemn ending: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, walks away alone along a high mountain ridge at sunrise, his sword on his back, two small bells hanging from his hand, a sea of clouds below, one crane flying, long rays of clear light. Resolute and vast, seen from behind.",
-   "seeds": 4
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "ending/resolve_clean.2 with the sword drawn onto it by hand, in its true shape, size and place.",
+   "seeds": 1
   },
   "ending/resolve": {
    "kind": "card",
-   "size": "1344x768",
-   "over": "ending/resolve_draft.1",
+   "size": "1792x1024",
+   "over": "ending/resolve_shape.1",
    "out": [1344, 0],
-   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The sword on his back is a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel. The two small bells stay in his hand.",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light, darkness and colours. Only one thing is not finished yet: the sheathed Chinese jian on his back, the dark red band of his collar and the two flying cranes are still flat drawings. Paint them in the same ink outlines, brushwork and golden light as the rest, without changing their shape, size, angle or place: the jian with a straight slender dark red-brown lacquered wooden scabbard with bronze bands and a rounded bronze tip, a bronze guard shaped like a small cloud, a grip wrapped in black cord, a round bronze pommel with a red silk tassel, held by a narrow brown leather strap; the cranes with white feathers, black wing tips, long necks stretched ahead and thin legs behind. Both his boots are of the same black leather. Everything else stays the same: the rising sun with its rays, the sea of clouds, the mountains. Both his hands are empty. No text, no writing, no seal.",
+   "seeds": 4,
+   "pick": 4,
+   "inset": 0.012
+  },
+  "ending/both_base": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "The first painting, enlarged to this size.",
+   "seeds": 1
+  },
+  "ending/both_clean": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "over": "ending/both_base.1",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light and colours. Correct only the following things. None of the four carries a weapon, a strap or a scabbard; all hands are empty and relaxed. The young man on the left has a plain dark red collar and black cloth boots with white soles. The woman in white wears white embroidered cloth shoes. The woman on the right wears an ornate silver headdress of the Miao people with many small hanging silver pendants, a long-sleeved indigo jacket with turquoise and red embroidered borders, a pleated indigo skirt to the knees over wrapped leggings and soft indigo boots. The gate is an old Chinese gate of grey stone with carved cloud patterns under a dark tiled roof, and the lanterns are round red paper lanterns with golden tassels.",
    "seeds": 4
   },
-  "ending/both_draft": {
+  "ending/both_shape": {
    "kind": "draft",
-   "size": "1344x768",
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A triumphant ending: four friends seen from behind on the steps of an ancient stone gate opening onto daylight: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, a gentle young woman with long black hair tied with white ribbons, white robe with teal-green collar and sash, a proud young woman in a red robe with a high ponytail and a sword, and a young woman in dark indigo tribal dress with a silver horned headdress. Lanterns rise into a morning sky, blossoms in the wind.",
-   "seeds": 4
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "ending/both_clean.2 with the sword drawn onto it by hand, in its true shape, size and place.",
+   "seeds": 1
   },
   "ending/both": {
    "kind": "card",
-   "size": "1344x768",
-   "over": "ending/both_draft.3",
+   "size": "1792x1024",
+   "over": "ending/both_shape.1",
    "out": [1344, 0],
-   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The young man and the woman in red each carry one sword in its closed scabbard: a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel, slung diagonally across the back. No blade is drawn. The young man has a plain collar without fur.",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light, darkness and colours. Only one thing is not finished yet: the two sheathed Chinese jian on the backs of the young man at the left and of the woman in red are still flat drawings. Paint them in the same ink outlines, brushwork and light as their clothes, with soft shadows below them on the cloth, without changing their shape, size, angle or place: each with a straight slender dark red-brown lacquered wooden scabbard with bronze bands and a rounded bronze tip, a bronze guard shaped like a small cloud, a grip wrapped in black cord, a round bronze pommel with a red silk tassel, held by a narrow brown leather strap. The young man wears black boots. Everything else stays the same: the four friends, their clothes and hair, the silver headdress, the stone gate with its tiled roof, the lanterns, the blossoming branches. All hands are empty. No text, no writing, no seal.",
+   "seeds": 6,
+   "pick": 2,
+   "inset": 0.012
+  },
+  "ending/defeat_base": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "The first painting, enlarged to this size.",
+   "seeds": 1
+  },
+  "ending/defeat_clean": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "over": "ending/defeat_base.1",
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light and colours. Correct only the following things. There is no sword and no ribbon in the picture, nothing stands in the water. Only the dark lake, the rain, the mountains and the moon, and at the right one small square paper river lantern that floats on the water on a little wooden raft and glows warmly, with its reflection below it. There is no seal and no writing in the corner, only dark water.",
    "seeds": 4
   },
-  "ending/defeat_draft": {
+  "ending/defeat_shape": {
    "kind": "draft",
-   "size": "1344x768",
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A melancholy ending: a long straight sword stands upright, stuck in the shallows of a dark lake in the rain, a torn red ribbon tied to its hilt moves in the wind, one last floating lantern glows beside it, black water, mist, the faint reflection of the moon. No people.",
-   "seeds": 4
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "ending/defeat_clean.1 with the sword drawn onto it by hand, in its true shape, size and place.",
+   "seeds": 1
   },
   "ending/defeat": {
    "kind": "card",
-   "size": "1344x768",
-   "over": "ending/defeat_draft.3",
+   "size": "1792x1024",
+   "over": "ending/defeat_shape.1",
    "out": [1344, 0],
-   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background. Change only the sword. The sword that stands in the water is a straight, slender, double-edged Chinese jian with a small guard shaped like a cloud, a grip wrapped in dark cord and a round pommel. The torn red ribbon and the lantern stay as they are.",
-   "seeds": 4
+   "prompt": "Keep this painting as it is: the same composition, the same people in the same places and poses, the same ink outlines, brushwork, light, darkness and colours. Only one thing is not finished yet: the sword, its red ribbon and the paper lantern are still flat drawings. Paint them in the same ink outlines, brushwork and dim blue-green night light as the lake, without changing their shape, size or place: in the middle a bare Chinese jian that stands upright in the water, a straight slender double-edged steel blade with a ridge along its middle, a bronze guard shaped like a small cloud, a grip wrapped in black cord, a round bronze pommel, a torn red silk ribbon tied round its grip that streams in the wind; rings of ripples where the blade enters the water and its broken reflection below; at the right a small square paper lantern on a little wooden raft that floats on the water, glows warmly and is mirrored below. Everything else stays the same: the dark lake, the rain, the mountains, the moon. No text, no writing, no seal.",
+   "seeds": 2,
+   "pick": 2
   },
   "hex/blood_rage": {
    "kind": "card",
@@ -1361,10 +1530,17 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a three-legged toad with a stream of round square-holed coins pouring out of its mouth, drawn in greedy amber gold strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
-   "pick": 2,
-   "inset": 0.07
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration of a demonic brand, a glowing tattoo-like emblem, with the same composition: a squat golden toad with a stream of old Chinese cash coins pouring out of its open mouth, every coin perfectly round with one square hole in its middle, all drawn in greedy amber gold strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "hex/greed_spring_shape.1"
+  },
+  "hex/greed_spring_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: a squat golden toad with a stream of old Chinese cash coins pouring out of its open mouth, every coin perfectly round with one square hole in its middle, all drawn in greedy amber gold strokes.",
+   "seeds": 1
   },
   "hex/gale_step": {
    "kind": "card",
@@ -1462,6 +1638,372 @@
    "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a taut red thread cut through by a thin blade, its two ends curling away, drawn in cinnabar red and silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
    "pick": 2,
    "inset": 0.07
+  },
+  "cards/riddle_12": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [384, 384],
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: three big lamps shaped like open lotus flowers on stone feet stand in dark red water, each with one burning flame; the flames of the left and the right lamp lean to the right, the flame of the middle lamp leans to the left; red ripples with glints of light around the feet. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 6,
+   "pick": 1,
+   "over": "cards/riddle_12_shape.1"
+  },
+  "cards/riddle_12_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: three big lamps shaped like open lotus flowers on stone feet stand in dark red water, each with one burning flame; the flames of the left and the right lamp lean to the right, the flame of the middle lamp leans to the left; red ripples with glints of light around the feet.",
+   "seeds": 1
+  },
+  "cards/riddle_19": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [384, 384],
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: an old green bronze bell hangs under a small tiled roof on two wooden posts beside an old round stone well with a wooden windlass; a strip of pale cloth is tied to the rope of the bell. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 6,
+   "pick": 4,
+   "over": "cards/riddle_19_shape.1"
+  },
+  "cards/riddle_19_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: an old green bronze bell hangs under a small tiled roof on two wooden posts beside an old round stone well with a wooden windlass; a strip of pale cloth is tied to the rope of the bell.",
+   "seeds": 1
+  },
+  "cards/riddle_23": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [384, 384],
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: three round bronze mirrors on dark wooden stands, before each of them a burning candle in a low holder; the flames of the two outer candles flicker and lean far to the side, the flame of the middle candle stands perfectly straight and still; the mirror in the middle shines blue and throws bluish light on the paving, the two others shine in warm gold. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 6,
+   "pick": 3,
+   "over": "cards/riddle_23_shape.1"
+  },
+  "cards/riddle_23_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: three round bronze mirrors on dark wooden stands, before each of them a burning candle in a low holder; the flames of the two outer candles flicker and lean far to the side, the flame of the middle candle stands perfectly straight and still; the mirror in the middle shines blue and throws bluish light on the paving, the two others shine in warm gold.",
+   "seeds": 1
+  },
+  "cards/riddle_29": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [384, 384],
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: two old round stone drums side by side; the big one in front is carved with curling lines of wind and violet light glows in the carving, on the side of the other one behind it is the deep print of an open hand. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 6,
+   "pick": 3,
+   "over": "cards/riddle_29_shape.1"
+  },
+  "cards/riddle_29_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: two old round stone drums side by side; the big one in front is carved with curling lines of wind and violet light glows in the carving, on the side of the other one behind it is the deep print of an open hand.",
+   "seeds": 1
+  },
+  "cards/riddle_34": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [384, 384],
+   "prompt": "Repaint this rough sketch as one finished painted game card illustration, ancient China, with the same composition, the same objects in the same places and exactly the same shapes: three small soul lamps stand in a row on a curved stone rim and glow softly: a little boat with an awning and a light at its bow, an open book whose pages shine, and a bowl of still dark water with a cold white pearl floating above it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 6,
+   "pick": 3,
+   "over": "cards/riddle_34_shape.1"
+  },
+  "cards/riddle_34_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: three small soul lamps stand in a row on a curved stone rim and glow softly: a little boat with an awning and a light at its bow, an open book whose pages shine, and a bowl of still dark water with a cold white pearl floating above it.",
+   "seeds": 1
+  },
+  "icons/bell": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: one round jingle bell with a curved slot, hanging on a cord loop with a bow knot and two loose ends, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "icons/bell_shape.1"
+  },
+  "icons/bell_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: one round jingle bell with a curved slot, hanging on a cord loop with a bow knot and two loose ends, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
+  },
+  "faces/lantern_girl": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Painted game character portrait, head, shoulders and hands filling the frame, exactly the same little girl as in the reference image, with the same two hair buns with red ribbons, the same round face and pink robe; she is serious and quiet, her mouth is closed, her eyes are lowered to a small white folded paper lantern with a tiny flame that she holds carefully in both hands before her chest. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no letters, no border, no frame.",
+   "seeds": 6,
+   "pick": 1,
+   "over": "refs/face_lantern_girl.1"
+  },
+  "refs/face_lantern_girl": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Portrait of lantern_girl (the picture in assets/faces before this one).",
+   "seeds": 1
+  },
+  "refs/face_tanuki": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Portrait of tanuki (the picture in assets/faces before this one).",
+   "seeds": 1
+  },
+  "faces/yueheng": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Painted game character portrait, head and shoulders close-up filling the frame, three-quarter view turned slightly to the right, exactly the same young woman as in the reference image, the same face, high ponytail, red robe with the golden phoenix; she does not smile, her lips are closed, her chin is raised a little, a cool measuring look from the corner of her eyes. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no letters, no border, no frame.",
+   "seeds": 6,
+   "pick": 4,
+   "over": "refs/face_yueheng.1"
+  },
+  "refs/face_yueheng": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Portrait of yueheng (the picture in assets/faces before this one).",
+   "seeds": 1
+  },
+  "faces/qin_player": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Painted game character portrait, head and shoulders close-up filling the frame, three-quarter view turned slightly to the right, a young blind woman with a calm soft smile, exactly the same person, hair, headwear, clothes and colours as in the reference image. The broad white gauze bandage is wound across both her eyes and round her head and covers eyes and brows completely, below it one sees only her nose, cheeks and mouth. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no letters, no border, no frame.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "refs/qin_player.1"
+  },
+  "refs/qin_player": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "640x640",
+   "prompt": "Head and body of qin_player: the part 640x640+192+0 of the model sheet (tools/cast).",
+   "seeds": 1
+  },
+  "faces/mansion_spy": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Painted game character portrait, head and shoulders close-up filling the frame, three-quarter view turned slightly to the right, a young woman, watchful, exactly the same person, hair, headwear, clothes and colours as in the reference image. The plain black opaque cloth mask covers her nose, mouth and chin completely, above its edge one sees only her dark eyes and brows. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no letters, no border, no frame.",
+   "seeds": 5,
+   "pick": 3,
+   "over": "refs/mansion_spy.1"
+  },
+  "refs/mansion_spy": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "640x640",
+   "prompt": "Head and body of mansion_spy: the part 640x640+192+0 of the model sheet (tools/cast).",
+   "seeds": 1
+  },
+  "faces/capital_envoy": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Painted game character portrait, head and shoulders close-up filling the frame, three-quarter view turned slightly to the right, a young imperial envoy, proud and cool; all his long black hair is combed up smoothly into a topknot under a small golden crown, exactly the same person, hair, headwear, clothes and colours as in the reference image. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no letters, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "refs/capital_envoy.1"
+  },
+  "refs/capital_envoy": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "640x640",
+   "prompt": "Head and body of capital_envoy: the part 640x640+192+0 of the model sheet (tools/cast).",
+   "seeds": 1
+  },
+  "faces/bamboo_scout": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Painted game character portrait, head and shoulders close-up filling the frame, three-quarter view turned slightly to the right, a boy of fifteen with a round boyish face, thick brows and a bold look, exactly the same person, hair, headwear, clothes and colours as in the reference image. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no letters, no border, no frame.",
+   "seeds": 5,
+   "pick": 3,
+   "inset": 0.05,
+   "over": "refs/bamboo_scout.1"
+  },
+  "refs/bamboo_scout": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "640x640",
+   "prompt": "Head and body of bamboo_scout: the part 640x640+192+0 of the model sheet (tools/cast).",
+   "seeds": 1
+  },
+  "refs/villager_m": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "640x640",
+   "prompt": "Head and body of villager_m: the part 640x640+192+0 of the model sheet (tools/cast).",
+   "seeds": 1
+  },
+  "refs/fox_spirit": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "640x640",
+   "prompt": "Head and body of fox_spirit: the part 640x640+192+0 of the model sheet (tools/cast).",
+   "seeds": 1
+  },
+  "events/29": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [448, 448],
+   "prompt": "Painted game illustration of a healthy white fox with a big snowy tail that stands on a causeway of grey stone slabs through a misty teal marsh, stopped in front of one slab whose cracks glow with blue lightning; one forepaw is lifted, it looks back over its shoulder at the viewer with amber eyes; strings of blank yellow paper charms hang between wooden posts, tall weathered bronze pillars with blue lightning marks stand behind it in the fog. Ink outlines with rich painterly brushwork, soft flat grey-green daylight through fog, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
+   "seeds": 4,
+   "pick": 4
+  },
+  "icons/charge": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of three thick curved strokes that whirl inwards to one solid round dot in the middle, like a gathering storm, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 3
+  },
+  "icons/heavy": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one huge clenched fist seen from the front, punching straight down, with three short thick impact strokes below the knuckles, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 3
+  },
+  "icons/curse": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one wide open demon eye with a narrow slit pupil and three flames rising from its upper lid, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 4
+  },
+  "icons/drain": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one thick whirlpool spiral that pulls a single drop of water into its middle from above, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 3
+  },
+  "icons/broken": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of a round shield that has burst into four separate pieces, with wide white cracks between the pieces, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 4
+  },
+  "icons/drop": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one single plump drop of ink, pointed at the top and round at the bottom, completely filled with black, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 3
+  },
+  "icons/counter": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: a thin tapered stroke that comes from the upper left and hits a thick curved shield seen from its side at the right, and a straight sword blade that flies back from the shield to the lower left, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 4,
+   "over": "icons/counter_shape.1"
+  },
+  "icons/counter_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: a thin tapered stroke that comes from the upper left and hits a thick curved shield seen from its side at the right, and a straight sword blade that flies back from the shield to the lower left, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
+  },
+  "icons/miasma": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "Keep this black pictogram on white paper exactly as it is, the skull with its two large round eye holes and the thick curling wisps of smoke below it. Remove only the thin vertical line above the skull: above the round top of the skull there is nothing but white paper. Solid pure black ink, flat silhouette without grey shading, pure white background, no text, no frame, nothing else.",
+   "seeds": 4,
+   "pick": 2,
+   "over": "icons/miasma_draft.1"
+  },
+  "icons/miasma_draft": {
+   "kind": "draft",
+   "size": "512x512",
+   "prompt": "One bold simple pictogram of a skull with two large round eye holes that hangs in poisonous mist, its lower half dissolves into two thick curling wisps of smoke, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
+  },
+  "refs/place_harbour": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Part of the painted place that the story tells of: harbour (assets/places).",
+   "seeds": 1
+  },
+  "refs/escort": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "640x640",
+   "prompt": "Head and body of escort: the part 640x640+192+0 of the model sheet (tools/cast).",
+   "seeds": 1
+  },
+  "refs/place_plank": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Part of the painted place that the story tells of: plank (assets/places).",
+   "seeds": 1
+  },
+  "refs/face_old_dragon": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Portrait of old_dragon (the picture in assets/faces before this one).",
+   "seeds": 1
+  },
+  "refs/guard": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "640x640",
+   "prompt": "Head and body of guard: the part 640x640+192+0 of the model sheet (tools/cast).",
+   "seeds": 1
+  },
+  "refs/place_market": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Part of the painted place that the story tells of: market (assets/places).",
+   "seeds": 1
+  },
+  "refs/place_ferry": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Part of the painted place that the story tells of: ferry (assets/places).",
+   "seeds": 1
+  },
+  "faces/mirror_minister": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Repaint this rough drawing as one finished painted portrait with the same composition, the same tall golden crown, black hood, dark robe, bronze shoulder armour, pose and light: he wears an ancient ceremonial mask cast of thick bronze, smooth hard metal planes with green patina, worn shining edges and a few scratches; its raised brows and its blank eyes are inlaid with polished gold, the rectangular mouth shows cast golden teeth and two small tusks; a thick bronze rim with rivets runs all round the mask and stands clear of the black hood, with deep shadow behind it; no skin and no ears can be seen. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no letters, no border, no frame.",
+   "seeds": 6,
+   "pick": 4,
+   "over": "faces/mirror_minister_shape.1"
+  },
+  "faces/mirror_minister_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Sketch: Repaint this rough drawing as one finished painted portrait with the same composition, the same tall golden crown, black hood, dark robe, bronze shoulder armour, pose and light: he wears an ancient ceremonial mask cast of thick bronze, smooth hard metal planes with green patina, worn shining edges and a few scratches; its raised brows and its blank eyes are inlaid with polished gold, the rectangular mouth shows cast golden teeth and two small tusks; a thick bronze rim with rivets runs all round the mask and stands clear of the black hood, with deep shadow behind it; no skin and no ears can be seen.",
+   "seeds": 1
   }
  }
 }
