@@ -2,7 +2,9 @@
 
 art.py paint <raw dir> [name or folder ...]     every seed, to <raw dir>/<name>.<seed>.png; PAINTER is the command: <model> <out.png> <WxH> <seed> <prompt> [-r <picture to paint over>]
 art.py sheet <raw dir> <out.jpg> [name or folder ...]   all seeds side by side, to choose from
-art.py make <raw dir> [name or folder ...]      assets/ui/<name>.webp (events and faces: assets/<name>.webp) from the picked seeds"""
+art.py make <raw dir> [name or folder ...]      assets/ui/<name>.webp (events and faces: assets/<name>.webp) from the picked seeds
+
+A draft is a raw picture that others are painted over. Where words do not get an object right it is `drawn`: a sketch by hand or a render, kept with the raw pictures. `over` may name several."""
 import json, os, subprocess, sys
 import cv2
 import numpy as np
@@ -84,8 +86,9 @@ if __name__ == "__main__":
             for seed in range(1, a["seeds"] + 1):
                 path = f"{raw}/{name}.{seed}.png"
                 if os.path.exists(path): continue
+                if a.get("drawn"): sys.exit(f"{name} is drawn, not painted: {path} is missing")
                 os.makedirs(os.path.dirname(path), exist_ok=True)
-                over = ["-r", f"{raw}/{a['over']}.png"] if "over" in a else []
+                over = [x for o in np.atleast_1d(a.get("over", [])) for x in ("-r", f"{raw}/{o}.png")]
                 r = subprocess.run([*os.environ["PAINTER"].split(), "klein", path, a["size"], str(seed), a["prompt"], *over], capture_output=True, text=True)
                 if not os.path.exists(path): sys.exit(f"{name}: {r.stderr[-400:]}")
             print("painted", name, flush=True)
