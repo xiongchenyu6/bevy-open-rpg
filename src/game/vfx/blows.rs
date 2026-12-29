@@ -288,6 +288,37 @@ pub fn impact(hit: Hit) -> Effect {
     })
 }
 
+/// The wind wipes a beaten foe off the picture: the ink it was drawn with blows away in dry strokes.
+pub fn parting() -> Effect {
+    Effect::new(Site::foe(0.0), 0.62, |c, t, cue| {
+        for i in 0..22 {
+            let n = i as f32;
+            let start = 0.014 * n;
+            let k = way(t, start, start + 0.24 + 0.10 * dice(n));
+            if k <= 0.0 || k >= 1.0 {
+                continue;
+            }
+            let from = cue.to
+                + Vec3::new(
+                    110.0 * throw(n),
+                    10.0 + 120.0 * dice(n + 0.3),
+                    26.0 * throw(n + 0.6),
+                );
+            let drift =
+                |s: f32| from + Vec3::new(230.0 * s, 120.0 * s + 14.0 * (5.0 * s + n).sin(), 0.0);
+            let paint = if i % 4 == 3 { CLOUD } else { SUMI };
+            c.level(if i % 3 == 0 { -1.0 } else { 1.0 });
+            c.stroke(
+                &trace((k - 0.45).max(0.0), k, 10, drift),
+                (9.0 + 17.0 * dice(n + 0.7)) * (1.0 - 0.5 * k),
+                sweep,
+                paint.dry(0.9).seed(n).fading(0.4 + 0.6 * k, k * k),
+            );
+        }
+        c.shine(cue.to, 0xa8dcff, 0.7 * pulse(t, 0.6), 220.0);
+    })
+}
+
 /// A line cut through the foe: the sword sister's extra stroke, the echo of a counter.
 pub fn cut(contact: f32, slant: f32, long: f32, paint: Paint) -> Effect {
     Effect::new(Site::foe(contact), contact + 0.42, move |c, t, cue| {
@@ -878,6 +909,7 @@ mod tests {
             cut(0.2, 0.5, 300.0, STEEL),
             guard(),
             ultimate(0.276),
+            parting(),
             assault(Assault::Claws, 0.36),
             assault(Assault::Slam, 0.36),
             assault(Assault::Curse, 0.36),

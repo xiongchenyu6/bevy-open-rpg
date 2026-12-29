@@ -298,6 +298,10 @@ impl Material for InkMaterial {
         "shaders/people.wgsl".into()
     }
 
+    fn prepass_fragment_shader() -> ShaderRef {
+        "shaders/people.wgsl".into()
+    }
+
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::AlphaToCoverage
     }

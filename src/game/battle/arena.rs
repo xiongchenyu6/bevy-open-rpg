@@ -114,6 +114,9 @@ fn blade_of(model: &str) -> Option<f32> {
     })
 }
 
+/// Seconds from the victory to the moment the beaten foe begins to vanish. The fight closes after 1.2.
+const PARTING: f32 = 0.65;
+
 /// Seconds before and after the blow between which the blade leaves a stroke: before, it is drawn back.
 const CUT: f32 = 0.09;
 const FOLLOW_THROUGH: f32 = 0.16;
@@ -965,10 +968,14 @@ pub(super) fn perform(
         look.flash = glaze * (1.0 + 0.5 * pose.flash);
         look.flash_amount = (pose.flash * 0.5).max(amount);
         if state.phase == Phase::Won && fighter.role == Role::Foe {
-            // it falls first, then it goes
-            look.flash = LinearRgba::rgb(0.55, 0.85, 1.0);
+            // it falls first, then the wind takes it
+            look.flash = LinearRgba::rgb(0.75, 0.95, 1.15);
+            let before = fighter.down;
             fighter.down += real;
-            look.dissolve = ((fighter.down - 0.75) / 0.6).clamp(0.0, 1.0);
+            if (before..fighter.down).contains(&PARTING) {
+                commands.spawn(blows::parting());
+            }
+            look.dissolve = ((fighter.down - PARTING) / 0.5).clamp(0.0, 1.0);
         }
     }
 }
