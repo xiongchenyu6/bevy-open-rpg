@@ -134,7 +134,10 @@ const PRESETS: &[(&str, &str)] = &[
         "battle-arts",
         "eight arts with little spirit, each chosen in turn",
     ),
-    ("battle-pages", "all twenty arts, on three pages"),
+    (
+        "battle-pages",
+        "all twenty arts, rolled up and on three pages",
+    ),
     (
         "battle-intents",
         "brace, charge, heavy blow, strike and gathering",
@@ -1281,7 +1284,7 @@ fn fight_of(preset: &str) -> Fight {
         },
         "battle-pages" => Fight {
             arts: (1..=20).collect(),
-            steps: [0, 7, 14].map(|i| LookAt(i, 40)).into(),
+            steps: vec![Look(2, 24), LookAt(0, 40), LookAt(7, 40), LookAt(14, 40)],
             ..plain
         },
         "battle-intents" => Fight {
