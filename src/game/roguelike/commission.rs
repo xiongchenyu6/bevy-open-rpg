@@ -61,16 +61,18 @@ fn clue(run: &RunState) -> &'static str {
     }
 }
 
+/// What a local can ask for, the most pressing first.
+pub const ERRANDS: [NodeKind; 5] = [
+    NodeKind::Puzzle,
+    NodeKind::Story,
+    NodeKind::Event,
+    NodeKind::Rest,
+    NodeKind::Market,
+];
+
 /// The most pressing thing left to do here.
 pub fn route_commission_target(scene: &RunSceneState) -> Option<NodeKind> {
-    const PRIORITY: [NodeKind; 5] = [
-        NodeKind::Puzzle,
-        NodeKind::Story,
-        NodeKind::Event,
-        NodeKind::Rest,
-        NodeKind::Market,
-    ];
-    PRIORITY.into_iter().find(|kind| {
+    ERRANDS.into_iter().find(|kind| {
         scene
             .markers
             .iter()
@@ -125,6 +127,9 @@ fn ask(run: &RunState, target: NodeKind) -> &'static str {
         (1, 2, NodeKind::Market) => {
             "「台阶上头那个货郎，也不知是怎么进来的。你们过去瞧瞧，买不买东西都随你们。」"
         }
+        (1, 3, NodeKind::Puzzle) => {
+            "「地上那四块月盘，本是唤潮用的。我只见师父踩过一回，自己踩了半辈子，潮也没应过我。你们去试试。」"
+        }
         (1, 3, NodeKind::Event) => {
             "「那边石碑旁有一盆灵泉，许久没人去看过了。你们替我看看，水还清不清。」"
         }
@@ -168,7 +173,7 @@ fn ask(run: &RunState, target: NodeKind) -> &'static str {
             "「这三口铃是从我们寺里借来的，次序错不得。老医把话写在布条上了，我看了一下午，没敢动手。」"
         }
         (3, 3, NodeKind::Story) => {
-            "「老村正一个人坐在那边，守着他那本名册，坐了一下午了。你们去陪陪他。」"
+            "「老村正一个人守在井边，抱着他那本名册，站了一下午了。你们去陪陪他。」"
         }
         (3, 3, NodeKind::Rest) => "「药炉那边避风。忙了一天，你们也坐一坐。」",
         (4, 0, NodeKind::Story) => {
@@ -198,6 +203,9 @@ fn ask(run: &RunState, target: NodeKind) -> &'static str {
         }
         (5, 1, NodeKind::Story) => {
             "「铜柱那边我不敢过去，她爹就是从那儿上山的。你们陪她去看一眼。」"
+        }
+        (5, 1, NodeKind::Event) => {
+            "「石板路前头断了半截。水边有点白的，蹲在那儿半天没动，不像我们山里的东西。你们去看看。」"
         }
         (5, 2, NodeKind::Story) => {
             "「祭司等了南瑶好些年。有些话我说不出口，你们到火边去，听她讲。」"
@@ -274,26 +282,52 @@ pub fn small_talk(run: &RunState, map: MapKind) -> Vec<Page> {
     vec![says(map, clue(run)), says(map, then)]
 }
 
-pub fn parting(map: MapKind, accepted: bool) -> Page {
-    let line = match map {
-        _ if !accepted => "「不碍事，路就在那头。几时改了主意，再来找我。」",
-        MapKind::Bamboo => "「真去啊？那你们当心脚下，我爹下的笼子不止一个！」",
-        MapKind::Cave | MapKind::MoonEchoCorridor => {
-            "「有劳了。月光看得见你们做的事，不必回来告诉我。」"
-        }
-        MapKind::PlagueVillage | MapKind::PlagueShrinePath => {
-            "「难为你们了。办妥了不必回来说，我就在这儿听着。」"
-        }
-        MapKind::Capital | MapKind::CapitalMansion | MapKind::MansionMirrorGallery => {
-            "「有劳。办妥了别回头找我，我没见过你。该给的，少不了你的。」"
-        }
-        MapKind::SouthernRoad | MapKind::ThunderDrumPath => {
-            "「去吧。办妥了不用回来说，山会告诉我。」"
-        }
-        MapKind::FinalSanctum | MapKind::DreamWaterway => {
-            "「去吧。办妥了不必回来，灯自己会亮给我看。」"
-        }
-        _ => "「那就拜托了。办妥了不必回来找我，消息传得比脚快，谢礼也不会短了你的。」",
+/// How the local lets the party go when the errand is taken.
+fn farewell(run: &RunState) -> &'static str {
+    match (run.chapter, run.stage) {
+        (0, 0) => "「那就拜托了。办妥了不必回来找我，雨大，别叫你婶婶等急了。」",
+        (0, 1) => "「真去啊？那你们当心脚下，我爹下的笼子不止一个！」",
+        (0, 2) => "「有劳了。月光看得见你们做的事，不必回来告诉我。」",
+        (0, 3) => "「好。答应了的事，这里的水都听着呢。」",
+        (1, 0) => "「那你当心些。水里要是有人喊你，别应它，喊我。」",
+        (1, 1) => "「多谢你。港里人多嘴快，不必特地回来说，我一会儿就听见了。」",
+        (1, 2) => "「有劳。阵还亮着，你们就还有回来的路。」",
+        (1, 3) => "「去吧。潮还没满，来得及。」",
+        (2, 0) => "「辛苦你们。雾里看不清人，有话隔老远就能听见，不必再走一趟。」",
+        (2, 1) => "「那就劳动你们了。走路轻些，这地方睡着的人多。」",
+        (2, 2) => "「去吧。我在这儿看着缆绳，哪条船动了，我就喊。」",
+        (2, 3) => "「多谢，多谢。船碎了不要紧，你们别碎在这儿。」",
+        (3, 0) => "「难为你们了。他要是骂人，就说是我叫你们去的。」",
+        (3, 1) => "「那我就站在这儿。铃响着，你们只管放心去看。」",
+        (3, 2) => "「难为你们了。火别叫它灭了，夜里还有人要摸着亮过来。」",
+        (3, 3) => "「有劳。办妥了不必回来说，我就在这儿听着。」",
+        (4, 0) => "「有劳。办妥了别回头找我，我没见过你。该给的，少不了你的。」",
+        (4, 1) => "「小心些。真出了事，我救不了你，只能替你记着名字。」",
+        (4, 2) => "「多谢。里头要是有人冲你笑，别笑回去。」",
+        (4, 3) => "「去吧。走路贴着山壁，那些箭不认得人。」",
+        (5, 0) => "「去吧。办妥了不用回来说，山会告诉我。」",
+        (5, 1) => "「多谢。南瑶要是不说话，你们也别劝，陪着就好。」",
+        (5, 2) => "「去吧。酒给你们留着。」",
+        (5, 3) => "「雷再响，也别跑。它听得出谁心虚。」",
+        (6, 0) => "「去吧。办妥了不必回来，灯自己会亮给我看。」",
+        (6, 1) => "「她等的就是你们。路我替你们看着。」",
+        (6, 2) => "「走慢些。这条水道里，走得快的，都走回了原处。」",
+        (6, 3) => "「有劳。碑上少的那一行，但愿不用你们来添。」",
+        (6, 4) => "「听见自己的名字，先想一想，是谁在喊。」",
+        (6, 5) => "「歇好了再走。下回见面，但愿是在桥那头。」",
+        (6, 6) => "「不急。这里的天，要等你们坐够了才亮。」",
+        (6, 7) => "「多谢。前头那扇门等了三百年，不差这一会儿。」",
+        (6, 8) => "「怕也不要紧。怕着走过去的人，我见过不少。」",
+        (6, 9) => "「那就……一路平安。这句话，我好些年没机会说了。」",
+        _ => "「那就拜托了。办妥了不必回来找我，消息传得比脚快。」",
+    }
+}
+
+pub fn parting(run: &RunState, map: MapKind, accepted: bool) -> Page {
+    let line = if accepted {
+        farewell(run)
+    } else {
+        "「不碍事，路就在那头。几时改了主意，再来找我。」"
     };
     says(map, line)
 }
@@ -316,32 +350,52 @@ pub fn reward(map: MapKind) -> Effect {
 }
 
 /// The local is somewhere else when the errand is done, so the thanks find their own way.
-fn thanks_line(map: MapKind) -> &'static str {
-    match map {
-        MapKind::Village => {
-            "路边的石头上搁着一只竹篮，里头是捣好的草药，还带着露水。你给伤口换了药。"
-        }
-        MapKind::Bamboo => {
-            "头顶的竹枝一晃，掉下来一小把嫩草药，拿草茎扎着。嚼烂了敷上，伤口就不疼了。"
-        }
-        MapKind::MoonEchoCorridor => "身边的水光亮了一亮，像有人在你肩上轻轻一点。伤口不疼了。",
-        MapKind::Cave => "一缕药香不知从哪儿飘过来，在你身边绕了一圈。再看手背，伤口已经收了口。",
-        MapKind::RiverTown => "不知是谁把一串铜钱挂在了你的剑柄上，绳结打得很利落，是船家的手法。",
-        MapKind::RiverReedBed => "一只小竹篮顺着水漂到你脚边，里头没有灯，只有一把铜钱。",
-        MapKind::PlagueVillage => "你的行囊里多了一瓶灵药，瓶身上贴着半张旧药方。",
-        MapKind::PlagueShrinePath => "身后铃响了一声。你回头，路边多了一瓶灵药，瓶底还是温的。",
-        MapKind::Capital => "袖子忽然一沉。你低头一摸，是一只不认得的钱袋；再抬头，谁也没在看你。",
-        MapKind::CapitalMansion => "脚边咚的一声，落下一只钱袋。四下里看，一个人影也没有。",
-        MapKind::MansionMirrorGallery => "廊柱后头伸出一只手，把一小包铜钱搁在地上，又缩了回去。",
-        MapKind::SouthernRoad => {
-            "远处有人敲了三下鼓，不紧不慢。你乱掉的灵息跟着它，一点一点找回了拍子。"
-        }
-        MapKind::ThunderDrumPath => {
-            "脚下的石头轻轻震了几下，是有人隔着山在敲。震到第三下，胸口那股乱气就顺了。"
-        }
-        MapKind::FinalSanctum => "一点微光落在你肩上，凉凉的，过一会儿才暖起来。你知道是谁给的。",
-        MapKind::DreamWaterway => "水面上漂过来一盏小灯，绕着你转了一圈，灭了。身上却比刚才暖。",
+fn thanks_line(run: &RunState) -> &'static str {
+    match (run.chapter, run.stage) {
+        (0, 0) => "石阶上搁着一只竹篮，里头是捣好的草药，拿油纸盖着，一点没淋湿。你给伤口换了药。",
+        (0, 1) => "头顶的竹枝一晃，掉下来一小把嫩草药，拿草茎扎着。嚼烂了敷上，伤口就不疼了。",
+        (0, 2) => "身边的水光亮了一亮，像有人在你肩上轻轻一点。伤口不疼了。",
+        (0, 3) => "一缕药香不知从哪儿飘过来，在你身边绕了一圈。再看手背，伤口已经收了口。",
+        (1, 0) => "路边的石头上搁着一把洗净的草药，还带着露水。你嚼碎了敷上，凉丝丝的。",
+        (1, 1) => "不知是谁把一串铜钱挂在了你的剑柄上，绳结打得很利落，是船家的手法。",
+        (1, 2) => "水里的月亮晃了晃，一圈凉意从脚底漫上来。等它退下去，伤口也不疼了。",
+        (1, 3) => "泉水溅上手背，是温的。手上的口子当着你的面，一点一点合上了。",
+        (2, 0) => "雾里抛过来一样东西，正落在你怀里。解开绳结，是一把铜钱，还沾着江水。",
+        (2, 1) => "一只小竹篮顺着水漂到你脚边，里头没有灯，只有一把铜钱。",
+        (2, 2) => "剑鞘忽然一沉。不知什么时候，上头多了一串铜钱，拿渔线缠得结结实实。",
+        (2, 3) => "浪头退下去，礁石缝里露出一小堆铜钱，拿船钉压着，怕水冲走。",
+        (3, 0) => "你的行囊里多了一瓶灵药，瓶身上贴着半张旧药方。",
+        (3, 1) => "身后铃响了一声。你回头，路边多了一瓶灵药，瓶底还是温的。",
+        (3, 2) => "水上漂过来一只木盆，里头稳稳当当坐着一瓶灵药。推盆的人没有露面。",
+        (3, 3) => "哪儿的铃轻轻碰了一下。你低头，脚边多了一瓶灵药，塞子是新削的。",
+        (4, 0) => "袖子忽然一沉。你低头一摸，是一只不认得的钱袋；再抬头，谁也没在看你。",
+        (4, 1) => "脚边咚的一声，落下一只钱袋。四下里看，一个人影也没有。",
+        (4, 2) => "廊柱后头伸出一只手，把一小包铜钱搁在地上，又缩了回去。",
+        (4, 3) => "嗖的一声，一支箭掉在你脚前。箭头是拔掉了的，箭杆上绑着一只钱袋。",
+        (5, 0) => "远处有人敲了三下鼓，不紧不慢。你乱掉的灵息跟着它，一点一点找回了拍子。",
+        (5, 1) => "脚下的石头轻轻震了几下，是有人隔着山在敲。震到第三下，胸口那股乱气就顺了。",
+        (5, 2) => "寨子那头有人唱起来，调子很老，词一句也听不懂。听着听着，气息就匀了。",
+        (5, 3) => "雷声从坡顶滚下来，到你头上却放轻了。它过去以后，散掉的灵力都回来了。",
+        (6, 0) => "一点微光落在你肩上，凉凉的，过一会儿才暖起来。你知道是谁给的。",
+        (6, 1) => "水面上漂过来一盏小灯，绕着你转了一圈，灭了。身上却比刚才暖。",
+        (6, 2) => "有一阵子，水声全停了。等它再响起来，肩上的酸痛已经不见了。",
+        (6, 3) => "前头亮起一点光，不远不近，领着你走了十来步。它灭的时候，你一点也不累了。",
+        (6, 4) => "谁也没有碰那些灯，它们却一齐朝你这边偏了偏。你身上暖了起来。",
+        (6, 5) => "你的影子停下来，等了你一步。再往前走，脚底轻了许多。",
+        (6, 6) => "桌上不知谁斟了一碗热茶。你喝下去，从喉咙一直暖到脚底。",
+        (6, 7) => "有人在你背后轻轻推了一把。你回头，只看见一点光，正慢慢散开。",
+        (6, 8) => "满地的小灯里，有一盏忽然亮了些。你不认得上头的名字，胸口却是一热。",
+        (6, 9) => "水底下有谁应了你一声，很远，很轻。你握剑的手，忽然就稳了。",
+        _ => "不知是谁在你肩上轻轻拍了一下。你回头，没有看见人，身上却轻快了许多。",
     }
+}
+
+/// Everything that is said here about these errands.
+#[cfg(test)]
+pub fn spoken(run: &RunState, errands: &[NodeKind]) -> Vec<&'static str> {
+    let asked = errands.iter().map(|errand| ask(run, *errand));
+    let always = [clue(run), farewell(run), thanks_line(run)];
+    always.into_iter().chain(asked).collect()
 }
 
 /// Settles the errand if this was what it asked for. An errand is rewarded once.
@@ -357,5 +411,5 @@ pub fn thanks(
     // nothing an errand gives is left to chance
     let mut gains = narrative::apply_effect(reward(map), stats, run, &mut Rng::default());
     gains.push(Gain::Favour(1));
-    Some(Page::new(thanks_line(map)).with(gains))
+    Some(Page::new(thanks_line(run)).with(gains))
 }

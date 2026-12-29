@@ -1,6 +1,6 @@
 //! Exercise production choice resolution, not a second reward model.
 use super::super::narrative::{Cost, Gain, NarrativeKind, apply_effect, in_words};
-use super::super::{Relic, skill::SkillId};
+use super::super::{CHAPTERS, Relic, skill::SkillId};
 use super::*;
 
 fn setup() -> (RunDialogue, PlayerStats, RunState, Rng) {
@@ -302,27 +302,69 @@ fn a_known_art_is_offered_as_what_it_gives() {
         let mut gains = d.choices.iter().flat_map(|choice| &choice.terms.gains);
         gains.any(|gain| matches!(gain, Gain::Skill(_)))
     };
+    let spirit = |d: &RunDialogue| -> i32 {
+        let gains = d.choices[0].terms.gains.iter();
+        gains
+            .filter_map(|gain| match gain {
+                Gain::MaxMp(n) => Some(*n),
+                _ => None,
+            })
+            .sum()
+    };
     assert!(taught(&d));
     d.heed_known_arts(&run);
     assert!(taught(&d), "nobody knows it yet");
+    let before = spirit(&d);
     run.skills = super::super::skill::ALL_SKILLS.to_vec();
     d.heed_known_arts(&run);
     assert!(!taught(&d));
-    assert!(
-        d.choices[0]
-            .terms
-            .gains
-            .contains(&Gain::MaxMp(narrative::KNOWN_ART))
-    );
+    assert_eq!(spirit(&d), before + narrative::KNOWN_ART);
 }
 
 #[test]
-fn a_present_is_never_found_by_chance() {
+fn spirit_from_an_art_and_from_the_deed_is_one_sum() {
+    let (mut d, mut stats, mut run, mut rng) = setup();
+    run.skills = super::super::skill::ALL_SKILLS.to_vec();
+    d.open_story(5, 0);
+    d.heed_known_arts(&run);
+    let sums = |gains: &[Gain]| gains.iter().filter(|g| matches!(g, Gain::MaxMp(_))).count();
+    assert_eq!(sums(&d.choices[0].terms.gains), 1);
+    let before = stats.max_mp;
+    resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
+    let told = d.pages.iter().flat_map(|page| &page.gains).copied();
+    let told: Vec<Gain> = told.filter(|g| matches!(g, Gain::MaxMp(_))).collect();
+    assert_eq!(told, [Gain::MaxMp(stats.max_mp - before)]);
+}
+
+/// Whoever hands something over does not hand over what the hero has found somewhere else.
+#[test]
+fn a_present_is_not_found_before_it_is_given() {
+    let given = |effect| match effect {
+        Effect::Relic(relic) => Some(relic),
+        _ => None,
+    };
+    for chapter in 0..CHAPTERS.len() {
+        for roll in 0..CHAPTERS[chapter].depth {
+            let options = content::pick_story(chapter, roll).options.iter();
+            for relic in options.filter_map(|o| given(o.outcome.effect)) {
+                assert_eq!(relic.giver(), Some(chapter), "{}", relic.name());
+            }
+        }
+    }
+    for option in content::EVENTS.iter().flat_map(|event| event.options) {
+        if let Some(relic) = given(option.success.effect) {
+            assert!(relic.giver().is_some(), "{}", relic.name());
+        }
+    }
     let mut rng = Rng(3);
     let mut run = RunState::new(&mut rng);
     let mut stats = PlayerStats::default();
-    let mut found = || narrative::grant_random_relic(&mut stats, &mut run, &mut rng);
-    while !matches!(found(), Gain::Gold(_)) {}
-    assert_eq!(run.relics.len(), super::super::ALL_RELICS.len() - 2);
-    assert!(!run.has_relic(Relic::BreathSoil) && !run.has_relic(Relic::TigerTalisman));
+    while !matches!(
+        narrative::grant_random_relic(&mut stats, &mut run, &mut rng),
+        Gain::Gold(_)
+    ) {}
+    assert!(run.relics.iter().all(|relic| relic.giver().is_none()));
+    run.chapter = CHAPTERS.len() - 1;
+    let late = run.unfound_relics();
+    assert!(late.contains(&Relic::SoulLantern) && !late.contains(&Relic::BreathSoil));
 }

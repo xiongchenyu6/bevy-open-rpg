@@ -134,6 +134,22 @@ impl Gain {
     }
 }
 
+/// What spirit comes from two sources is told as one sum.
+pub fn summed(gains: impl IntoIterator<Item = Gain>) -> Vec<Gain> {
+    let mut sum: Vec<Gain> = Vec::new();
+    for gain in gains {
+        let known = sum.iter_mut().find_map(|had| match (had, gain) {
+            (Gain::MaxMp(a), Gain::MaxMp(b)) | (Gain::Mp(a), Gain::Mp(b)) => Some((a, b)),
+            _ => None,
+        });
+        match known {
+            Some((had, more)) => *had += more,
+            None => sum.push(gain),
+        }
+    }
+    sum
+}
+
 /// `gains` in words.
 pub fn in_words(gains: &[Gain]) -> String {
     gains
@@ -357,10 +373,8 @@ pub fn apply_effect(
     vec![match effect {
         Effect::None => return vec![],
         Effect::Bundle(effects) => {
-            return effects
-                .iter()
-                .flat_map(|effect| apply_effect(*effect, stats, run, rng))
-                .collect();
+            let gains = effects.iter();
+            return summed(gains.flat_map(|effect| apply_effect(*effect, stats, run, rng)));
         }
         Effect::HealPct(pct) => {
             stats.hp = (hp + (stats.max_hp * pct / 100).max(1)).min(stats.max_hp);

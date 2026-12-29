@@ -144,6 +144,16 @@ pub const ALL_RELICS: [Relic; 22] = [
 ];
 
 impl Relic {
+    /// The chapter in which somebody hands it over by name.
+    pub fn giver(self) -> Option<usize> {
+        match self {
+            Relic::SoulLantern => Some(3),
+            Relic::YinYangMirror | Relic::SwordSutra => Some(4),
+            Relic::BreathSoil | Relic::TigerTalisman => Some(6),
+            _ => None,
+        }
+    }
+
     /// 法宝品级。
     pub fn grade(self) -> Grade {
         match self {
@@ -1053,7 +1063,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
             "@linger 灵儿捡起两截铜环，对着余火看断口：「这不是烧出来的。」断口上有一片黑印，像鱼鳞，怎么也擦不掉。",
             "@linger 「药圃的泉水，照得出它从哪儿来。」她把断环包好，望了望山下，「先送他们上船。天快亮了。」",
         ],
-        line: "赤鬼倒下，火门熄了。断环上留着一片黑鳞似的水印。",
+        line: "铜环讨了回来，断成两截，断口上一片黑鳞似的印子。底下还有三个人，没有上来。",
         hp: 16,
         mp: 2,
         atk: 4,
@@ -1067,7 +1077,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
             "@hero 「那就问它灶上留了什么菜。它答不上来的。」",
             "水里躺着一面阵盘，背面烙着苏州漕印。黑水是坐漕船走的。",
         ],
-        line: "月影散了，深门合上。水里留下一面阵盘，背面烙着苏州漕印。",
+        line: "深门合上了。船上的人一个不少，都回了岸上。运走黑水的，是苏州来的漕船。",
         hp: 18,
         mp: 2,
         atk: 4,
@@ -1081,7 +1091,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
             "@linger 灵儿替他挽起湿袖子，手停住了：「逍遥哥哥，你来看。」那条胳膊上，全是黑斑。",
             "药箱底下压着一封白河来的医札，写的正是这种病。",
         ],
-        line: "船里的人都救了出来，老船夫的儿子也在，只是身上起了黑斑。",
+        line: "江心的人都救了出来，老船夫等回了他儿子。那孩子胳膊上的黑斑，和白河来的医札上写的一样。",
         hp: 20,
         mp: 3,
         atk: 5,
@@ -1091,7 +1101,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         seal: "白河清瘴印",
         after: &[
             "树肚子里的火灭了。红根一截截枯下去，潭水翻了几个泡，慢慢清了，照得见人影。",
-            "压在根须底下的木匣露了出来。匣上那道镇水符还没烂，落款是当朝国师。",
+            "根须枯了，底下那只木匣才拿得出来。抹掉符上的泥，落款清清楚楚：当朝国师。",
             "@yueheng 林月衡看了很久，把符折好，收进怀里：「这人在京城。我去问他。」",
             "@hero 「我们去问他。」",
         ],
@@ -1108,7 +1118,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
             "关在镜里的人一个个走出来。有个搬货的汉子一边走，一边念着自己媳妇的名字，怕忘了。",
             "案上摊着一张密图，一路画进南疆，图角盖着守鼓族的印。",
         ],
-        line: "鬼面落地，镜阵碎了。关在镜里的人一个个走出来，喊着自家人的名字。",
+        line: "镜阵碎了。来尚书府门口领人的，从半夜排到天亮。",
         hp: 24,
         mp: 3,
         atk: 6,
@@ -1119,9 +1129,9 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         after: &[
             "石轮从中间裂开，光一圈一圈灭下去。雷麟抬起蹄子，迈过轮边，停了停，又迈了一步。",
             "@nanyao 南瑶把许愿笺压在断链底下，蹲了一会儿：「还清了。爹，回家吧。」",
-            "雷声往远处去了。密图上显出六条水路，全汇到南诏王城底下的心渊。",
+            "雷声往远处去了。密图叫雷光照过，现出六条水路，全汇到一个地方：南诏王城底下的心渊。",
         ],
-        line: "石轮碎开，雷麟踏云而去。密图上显出六条水路，全汇到南诏王城底下的心渊。",
+        line: "雷麟走了，那张许愿笺留在了断链底下。运黑水的六条水路，头尾都查清了。",
         hp: 26,
         mp: 3,
         atk: 6,
@@ -1341,11 +1351,13 @@ pub struct RunState {
 }
 
 impl RunState {
-    /// What can still be found by chance. Two are not: somebody hands them over.
+    /// What can be found by chance: not what somebody on the way ahead has to give.
     pub fn unfound_relics(&self) -> Vec<Relic> {
-        let given = [Relic::BreathSoil, Relic::TigerTalisman];
         let mut found = ALL_RELICS.to_vec();
-        found.retain(|relic| !self.has_relic(*relic) && !given.contains(relic));
+        found.retain(|relic| {
+            let passed = relic.giver().is_none_or(|chapter| chapter < self.chapter);
+            passed && !self.has_relic(*relic)
+        });
         found
     }
 

@@ -1530,7 +1530,8 @@ struct Listener {
     way_open: bool,
     /// Title and page of what is being told.
     page: Option<(String, usize)>,
-    asked: bool,
+    /// The answer under the finger while there is one to give.
+    answer: Option<String>,
 }
 
 impl Listener {
@@ -1585,15 +1586,14 @@ impl Listener {
         }
         let dialogue = world.resource::<RunDialogue>();
         let choosing = dialogue.active && dialogue.in_choice();
-        if self.asked
-            && !choosing
-            && let Some(choice) = dialogue.choices.get(dialogue.selected)
-        {
-            writeln!(told, "\n选了：{}\n", choice.label).unwrap();
-        }
         let page = dialogue
             .active
             .then(|| (dialogue.title.clone(), dialogue.idx));
+        // a stall goes on asking after something is bought
+        let answered = !choosing || page != self.page;
+        if answered && let Some(answer) = self.answer.take() {
+            writeln!(told, "\n选了：{answer}\n").unwrap();
+        }
         if page != self.page
             && let Some((title, _)) = &page
         {
@@ -1609,19 +1609,29 @@ impl Listener {
             }
         }
         self.page = page;
-        if choosing && !self.asked {
+        if choosing && self.answer.is_none() {
             for choice in &dialogue.choices {
                 let terms = &choice.terms;
                 let mut words = Vec::from_iter(terms.cost.iter().map(|cost| cost.text()));
                 words.extend((!terms.gains.is_empty()).then(|| in_words(&terms.gains)));
                 if let Some((chance, otherwise)) = &terms.risk {
-                    words.push(format!("{chance}% 能成，不然{}", in_words(otherwise)));
+                    words.push(format!("{chance}% 能成"));
+                    words.extend(
+                        (!otherwise.is_empty()).then(|| format!("不然{}", in_words(otherwise))),
+                    );
                 }
                 words.extend(terms.note.map(String::from));
-                writeln!(told, "- {}（{}）", choice.label, words.join("；")).unwrap();
+                write!(told, "- {}", choice.label).unwrap();
+                if !words.is_empty() {
+                    write!(told, "（{}）", words.join("；")).unwrap();
+                }
+                told.push('\n');
             }
         }
-        self.asked = choosing;
+        if choosing {
+            let answer = dialogue.choices.get(dialogue.selected);
+            self.answer = answer.map(|choice| choice.label.to_string());
+        }
         let scene = world.get_resource::<RunSceneState>();
         if state == AppState::RunScene
             && !self.way_open

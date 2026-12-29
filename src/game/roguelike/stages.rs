@@ -235,7 +235,7 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         stage("buddha_steps", lit("twofires", FIRE)).events(&[7]),
         stage("drowned_town", lit("blackwater", RAIN)).folk(&[("rest", "villager_m", "sit")]),
         stage("plague_village", lit("well", DAWN))
-            .told_by("plague_elder", "sit")
+            .told_by("plague_elder", "idle")
             .told_at("well")
             .puzzle(),
         stage("miasma_pool", lit("miasma", FIRE)),
@@ -375,6 +375,7 @@ pub fn map_zone(map: MapKind) -> EncounterZone {
 
 #[cfg(test)]
 mod tests {
+    use super::super::commission;
     use super::super::content::{EVENTS, pick_story};
     use super::super::scene::stage_markers;
     use super::super::{CHAPTERS, JOURNEY_BEATS, JOURNEY_MAPS, JOURNEY_MARKER_PLANS, RunState};
@@ -478,6 +479,28 @@ mod tests {
                 "teller of {chapter}.{index}"
             );
             assert!(!(stage.puzzle && has(NodeKind::Boss)));
+        }
+    }
+
+    /// Nobody by the road uses the words of somebody else, or words that would do anywhere.
+    #[test]
+    fn every_errand_is_talked_over_in_words_of_its_own() {
+        let mut rng = Rng(5);
+        let mut run = RunState::new(&mut rng);
+        run.chapter = CHAPTERS.len();
+        let mut said = commission::spoken(&run, &commission::ERRANDS);
+        for (chapter, index) in journey() {
+            (run.chapter, run.stage) = (chapter, index);
+            if run.is_boss_stage() {
+                continue;
+            }
+            let markers = stage_markers(&mut run, stage_at(chapter, index), &mut rng);
+            let mut errands = commission::ERRANDS.to_vec();
+            errands.retain(|kind| markers.iter().any(|marker| marker.kind == *kind));
+            for line in commission::spoken(&run, &errands) {
+                assert!(!said.contains(&line), "{chapter}.{index} {line}");
+                said.push(line);
+            }
         }
     }
 

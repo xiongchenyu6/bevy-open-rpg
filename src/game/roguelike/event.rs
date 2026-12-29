@@ -97,10 +97,12 @@ impl RunDialogue {
 
     /// The answers offer what they will give: spirit, where the hero has the art already.
     pub fn heed_known_arts(&mut self, run: &RunState) {
-        for gain in self.choices.iter_mut().flat_map(|c| &mut c.terms.gains) {
-            if matches!(gain, Gain::Skill(id) if run.skills.contains(id)) {
-                *gain = Gain::MaxMp(narrative::KNOWN_ART);
-            }
+        for choice in &mut self.choices {
+            let gains = std::mem::take(&mut choice.terms.gains).into_iter();
+            choice.terms.gains = narrative::summed(gains.map(|gain| match gain {
+                Gain::Skill(id) if run.skills.contains(&id) => Gain::MaxMp(narrative::KNOWN_ART),
+                gain => gain,
+            }));
         }
     }
 
@@ -301,22 +303,37 @@ fn camp_care(tactic: RunCampTactic, run: &RunState) -> (Vec<Effect>, i32, i32) {
     }
 }
 
+/// How the night went. The same rest is told in other words the next time.
 fn camp_night(tactic: RunCampTactic, run: &RunState) -> &'static str {
-    match tactic {
-        RunCampTactic::Breath => "你们轮流守着火，闭眼调匀呼吸。再站起来时，手脚都是热的。",
-        RunCampTactic::SwordGuard if run.party_companions().contains(&Companion::SwordSister) => {
-            "林月衡不说话，只拿剑鞘点你的破绽。点到第十下，你终于挡住了一次。"
-        }
-        RunCampTactic::SwordGuard => {
-            "你把火光当作对手，一招一招拆下去。添了三回柴，剑路还在眼前走。"
-        }
-        RunCampTactic::LingerWard => {
-            "灵儿把灵息拢成一只小小的灯罩，轻轻罩在你身上。她的手停得比平时久了一点。"
-        }
-        RunCampTactic::SpiritFocus => {
-            "南瑶用鼓槌一下一下敲着膝头，敲到后来，每个人的呼吸都合上了拍子。"
-        }
-    }
+    let nights: &[&str] = match tactic {
+        RunCampTactic::Breath => &[
+            "你们轮流守着火，闭眼调匀呼吸。再站起来时，手脚都是热的。",
+            "火上温着一壶水，你们一人一口传着喝。话越说越少，呼吸越来越匀。",
+            "你靠着行囊打了个盹。醒来时身上多了一件外衣，火也有人添过了。",
+            "灵儿搭着你的脉，说慢些，再慢些。数到后来，她自己先睡着了。",
+            "谁也没有催谁。鞋底烤干了，伤口重新裹过，你们才一个个站起来。",
+        ],
+        RunCampTactic::SwordGuard if run.party_companions().contains(&Companion::SwordSister) => &[
+            "林月衡不说话，只拿剑鞘点你的破绽。点到第十下，你终于挡住了一次。",
+            "林月衡隔着火同你拆了三十招。收剑时她看看自己的袖口，那儿多了一道口子：「这一剑，算你的。」",
+            "这回是林月衡先退了半步。她把剑收进鞘里，什么也没说，往你碗里多添了一勺汤。",
+        ],
+        RunCampTactic::SwordGuard => &[
+            "你把火光当作对手，一招一招拆下去。添了三回柴，剑路还在眼前走。",
+            "你对着飞起来的火星出剑。起先一颗也碰不着，收剑的时候，点中了两颗。",
+        ],
+        RunCampTactic::LingerWard => &[
+            "灵儿把灵息拢成一只小小的灯罩，轻轻罩在你身上。她的手停得比平时久了一点。",
+            "灵儿让你摊开手，在掌心画了一道符。画完了，她没有马上松开。",
+            "灵儿靠着你的肩膀，念一段祖母教的口诀。念到后来，声音轻得只有你听得见。",
+        ],
+        RunCampTactic::SpiritFocus => &[
+            "南瑶用鼓槌一下一下敲着膝头，敲到后来，每个人的呼吸都合上了拍子。",
+            "南瑶哼起一支寨子里的调子，哼完了才说：「小时候睡不着，我爹就哼这个。」",
+            "南瑶把鼓放在当中，叫每个人都把手按在鼓面上。没有人敲，鼓自己轻轻地应着。",
+        ],
+    };
+    nights[run.camp_scenes_seen.len().saturating_sub(1) % nights.len()]
 }
 
 pub fn run_dialogue_input(
@@ -454,7 +471,8 @@ pub(crate) fn resolve_choice(
             if accepted {
                 run.accept_route_commission(target);
             }
-            dialogue.conclude(vec![commission::parting(map, accepted)], stats, run);
+            let parting = commission::parting(run, map, accepted);
+            dialogue.conclude(vec![parting], stats, run);
         }
     }
 }
@@ -468,7 +486,8 @@ fn trade(
     rng: &mut Rng,
 ) {
     let Some((_, _, price, effect)) = content::WARES.get(pick) else {
-        dialogue.conclude(vec![Page::new(content::MARKET_GOODBYE)], stats, run);
+        let goodbye = Page::new(content::market_goodbye(run.chapter, run.stage));
+        dialogue.conclude(vec![goodbye], stats, run);
         return;
     };
     match Cost::Gold(*price).pay(stats) {
