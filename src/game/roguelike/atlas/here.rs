@@ -17,7 +17,7 @@ use super::{
 };
 use crate::game::{
     ui::{
-        INK, JADE, ON_PAPER, ON_PAPER_DIM, TEXT, Tooltip, VERMILION,
+        INK, JADE, MUTED, ON_PAPER, ON_PAPER_DIM, TEXT, Tooltip, VERMILION,
         ink::{Brush, Kit, Tone},
         pieces::Ground,
     },
@@ -124,11 +124,7 @@ pub fn things(scene: &RunSceneState) -> Vec<Thing> {
             } else {
                 "去路未开"
             },
-            colour: if scene.gate_open() {
-                JADE
-            } else {
-                ON_PAPER_DIM
-            },
+            colour: if scene.gate_open() { JADE } else { MUTED },
             at,
             done: false,
             errand: None,
