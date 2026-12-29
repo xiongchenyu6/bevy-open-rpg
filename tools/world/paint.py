@@ -23,9 +23,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STYLE = ("Repaint this plain 3D layout as a finished hand-painted environment for a premium Chinese wuxia fantasy role-playing game. "
-         "Confident ink brush outlines with varied line weight, layered gouache and watercolour washes, rich believable materials: weathered grey roof tiles, "
-         "aged timber, stained white plaster, worn stone with moss in the joints. Keep every building, wall, stair, bridge, boat, tree, prop and path edge "
-         "exactly where it is, same shape, same size, same high isometric camera, same composition, same framing.")
+         "Confident ink brush outlines with varied line weight, layered gouache and watercolour washes, rich believable materials: {materials}. "
+         "Keep every object and every path edge exactly where it is and add no new objects, same shape, same size, same high isometric camera, same composition, same framing.")
+MATERIALS = "weathered grey roof tiles, aged timber, stained white plaster, worn stone with moss in the joints"
 END = "Clean still picture without people, animals, writing, falling rain, mist or border."
 REFINE = ("Refine this crop of a hand-painted game environment into a high-resolution finished painting. Keep the exact layout, every edge, every object, "
           "all colours and all light exactly as they are. Add fine hand-painted detail: {detail}, crisp ink linework with varied weight, subtle paper-grain watercolour texture.")
@@ -118,7 +118,7 @@ def main():
     work = f"{a.work}/{a.mood}-{mark}"; os.makedirs(work, exist_ok=True); w = lambda n: f"{work}/{n}.png"
     layout = cv2.imread(beauty); h, wd = layout.shape[:2]
     if not os.path.exists(w("base")):
-        run(painter, w("raw"), f"{wd}x{h}", seed, " ".join([STYLE, mood["look"], END]), "-r", beauty)
+        run(painter, w("raw"), f"{wd}x{h}", seed, " ".join([STYLE.format(materials=mood.get("materials", MATERIALS)), mood["look"], END]), "-r", beauty)
         base, moved = pull_back(layout, cv2.imread(w("raw")), [(192, 24), (96, 12)]); print("layout drift median/p90 px:", moved, flush=True)
         cv2.imwrite(w("base"), base)
     if not os.path.exists(w("large")):
