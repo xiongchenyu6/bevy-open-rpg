@@ -385,7 +385,7 @@ fn frontispiece(painting: &mut ChildSpawnerCommands, kit: &mut Kit, plan: &Plan)
             Vec2::new(room.min.x - side * 0.8, room.max.y - side * 0.5),
         )
     };
-    stamp(painting, kit, "万里同行", side, middle, 1.5);
+    stamp(painting, kit, "万里同行", side, middle);
 }
 
 /// The name of a chapter, with its seal below when it is done.
@@ -433,27 +433,25 @@ fn heading(
 /// The impression of a chapter's seal: its first four characters.
 fn seal(parent: &mut ChildSpawnerCommands, kit: &mut Kit, chapter: usize, side: f32, middle: Vec2) {
     let reward = &CHAPTER_CLEAR_REWARDS[chapter];
-    let turn = (chapter as f32 * 2.3).sin() * 3.0;
-    stamp(parent, kit, reward.seal, side, middle, turn).insert((
+    stamp(parent, kit, reward.seal, side, middle).insert((
         Interaction::default(),
         Tooltip(format!("{}。{}", reward.seal, reward.line).into()),
     ));
 }
 
-/// A square seal with four characters, read from the right, a little askew.
+/// A square seal with four characters, read from the right. It stands straight, since letters that
+/// are turned show outside the edges of the paper.
 fn stamp<'a>(
     parent: &'a mut ChildSpawnerCommands,
     kit: &mut Kit,
     text: &str,
     side: f32,
     middle: Vec2,
-    turn: f32,
 ) -> EntityCommands<'a> {
     let c: Vec<char> = text.chars().collect();
     let text = format!("{}{}\n{}{}", c[2], c[0], c[3], c[1]);
     let mut stamp = parent.spawn((
         ImageNode::new(kit.assets.load("ui/paper/seal.webp")),
-        UiTransform::from_rotation(Rot2::degrees(turn)),
         Node {
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
