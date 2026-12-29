@@ -39,7 +39,7 @@ p > span, li > span > span { display: inline-block; }
 #cover {
   --high: calc(var(--h) * .88); --left: max(var(--w) * .066, 24 * var(--u)); --top: calc(var(--h) * .05);
   --name: calc(var(--high) * 382 / 1358);
-  position: fixed; inset: 0; z-index: 1; overflow: hidden; background: var(--ink);
+  position: fixed; inset: 0; z-index: 1; overflow: clip; background: var(--ink); /* `hidden` would still let focus scroll it */
 }
 
 /* As much of the picture as assets/shaders/vista.wgsl shows, at the place where it stands in the first seconds. */

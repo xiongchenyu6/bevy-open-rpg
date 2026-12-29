@@ -47,6 +47,13 @@ const read = (page, place) => page.locator(place).innerText();
 const has = (page, name, value) => page.waitForFunction(([name, value]) => window[name] === value, [name, value]);
 /** Waits until groups of files are saved. */
 const here = (page, ...groups) => page.waitForFunction(async groups => (await (await import('./store.js')).look(groups))?.ready, groups);
+/** Breaks the line in the middle of one file, when everything else of these groups has arrived. */
+async function breakOff(page, site, gate, name, ...groups) {
+  const {bytes} = site.releases[0].list.find(file => file.path === name);
+  await gate.reached;
+  await page.waitForFunction(async ([groups, bytes]) => (await (await import('./store.js')).look(groups)).downloadBytes === bytes, [groups, bytes]);
+  gate.cut();
+}
 const level = (page, stroke) => page.locator(stroke).evaluate(node => Number(node.style.getPropertyValue('--level')));
 
 async function begin(page) {
@@ -110,11 +117,11 @@ story('the second visit needs nothing from the host, and not even a connection',
 });
 
 story('a download that breaks off says so, and goes on from there', async (page, site) => {
-  site.fault = name => name === ENGINE ? 'cut' : undefined;
+  const gate = site.hold(ENGINE);
   await page.click('#begin');
+  await breakOff(page, site, gate, ENGINE, 'core');
   await says(page, '#notice', '下载中断了');
   await says(page, '#begin', '续笔');
-  site.fault = () => undefined;
   const before = site.take();
   await begin(page);
   assert.deepEqual(site.take().filter(name => before.includes(name)), [ENGINE], 'only the broken file comes again');
@@ -301,12 +308,11 @@ story('between two chapters one can pause and go on, but not turn back', async (
 story('a chapter that breaks off keeps what has arrived', async (page, site) => {
   await begin(page);
   await here(page, 'common', 'chapter1');
-  const [damaged] = files(site, 3);
-  site.fault = name => name === damaged ? 'cut' : undefined;
+  const [damaged] = files(site, 3), gate = site.hold(damaged);
   site.take();
   await setOut(page, 2);
+  await breakOff(page, site, gate, damaged, 'common', 'chapter3');
   await says(page, '#chapter', '网络断了', '接着取');
-  site.fault = () => undefined;
   const before = site.take();
   await page.click('#chapter-stroke');
   await travelled(page, 2);
@@ -428,6 +434,17 @@ story('making room leaves what is being played', async page => {
   await here(page, 'common', 'chapter1');
 });
 
+story('the volumes in the settings are those of the player, and stay for the next visit', async page => {
+  const music = page.getByRole('slider', {name: '音乐'}), muted = page.getByRole('checkbox', {name: '静音'});
+  await page.click('#open-settings');
+  await music.press('Home');
+  await page.getByText('静音').click();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('love-rpg-sound'))), {master: 80, music: 0, effects: 80, muted: true});
+  await page.reload();
+  await page.click('#open-settings');
+  assert.deepEqual([await music.inputValue(), await muted.isChecked()], ['0', true]);
+});
+
 story('the game rests while the settings are open, and has the keyboard again afterwards', async page => {
   await begin(page);
   await page.keyboard.press('Tab');
@@ -507,6 +524,10 @@ story('nothing moves for those who cannot bear it', {reducedMotion: 'reduce'}, a
 
 /** What can be pressed or read has to be inside of the window, large enough, and not on or under something else. */
 const misplaced = page => page.evaluate(() => {
+  // Focus, screen readers and searching scroll even what cannot be scrolled by hand.
+  const cover = document.querySelector('#cover');
+  cover?.scrollTo(99, 99);
+  if (cover?.scrollTop || cover?.scrollLeft) return ['the title can be scrolled out of its place'];
   const sheet = document.querySelector('dialog[open]'), seen = [...(sheet ?? document).querySelectorAll('button, input, .notice')].filter(node => node.checkVisibility({visibilityProperty: true}));
   const unit = parseFloat(getComputedStyle(document.body).fontSize) / 19, small = Math.min(innerWidth, innerHeight) <= 500 || innerWidth <= 700;
   return [...(sheet ? [sheet] : []), ...seen].flatMap((node, i, all) => {

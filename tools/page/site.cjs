@@ -80,7 +80,7 @@ async function open({weights = {}, pictures, change: always = async () => {}, fi
     const {list} = site.releases.find(release => release.label === label), others = site.releases.filter(release => release.label !== label);
     for (const {url} of list) if (!others.some(other => other.list.some(file => file.url === url))) files.delete(url);
   };
-  /** Half of a file arrives, and the rest when the test lets it. */
+  /** Half of a file arrives, and the rest when the test lets it, or never if the test cuts the line. */
   site.hold = name => {
     const gate = {};
     gate.reached = new Promise((done, fail) => {
@@ -89,6 +89,7 @@ async function open({weights = {}, pictures, change: always = async () => {}, fi
     });
     gate.reached.catch(() => {}); // not every test waits for it
     gate.opened = new Promise(done => { gate.open = done; });
+    gate.cut = () => { gate.broken = true; gate.open(); };
     const before = site.fault;
     site.fault = asked => asked === name ? gate : before(asked);
     gate.opened.then(() => { site.fault = before; });
@@ -114,7 +115,7 @@ async function open({weights = {}, pictures, change: always = async () => {}, fi
       response.write(data.subarray(0, data.length / 2));
       fault.arrive();
       await fault.opened;
-      return response.end(data.subarray(data.length / 2));
+      return fault.broken ? response.destroy() : response.end(data.subarray(data.length / 2));
     }
     for (let at = 0; at < data.length && site.speed < Infinity; at += site.speed / 20) {
       if (response.destroyed) return;
