@@ -948,20 +948,22 @@ pub(super) fn perform(
         transform.rotation = people::turned(fighter.facing);
         let frozen = fighter.role == Role::Foe && state.statuses.frozen;
         motion.frozen = feel.is_hit_stopped() && pose.hurt > 0.0 || frozen && !over;
-        (look.flash, look.flash_amount) = if pose.flash > 0.0 {
-            (LinearRgba::rgb(1.0, 0.82, 0.58), pose.flash * 0.26)
-        } else if frozen {
-            (LinearRgba::rgb(0.45, 0.78, 1.0), 0.42)
+        // glazes: how bright each colour makes what it covers
+        let (glaze, amount) = if frozen {
+            (LinearRgba::rgb(0.75, 1.5, 2.2), 0.65)
         } else if fighter.role == Role::Foe && state.statuses.burn.turns > 0 {
             (
-                LinearRgba::rgb(1.0, 0.32, 0.05),
-                0.12 + 0.06 * (time.elapsed_secs() * 9.0).sin(),
+                LinearRgba::rgb(2.2, 0.55, 0.10),
+                0.22 + 0.10 * (time.elapsed_secs() * 9.0).sin(),
             )
         } else if fighter.role == Role::Foe && state.statuses.poison.turns > 0 {
-            (LinearRgba::rgb(0.30, 0.75, 0.12), 0.16)
+            (LinearRgba::rgb(0.50, 1.50, 0.25), 0.34)
         } else {
-            (LinearRgba::WHITE, 0.0)
+            (LinearRgba::rgb(1.75, 1.4, 1.0), 0.0)
         };
+        // and a blow lights it up
+        look.flash = glaze * (1.0 + 0.5 * pose.flash);
+        look.flash_amount = (pose.flash * 0.5).max(amount);
         if state.phase == Phase::Won && fighter.role == Role::Foe {
             // it falls first, then it goes
             look.flash = LinearRgba::rgb(0.55, 0.85, 1.0);

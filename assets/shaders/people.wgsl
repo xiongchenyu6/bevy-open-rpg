@@ -92,7 +92,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
 #ifdef OUTLINE
     let ink = vec3(0.012, 0.010, 0.016) + m.ambient.rgb * 0.02;
     let mist_line = mist_amount(m.weather, in.world, t);
-    return vec4(mix(mix(ink, m.flash.rgb, m.flash.w * 0.5), m.weather.mist.rgb, mist_line) * (1.0 - m.look.w), seen);
+    return vec4(mix(mix(ink, m.flash.rgb * 0.12, m.flash.w), m.weather.mist.rgb, mist_line) * (1.0 - m.look.w), seen);
 #else
     let skin = textureSample(skin_map, skin_sampler, in.uv).rgb;
     let n = normalize(in.normal);
@@ -127,7 +127,9 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     if (m.look.y > 0.0) {
         colour = mix(m.flash.rgb * 3.0, colour, smoothstep(0.0, 0.10, burn - m.look.y * 1.05));
     }
-    colour = mix(colour, m.flash.rgb, m.flash.w);
+    // a glaze: it takes the brightness of what it covers, so ink in the drawing stays ink
+    let tone = 0.03 + dot(colour, vec3(0.30, 0.59, 0.11));
+    colour = mix(colour, m.flash.rgb * tone, m.flash.w);
     colour = mix(colour, m.weather.mist.rgb, mist_amount(m.weather, in.world, t) * 0.9);
     // behind scenery only a flat wash of the ambient light remains
     let hidden = m.ambient.rgb * 1.6 + vec3(0.02, 0.05, 0.06);
