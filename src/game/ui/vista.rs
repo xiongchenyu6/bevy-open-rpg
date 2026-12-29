@@ -2,7 +2,7 @@
 //! it.
 
 use bevy::{
-    asset::UntypedAssetId,
+    asset::{LoadState, UntypedAssetId},
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     prelude::*,
     reflect::TypePath,
@@ -62,6 +62,12 @@ pub const MIST: &str = "ui/ink/mist.webp";
 pub struct Canvases {
     art: Handle<Image>,
     mist: Handle<Image>,
+}
+
+/// Whether nothing is to be waited for any more: a file that cannot be had keeps nobody from playing.
+pub fn settled(assets: &AssetServer, file: UntypedAssetId) -> bool {
+    let state = assets.get_load_state(file);
+    matches!(state, Some(LoadState::Loaded | LoadState::Failed(_)))
 }
 
 impl Canvases {
