@@ -778,6 +778,17 @@
    "seeds": 3,
    "pick": 2
   },
+  "icons/time": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [
+    128,
+    128
+   ],
+   "prompt": "One bold simple pictogram of an hourglass with sand in both halves, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 3,
+   "pick": 2
+  },
   "icons/fight": {
    "kind": "icon",
    "size": "512x512",
