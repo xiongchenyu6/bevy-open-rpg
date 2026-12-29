@@ -1086,6 +1086,19 @@ fn put(row: &mut ChildSpawnerCommands, kit: &mut Kit, fact: Fact, hand: &Hand) {
     }
 }
 
+/// The seal beside an element that the foe cannot bear.
+const WEAK_SEAL: f32 = 26.0;
+
+/// The size of the signs of so many elements and the space between them: smaller where all ten would run out of
+/// the room beside the name and the seals of two weaknesses.
+fn signs(elements: usize, hand: &Hand, room: Vec2) -> (f32, f32) {
+    const MARGIN: f32 = 16.0;
+    let others = 2.0 * (hand.name + WEAK_SEAL + MARGIN);
+    let each = ((room.x - others) / elements.max(1) as f32).min(hand.icon + hand.gap);
+    let icon = hand.icon.min(each * 0.8);
+    (icon, each - icon)
+}
+
 /// The elements he commands, while the arts are still rolled up: dim where his spirit reaches for none of its
 /// arts, with a seal where the foe cannot bear it.
 fn repertoire(
@@ -1105,8 +1118,7 @@ fn repertoire(
         }
     });
     let hand = Hand::for_room(room);
-    // all ten find room only close together
-    let gap = if elements.len() > 6 { 6.0 } else { hand.gap };
+    let (icon, gap) = signs(elements.len(), hand, room);
     strip.spawn(row(gap)).with_children(|row| {
         row.spawn((
             kit.title(MENU[ARTS].0, hand.name, TEXT),
@@ -1135,9 +1147,9 @@ fn repertoire(
             ))
             .with_children(|sign| {
                 let alpha = if affordable { 1.0 } else { 0.32 };
-                sign.spawn(kit.icon(nature(element).0, hand.icon, colour.with_alpha(alpha)));
+                sign.spawn(kit.icon(nature(element).0, icon, colour.with_alpha(alpha)));
                 if affordable && state.enemy.weak.contains(&element) {
-                    stamp(sign, kit, "克", 26.0);
+                    stamp(sign, kit, "克", WEAK_SEAL);
                 }
             });
         }
@@ -1457,6 +1469,23 @@ mod tests {
             Fact::Words(words) => words.chars().count() as f32 * 19.0,
         });
         each.sum::<f32>() + hand.gap * (facts.len() as f32 - 1.0)
+    }
+
+    #[test]
+    fn all_ten_elements_find_room_with_both_weaknesses() {
+        for (width, height) in [
+            (480.0, 1040.0),
+            (854.0, 480.0),
+            (1040.0, 480.0),
+            (1280.0, 720.0),
+        ] {
+            let room = layout(&Canvas(Vec2::new(width, height))).outlook.size();
+            let hand = Hand::for_room(room);
+            let (icon, gap) = signs(10, hand, room);
+            let all = 2.0 * (hand.name + WEAK_SEAL) + 10.0 * (icon + gap);
+            assert!(all < room.x - 30.0, "{width}: {all} of {}", room.x);
+            assert!(icon > 15.0, "{width}: {icon} is too small to tell apart");
+        }
     }
 
     #[test]
