@@ -55,7 +55,9 @@ def cut(img, ground):
 
 def make(raw, name, a):
     img = cv2.imread(f"{raw}/{name}.{a['pick']}.png"); kind = a["kind"]; quality = 88
-    if kind == "icon": img = crop(ink(img, 0.25, 0.70), 0.05, True)
+    if kind == "card":  # the painter sometimes leaves the edge of the paper bare
+        y, x = (round(a.get("inset", 0.035) * side) for side in img.shape[:2]); img = img[y:img.shape[0] - y, x:img.shape[1] - x]
+    elif kind == "icon": img = crop(ink(img, 0.25, 0.70), 0.05, True)
     elif kind == "mask": img = crop(ink(img, 0.10, 0.93))
     elif kind == "cut":
         img = crop(cut(img, a["ground"])); img = img[round(a.get("trim", 0) * img.shape[0]):]

@@ -164,7 +164,9 @@ pub struct Painted {
 
 /// Where things are for the size of the screen.
 struct Layout {
+    /// Height of the band, and how much of it lies below its ragged edge.
     band: f32,
+    written: f32,
     /// Side of the portrait, its left edge and how high it stands.
     picture: (f32, f32, f32),
     /// Left and right edge of the words.
@@ -175,14 +177,16 @@ struct Layout {
 fn layout(canvas: &Canvas) -> Layout {
     if canvas.narrow() {
         Layout {
-            band: 330.0,
-            picture: (212.0, 12.0, 292.0),
+            band: 356.0,
+            written: 252.0,
+            picture: (212.0, 12.0, 312.0),
             words: (32.0, 32.0),
             text: 23.0,
         }
     } else if canvas.short() {
         Layout {
             band: 206.0,
+            written: 169.0,
             picture: (232.0, 24.0, 6.0),
             words: (274.0, 72.0),
             text: 23.0,
@@ -190,6 +194,7 @@ fn layout(canvas: &Canvas) -> Layout {
     } else {
         Layout {
             band: 250.0,
+            written: 205.0,
             picture: (332.0, 32.0, 8.0),
             words: (384.0, ((canvas.0.x - 384.0 - 860.0).max(96.0))),
             text: 25.0,
@@ -210,6 +215,7 @@ pub fn update(
     mut answers: Query<(&Action, &mut Tone)>,
     refusals: Query<Entity, With<Refusal>>,
     mut told: Local<Option<String>>,
+    mut cards: Local<Vec<Handle<Image>>>,
 ) {
     let Ok(mut visibility) = roots.single_mut() else {
         *painted = Painted::default();
@@ -232,6 +238,15 @@ pub fn update(
     };
     let first = now.open && !painted.open;
     let fresh = first || now.canvas != painted.canvas;
+    if now.open != painted.open {
+        // the pictures of what will be offered arrive while the words are read
+        *cards = dialogue
+            .choices
+            .iter()
+            .filter_map(|choice| Some(card_picture(choice.card?)))
+            .map(|path| kit.assets.load(path))
+            .collect();
+    }
     if now != *painted {
         let mut at = layout(&canvas);
         if now.picture.is_none() {
@@ -293,8 +308,7 @@ pub fn update(
                         left: Val::Px(left),
                         right: Val::Px(right),
                         bottom: Val::Px(0.0),
-                        // below the ragged edge
-                        height: Val::Px(at.band * 0.82),
+                        height: Val::Px(at.written),
                         padding: UiRect::bottom(Val::Px(16.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(4.0),
@@ -464,6 +478,10 @@ fn write_words(
 }
 
 /// What deserves a scroll of its own when it is received: picture, name and what it does.
+fn card_picture(card: &str) -> String {
+    format!("ui/cards/{card}.webp")
+}
+
 fn prize(gain: Gain) -> Option<(String, &'static str, String)> {
     match gain {
         Gain::Relic(relic) => Some((
@@ -556,30 +574,37 @@ fn write_answers(
 ) {
     let scrolls = dialogue.choices.iter().filter(|c| c.card.is_some()).count();
     let size = scroll_size(canvas, at, scrolls, dialogue.choices.len() - scrolls);
+    let tags = |choice: &Choice| {
+        let terms = &choice.terms;
+        let mut tags = terms.gains.clone();
+        tags.extend(terms.cost);
+        tags
+    };
+    let rows = dialogue
+        .choices
+        .iter()
+        .map(|choice| pieces::rows(&tags(choice), size))
+        .max()
+        .unwrap_or(0);
     for (index, choice) in dialogue.choices.iter().enumerate() {
         let chosen = index == dialogue.selected;
         let wait = 0.05 * index as f32;
         match choice.card {
             Some(card) => {
-                let gains = choice.terms.gains.clone();
-                let price = choice.terms.cost;
                 pieces::scroll(
                     parent,
                     kit,
                     Scroll {
-                        picture: format!("ui/cards/{card}.webp"),
+                        picture: card_picture(card),
                         name: &choice.label,
                         about: String::new(),
-                        tags: gains,
+                        tags: tags(choice),
+                        rows,
                         size,
                     },
                     wait,
                     (Action::Answer(index), Lifted(index)),
-                    |sheet, kit| {
-                        if let Some(price) = price {
-                            pieces::gain_tag(sheet, kit, Ground::Paper, price);
-                        }
-                    },
+                    |_, _| {},
                 );
             }
             None => {
@@ -680,10 +705,16 @@ fn show_prizes(
     page: &Page,
 ) {
     let prizes: Vec<_> = page.gains.iter().filter_map(|gain| prize(*gain)).collect();
-    let mut size = scroll_size(canvas, at, prizes.len().max(1), 0);
-    if canvas.narrow() {
-        size *= 0.55;
-    }
+    let count = prizes.len().max(1);
+    let size = if canvas.narrow() {
+        // one above the other, beside the portrait
+        let wide = canvas.0.x - at.picture.0 - at.picture.1 - 24.0;
+        let high = (canvas.0.y - at.band - 30.0) / count as f32 - GAP;
+        let h = high.min(wide * 1.52);
+        Vec2::new(h / 1.52, h)
+    } else {
+        scroll_size(canvas, at, count, 0)
+    };
     for (index, (picture, name, about)) in prizes.into_iter().enumerate() {
         pieces::scroll(
             parent,
@@ -693,6 +724,7 @@ fn show_prizes(
                 name,
                 about,
                 tags: Vec::new(),
+                rows: 0,
                 size,
             },
             0.25 + index as f32 * 0.15,

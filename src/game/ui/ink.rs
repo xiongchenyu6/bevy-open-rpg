@@ -33,6 +33,16 @@ pub enum Brush {
 }
 
 impl Brush {
+    const ALL: [Self; 7] = [
+        Self::Stroke,
+        Self::Dab,
+        Self::Line,
+        Self::Band,
+        Self::Blot,
+        Self::Enso,
+        Self::Splash,
+    ];
+
     /// Mask, its width in heights, and how the shader lays it.
     fn form(self) -> (&'static str, f32, f32) {
         match self {
@@ -303,11 +313,28 @@ fn tone(
     }
 }
 
+/// Brushes and paper stay loaded, so that no words ever stand there without their ground.
+#[derive(Resource)]
+struct Stock(#[allow(dead_code)] Vec<Handle<Image>>);
+
+fn stock_up(mut commands: Commands, assets: Res<AssetServer>) {
+    let brushes = Brush::ALL.map(|brush| brush.form().0);
+    let paper = ["ui/paper/scroll.webp"];
+    commands.insert_resource(Stock(
+        brushes
+            .into_iter()
+            .chain(paper)
+            .map(|path| assets.load(path))
+            .collect(),
+    ));
+}
+
 pub struct InkPlugin;
 
 impl Plugin for InkPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(UiMaterialPlugin::<Paint>::default())
+            .add_systems(Startup, stock_up)
             .add_systems(PostUpdate, (draw, fill, tone));
     }
 }
