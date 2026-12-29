@@ -15,14 +15,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(resource_groups('assets/places/yuhang_inn/height.webp'), ['chapter1', 'chapter7'])
 
     def test_only_what_the_title_shows_is_downloaded_before_the_game_starts(self):
-        for path in ('fonts/body.ttf', 'shaders/vista.wgsl', 'ui/ink/name.webp', 'ui/paper/seal.webp'):
+        for path in ('fonts/body.ttf', 'shaders/vista.wgsl', 'ui/title/wide.webp', 'ui/title/tall.webp', 'ui/ink/name.webp', 'ui/paper/seal.webp'):
             self.assertEqual(resource_groups('assets/' + path), ['core'])
         for path in ('shaders/place.wgsl', 'ui/ink/namesake.webp', 'ui/paper/scroll.webp', 'ui/ending/love.webp'):
             self.assertEqual(resource_groups('assets/' + path), ['common'])
-
-    def test_the_game_fetches_the_one_painting_of_the_title_that_fits_the_screen(self):
-        self.assertEqual(resource_groups('assets/ui/title/wide.webp'), ['common'])
-        self.assertEqual(resource_groups('assets/ui/title/tall.webp'), ['common'])
 
     def test_one_changed_file_retains_all_other_addresses(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -485,7 +485,7 @@ story('no word is left in the other language', {language: 'en'}, async (page, si
     document.title, document.body.innerText, ...[...document.querySelectorAll('[title], [aria-label]')].flatMap(node => [node.title, node.ariaLabel]),
   ].join('\n'));
   // The switch, and what is written on the painting.
-  assert.deepEqual(words.match(/[一-鿿]+/g).filter(word => !['中', '中文', '御剑行', '轮回'].includes(word)), []);
+  assert.deepEqual(words.match(/[一-鿿]+/g).filter(word => !['中', '中文', '御剑行', '逍遥'].includes(word)), []);
 });
 
 story('the game can be put on the home screen in one press where the browser allows it', async page => {

@@ -12,8 +12,6 @@ EXCLUDED = {'sw.js', 'asset-manifest.json', 'build.json', 'release-index.json', 
 TOOLS = Path(__file__).parent
 # what the title screen shows: files and folders under assets/; the game reads the same list
 TITLE = tuple(f'assets/{line}' for line in (TOOLS / 'title_assets.txt').read_text().split())
-# one painting for each shape of screen: the game asks for the one it needs, so nobody waits for the other
-PAINTINGS = 'assets/ui/title/'
 # what only some chapters show: "2,7 people/monk.glb"
 CHAPTERS = {f'assets/{path}': [f'chapter{n}' for n in chapters.split(',')]
             for chapters, path in map(str.split, (TOOLS / 'chapter_files.txt').read_text().splitlines())}
@@ -21,8 +19,6 @@ CHAPTERS = {f'assets/{path}': [f'chapter{n}' for n in chapters.split(',')]
 
 def resource_groups(path: str):
     """When a file is loaded: core before the title, common before the first chapter, a chapter's own before it begins; nobody waits for sound."""
-    if path.startswith(PAINTINGS):
-        return ['common']
     if not path.startswith('assets/') or any(path == file or path.startswith(file + '/') for file in TITLE):
         return ['core']
     if path.startswith('assets/sound/'):

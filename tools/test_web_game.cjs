@@ -2,8 +2,9 @@
 // Plays the real, compiled game on the real page, with what a player has: a pointer, keys and a finger.
 //   bash scripts/build_web.sh && node tools/test_web_game.cjs     what has just been built into web/
 //   GAME_URL=https://... EXPECT_REVISION=... node tools/test_web_game.cjs     what is published
-// Pictures, a film of the phone and result.json go to $OUTPUT; HEADED=1 shows the window. The processor draws the
-// game here, which takes its time: so the waits are long, and a press lasts until a slow frame has seen it.
+// Pictures, a film of the phone and result.json go to $OUTPUT; HEADED=1 shows the window. It needs a graphics card,
+// because where the processor draws, Chrome shows nothing of WebGPU. The waits are long and a press lasts a while,
+// for a machine that has other work too.
 const assert = require('node:assert/strict'), fs = require('node:fs/promises'), http = require('node:http'), os = require('node:os'), path = require('node:path');
 const {chromium} = require('playwright-core');
 
@@ -11,10 +12,11 @@ const ROOT = path.resolve(__dirname, '..'), OUT = path.resolve(process.env.OUTPU
 const PATIENCE = {timeout: 180_000}, HOLD_MS = 300;
 const DESK = {width: 1280, height: 720}, LYING = {width: 844, height: 390}, UPRIGHT = {width: 390, height: 844};
 const TYPES = {html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', webmanifest: 'application/manifest+json'};
+// All that Chrome is started with: with Playwright's own flags it finds no graphics card.
 const DRAWS = [
-  '--no-sandbox', '--ozone-platform=x11', '--disable-gpu-watchdog', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
-  '--disable-background-timer-throttling', '--enable-unsafe-webgpu', '--use-angle=vulkan', '--use-vulkan=swiftshader', '--enable-features=Vulkan',
-  '--disable-vulkan-surface',
+  '--remote-debugging-pipe', '--no-first-run', '--no-sandbox', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu',
+  '--enable-features=Vulkan,UseSkiaRenderer,WebGPU', '--use-angle=vulkan', '--disable-gpu-watchdog', '--mute-audio', '--hide-scrollbars',
+  '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
 ];
 
 const asked = []; // {name, status} of everything that has come from the host
@@ -34,9 +36,22 @@ async function serve() {
 
 const is = (page, name, value) => page.waitForFunction(([name, value]) => Boolean(window[name]) === value, [name, value], PATIENCE);
 const press = (page, key, ms = HOLD_MS) => page.keyboard.press(key, {delay: ms});
+/** Whether there is anything to see: a browser that cannot show what the game draws leaves the window black. */
+const visible = (page, png) => page.evaluate(async data => {
+  const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))])), side = 64;
+  const paper = new OffscreenCanvas(side, side).getContext('2d');
+  paper.drawImage(image, 0, 0, side, side);
+  const {data: pixels} = paper.getImageData(0, 0, side, side), shades = new Set();
+  for (let i = 0; i < pixels.length; i += 4) shades.add([pixels[i], pixels[i + 1], pixels[i + 2]].map(c => c >> 4).join());
+  return shades.size > 12;
+}, png.toString('base64'));
 const picture = async (page, name) => {
-  await page.waitForTimeout(1500);
-  await page.screenshot({path: path.join(OUT, name + '.png'), timeout: 90_000});
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(1500); // what has just opened is still fading in
+    const png = await page.screenshot({path: path.join(OUT, name + '.png'), timeout: 90_000});
+    if (await visible(page, png)) return;
+  }
+  throw Error(`nothing to see in ${name}.png`);
 };
 const passed = what => console.log('PASS', what);
 
@@ -174,7 +189,8 @@ async function main() {
   async function visit(phone, story) {
     const size = phone ? LYING : DESK;
     const context = await chromium.launchPersistentContext(profile, {
-      executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, headless: process.env.HEADED !== '1', args: DRAWS, locale: 'zh-CN',
+      executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, ignoreDefaultArgs: true, locale: 'zh-CN',
+      args: [...DRAWS, ...process.env.HEADED === '1' ? [] : ['--headless=new'], `--user-data-dir=${profile}`, `--window-size=${size.width},${size.height}`, 'about:blank'],
       viewport: size, hasTouch: phone, isMobile: phone, recordVideo: phone ? {dir: path.join(OUT, 'film'), size} : undefined,
     });
     try {
