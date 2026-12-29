@@ -11,7 +11,10 @@ use super::super::{
     core::{Intent, PlayerStats, Rng},
     journey::MapKind,
     state::AppState,
-    world::{Place, map_of, painting::Scenery},
+    world::{
+        Place, map_of,
+        painting::{Pointed, Scenery},
+    },
 };
 use super::{
     FightRank, RunState, battle_mods_for, commission, content, encounter_kind_for,
@@ -910,6 +913,7 @@ pub fn point(
     atlas: Res<super::atlas_ui::AtlasOpen>,
     prompts: Query<&Interaction, (With<super::hud::Prompt>, Changed<Interaction>)>,
     mut intent: ResMut<Intent>,
+    mut pointed: MessageWriter<Pointed>,
     mut lead: Local<Option<Lead>>,
 ) {
     let (Some(mut scene), Some(place)) = (scene, footing.place()) else {
@@ -985,7 +989,10 @@ pub fn point(
         }
     }
     let goal = errand.map_or(spot, |e| scene.position_of(e));
-    scene.go(place, goal, errand);
+    if scene.go(place, goal, errand) && tap.is_some() {
+        let end = scene.route.last().copied().unwrap_or(goal);
+        pointed.write(Pointed(place.stand(errand.map_or(end, |_| goal))));
+    }
 }
 
 #[cfg(test)]

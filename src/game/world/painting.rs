@@ -104,6 +104,7 @@ struct PaintingUniform {
     key: Vec4,
     shade: Vec4,
     counts: UVec4,
+    pointed: Vec4,
     lamps: [Vec4; LAMPS],
     people: [Vec4; PEOPLE],
     glow_at: [Vec4; GLOWS],
@@ -146,6 +147,13 @@ pub struct Glow {
     /// Metres until it has faded out.
     pub reach: f32,
 }
+
+/// Somebody pointed at the ground: one stroke of the brush shows where.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct Pointed(pub Vec3);
+
+/// Seconds until that stroke has dried up.
+const POINTED_SECS: f32 = 0.8;
 
 /// The location on screen. Ready once [`Scenery::ready`] is true.
 #[derive(Resource)]
@@ -247,6 +255,7 @@ pub struct PaintingPlugin;
 impl Plugin for PaintingPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<PaintingMaterial>::default())
+            .add_message::<Pointed>()
             .insert_resource(DirectionalLightShadowMap { size: 2048 })
             .add_systems(
                 Update,
@@ -304,6 +313,7 @@ fn open(
             key: place.key(m.picture).extend(m.key_strength.sqrt()),
             shade: Vec4::new(m.shade.red, m.shade.green, m.shade.blue, 1.0),
             counts: UVec4::new(place.lamps.len().min(LAMPS) as u32, 0, 0, 0),
+            pointed: Vec4::W,
             lamps,
             people: [Vec4::ZERO; PEOPLE],
             glow_at: [Vec4::ZERO; GLOWS],
@@ -345,9 +355,11 @@ fn open(
     scenery.ready = true;
 }
 
-/// Moves people, lights and the fade into the painting's shader.
+/// Moves people, lights, the fade and what somebody pointed at into the painting's shader.
 fn paint(
+    time: Res<Time>,
     scenery: Res<Scenery>,
+    mut pointed: MessageReader<Pointed>,
     mut materials: ResMut<Assets<PaintingMaterial>>,
     people: Query<(&Person, &PersonLook, &GlobalTransform)>,
     glows: Query<(&Glow, &GlobalTransform)>,
@@ -356,6 +368,10 @@ fn paint(
         return;
     };
     let u = &mut material.uniform;
+    u.pointed.w = (u.pointed.w + time.delta_secs() / POINTED_SECS).min(1.0);
+    if let Some(Pointed(at)) = pointed.read().last() {
+        u.pointed = at.extend(0.0);
+    }
     u.weather = (&scenery.mood).into();
     u.shade.w = scenery.fade;
     let mut n = 0;

@@ -9,10 +9,12 @@
 //! The preset defaults to `rogue`. `PRESETS` describes them all; an unknown name
 //! panics with that list.
 //! Environment: CAPTURE_SIZE=960x540, CAPTURE_UI_AUDIT=1 checks visible button bounds,
-//! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip.
+//! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip,
+//! CAPTURE_TOUCH="118:640,420 150-190:900,300" taps and holds the ground at these frames.
 
 use bevy::{
     camera::RenderTarget,
+    input::touch::{TouchInput, TouchPhase},
     prelude::*,
     render::{
         RenderPlugin,
@@ -35,7 +37,10 @@ use love_rpg::{
             graph::NodeKind,
             scene::{RunSceneState, SceneMarker},
         },
-        world::{Place, painting::Scenery},
+        world::{
+            Place,
+            painting::{Pointed, Scenery},
+        },
     },
 };
 
@@ -160,6 +165,58 @@ struct CaptureRogue(bool);
 #[derive(Resource, Default)]
 struct CaptureInventory(bool);
 
+/// Fingers on the glass, from CAPTURE_TOUCH. The script does not walk then.
+#[derive(Resource, Default)]
+struct CaptureTouch(Vec<Finger>);
+
+#[derive(Clone, Copy)]
+struct Finger {
+    first: u32,
+    last: u32,
+    at: Vec2,
+}
+
+impl CaptureTouch {
+    fn from_env() -> Self {
+        let finger = |text: &str| {
+            let (when, at) = text.split_once(':')?;
+            let (first, last) = when.split_once('-').unwrap_or((when, when));
+            let (x, y) = at.split_once(',')?;
+            Some(Finger {
+                first: first.parse().ok()?,
+                last: last.parse().ok()?,
+                at: Vec2::new(x.parse().ok()?, y.parse().ok()?),
+            })
+        };
+        let text = std::env::var("CAPTURE_TOUCH").unwrap_or_default();
+        Self(
+            text.split_whitespace()
+                .map(|t| finger(t).unwrap_or_else(|| panic!("CAPTURE_TOUCH: {t}")))
+                .collect(),
+        )
+    }
+
+    fn touch(app: &mut App, frame: u32) {
+        let fingers = app.world().resource::<Self>().0.clone();
+        for (id, finger) in (0..).zip(fingers) {
+            let phase = if frame == finger.first {
+                TouchPhase::Started
+            } else if frame == finger.last + 1 {
+                TouchPhase::Ended
+            } else {
+                continue;
+            };
+            app.world_mut().write_message(TouchInput {
+                phase,
+                position: finger.at,
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id,
+            });
+        }
+    }
+}
+
 #[derive(Resource, Default)]
 struct CaptureAtlas(bool);
 
@@ -243,6 +300,7 @@ fn main() {
     app.init_resource::<CaptureStatusProof>();
     app.init_resource::<CaptureRogue>();
     app.init_resource::<CaptureInventory>();
+    app.insert_resource(CaptureTouch::from_env());
     app.init_resource::<CaptureAtlas>();
     app.init_resource::<CaptureRouteMap>();
     app.init_resource::<CaptureStoryProof>();
@@ -748,6 +806,7 @@ fn main() {
     let audit_ui = std::env::var_os("CAPTURE_UI_AUDIT").is_some();
     for f in 0..frames {
         set_intent(&mut app, f);
+        CaptureTouch::touch(&mut app, f);
         if preset == "rogue-polish-ending" {
             clear_intent(&mut app);
         }
@@ -962,6 +1021,9 @@ fn open_stage<'a>(
 /// Sends the hero to the nearest thing left to do, by the same walking a click starts. Right after a
 /// fight that a preset has set up there is no scene to walk in yet.
 fn walk_on(app: &mut App) {
+    if !app.world().resource::<CaptureTouch>().0.is_empty() {
+        return;
+    }
     app.world_mut()
         .try_resource_scope(|world, mut scene: Mut<RunSceneState>| {
             let Some(place) = world
@@ -973,8 +1035,10 @@ fn walk_on(app: &mut App) {
             if scene.placed
                 && scene.route.is_empty()
                 && let Some((to, errand)) = scene.next_goal()
+                && scene.go(place, to, errand)
             {
-                scene.go(place, to, errand);
+                let at = place.stand(to);
+                world.write_message(Pointed(at));
             }
         });
 }
