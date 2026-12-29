@@ -86,6 +86,10 @@ const PRESETS: &[(&str, &str)] = &[
          CAPTURE_STAGE=<chapter>.<stage> fights in another location",
     ),
     (
+        "rogue-foe",
+        "the blows of one foe, CAPTURE_FOE=<its model in assets/people>; the hero only swings the sword",
+    ),
+    (
         "rogue-status",
         "poison, burn, freeze and stun cast from the battle menu",
     ),
@@ -150,6 +154,10 @@ struct CaptureStatusProof {
     only_casts: Vec<usize>,
     since_cast: u32,
 }
+
+/// A foe strikes, the hero answers with the sword.
+#[derive(Resource, Default)]
+struct CaptureFoeProof(bool);
 
 #[derive(Resource, Default)]
 struct CaptureTacticsProof(bool);
@@ -241,6 +249,7 @@ fn main() {
     }
     app.init_resource::<CaptureTacticsProof>();
     app.init_resource::<CaptureStatusProof>();
+    app.init_resource::<CaptureFoeProof>();
     app.init_resource::<CaptureRogue>();
     app.init_resource::<CaptureInventory>();
     app.init_resource::<CaptureAtlas>();
@@ -467,6 +476,14 @@ fn main() {
             proof.advance_per_cast = true;
             proof.only_casts = order;
             prepare_skill_battle(&mut app, skills, 0xB055_F16D);
+        }
+        "rogue-foe" => {
+            use love_rpg::game::{PlayerStats, roguelike::RunBattleMods};
+            prepare_skill_battle(&mut app, vec![], 0xF0E);
+            app.world_mut().resource_mut::<RunBattleMods>().atk_mul = 1.0;
+            let mut stats = app.world_mut().resource_mut::<PlayerStats>();
+            (stats.max_hp, stats.hp) = (200, 200);
+            app.world_mut().resource_mut::<CaptureFoeProof>().0 = true;
         }
         "rogue-status" => {
             use love_rpg::game::roguelike::skill::SkillId;
@@ -1016,15 +1033,32 @@ fn prepare_skill_battle(
         atk_mul: 0.01,
         rank: FightRank::Normal,
     });
+    let (kind, foe) = wanted_foe();
     app.world_mut().insert_resource(PendingEncounter {
         zone: EncounterZone::Bamboo,
-        kind: EncounterKind::Random,
-        foe: 1,
+        kind,
+        foe,
         opening: default(),
     });
     app.world_mut()
         .resource_mut::<NextState<AppState>>()
         .set(AppState::Battle);
+}
+
+/// CAPTURE_FOE=<model in assets/people>, an ordinary enemy or a boss; the stone guardian without it.
+fn wanted_foe() -> (EncounterKind, usize) {
+    use love_rpg::game::{
+        battle::{boss_person, foe_person},
+        roguelike::CHAPTERS,
+    };
+    let model = std::env::var("CAPTURE_FOE").unwrap_or("stone_guardian".into());
+    let mut bosses = CHAPTERS.iter().flat_map(|chapter| chapter.bosses);
+    if let Some(boss) = bosses.find(|boss| boss_person(**boss).model == model) {
+        return (EncounterKind::Boss(*boss), 0);
+    }
+    let foe = (0..9).find(|&foe| foe_person(foe).model == model);
+    let foe = foe.unwrap_or_else(|| panic!("CAPTURE_FOE={model} is no enemy"));
+    (EncounterKind::Random, foe)
 }
 
 fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Image>) {
@@ -1622,6 +1656,17 @@ fn set_intent(app: &mut App, f: u32) {
                 .resource_mut::<CaptureStatusProof>()
                 .cast_confirmed = true;
         }
+        return;
+    }
+
+    if app.world().resource::<CaptureFoeProof>().0 {
+        let menu_open = app
+            .world()
+            .resource::<love_rpg::game::battle::BattleAutomationView>()
+            .menu_open;
+        let mut intent = app.world_mut().resource_mut::<Intent>();
+        intent.clear();
+        intent.confirm = menu_open && f.is_multiple_of(12);
         return;
     }
 
