@@ -645,6 +645,55 @@
    "seeds": 3,
    "pick": 3
   },
+  "icons/charge": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of three thick curved strokes that whirl inwards to one solid round dot in the middle, like a gathering storm, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
+  },
+  "icons/heavy": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one huge clenched fist seen from the front, punching straight down, with three short thick impact strokes below the knuckles, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
+  },
+  "icons/curse": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one wide open demon eye with a narrow slit pupil and three flames rising from its upper lid, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
+  },
+  "icons/drain": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one thick whirlpool spiral that pulls a single drop of water into its middle from above, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
+  },
+  "icons/broken": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of a round shield that has burst into four separate pieces, with wide white cracks between the pieces, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
+  },
+  "icons/counter": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one thick arrow that turns back on itself in a half circle, its head shaped like the point of a sword, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
+  },
+  "icons/drop": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one single plump drop of ink, pointed at the top and round at the bottom, completely filled with black, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
+  },
   "icons/exit": {
    "kind": "icon",
    "size": "512x512",
