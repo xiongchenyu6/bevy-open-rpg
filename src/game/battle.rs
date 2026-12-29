@@ -1643,6 +1643,9 @@ fn battle_tick(
         }
         Phase::Lost => {
             commands.remove_resource::<PendingEncounter>();
+            if let Some(scene) = scene.as_deref_mut() {
+                scene.finish_battle(false);
+            }
             run.outcome = Some(RunOutcome::Defeat);
             run.current_fight = None;
             commands.remove_resource::<RunBattleMods>();

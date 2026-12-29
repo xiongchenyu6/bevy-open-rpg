@@ -1515,9 +1515,10 @@ fn real_escape_success_returns_to_scene_and_failure_spends_enemy_turn() {
 }
 
 #[test]
-fn real_death_revives_once_then_requests_ending_and_cleans_encounter() {
+fn real_death_revives_once_then_ends_the_fight_and_leaves_the_foe_standing() {
     use crate::game::roguelike::Relic;
     let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 0, 12345);
+    app.insert_resource(stage_in_battle());
     app.world_mut().resource_mut::<RunState>().relics = vec![Relic::SandalCharm];
     app.world_mut().resource_mut::<PlayerStats>().hp = 1;
     {
@@ -1559,6 +1560,8 @@ fn real_death_revives_once_then_requests_ending_and_cleans_encounter() {
     assert!(app.world().get_resource::<PendingEncounter>().is_none());
     assert!(app.world().get_resource::<RunBattleMods>().is_none());
     assert_eq!(app.world().resource::<PlayerStats>().hp, 0);
+    let scene = app.world().resource::<RunSceneState>();
+    assert!(scene.battle_marker.is_none() && !scene.markers[0].cleared);
 }
 
 #[test]

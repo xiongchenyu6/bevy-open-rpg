@@ -31,7 +31,7 @@ pub mod stages;
 mod web_files;
 
 use super::battle::{EncounterKind, EncounterZone};
-use super::core::Rng;
+use super::core::{PlayerStats, Rng};
 use super::journey::{BossKind, Companion, MapKind};
 use super::state::AppState;
 use graph::NodeKind;
@@ -1154,6 +1154,8 @@ pub struct RunState {
     pub outcome: Option<RunOutcome>,
     /// Totals for the ending screen.
     pub fights_won: u32,
+    /// Lost fights, each of which he was sent back to.
+    pub falls: u32,
     pub battle_lessons_seen: Vec<crate::game::battle::BattleLesson>,
     /// The last ordinary enemy met.
     pub last_foe: Option<usize>,
@@ -1206,6 +1208,7 @@ impl RunState {
             route_puzzles_solved: 0,
             outcome: None,
             fights_won: 0,
+            falls: 0,
             battle_lessons_seen: Vec::new(),
             last_foe: None,
             puzzle_mistakes: 0,
@@ -1217,6 +1220,14 @@ impl RunState {
             qin_stage: 0,
             qin_kind: 0,
         }
+    }
+
+    /// A bell rings and he stands before the lost fight again: whole, but with a third of his coins gone.
+    pub fn rise(&mut self, stats: &mut PlayerStats) {
+        self.falls += 1;
+        stats.gold -= stats.gold / 3;
+        stats.full_restore();
+        stats.potions = stats.potions.max(2);
     }
 
     /// Advance to the next chapter.
@@ -2190,7 +2201,7 @@ impl Plugin for RoguelikePlugin {
             )
             .add_systems(
                 OnEnter(AppState::Ending),
-                (save::clear_checkpoint_on_ending, screens::spawn_ending).chain(),
+                (save::settle_on_ending, screens::spawn_ending).chain(),
             )
             .add_systems(
                 Update,
