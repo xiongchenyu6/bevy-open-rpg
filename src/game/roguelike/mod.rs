@@ -5,16 +5,16 @@
 //! final boss → ending. No experience or levels: all growth comes from 法宝
 //! (relics), 丹药 (consumables), stat boons, and per-chapter breakthroughs.
 //!
-//! The legacy `Explore` overworld is untouched; `Battle` is shared. Battle
-//! detects run mode via the presence of the [`RunState`] resource.
+//! [`RunState`] holds the run and exists from the title screen to the ending.
 
-use bevy::prelude::*;
+use bevy::{prelude::*, sprite_render::Material2dPlugin};
 
 pub mod atlas_ui;
 pub mod content;
 pub mod dialogue_ui;
 pub mod event;
 pub mod graph;
+pub mod grid;
 pub mod hex;
 mod inventory_ui;
 pub mod narrative;
@@ -26,9 +26,8 @@ pub mod skill;
 
 use super::battle::{EncounterKind, EncounterZone};
 use super::core::Rng;
-use super::explore::MapKind;
-use super::quest::{BossKind, Companion};
 use super::state::AppState;
+use super::journey::{BossKind, Companion, MapKind};
 use graph::NodeKind;
 
 // ---------------------------------------------------------------------------
@@ -1132,8 +1131,7 @@ pub enum RunOutcome {
     VictoryBoth,    // 道心情缘双全的隐藏结局
 }
 
-/// The whole roguelike run. Present ⇔ a run is active (battle systems use
-/// this to tell run-mode battles from legacy Explore battles).
+/// The whole roguelike run. Present ⇔ a run is active.
 #[derive(Resource)]
 pub struct RunState {
     pub chapter: usize,
@@ -2442,7 +2440,10 @@ pub struct RoguelikePlugin;
 
 impl Plugin for RoguelikePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<event::RunDialogue>()
+        let grid_assets = grid::GridAssets::load(app.world().resource::<AssetServer>());
+        app.add_plugins(Material2dPlugin::<grid::TerrainMaterial>::default())
+            .insert_resource(grid_assets)
+            .init_resource::<event::RunDialogue>()
             .init_resource::<screens::RewardChoices>()
             .init_resource::<screens::TitleMenuState>()
             .init_resource::<scene::InventoryOpen>()

@@ -1,7 +1,7 @@
 //! Map stages (地图关卡) — the roguelike run IS the map.
 //!
-//! Each chapter is a chain of real walkable tile maps (reusing the authored
-//! Explore map topology and art). Every normal stage scatters at least three
+//! Each chapter is a chain of real walkable tile maps (authored
+//! topology in `grid`). Every normal stage scatters at least three
 //! objective markers (battles / events / story / rest / market / mechanisms);
 //! once all are cleared the
 //! glowing portal tile leads to the next stage. The chapter's final stage is
@@ -18,20 +18,19 @@ use bevy::sprite::Text2dShadow;
 use super::super::animation::{self, AnimationAssets, AnimationClip, SpriteAnimation};
 use super::super::battle::{EncounterZone, PendingEncounter};
 use super::super::core::{GameFont, Intent, MAP_H, MAP_W, PlayerStats, Rng, TILE, tile_to_world};
-use super::super::cutout::{COMPANION_OVERWORLD_SIZE, HERO_OVERWORLD_SIZE};
-use super::super::explore::{
-    ExploreAssets, MapData, MapKind, TerrainMaterial, Tile, spawn_terrain_map,
-};
 use super::super::lighting::{self, LightingAssets};
 use super::super::motion::{self, MotionId, MotionState2d};
-use super::super::paperdoll::PaperdollAssets;
-use super::super::quest::Companion;
+use super::super::journey::{Companion, MapKind};
 use super::event::RunDialogue;
 use super::graph::NodeKind;
+use super::grid::{GridAssets, MapData, TerrainMaterial, Tile, spawn_terrain_map};
 use super::{FightRank, RunState, battle_mods_for, encounter_kind_for};
 use super::{dialogue_ui, puzzle};
 use crate::game::state::AppState;
 use crate::game::ui as theme;
+
+const HERO_SIZE: f32 = 68.0;
+const COMPANION_SIZE: f32 = 66.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ArchitectureRole {
@@ -119,7 +118,7 @@ impl SceneMarker {
 /// The current map stage. Persists across battles (the scene rebuilds from it
 /// on re-entry); replaced by `advance_stage` when moving to the next map.
 /// Public fields let the capture driver steer the hero along `flow`.
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub struct RunSceneState {
     pub map: MapKind,
     /// Procedurally generated terrain for this stage (persists across
@@ -142,7 +141,28 @@ pub struct RunSceneState {
     pub hazards: Vec<(i32, i32)>,
     /// One-shot authored route intro for this generated stage.
     pub intro_shown: bool,
+    /// The marker whose battle is under way; grass encounters have none.
+    /// Never saved: a run resumed from a checkpoint is not in a battle.
+    pub battle_marker: Option<usize>,
+    /// The stage's chest has shown itself to be a mimic and is still alive.
+    pub mimic_awake: bool,
     pub cooldown: f32,
+}
+
+impl RunSceneState {
+    /// Settle the marker the battle was fought for: a win completes it, a flight
+    /// leaves it standing so the player can try again.
+    pub fn finish_battle(&mut self, won: bool) {
+        let Some(index) = self.battle_marker.take() else {
+            return;
+        };
+        if won {
+            self.mimic_awake &= self.markers[index].kind != NodeKind::Chest;
+            self.markers[index].cleared = true;
+            let map = MapData::generated(self.map, self.tiles.clone());
+            recompute_flow(self, &map);
+        }
+    }
 }
 
 #[derive(Resource)]
@@ -1330,8 +1350,7 @@ pub fn advance_stage(
         portals,
         flow: Vec::new(),
         hazards,
-        intro_shown: false,
-        cooldown: 0.0,
+        ..default()
     };
     let map = MapData::generated(map_kind, scene.tiles.clone());
     recompute_flow(&mut scene, &map);
@@ -1346,9 +1365,8 @@ pub fn advance_stage(
 pub(crate) fn spawn_run_scene(
     mut commands: Commands,
     font: Res<GameFont>,
-    assets: Res<ExploreAssets>,
+    assets: Res<GridAssets>,
     anims: Res<AnimationAssets>,
-    dolls: Res<PaperdollAssets>,
     lights: Res<LightingAssets>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
@@ -1425,7 +1443,7 @@ pub(crate) fn spawn_run_scene(
         &anims,
         AnimationClip::HeroIdle,
         Vec3::new(p.x, p.y, 10.0),
-        Vec2::splat(HERO_OVERWORLD_SIZE),
+        Vec2::splat(HERO_SIZE),
         AppState::RunScene,
     );
     commands
@@ -1460,7 +1478,6 @@ pub(crate) fn spawn_run_scene(
         spawn_marker_visual(
             &mut commands,
             &font,
-            &dolls,
             &lights,
             &asset_server,
             &scene,
@@ -2372,7 +2389,6 @@ fn marker_icon_path(kind: NodeKind) -> &'static str {
 fn spawn_marker_visual(
     commands: &mut Commands,
     font: &GameFont,
-    _dolls: &PaperdollAssets,
     lights: &LightingAssets,
     asset_server: &AssetServer,
     scene: &RunSceneState,
@@ -2929,10 +2945,22 @@ pub fn run_scene_movement(
         let kind = scene.markers[index].kind;
         // Navigation records every first visit, including asking a guide for directions.
         // Guide interaction/visuals remain available without attracting the flow again.
-        if kind != NodeKind::Puzzle {
+        // Fights settle in `finish_battle`, puzzles on the right answer.
+        // A mimic the player fled from stays a mimic.
+        let chest_roll = if kind == NodeKind::Chest && !scene.mimic_awake {
+            rng.unit()
+        } else {
+            0.0
+        };
+        let mimic = kind == NodeKind::Chest && chest_roll < 0.20;
+        let battle = mimic || matches!(kind, NodeKind::Fight | NodeKind::Elite | NodeKind::Boss);
+        if battle {
+            scene.battle_marker = Some(index);
+            scene.mimic_awake |= mimic;
+        } else if kind != NodeKind::Puzzle {
             scene.markers[index].cleared = true;
         }
-        if !matches!(kind, NodeKind::Guide | NodeKind::Puzzle) {
+        if !battle && !matches!(kind, NodeKind::Guide | NodeKind::Puzzle) {
             for (entity, visual) in &visuals {
                 if visual.0 == index {
                     commands.entity(entity).despawn();
@@ -3002,8 +3030,7 @@ pub fn run_scene_movement(
                 }
             }
             NodeKind::Chest => {
-                let roll = rng.unit();
-                if roll < 0.20 {
+                if mimic {
                     // 宝箱妖!贪心有价。
                     run.current_fight = Some(FightRank::Elite);
                     commands.insert_resource(PendingEncounter {
@@ -3012,10 +3039,10 @@ pub fn run_scene_movement(
                     });
                     commands.insert_resource(battle_mods_for(&run, FightRank::Elite));
                     next.set(AppState::Battle);
-                } else if roll < 0.35 {
+                } else if chest_roll < 0.35 {
                     let line = super::narrative::grant_random_relic(&mut stats, &mut run, &mut rng);
                     dialogue.open_plain("宝箱", &["箱盖开处灵光扑面——", &line]);
-                } else if roll < 0.60 {
+                } else if chest_roll < 0.60 {
                     stats.potions += 1;
                     dialogue.open_plain("宝箱", &["箱中静静躺着一瓶药水。药水 +1。"]);
                 } else {
@@ -3437,7 +3464,7 @@ pub fn sync_run_party_followers(
             follower_depth_z(target.y, hero_world.y, slot),
         );
         let clip = AnimationClip::CompanionIdle(companion);
-        let mut init_sprite = anims.sprite(clip, Vec2::splat(COMPANION_OVERWORLD_SIZE));
+        let mut init_sprite = anims.sprite(clip, Vec2::splat(COMPANION_SIZE));
         init_sprite.flip_x = scene.facing_left;
         init_sprite.color = run_companion_tint(companion, rainy_night, 0.0);
         let follower = commands
@@ -4087,7 +4114,7 @@ mod tests {
             flow: Vec::new(),
             hazards: Vec::new(),
             intro_shown: false,
-            cooldown: 0.0,
+            ..default()
         }
     }
 
@@ -4565,7 +4592,7 @@ mod tests {
 
     #[test]
     fn character_and_landmark_scales_keep_human_to_architecture_proportions() {
-        let ratio = COMPANION_OVERWORLD_SIZE / HERO_OVERWORLD_SIZE;
+        let ratio = COMPANION_SIZE / HERO_SIZE;
         assert!(
             (0.90..=1.0).contains(&ratio),
             "companion/hero ratio out of range: {ratio}"
@@ -4573,8 +4600,8 @@ mod tests {
         let village = places::landmarks(MapKind::Village, 0);
         let inn = village.iter().find(|l| l.asset == "inn").unwrap();
         let market = village.iter().find(|l| l.asset == "market").unwrap();
-        assert!(inn.visual_size() >= HERO_OVERWORLD_SIZE * 4.0);
-        assert!(market.visual_size() >= HERO_OVERWORLD_SIZE * 2.5);
+        assert!(inn.visual_size() >= HERO_SIZE * 4.0);
+        assert!(market.visual_size() >= HERO_SIZE * 2.5);
     }
 
     #[test]
@@ -4622,7 +4649,7 @@ mod architecture_visibility_tests {
             flow: Vec::new(),
             hazards: Vec::new(),
             intro_shown: true,
-            cooldown: 0.0,
+            ..default()
         })
         .add_systems(Update, update_architecture_depth);
         let building = SceneArchitecture {

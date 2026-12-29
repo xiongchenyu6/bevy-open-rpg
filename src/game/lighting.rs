@@ -1,6 +1,5 @@
 use bevy::prelude::*;
 use bevy_firefly::prelude::*;
-use bevy_fog_of_war::prelude::VisionSource;
 
 use super::state::AppState;
 
@@ -62,8 +61,6 @@ pub fn spawn_light(
     let light_color = Color::srgb(tint(srgba.red), tint(srgba.green), tint(srgba.blue));
     let radius = size * 0.72;
     let intensity = 0.45 + srgba.alpha * 2.0;
-    let mut vision = VisionSource::circle(radius * 0.92);
-    vision.transition_ratio = 0.34;
 
     commands
         .spawn((
@@ -77,7 +74,6 @@ pub fn spawn_light(
                 ..default()
             },
             LightHeight((radius * 0.2).clamp(28.0, 110.0)),
-            vision,
             Sprite {
                 image: assets.orb.clone(),
                 color,

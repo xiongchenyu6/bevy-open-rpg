@@ -7,12 +7,12 @@
 use bevy::prelude::*;
 
 use super::super::core::{Intent, PlayerStats, Rng};
-use super::super::quest::Companion;
+use super::super::journey::Companion;
 use super::content::{self, Effect, Outcome};
 use super::graph::NodeKind;
 use super::narrative::{self, NarrativeKind, NarrativeRecord};
 use super::{RunCampTactic, RunChapterVow, RunState};
-use crate::game::explore::MapKind;
+use crate::game::journey::MapKind;
 
 // ---------------------------------------------------------------------------
 // Overlay state

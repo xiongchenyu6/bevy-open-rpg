@@ -5,7 +5,7 @@ use bevy::{
 
 pub mod game;
 
-pub use game::{AppState, DesktopInputPlugin, EncounterRate, GamePlugin, Intent};
+pub use game::{AppState, DesktopInputPlugin, GamePlugin, Intent};
 
 pub fn run() {
     let mut app = App::new();

@@ -46,9 +46,9 @@ capture() {
 
 cargo build --quiet --bin capture
 capture route-map-12 1
-capture chapter-card 380
+capture rogue-ch6 150
 capture rogue-story-south 1
-capture battle-final 120
+capture rogue-party-battle 120
 
 sequence="$WORK/sequence"
 mkdir -p "$sequence"
@@ -81,12 +81,11 @@ add_range() {
   done
 }
 
-# Establish the world, prove the tracked main task, then move through story and combat.
+# Establish the world, walk into a chapter, then move through story and combat.
 add_hold "$WORK/route-map-12/frame00000.png" 12
-add_hold "$WORK/chapter-card/frame00208.png" 10
-add_hold "$WORK/chapter-card/frame00260.png" 12
+add_range "$WORK/rogue-ch6" 0 144 6
 add_hold "$WORK/rogue-story-south/frame00000.png" 12
-add_range "$WORK/battle-final" 0 116 4
+add_range "$WORK/rogue-party-battle" 0 116 4
 add_hold "$WORK/route-map-12/frame00000.png" 4
 
 mkdir -p "$(dirname "$OUTPUT")"

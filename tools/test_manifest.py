@@ -9,9 +9,9 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(resource_group('assets/fonts/NotoSansCJKsc-Regular.otf'), 'core')
         self.assertEqual(resource_group('assets/ui/title_bg.png'), 'core')
         self.assertEqual(resource_group('assets/actors/hero.png'), 'common')
-        for chapter in range(1, 8):
-            self.assertEqual(resource_group(f'assets/ui/anim/chapter{chapter}_sheet.png'), 'optional' if chapter == 1 else f'chapter{chapter}')
-            self.assertEqual(resource_group(f'assets/ui/chapter{chapter}_art.png'), 'optional' if chapter == 1 else f'chapter{chapter}')
+        for chapter in range(2, 8):
+            self.assertEqual(resource_group(f'assets/ui/anim/chapter{chapter}_sheet.png'), f'chapter{chapter}')
+            self.assertEqual(resource_group(f'assets/ui/chapter{chapter}_art.png'), f'chapter{chapter}')
 
     def test_one_changed_file_retains_all_other_addresses(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -15,10 +15,10 @@ use js_sys::wasm_bindgen::JsCast;
 
 use super::super::battle::BattleLesson;
 use super::super::core::{MAP_H, MAP_W, PlayerStats, Rng};
-use super::super::explore::{MapData, MapKind, Tile};
-use super::super::quest::BossKind;
+use super::super::journey::{BossKind, MapKind};
 use super::event::RunDialogue;
 use super::graph::NodeKind;
+use super::grid::{MapData, Tile};
 use super::hex::ALL_HEXES;
 use super::narrative::{NarrativeKind, NarrativeRecord};
 use super::scene::{RunSceneState, SceneMarker};
@@ -27,9 +27,9 @@ use super::{
     ALL_RELICS, CHAPTER_COUNT, RunCampTactic, RunChapterVow, RunRouteCommission, RunState,
 };
 
-const SAVE_HEADER: &str = "LOVE_RPG_SAVE_V1";
+const SAVE_HEADER: &str = "LOVE_RPG_SAVE_V2";
 #[cfg(target_arch = "wasm32")]
-const WEB_STORAGE_KEY: &str = "love-rpg-run-v1";
+const WEB_STORAGE_KEY: &str = "love-rpg-run-v2";
 
 pub struct SavedRun {
     pub stats: PlayerStats,
@@ -294,8 +294,7 @@ pub fn serialize_run(
     lines.push(SAVE_HEADER.to_string());
     lines.push(format!("name={}", escape_field(&stats.name)));
     lines.push(format!(
-        "stats={},{},{},{},{},{},{},{},{}",
-        stats.level,
+        "stats={},{},{},{},{},{},{},{}",
         stats.hp,
         stats.max_hp,
         stats.mp,
@@ -305,7 +304,6 @@ pub fn serialize_run(
         stats.potions,
         stats.gold
     ));
-    lines.push(format!("exp={}", stats.exp));
     lines.push(format!("rng={}", rng.0));
     lines.push(format!("chapter={}", run.chapter));
     lines.push(format!("stage={}", run.stage));
@@ -419,12 +417,13 @@ pub fn serialize_run(
         && scene.tiles.iter().all(|row| row.len() == MAP_W as usize)
     {
         lines.push(format!(
-            "scene_meta={},{},{},{},{}",
+            "scene_meta={},{},{},{},{},{}",
             map_to_id(scene.map),
             scene.col,
             scene.row,
             u8::from(scene.facing_left),
-            u8::from(scene.intro_shown)
+            u8::from(scene.intro_shown),
+            u8::from(scene.mimic_awake)
         ));
         let mut tile_str = String::with_capacity((MAP_W * MAP_H) as usize);
         for row in &scene.tiles {
@@ -477,7 +476,7 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
     let mut run = RunState::new(&mut Rng(0x517C_C1B7_2722_0A95));
     run.skills.clear();
 
-    let mut scene_meta: Option<(MapKind, i32, i32, bool, bool)> = None;
+    let mut scene_meta: Option<(MapKind, i32, i32, bool, bool, bool)> = None;
     let mut scene_tiles: Option<Vec<Vec<Tile>>> = None;
     let mut scene_revealed: Vec<Vec<bool>> = Vec::new();
     let mut scene_markers: Vec<SceneMarker> = Vec::new();
@@ -492,20 +491,18 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
             "name" => stats.name = unescape_field(val),
             "stats" => {
                 let parts: Vec<&str> = val.split(',').collect();
-                if parts.len() != 9 {
+                if parts.len() != 8 {
                     return None;
                 }
-                stats.level = parts[0].parse().ok()?;
-                stats.hp = parts[1].parse().ok()?;
-                stats.max_hp = parts[2].parse().ok()?;
-                stats.mp = parts[3].parse().ok()?;
-                stats.max_mp = parts[4].parse().ok()?;
-                stats.atk = parts[5].parse().ok()?;
-                stats.def = parts[6].parse().ok()?;
-                stats.potions = parts[7].parse().ok()?;
-                stats.gold = parts[8].parse().ok()?;
+                stats.hp = parts[0].parse().ok()?;
+                stats.max_hp = parts[1].parse().ok()?;
+                stats.mp = parts[2].parse().ok()?;
+                stats.max_mp = parts[3].parse().ok()?;
+                stats.atk = parts[4].parse().ok()?;
+                stats.def = parts[5].parse().ok()?;
+                stats.potions = parts[6].parse().ok()?;
+                stats.gold = parts[7].parse().ok()?;
             }
-            "exp" => stats.exp = val.parse().unwrap_or(0),
             "rng" => {
                 let seed = val.parse::<u64>().ok()?;
                 rng = Rng(if seed == 0 { 1 } else { seed });
@@ -633,13 +630,14 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
             }
             "scene_meta" => {
                 let parts: Vec<&str> = val.split(',').collect();
-                if parts.len() == 5 {
+                if parts.len() == 6 {
                     scene_meta = Some((
                         id_to_map(parts[0].parse().ok()?)?,
                         parts[1].parse().ok()?,
                         parts[2].parse().ok()?,
                         parts[3] == "1",
                         parts[4] == "1",
+                        parts[5] == "1",
                     ));
                 }
             }
@@ -708,29 +706,30 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
         run.skills.push(SkillId::SwordGleam);
     }
 
-    let scene = if let (Some((map_kind, col, row, facing_left, intro_shown)), Some(tiles)) =
-        (scene_meta, scene_tiles)
-    {
-        let mut s = RunSceneState {
-            map: map_kind,
-            tiles: tiles.clone(),
-            revealed: scene_revealed,
-            col,
-            row,
-            facing_left,
-            markers: scene_markers,
-            portals: scene_portals,
-            flow: Vec::new(),
-            hazards: scene_hazards,
-            intro_shown,
-            cooldown: 0.0,
+    let scene =
+        if let (Some((map_kind, col, row, facing_left, intro_shown, mimic_awake)), Some(tiles)) =
+            (scene_meta, scene_tiles)
+        {
+            let mut s = RunSceneState {
+                map: map_kind,
+                tiles: tiles.clone(),
+                revealed: scene_revealed,
+                col,
+                row,
+                facing_left,
+                markers: scene_markers,
+                portals: scene_portals,
+                hazards: scene_hazards,
+                intro_shown,
+                mimic_awake,
+                ..default()
+            };
+            let map = MapData::generated(map_kind, tiles);
+            super::scene::recompute_flow(&mut s, &map);
+            Some(s)
+        } else {
+            None
         };
-        let map = MapData::generated(map_kind, tiles);
-        super::scene::recompute_flow(&mut s, &map);
-        Some(s)
-    } else {
-        None
-    };
 
     Some(SavedRun {
         stats,
@@ -755,7 +754,7 @@ fn native_save_path() -> Option<std::path::PathBuf> {
         return Some(
             std::path::PathBuf::from(xdg)
                 .join("love-rpg")
-                .join("run_save_v1.txt"),
+                .join("run_save_v2.txt"),
         );
     }
     let home = std::env::var("HOME").ok()?;
@@ -767,7 +766,7 @@ fn native_save_path() -> Option<std::path::PathBuf> {
             .join(".local")
             .join("share")
             .join("love-rpg")
-            .join("run_save_v1.txt"),
+            .join("run_save_v2.txt"),
     )
 }
 
@@ -874,6 +873,7 @@ fn checkpoint_fingerprint(stats: &PlayerStats, run: &RunState, scene: &RunSceneS
     mix(scene.col as u64);
     mix(scene.row as u64);
     mix(u64::from(scene.intro_shown));
+    mix(u64::from(scene.mimic_awake));
     let mut cleared_bits = 0u64;
     for (idx, m) in scene.markers.iter().enumerate().take(32) {
         if m.cleared {
@@ -989,7 +989,7 @@ mod tests {
             flow: Vec::new(),
             hazards: vec![(14, 7)],
             intro_shown: true,
-            cooldown: 0.0,
+            ..default()
         };
 
         let encoded = serialize_run(&stats, &rng, &run, Some(&scene));
@@ -1020,5 +1020,15 @@ mod tests {
         assert!(restored_scene.markers[0].cleared);
         assert!(!restored_scene.markers[1].cleared);
         assert_eq!(restored_scene.portals, vec![(27, 8)]);
+    }
+
+    #[test]
+    fn a_save_without_skills_loads_with_a_castable_one() {
+        let mut rng = Rng(7);
+        let mut run = RunState::new(&mut rng);
+        run.skills.clear();
+        let raw = serialize_run(&PlayerStats::default(), &rng, &run, None);
+        let restored = deserialize_run(&raw).expect("valid save");
+        assert_eq!(restored.run.skills, vec![SkillId::SwordGleam]);
     }
 }

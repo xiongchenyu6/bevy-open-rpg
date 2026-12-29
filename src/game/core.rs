@@ -71,17 +71,6 @@ impl Intent {
     }
 }
 
-/// Probability a step into grass triggers a battle. The capture build raises
-/// this to make encounters deterministic for the proof video.
-#[derive(Resource)]
-pub struct EncounterRate(pub f32);
-
-impl Default for EncounterRate {
-    fn default() -> Self {
-        Self(0.16)
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Persistent player progression (survives state transitions)
 // ---------------------------------------------------------------------------
@@ -89,7 +78,6 @@ impl Default for EncounterRate {
 #[derive(Resource)]
 pub struct PlayerStats {
     pub name: String,
-    pub level: u32,
     pub hp: i32,
     pub max_hp: i32,
     pub mp: i32,
@@ -97,7 +85,6 @@ pub struct PlayerStats {
     pub atk: i32,
     pub def: i32,
     pub potions: u32,
-    pub exp: u32,
     pub gold: u32,
 }
 
@@ -105,7 +92,6 @@ impl Default for PlayerStats {
     fn default() -> Self {
         Self {
             name: "李逍遥".into(),
-            level: 1,
             hp: 80,
             max_hp: 80,
             mp: 20,
@@ -113,37 +99,13 @@ impl Default for PlayerStats {
             atk: 16,
             def: 6,
             potions: 3,
-            exp: 0,
             gold: 80,
         }
     }
 }
 
 impl PlayerStats {
-    pub const SPELL_COST: i32 = 5;
     pub const POTION_HEAL: i32 = 40;
-
-    pub fn exp_to_next(&self) -> u32 {
-        self.level * 20
-    }
-
-    /// Apply exp and return the number of levels gained.
-    pub fn gain_exp(&mut self, amount: u32) -> u32 {
-        self.exp += amount;
-        let mut gained = 0;
-        while self.exp >= self.exp_to_next() {
-            self.exp -= self.exp_to_next();
-            self.level += 1;
-            self.max_hp += 15;
-            self.max_mp += 4;
-            self.atk += 3;
-            self.def += 1;
-            self.hp = self.max_hp;
-            self.mp = self.max_mp;
-            gained += 1;
-        }
-        gained
-    }
 
     pub fn full_restore(&mut self) {
         self.hp = self.max_hp;
