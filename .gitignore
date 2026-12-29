@@ -14,7 +14,5 @@ web-dist.zip
 /web/asset-manifest.json
 /web/release-index.json
 /web/build.json
-
 /web/sw.js
-/tools/__pycache__/
 __pycache__/

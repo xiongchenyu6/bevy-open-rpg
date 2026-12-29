@@ -211,13 +211,13 @@ fn prepare_encounter(app: &mut App, def: &EnemyDef, kind: EncounterKind, teachin
 }
 
 #[test]
-#[ignore = "continuous imperfect-player real input/reward sweep; writes PLAYER_COMBAT_OUT"]
+#[ignore = "continuous imperfect-player real input/reward sweep; writes journeys.csv"]
 fn imperfect_player_journey_sweep() {
     journey_sweep(false);
 }
 
 #[test]
-#[ignore = "continuous imperfect-player journeys with actual main-story route rewards; writes PLAYER_ROUTE_COMBAT_OUT"]
+#[ignore = "continuous imperfect-player journeys with actual main-story route rewards; writes story-journeys.csv"]
 fn imperfect_player_story_reward_sweep() {
     journey_sweep(true);
 }
@@ -323,16 +323,12 @@ fn journey_sweep(story_rewards: bool) {
             }
         }
     }
-    let (out_var, default_path) = if story_rewards {
-        (
-            "PLAYER_ROUTE_COMBAT_OUT",
-            "/tmp/love-rpg-player-route-combat.csv",
-        )
+    let name = if story_rewards {
+        "story-journeys.csv"
     } else {
-        ("PLAYER_COMBAT_OUT", "/tmp/love-rpg-player-combat.csv")
+        "journeys.csv"
     };
-    let path = std::env::var(out_var).unwrap_or_else(|_| default_path.into());
-    std::fs::write(&path, csv).expect("write imperfect player CSV");
+    let path = crate::game::core::write_table(name, &csv);
     eprintln!(
         "96 continuous imperfect-player journeys saved to {path}; {timeouts} timeouts. battle_frames measures battle only; overworld share requires capture traversal."
     );

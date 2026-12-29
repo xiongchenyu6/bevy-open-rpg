@@ -2,7 +2,10 @@
 #[path = "playtest.rs"]
 mod playtest;
 use super::*;
-use crate::game::roguelike::{CHAPTER_CLEAR_REWARDS, battle_mods_for};
+use crate::game::{
+    core::write_table,
+    roguelike::{CHAPTER_CLEAR_REWARDS, battle_mods_for},
+};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug)]
@@ -689,7 +692,7 @@ fn real_attack_break_interrupts_advertised_special_and_exposes_one_followup() {
 }
 
 #[test]
-#[ignore = "exhaustive real-system combat balance sweep; writes COMBAT_SWEEP_OUT"]
+#[ignore = "exhaustive real-system combat balance sweep; writes foes.csv"]
 fn combat_policy_sweep() {
     let bosses = [
         (&MOUNTAIN_FIEND_BOSS, BossKind::MountainFiend),
@@ -744,9 +747,7 @@ fn combat_policy_sweep() {
         }
         eprintln!("combat sweep finished {}", def.name);
     }
-    let path = std::env::var("COMBAT_SWEEP_OUT")
-        .unwrap_or_else(|_| "/tmp/love-rpg-combat-sweep.csv".into());
-    std::fs::write(&path, csv).expect("write combat sweep CSV");
+    let path = write_table("foes.csv", &csv);
     eprintln!("1536 real-system combat simulations saved to {path}; timeouts: {timeouts}");
     assert_eq!(
         timeouts, 0,
@@ -901,7 +902,7 @@ fn narrative_choices_unlock_distinct_real_builds_without_repeat_rewards() {
 }
 
 #[test]
-#[ignore = "real-system boss sweep of actual narrative rewards; writes NARRATIVE_COMBAT_OUT"]
+#[ignore = "real-system boss sweep of actual narrative rewards; writes vows.csv"]
 fn narrative_reward_combat_sweep() {
     let bosses = [
         (&MOUNTAIN_FIEND_BOSS, BossKind::MountainFiend),
@@ -959,9 +960,7 @@ fn narrative_reward_combat_sweep() {
         }
         eprintln!("narrative combat sweep finished {}", def.name);
     }
-    let path = std::env::var("NARRATIVE_COMBAT_OUT")
-        .unwrap_or_else(|_| "/tmp/love-rpg-narrative-combat.csv".into());
-    std::fs::write(&path, csv).expect("write narrative combat CSV");
+    let path = write_table("vows.csv", &csv);
     for (index, build) in [
         NarrativeBuild::Heart,
         NarrativeBuild::Resolve,
@@ -1092,7 +1091,7 @@ fn side_reward_simulation(
 }
 
 #[test]
-#[ignore = "real-system wounded boss sweep of actual fox/qin chain rewards; writes NARRATIVE_SIDE_COMBAT_OUT"]
+#[ignore = "real-system wounded boss sweep of actual fox/qin chain rewards; writes gifts.csv"]
 fn side_story_reward_combat_sweep() {
     let bosses = [
         (5, &THUNDER_QILIN_BOSS, BossKind::ThunderQilin),
@@ -1144,9 +1143,7 @@ fn side_story_reward_combat_sweep() {
         }
         eprintln!("side-story combat sweep finished {}", def.name);
     }
-    let path = std::env::var("NARRATIVE_SIDE_COMBAT_OUT")
-        .unwrap_or_else(|_| "/tmp/love-rpg-side-narrative-combat.csv".into());
-    std::fs::write(&path, csv).expect("write side-story combat CSV");
+    let path = write_table("gifts.csv", &csv);
     for (index, route) in routes.into_iter().enumerate() {
         let (count, wins, hp, rounds, timeouts) = summaries[index];
         eprintln!(
