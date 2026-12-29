@@ -180,13 +180,19 @@ mod browser {
         set("loveDialogue", dialogue.is_some_and(|d| d.active));
         set("loveInventory", inventory.is_some_and(|i| i.0));
         if let (Some(font), Some(image)) = (font, image) {
-            for id in [font.0.id().untyped(), image.0.id().untyped()] {
+            let shown = [
+                font.body.id().untyped(),
+                font.brush.id().untyped(),
+                image.0.id().untyped(),
+            ];
+            for id in shown {
                 if let Some(bevy::asset::LoadState::Failed(error)) = assets.get_load_state(id) {
                     set("loveUiError", error.to_string());
                 }
             }
-            if assets.is_loaded_with_dependencies(font.0.id())
-                && assets.is_loaded_with_dependencies(image.0.id())
+            if shown
+                .iter()
+                .all(|id| assets.is_loaded_with_dependencies(*id))
             {
                 set("loveUiReady", true);
             }
