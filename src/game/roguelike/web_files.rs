@@ -73,4 +73,21 @@ fn the_web_build_knows_what_each_chapter_shows() {
         std::fs::read_to_string(&list).is_ok_and(|known| known == files),
         "tools/chapter_files.txt is out of date: run this test once with WRITE_LISTS=1"
     );
+    for line in files.lines() {
+        let (_, path) = line.split_once(' ').expect("chapters and a path");
+        assert!(
+            root.join("assets").join(path).is_file(),
+            "{path} is missing"
+        );
+    }
+}
+
+/// What the atlas shows of a place is made from its painting by `tools/world/thumbs.py`.
+#[test]
+fn the_atlas_has_a_small_picture_of_every_stage() {
+    let places = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+    for stage in STAGES.iter().flat_map(|stages| stages.iter()) {
+        let small = format!("{}/{}.small.webp", stage.place, stage.mood.picture);
+        assert!(places.join(&small).is_file(), "{small} is missing");
+    }
 }

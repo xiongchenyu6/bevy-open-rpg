@@ -22,7 +22,7 @@ WOOD = r"plank_bridge|deck|deck_planks|(plank_bridge|pier|elite|landing|road|wal
 SOFT = r"land|hill|mire|mound|.*lawn.*|.*garden.*|bed_.*|plum_bed|bog_ground|hillside|yard_ground|west_yard|isle\d*|mainland|islet|spit|bank|trail|dry_grass|turf\d*|drift|.*shoal|verge|shoulder|summit_ground"
 PUDDLE = r"water_.*"
 THIN = r"decal|seal|damp|moss.*|stele_moss|gap|stones"  # lies on something else, which decides
-ALSO_SOFT = {"ferry": r"north|south|way", "reed_ferry": r"east|near"}
+ALSO_SOFT = {"ferry": r"north|south|way", "reed_ferry": r"east|near", "plague_village": r"road_edge|ruts|ditch|char"}
 ROCK = {"moon_cave", "moon_stair"}  # their natural floor is a cave's
 
 
