@@ -21,13 +21,13 @@ export default async function start({module_or_path: engine}) {
     for (const end = performance.now() + ms; performance.now() < end;);
     await new Promise(done => setTimeout(done));
   }
-  await Promise.all([...Object.entries(PICTURES).map(load), loadFont()]);
-  requestAnimationFrame(frame);
+  void Promise.all([...Object.entries(PICTURES).map(load), loadFont()]).then(() => requestAnimationFrame(frame), error => { window.loveUiError = error.message; });
   throw Error('Using exceptions for control flow, don\'t mind me. This isn\'t actually an error!');
 }
 
 async function load([key, path]) {
   const response = await fetch('assets/' + path);
+  if (!response.ok) throw Error(`${path}: ${response.status}`);
   pictures[key] = await createImageBitmap(await response.blob());
 }
 async function loadFont() {

@@ -83,7 +83,11 @@ async function open({weights = {}, pictures, change: always = async () => {}, fi
   /** Half of a file arrives, and the rest when the test lets it. */
   site.hold = name => {
     const gate = {};
-    gate.reached = new Promise(done => { gate.arrive = done; });
+    gate.reached = new Promise((done, fail) => {
+      gate.arrive = done;
+      setTimeout(() => fail(Error('nobody has asked for ' + name)), 60_000).unref();
+    });
+    gate.reached.catch(() => {}); // not every test waits for it
     gate.opened = new Promise(done => { gate.open = done; });
     const before = site.fault;
     site.fault = asked => asked === name ? gate : before(asked);

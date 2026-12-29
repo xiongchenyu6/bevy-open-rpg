@@ -7,3 +7,13 @@ ui/ink/mist.webp
 ui/ink/stroke.webp
 ui/ink/blot.webp
 ui/paper/seal.webp
+ui/paper/sheet.webp
+ui/ink/line.webp
+ui/ink/dab.webp
+ui/icons/settings.webp
+ui/icons/close.webp
+ui/icons/install.webp
+ui/icons/share.webp
+ui/icons/sound.webp
+ui/icons/confirm.webp
+ui/icons/map.webp
