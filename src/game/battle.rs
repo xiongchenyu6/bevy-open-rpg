@@ -2605,12 +2605,22 @@ fn float_text_alpha(progress: f32) -> f32 {
 // UI refresh
 // ---------------------------------------------------------------------------
 
-fn sync_status_vfx_state(state: Res<BattleState>, mut vfx: ResMut<StatusVfxState>) {
-    *vfx = StatusVfxState {
-        poison_stacks: state.statuses.poison.stacks,
-        burn_turns: state.statuses.burn.turns,
-        frozen: state.statuses.frozen,
-        stunned: state.statuses.stunned,
+fn sync_status_vfx_state(
+    state: Res<BattleState>,
+    feel: Res<BattleFeel>,
+    mut vfx: ResMut<StatusVfxState>,
+) {
+    // no affliction outlasts the blow that fells the foe
+    let felled = state.enemy.hp + feel.pending_damage(Target::Enemy) <= 0;
+    *vfx = if felled {
+        StatusVfxState::default()
+    } else {
+        StatusVfxState {
+            poison_stacks: state.statuses.poison.stacks,
+            burn_turns: state.statuses.burn.turns,
+            frozen: state.statuses.frozen,
+            stunned: state.statuses.stunned,
+        }
     };
 }
 

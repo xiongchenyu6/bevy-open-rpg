@@ -59,12 +59,16 @@ pub(super) struct Strides {
     pub foe: Vec3,
 }
 
+/// Seconds in which an effect fades that is told to leave.
+const LEAVING: f32 = 0.3;
+
 /// Something painted for a while on the battle's clock.
 #[derive(Component)]
 #[require(DespawnOnExit::<AppState>(AppState::Battle))]
 pub struct Effect {
     age: f32,
     life: f32,
+    leaving: bool,
     cue: Cue,
     host: Option<Host>,
     paint: Painter,
@@ -83,6 +87,7 @@ impl Effect {
         Self {
             age: 0.0,
             life,
+            leaving: false,
             cue,
             host: None,
             paint: Box::new(paint),
@@ -93,6 +98,12 @@ impl Effect {
     pub fn staying_with(mut self, host: Host) -> Self {
         self.host = Some(host);
         self
+    }
+
+    /// Fades from now on, then it is gone.
+    fn leave(&mut self) {
+        self.leaving = true;
+        self.life = self.age + LEAVING;
     }
 }
 
@@ -146,8 +157,14 @@ pub(super) fn play(
             ..effect.cue
         };
         canvas.level(0.0);
+        canvas.fade(if effect.leaving {
+            1.0 - (effect.life - effect.age) / LEAVING
+        } else {
+            0.0
+        });
         (effect.paint)(&mut canvas, effect.age, &cue);
     }
+    canvas.fade(0.0);
 }
 
 const UV: MeshVertexAttribute =
