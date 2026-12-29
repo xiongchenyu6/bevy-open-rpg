@@ -458,7 +458,7 @@ impl RewardOption {
                 h.grade(),
                 format!("{} · 妖纹", h.grade().name()),
                 format!("【{}】", h.name()),
-                h.desc().replace(" ◇", "\n◇"),
+                format!("{}\n{}", h.gives(), h.takes()),
                 "双刃命纹 · 塑造流派".to_string(),
                 theme::VIOLET,
             ),

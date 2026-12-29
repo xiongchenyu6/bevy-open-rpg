@@ -1,9 +1,7 @@
 //! Live Overworld Xuanji Minimap (`灵识罗盘`) and Interactive 7-Chapter World Atlas (`山河舆图 · 七卷行迹`).
 use super::{
-    CHAPTER_COUNT, CHAPTERS, JOURNEY_ROUTE_STAGES, RunState,
-    event::RunDialogue,
-    inventory_ui::{InventoryOpen, InventoryTab},
-    scene::RunSceneState,
+    CHAPTER_COUNT, CHAPTERS, JOURNEY_ROUTE_STAGES, RunState, book::InventoryOpen,
+    event::RunDialogue, scene::RunSceneState,
 };
 use crate::game::{
     core::{GameFont, Intent},
@@ -21,9 +19,6 @@ pub struct AtlasUi;
 
 #[derive(Component)]
 pub struct HudMinimapButton;
-
-#[derive(Component, Clone, Copy)]
-pub struct HudQuickTabButton(pub usize);
 
 #[derive(Component)]
 pub struct CloseAtlasButton;
@@ -51,27 +46,14 @@ pub fn interact(
     inventory: Res<InventoryOpen>,
     dialogue: Res<RunDialogue>,
     mut atlas: ResMut<AtlasOpen>,
-    mut tab: ResMut<InventoryTab>,
     mut intent: ResMut<Intent>,
     minimap_btns: Query<&Interaction, (With<HudMinimapButton>, Changed<Interaction>)>,
-    quick_tab_btns: Query<(&HudQuickTabButton, &Interaction), Changed<Interaction>>,
     close_btns: Query<&Interaction, (With<CloseAtlasButton>, Changed<Interaction>)>,
     existing_ui: Query<Entity, With<AtlasUi>>,
 ) {
     let (Some(run), Some(scene)) = (run, scene) else {
         return;
     };
-
-    // Quick-Dock Tab Buttons (`[命盘]`, `[仙术]`, `[行囊]`) open Inventory directly to that tab!
-    if !inventory.0 && !dialogue.active && !atlas.0 {
-        for (qbtn, interaction) in &quick_tab_btns {
-            if *interaction == Interaction::Pressed {
-                tab.0 = qbtn.0.min(3);
-                intent.cancel = true;
-                return;
-            }
-        }
-    }
 
     if atlas.0 {
         if existing_ui.is_empty() {

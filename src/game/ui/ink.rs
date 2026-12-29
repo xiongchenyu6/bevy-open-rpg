@@ -30,10 +30,12 @@ pub enum Brush {
     Enso,
     /// Thrown drops.
     Splash,
+    /// Nothing at the top, everything at the bottom: paper over a text that goes on below it.
+    Fade,
 }
 
 impl Brush {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Stroke,
         Self::Dab,
         Self::Line,
@@ -41,6 +43,7 @@ impl Brush {
         Self::Blot,
         Self::Enso,
         Self::Splash,
+        Self::Fade,
     ];
 
     /// Mask, its width in heights, and how the shader lays it.
@@ -53,6 +56,7 @@ impl Brush {
             Self::Blot => ("ui/ink/blot.webp", 1.0, 0.0),
             Self::Enso => ("ui/ink/enso.webp", 1.0, 0.0),
             Self::Splash => ("ui/ink/splash.webp", 1.0, 0.0),
+            Self::Fade => ("ui/ink/fade.webp", 1.0, 0.0),
         }
     }
 }
@@ -64,6 +68,7 @@ pub struct Pigment {
     lost: LinearRgba,
     form: Vec4,
     way: Vec4,
+    part: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -142,6 +147,7 @@ impl Kit<'_> {
                 lost: LinearRgba::NONE,
                 form: Vec4::new(1.0, 1.0, 1.0, own),
                 way: Vec4::new(way, 0.0, 0.0, 0.0),
+                part: Vec4::new(0.0, 0.0, 1.0, 1.0),
             },
             mask: Some(self.assets.load(mask)),
             picture,
@@ -155,6 +161,20 @@ impl Kit<'_> {
     /// A picture on a brushed ground.
     pub fn picture(&mut self, brush: Brush, picture: Handle<Image>) -> MaterialNode<Paint> {
         self.lay(brush, Color::WHITE, Some(picture))
+    }
+
+    /// A part of a picture on a brushed ground: its corner and its size in fractions of the whole.
+    pub fn part(
+        &mut self,
+        brush: Brush,
+        picture: Handle<Image>,
+        (corner, size): (Vec2, Vec2),
+    ) -> MaterialNode<Paint> {
+        let node = self.picture(brush, picture);
+        if let Some(mut paint) = self.paints.get_mut(&node.0) {
+            paint.pigment.part = Vec4::new(corner.x, corner.y, size.x, size.y);
+        }
+        node
     }
 
     /// A stroke that empties from right to left.
@@ -219,6 +239,7 @@ impl Kit<'_> {
 fn draw(
     time: Res<Time>,
     mut commands: Commands,
+    images: Res<Assets<Image>>,
     mut paints: ResMut<Assets<Paint>>,
     mut pieces: Query<(Entity, &mut Drawn, &MaterialNode<Paint>)>,
 ) {
@@ -229,6 +250,11 @@ fn draw(
         if drawn.wait > 0.0 {
             drawn.wait -= time.delta_secs();
             paint.pigment.form.x = drawn.from;
+            continue;
+        }
+        // on a slow connection the brush waits for what it is to paint
+        let picture = paint.picture.as_ref();
+        if picture.is_some_and(|picture| !images.contains(picture)) {
             continue;
         }
         let step = time.delta_secs() / drawn.secs.max(0.001);
@@ -319,7 +345,21 @@ struct Stock(#[allow(dead_code)] Vec<Handle<Image>>);
 
 fn stock_up(mut commands: Commands, assets: Res<AssetServer>) {
     let brushes = Brush::ALL.map(|brush| brush.form().0);
-    let paper = ["ui/paper/scroll.webp"];
+    let paper = [
+        "ui/paper/scroll.webp",
+        "ui/paper/book.webp",
+        "ui/paper/cover.webp",
+        "ui/paper/slip.webp",
+        "ui/paper/sheet.webp",
+        "ui/paper/ribbon.webp",
+        "ui/paper/seal.webp",
+        "ui/paper/seal_round.webp",
+        "ui/ink/dot.webp",
+        "ui/ink/bamboo.webp",
+        "ui/ink/road.webp",
+        "ui/ink/swords.webp",
+        "ui/ink/boat.webp",
+    ];
     commands.insert_resource(Stock(
         brushes
             .into_iter()

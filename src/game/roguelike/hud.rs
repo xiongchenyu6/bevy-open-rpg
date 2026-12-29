@@ -17,11 +17,11 @@ use super::super::{
 use super::{
     RunState,
     atlas_ui::{AtlasOpen, HudMinimapButton},
+    book::{HudBagButton, InventoryOpen},
     cast::Unseen,
     dialogue_ui,
     event::RunDialogue,
     graph::NodeKind,
-    inventory_ui::{HudBagButton, InventoryOpen},
     puzzle,
     scene::{Footing, Notice, RunSceneState, Target},
     stages::event_actor,

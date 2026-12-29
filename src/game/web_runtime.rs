@@ -161,7 +161,7 @@ mod browser {
         assets: Res<AssetServer>,
         gate: Res<DemandGate>,
         dialogue: Option<Res<super::super::roguelike::event::RunDialogue>>,
-        inventory: Option<Res<super::super::roguelike::inventory_ui::InventoryOpen>>,
+        inventory: Option<Res<super::super::roguelike::book::InventoryOpen>>,
         mut intent: Option<ResMut<super::super::Intent>>,
         mut clock: ResMut<Time<Virtual>>,
         mut previous: Local<Option<super::super::AppState>>,

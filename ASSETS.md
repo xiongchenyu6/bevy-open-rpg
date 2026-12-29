@@ -16,12 +16,16 @@ with `format!`: `props/landmark-{}.png`, `ui/icons/{}.png`, `ui/chapter{}_art.pn
 | `shaders/` | terrain, brush strokes of battle effects, battle impact pass | |
 | `tiles/` | 4 `ground-*` textures, `water_surface`, 10 `ai_*_wall` | 512²; `grid::TerrainMaterial` samples a centred 427 px crop in world space |
 | `ui/` | backdrops, chapter 2-7 stills and sheets, 17 cards, 41 icons, 16 nine-slice skins | sheets are 8×4 frames of 640×352 at 16 fps |
+| `ui/ink/` | brush masks; the drawings of the book (`bamboo`, `road`, `swords`, `boat`) | white, the ink is in the alpha and gets its colour in the game; a drawing is 1536×768, one half for each page, its upper right empty for an inscription |
+| `ui/paper/` | scrolls, sheet, seals; the book with its cover, title slip and silk bookmark | the paper areas of `book.webp` are constants in `book/layout.rs` |
 
 PNGs must be 8 bits per channel: WebGPU has no 16-bit normalized format, and `scripts/build_web.sh`
 rejects them.
 
 ## Tools
 
+- `python3 tools/ui/book.py` (numpy, pillow) draws the bookmark, the cover and its title slip, dots and the fade;
+  `python3 tools/ui/drawings.py` the four ink drawings of the book.
 - `uv run --with pillow python tools/generate_ui_art.py` draws the command icons and the code-owned
   effects.
 - `python3 tools/effects/paint.py` (numpy, pillow) paints `brush.webp` and `marks.webp`.

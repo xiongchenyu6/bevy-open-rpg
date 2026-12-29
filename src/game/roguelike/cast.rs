@@ -18,7 +18,6 @@ use super::{
     RunState,
     event::RunDialogue,
     graph::NodeKind,
-    inventory_ui::InventoryOpen,
     puzzle,
     scene::{Footing, Happening, RunSceneState, turn},
     stages::{event_actor, guide_actor, stage_at},
@@ -549,7 +548,6 @@ pub(super) fn frame_scene(
     footing: Footing,
     scene: Option<Res<RunSceneState>>,
     dialogue: Res<RunDialogue>,
-    inventory: Res<InventoryOpen>,
     state: Res<State<AppState>>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
@@ -572,10 +570,6 @@ pub(super) fn frame_scene(
             // the text covers the lower part of the screen
             target -= place.frame.up * 1.5;
             camera.zoom = 1.22;
-        } else if inventory.0 {
-            // the bag shows the party itself, left of its pages
-            target += place.frame.right * 1.75 - place.frame.up * 0.75;
-            camera.zoom = 2.1;
         } else {
             let ahead = scene.velocity * 0.28;
             target += place.stand(at + ahead) - place.stand(at);

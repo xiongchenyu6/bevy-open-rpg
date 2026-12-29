@@ -10,6 +10,8 @@ struct Paint {
     form: vec4<f32>,
     // how it is laid: 0 stretched, 1 a stroke that keeps its ends, 2 a flood without a mask
     way: vec4<f32>,
+    // the part of the picture that is shown: corner and size
+    part: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> paint: Paint;
@@ -53,7 +55,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         }
     }
     let covered = textureSample(mask, mask_sampler, at).a;
-    let shown = textureSample(picture, picture_sampler, in.uv);
+    let shown = textureSample(picture, picture_sampler, paint.part.xy + in.uv * paint.part.zw);
 
     var ink = covered;
     let drawn = paint.form.x;

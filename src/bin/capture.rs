@@ -8,12 +8,14 @@
 //!   capture <out_dir> <frame_count> [preset]
 //! The preset defaults to `rogue`. `PRESETS` describes them all; an unknown name
 //! panics with that list.
-//! Environment: CAPTURE_SIZE=960x540, CAPTURE_UI_AUDIT=1 checks visible button bounds,
+//! Environment: CAPTURE_SIZE=960x540, CAPTURE_UI_AUDIT=1 checks the bounds of visible buttons,
 //! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip,
+//! CAPTURE_TOOLTIP=<words> on the first whose tooltip has them,
 //! CAPTURE_TOUCH="118:640,420 150-190:900,300" taps and holds the ground at these frames.
 
 use bevy::{
     camera::RenderTarget,
+    ecs::entity::EntityHashMap,
     input::touch::{TouchInput, TouchPhase},
     prelude::*,
     render::{
@@ -34,6 +36,7 @@ use love_rpg::{
         journey::BossKind,
         roguelike::{
             RunState,
+            book::{Page, Reading},
             graph::NodeKind,
             scene::{RunSceneState, SceneMarker},
         },
@@ -67,10 +70,43 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-ch7", "a run that starts in chapter 7"),
     ("rogue-place-tour", "walk the revealed first location"),
     ("rogue-atlas", "the world atlas over a chapter-three map"),
-    ("rogue-inventory", "the Esc inventory of a young run"),
+    (
+        "rogue-inventory",
+        "the bag of a young run, opened with Esc, page by page",
+    ),
     (
         "rogue-polish-inventory",
-        "all 22 relics, 14 hexes and 20 skills, scrolled",
+        "the bag with everything there is and large numbers: marks scrolled, treasures, arts",
+    ),
+    ("rogue-book-hero", "the bag late in a run: the hero"),
+    (
+        "rogue-book-treasures",
+        "the bag late in a run: twelve treasures",
+    ),
+    ("rogue-book-arts", "the bag late in a run: eight arts"),
+    (
+        "rogue-book-journal",
+        "the bag late in a run: twenty decisions",
+    ),
+    (
+        "rogue-book-first-hero",
+        "the bag in the first minutes: the hero",
+    ),
+    (
+        "rogue-book-first-treasures",
+        "the bag in the first minutes: no treasure yet",
+    ),
+    (
+        "rogue-book-first-arts",
+        "the bag in the first minutes: no art yet",
+    ),
+    (
+        "rogue-book-first-journal",
+        "the bag in the first minutes: nothing decided yet",
+    ),
+    (
+        "rogue-book",
+        "the bag opens at 20, turns its pages at 50, 75, 100 and 125, closes at 150",
     ),
     (
         "rogue-boss",
@@ -170,8 +206,18 @@ struct CaptureTacticsProof(bool);
 #[derive(Resource, Default)]
 struct CaptureRogue(bool);
 
+/// What is done with the bag, and at which frame.
 #[derive(Resource, Default)]
-struct CaptureInventory(bool);
+struct CaptureBook(Vec<(u32, BookStep)>);
+
+#[derive(Clone, Copy)]
+enum BookStep {
+    /// Opens it or puts it away.
+    Bag,
+    Turn(Page),
+    /// Lines of the mouse wheel.
+    Wheel(f32),
+}
 
 /// Fingers on the glass, from CAPTURE_TOUCH. The script does not walk then.
 #[derive(Resource, Default)]
@@ -308,7 +354,7 @@ fn main() {
     app.init_resource::<CaptureStatusProof>();
     app.init_resource::<CaptureFoeProof>();
     app.init_resource::<CaptureRogue>();
-    app.init_resource::<CaptureInventory>();
+    app.init_resource::<CaptureBook>();
     app.insert_resource(CaptureTouch::from_env());
     app.init_resource::<CaptureAtlas>();
     app.init_resource::<CaptureRouteMap>();
@@ -410,7 +456,23 @@ fn main() {
         }
         "rogue-inventory" | "rogue-polish-inventory" => {
             use love_rpg::game::roguelike::{ALL_RELICS, Relic, hex, skill};
-            app.world_mut().resource_mut::<CaptureInventory>().0 = true;
+            let full = preset == "rogue-polish-inventory";
+            app.world_mut().resource_mut::<CaptureBook>().0 = if full {
+                vec![
+                    (46, BookStep::Bag),
+                    (60, BookStep::Wheel(-40.0)),
+                    (80, BookStep::Wheel(-40.0)),
+                    (86, BookStep::Turn(Page::Treasures)),
+                    (94, BookStep::Turn(Page::Arts)),
+                ]
+            } else {
+                vec![
+                    (46, BookStep::Bag),
+                    (58, BookStep::Turn(Page::Treasures)),
+                    (68, BookStep::Turn(Page::Arts)),
+                    (78, BookStep::Turn(Page::Journal)),
+                ]
+            };
             let run = &mut open_stage(
                 &mut app,
                 0xC0FFEE_5EED,
@@ -420,13 +482,54 @@ fn main() {
             );
             run.relics = vec![Relic::SwordTassel, Relic::SandalCharm, Relic::PixiuPouch];
             run.hexes = vec![hex::HexMark::DemonPact, hex::HexMark::MistWalk];
-            if preset == "rogue-polish-inventory" {
+            run.daoxin = 2;
+            run.qingyuan = 3;
+            if full {
                 run.relics = ALL_RELICS.to_vec();
                 run.hexes = hex::ALL_HEXES.to_vec();
                 run.skills = skill::ALL_SKILLS.to_vec();
+                (run.daoxin, run.qingyuan) = (38, 41);
+                let mut stats = app
+                    .world_mut()
+                    .resource_mut::<love_rpg::game::PlayerStats>();
+                (stats.hp, stats.max_hp) = (1352, 1486);
+                (stats.mp, stats.max_mp) = (118, 218);
+                (stats.atk, stats.def) = (127, 148);
+                (stats.potions, stats.gold) = (23, 12840);
             }
-            run.daoxin = 2;
-            run.qingyuan = 3;
+        }
+        "rogue-book"
+        | "rogue-book-hero"
+        | "rogue-book-treasures"
+        | "rogue-book-arts"
+        | "rogue-book-journal"
+        | "rogue-book-first-hero"
+        | "rogue-book-first-treasures"
+        | "rogue-book-first-arts"
+        | "rogue-book-first-journal" => {
+            let page = match preset.rsplit('-').next() {
+                Some("treasures") => Page::Treasures,
+                Some("arts") => Page::Arts,
+                Some("journal") => Page::Journal,
+                _ => Page::Hero,
+            };
+            app.world_mut().resource_mut::<Reading>().page = page;
+            let mut steps = vec![(20, BookStep::Bag)];
+            if preset == "rogue-book" {
+                steps.extend([
+                    (50, BookStep::Turn(Page::Treasures)),
+                    (75, BookStep::Turn(Page::Arts)),
+                    (100, BookStep::Turn(Page::Journal)),
+                    (125, BookStep::Turn(Page::Hero)),
+                    (150, BookStep::Bag),
+                ]);
+            }
+            app.world_mut().resource_mut::<CaptureBook>().0 = steps;
+            if preset.contains("first") {
+                open_stage(&mut app, 0xB00C, 0, 0, &[]).play_seconds = 140.0;
+            } else {
+                live_long(&mut app);
+            }
         }
         "rogue-boss" => {
             use love_rpg::game::roguelike::{RunChapterVow, skill::SkillId};
@@ -820,6 +923,7 @@ fn main() {
     );
     let mut tactics_previous = String::new();
     let mut ui_checks = 0;
+    let mut button_places = EntityHashMap::default();
     let audit_ui = std::env::var_os("CAPTURE_UI_AUDIT").is_some();
     for f in 0..frames {
         set_intent(&mut app, f);
@@ -833,17 +937,8 @@ fn main() {
             intent.down = f <= 1 || (20..=25).contains(&f) || (43..=56).contains(&f);
             intent.confirm = f == 2 || f == 75;
         }
-        if matches!(preset, "rogue-polish-inventory" | "rogue-polish-ending")
-            && (f == 60 || f == 80)
-        {
-            app.world_mut()
-                .write_message(bevy::input::mouse::MouseWheel {
-                    unit: bevy::input::mouse::MouseScrollUnit::Line,
-                    x: 0.0,
-                    y: -40.0,
-                    window: Entity::PLACEHOLDER,
-                    phase: bevy::input::touch::TouchPhase::Moved,
-                });
+        if preset == "rogue-polish-ending" && (f == 60 || f == 80) {
+            turn_wheel(&mut app, -40.0);
         }
         let mut proof = app.world_mut().resource_mut::<CaptureStatusProof>();
         let path = if proof.only_casts.is_empty() {
@@ -889,26 +984,32 @@ fn main() {
         }
         if audit_ui && f > 4 {
             let mut buttons = app.world_mut().query_filtered::<(
+                Entity,
                 &ComputedNode,
                 &UiGlobalTransform,
                 &InheritedVisibility,
             ), With<Button>>();
-            for (node, transform, visible) in buttons.iter(app.world()) {
-                let size = node.size();
+            let mut places = EntityHashMap::default();
+            for (button, node, transform, visible) in buttons.iter(app.world()) {
+                let (scale, _, centre) = transform.to_scale_angle_translation();
+                let size = node.size() * scale.abs();
                 if !visible.get() || size.min_element() <= 0.0 {
                     continue;
                 }
-                let min = transform.translation - size * 0.5;
-                let max = transform.translation + size * 0.5;
+                let place = Rect::from_center_size(centre, size);
+                places.insert(button, place);
+                // one that still moves may come from beyond the screen
+                if button_places.get(&button) != Some(&place) {
+                    continue;
+                }
+                let screen = Rect::from_corners(Vec2::ZERO, capture_size.as_vec2()).inflate(1.0);
                 assert!(
-                    min.x >= -1.0
-                        && min.y >= -1.0
-                        && max.x <= capture_size.x as f32 + 1.0
-                        && max.y <= capture_size.y as f32 + 1.0,
-                    "visible button outside viewport at frame {f}: {min:?}..{max:?}"
+                    screen.contains(place.min) && screen.contains(place.max),
+                    "visible button outside viewport at frame {f}: {place:?}"
                 );
                 ui_checks += 1;
             }
+            button_places = places;
         }
     }
     if app.world().resource::<CaptureTacticsProof>().0 {
@@ -1578,6 +1679,10 @@ fn set_intent(app: &mut App, f: u32) {
         if journal && f == 270 {
             intent.cancel = true;
         }
+        if journal && f == 290 {
+            // the journal is the last page, one before the first
+            intent.left = true;
+        }
         return;
     }
 
@@ -1871,16 +1976,19 @@ fn set_intent(app: &mut App, f: u32) {
                 }
                 return;
             }
-            if app.world().resource::<CaptureInventory>().0 {
-                // Walk a little, then open the Esc inventory and hold it.
+            if !app.world().resource::<CaptureBook>().0.is_empty() {
+                let steps = &app.world().resource::<CaptureBook>().0;
+                let step = steps.iter().find(|(at, _)| *at == f).map(|(_, step)| *step);
                 let mut intent = app.world_mut().resource_mut::<Intent>();
                 intent.clear();
-                if f < 40 {
-                    intent.move_dir = Some(R);
-                } else if f == 46 {
-                    intent.cancel = true;
-                } else if matches!(f, 58 | 68 | 78) {
-                    intent.right = true;
+                intent.move_dir = (f < 16).then_some(R);
+                match step {
+                    Some(BookStep::Bag) => intent.cancel = true,
+                    Some(BookStep::Turn(page)) => {
+                        app.world_mut().resource_mut::<Reading>().page = page;
+                    }
+                    Some(BookStep::Wheel(lines)) => turn_wheel(app, lines),
+                    None => {}
                 }
                 return;
             }
@@ -1955,10 +2063,145 @@ fn settle_first_meeting(run: &mut love_rpg::game::roguelike::RunState) {
     );
 }
 
-/// CAPTURE_TOOLTIP=1: there is no pointer offscreen, so rest one on the first
-/// element that has a tooltip to prove the panel appears.
-fn hover_first_tooltip(mut targets: Query<&mut Interaction, With<love_rpg::game::ui::Tooltip>>) {
-    if let Some(mut interaction) = targets.iter_mut().next() {
+/// CAPTURE_TOOLTIP: there is no pointer offscreen, so rest one on an element that is to be seen
+/// and has a tooltip, to prove the panel appears.
+fn hover_first_tooltip(
+    mut targets: Query<(
+        &love_rpg::game::ui::Tooltip,
+        &InheritedVisibility,
+        &mut Interaction,
+    )>,
+) {
+    let words = std::env::var("CAPTURE_TOOLTIP").unwrap_or_default();
+    let found = targets.iter_mut().find(|(tooltip, visible, _)| {
+        visible.get() && (words == "1" || tooltip.0.contains(words.as_str()))
+    });
+    if let Some((.., mut interaction)) = found {
         *interaction = Interaction::Hovered;
     }
+}
+
+fn turn_wheel(app: &mut App, lines: f32) {
+    app.world_mut()
+        .write_message(bevy::input::mouse::MouseWheel {
+            unit: bevy::input::mouse::MouseScrollUnit::Line,
+            x: 0.0,
+            y: lines,
+            window: Entity::PLACEHOLDER,
+            phase: bevy::input::touch::TouchPhase::Moved,
+        });
+}
+
+/// A run in its sixth chapter: twelve treasures, eight arts, four marks, everybody along, and
+/// twenty decisions.
+fn live_long(app: &mut App) {
+    use love_rpg::game::roguelike::{Relic, RunCampTactic, hex::HexMark, skill::SkillId};
+    let run = &mut open_stage(app, 0xB00C, 5, 1, &[]);
+    run.relics = vec![
+        Relic::SwordTassel,
+        Relic::JadeVial,
+        Relic::TortoiseArmor,
+        Relic::SpiritPendant,
+        Relic::ThunderDrum,
+        Relic::PeachHairpin,
+        Relic::StarSand,
+        Relic::KunlunMirror,
+        Relic::HeavenScroll,
+        Relic::DrunkenBrew,
+        Relic::SoulLantern,
+        Relic::ChixiaoCore,
+    ];
+    run.skills = vec![
+        SkillId::SwordGleam,
+        SkillId::FrostLance,
+        SkillId::StormChain,
+        SkillId::TidalDragon,
+        SkillId::MoonHalo,
+        SkillId::KarmaLotus,
+        SkillId::Starfall,
+        SkillId::SwordArray,
+    ];
+    run.hexes = vec![
+        HexMark::DemonPact,
+        HexMark::MistWalk,
+        HexMark::MoonBite,
+        HexMark::Vinegrip,
+    ];
+    run.set_camp_tactic(RunCampTactic::LingerWard);
+    run.narrative_log = decisions();
+    run.chapter_seals = (0..5).collect();
+    (run.daoxin, run.qingyuan) = (5, 6);
+    run.fights_won = 63;
+    run.route_puzzles_solved = 17;
+    run.route_contacts_helped = 21;
+    run.play_seconds = 3.0 * 3600.0 + 12.0 * 60.0;
+    let mut stats = app
+        .world_mut()
+        .resource_mut::<love_rpg::game::PlayerStats>();
+    (stats.hp, stats.max_hp) = (163, 212);
+    (stats.mp, stats.max_mp) = (41, 66);
+    (stats.atk, stats.def) = (47, 21);
+    (stats.potions, stats.gold) = (4, 386);
+}
+
+/// Twenty decisions as a run writes them down.
+fn decisions() -> Vec<love_rpg::game::roguelike::narrative::NarrativeRecord> {
+    use NarrativeKind::{Event, Story};
+    use love_rpg::game::roguelike::{
+        Relic, content,
+        narrative::{Gain, NarrativeKind, NarrativeRecord, promise},
+    };
+    [
+        (0, Story(0, 0), 1),
+        (0, Event(0), 0),
+        (0, Event(6), 0),
+        (1, Story(1, 0), 0),
+        (1, Event(8), 0),
+        (1, Story(1, 1), 0),
+        (1, Event(5), 1),
+        (2, Event(10), 0),
+        (2, Event(22), 0),
+        (2, Story(2, 0), 0),
+        (2, Event(4), 1),
+        (3, Story(3, 0), 1),
+        (3, Event(23), 0),
+        (3, Event(13), 0),
+        (4, Event(27), 0),
+        (4, Story(4, 0), 0),
+        (4, Story(4, 1), 1),
+        (4, Event(20), 0),
+        (5, Event(25), 0),
+        (5, Story(5, 0), 0),
+    ]
+    .into_iter()
+    .map(|(chapter, kind, pick)| {
+        let (title, choice, outcome) = match kind {
+            Event(index) => {
+                let event = &content::EVENTS[index];
+                let option = &event.options[pick.min(event.options.len() - 1)];
+                (event.title, option.label, option.success)
+            }
+            Story(chapter, roll) => {
+                let scene = content::pick_story(chapter, roll);
+                let option = &scene.options[pick.min(scene.options.len() - 1)];
+                (scene.title, option.label, option.outcome)
+            }
+        };
+        let mut gains = promise(outcome.effect);
+        for gain in &mut gains {
+            if *gain == Gain::AnyRelic {
+                *gain = Gain::Relic(Relic::SoulLantern);
+            }
+        }
+        gains.extend((outcome.daoxin != 0).then_some(Gain::Resolve(outcome.daoxin)));
+        gains.extend((outcome.qingyuan != 0).then_some(Gain::Bond(outcome.qingyuan)));
+        NarrativeRecord {
+            kind,
+            chapter,
+            title: title.into(),
+            choice: choice.into(),
+            gains,
+        }
+    })
+    .collect()
 }

@@ -393,34 +393,37 @@ impl SkillDef {
         self.name
     }
 
+    /// What it does in a fight.
     pub fn desc(&self) -> String {
-        let base = match self.kind {
-            SkillKind::Slash => format!("单体 {} 点元素伤害", self.power),
-            SkillKind::Burst => format!("高爆 {} 点元素伤害", self.power),
-            SkillKind::Corrode => format!("{} 点伤害并留下持续侵蚀", self.power),
-            SkillKind::Bind => format!("{} 点伤害并削去敌防 3 点", self.power),
-            SkillKind::Drain => format!("{} 点伤害并吸取等量五成气血", self.power),
-            SkillKind::Flurry => format!("连击 2~3 段，每段 {} 点", self.power),
-            SkillKind::Ward => format!("结 {} 点护罩，先于气血抵伤", self.power),
-            SkillKind::Mend => format!("回复 {} 点气血", self.power),
-            SkillKind::Stun => format!("{} 点伤害并尝试控制敌人", self.power),
-            SkillKind::Execute => format!("{} 点伤害，敌血三成以下翻倍", self.power),
+        let power = self.power;
+        let deed = match self.kind {
+            SkillKind::Slash => format!("斩出 {power} 点伤害"),
+            SkillKind::Burst => format!("轰出 {power} 点重伤"),
+            SkillKind::Corrode | SkillKind::Stun => format!("造成 {power} 点伤害"),
+            SkillKind::Bind => format!("造成 {power} 点伤害，再削去 3 点防御"),
+            SkillKind::Drain => format!("造成 {power} 点伤害，吸回一半化作气血"),
+            SkillKind::Flurry => format!("连斩两三下，每下 {power} 点伤害"),
+            SkillKind::Ward => format!("结起护罩，替你挡下 {power} 点伤害"),
+            SkillKind::Mend => format!("回复 {power} 点气血"),
+            SkillKind::Execute => format!("造成 {power} 点伤害，敌人气血不足三成时翻倍"),
         };
-        match self.status {
+        let percent = |chance: f32| (chance * 100.0).round() as i32;
+        let after = match self.status {
             Some(SkillStatus::Burn { damage, turns }) => {
-                format!("{base};灼烧 {damage}×{turns}回合")
+                format!("，再灼烧 {turns} 回合，每回合 {damage} 点")
             }
             Some(SkillStatus::Poison { damage, turns }) => {
-                format!("{base};中毒 {damage}×{turns}回合，最多3层")
+                format!("，并下毒 {turns} 回合，每回合 {damage} 点，可叠三层")
             }
             Some(SkillStatus::Freeze { chance }) => {
-                format!("{base};{}%冰冻", (chance * 100.0).round() as i32)
+                format!("，有 {}% 的机会冻住敌人", percent(chance))
             }
             Some(SkillStatus::Stun { chance }) => {
-                format!("{base};{}%震慑", (chance * 100.0).round() as i32)
+                format!("，有 {}% 的机会镇住敌人", percent(chance))
             }
-            None => base,
-        }
+            None => String::new(),
+        };
+        deed + &after
     }
 }
 

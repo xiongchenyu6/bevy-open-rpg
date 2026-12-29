@@ -2,13 +2,18 @@
 
 use std::borrow::Cow;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, text::LineHeight};
 
 use super::{
     CORAL, GOLD, INK, JADE, ON_PAPER, ON_PAPER_DIM, PAPER, TEXT, Tooltip, VERMILION,
     ink::{Brush, Drawn, Kit, Tone},
 };
-use crate::game::roguelike::{Relic, narrative::Gain, skill::SkillId};
+use crate::game::roguelike::{
+    Grade, Relic,
+    hex::HexMark,
+    narrative::Gain,
+    skill::{Element, SkillId},
+};
 
 /// What a piece lies on, which decides its colours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +129,94 @@ pub fn skill_picture(skill: SkillId) -> String {
     format!("ui/skills/{}.webp", file(skill))
 }
 
+pub fn hex_picture(mark: HexMark) -> String {
+    format!("ui/hex/{}.webp", file(mark))
+}
+
+/// Icon and word of an element.
+pub fn nature(element: Element) -> (&'static str, &'static str) {
+    match element {
+        Element::Sword => ("elem_sword", "剑"),
+        Element::Fire => ("elem_fire", "火"),
+        Element::Ice => ("elem_ice", "冰"),
+        Element::Thunder => ("elem_thunder", "雷"),
+        Element::Wind => ("elem_wind", "风"),
+        Element::Earth => ("elem_earth", "土"),
+        Element::Water => ("elem_water", "水"),
+        Element::Wood => ("elem_wood", "木"),
+        Element::Light => ("elem_light", "光"),
+        Element::Dark => ("elem_dark", "暗"),
+    }
+}
+
+/// A vermilion seal. Its letters stand in columns of two that are read from the right.
+pub fn stamp(
+    parent: &mut ChildSpawnerCommands,
+    kit: &Kit,
+    letters: &str,
+    side: f32,
+    marks: impl Bundle,
+) -> Entity {
+    let letters: Vec<char> = letters.chars().collect();
+    // two letters stand one below the other on a slim seal
+    let (size, wide) = match letters.len() {
+        1 => (0.64, 1.0),
+        2 => (0.40, 0.66),
+        _ => (0.42, 1.0),
+    };
+    let (size, wide) = (side * size, side * wide);
+    parent
+        .spawn((
+            ImageNode {
+                image_mode: NodeImageMode::Stretch,
+                visual_box: VisualBox::BorderBox,
+                ..ImageNode::new(kit.assets.load("ui/paper/seal.webp"))
+            },
+            Node {
+                width: Val::Px(wide),
+                height: Val::Px(side),
+                flex_direction: FlexDirection::RowReverse,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            marks,
+        ))
+        .with_children(|seal| {
+            for column in letters.chunks(2) {
+                let column: Vec<String> = column.iter().map(char::to_string).collect();
+                seal.spawn((
+                    kit.title(column.join("\n"), size, PAPER),
+                    LineHeight::RelativeToFont(1.0),
+                ));
+            }
+        })
+        .id()
+}
+
+/// How rare a thing is, as a small seal with one letter.
+pub fn grade_seal(
+    parent: &mut ChildSpawnerCommands,
+    kit: &Kit,
+    grade: Grade,
+    side: f32,
+    node: Node,
+) {
+    let about = match grade {
+        Grade::Common => "凡品：随处可得，却也实用",
+        Grade::Fine => "良品：走江湖的人多半认得",
+        Grade::Superior => "上品：足以让人另眼相看",
+        Grade::Epic => "极品：一生难得遇见几回",
+        Grade::Celestial => "仙品：本不该落在人间",
+    };
+    parent
+        .spawn((node, Interaction::default(), Tooltip(about.into())))
+        .with_children(|place| {
+            stamp(place, kit, &grade.name()[..3], side, ());
+        });
+}
+
 /// A stroke of ink to press, with its words in it. `chosen` makes it vermilion.
 pub fn stroke(
     parent: &mut ChildSpawnerCommands,
@@ -147,6 +240,99 @@ pub fn stroke_colour(chosen: bool) -> Color {
     } else {
         INK.with_alpha(0.90)
     }
+}
+
+/// Width of a line to read.
+pub fn width(text: &str, size: f32) -> f32 {
+    let ems = text.chars().map(|c| if c.is_ascii() { 0.55 } else { 1.0 });
+    ems.sum::<f32>() * size
+}
+
+/// Places in a text where a row can end, and how bad that is: after a sentence, at a pause within it, at a
+/// joint of a phrase, or before a number. Closing marks stay with what they close.
+fn pauses(text: &str) -> Vec<(usize, f32)> {
+    let mut pauses = Vec::new();
+    let mut before: Option<f32> = None;
+    let mut letters = text.char_indices().peekable();
+    while let Some((at, c)) = letters.next() {
+        let closing = "」』”）》—".contains(c);
+        if let (Some(bad), false) = (before, closing) {
+            pauses.push((at, bad));
+        }
+        let next = letters.peek().map_or(' ', |(_, next)| *next);
+        before = match c {
+            '。' | '？' | '！' | '：' | '；' | ';' => Some(0.0),
+            '，' | ',' | '—' => Some(50.0),
+            _ if closing => before,
+            '的' | '时' => Some(200.0),
+            _ if "并与和或再".contains(next) => Some(200.0),
+            ' ' if next.is_ascii_digit() => Some(400.0),
+            _ => None,
+        };
+    }
+    pauses.push((text.len(), 0.0));
+    pauses
+}
+
+/// Rows of about the same length for a phrase that is longer than one, so that no letter is left alone.
+fn shared(phrase: &str, size: f32, room: f32) -> Vec<&str> {
+    let long = width(phrase, size);
+    if long <= room {
+        return vec![phrase];
+    }
+    let each = long / (long / room).ceil();
+    let mut parts = Vec::new();
+    let mut from = 0;
+    let mut letters = phrase.char_indices().peekable();
+    while let Some((at, c)) = letters.next() {
+        let Some(&(next, after)) = letters.peek() else {
+            break;
+        };
+        // words of digits stay whole, and no row begins with a mark
+        let apart = c.is_ascii() && after.is_ascii() || "，。；：？！」』”）》、—".contains(after);
+        let half = width(&phrase[at..next], size) * 0.5;
+        if !apart && width(&phrase[from..next], size) + half > each {
+            parts.push(phrase[from..next].trim());
+            from = next;
+        }
+    }
+    parts.push(phrase[from..].trim());
+    parts
+}
+
+/// A text in as few rows as fit, broken where one pauses instead of wherever the paper ends. The rows
+/// are about equally long.
+pub fn phrased(text: &str, size: f32, room: f32) -> String {
+    let pauses = pauses(text);
+    // for the text up to each pause: rows, how bad they are, and the pause before the last row
+    let mut best = vec![(0, 0.0, 0)];
+    let begin = |n: usize| if n == 0 { 0 } else { pauses[n - 1].0 };
+    for (to, (end, bad)) in pauses.iter().enumerate() {
+        let mut found = (usize::MAX, 0.0, to);
+        for from in (0..=to).rev() {
+            let long = width(text[begin(from)..*end].trim_end(), size);
+            if long > room && from < to {
+                break;
+            }
+            let bare = ((room - long) / size).max(0.0);
+            let (rows, worse, _) = best[from];
+            let tried = (rows + 1, worse + bad + bare * bare, from);
+            if (tried.0, tried.1) < (found.0, found.1) {
+                found = tried;
+            }
+        }
+        best.push(found);
+    }
+    let mut rows = Vec::new();
+    let mut to = pauses.len();
+    while to > 0 {
+        let from = best[to].2;
+        rows.push(text[begin(from)..begin(to)].trim_end());
+        to = from;
+    }
+    rows.reverse();
+    let rows = rows.into_iter().flat_map(|row| shared(row, size, room));
+    rows.collect::<Vec<_>>().join("\n")
 }
 
 /// A hanging scroll with a picture, a name in brush letters and tags below.
@@ -276,4 +462,72 @@ pub fn scroll(
             below(sheet, kit);
         })
         .id()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_short_text_stays_on_one_row() {
+        assert_eq!(phrased("攻击减 2 点", 18.0, 200.0), "攻击减 2 点");
+    }
+
+    #[test]
+    fn a_long_text_breaks_where_one_pauses_and_leaves_no_lonely_letter() {
+        let text = "此后江湖传闻：有位无名剑客，斩妖不留名，过村不饮酒，只在每年雾起之夜，回余杭替婶婶守一晚渡口。";
+        for room in [260.0, 340.0, 430.0, 540.0, 700.0] {
+            let broken = phrased(text, 20.0, room);
+            assert_eq!(broken.replace('\n', ""), text);
+            for row in broken.lines() {
+                assert!(width(row, 20.0) <= room, "{row} is wider than {room}");
+                assert!(row.chars().count() > 5, "{broken}");
+                assert!("，：。".contains(row.chars().last().unwrap()), "{broken}");
+            }
+        }
+    }
+
+    #[test]
+    fn closing_marks_stay_with_what_they_close() {
+        let text = "「回来啦？」「回来了。这次，带你看真正的月亮。」";
+        for room in [130.0, 200.0, 300.0] {
+            for row in phrased(text, 20.0, room).lines() {
+                assert!(!row.starts_with(['」', '，', '。']), "{row}");
+            }
+        }
+        assert_eq!(
+            phrased("也没有收起剑——道心", 20.0, 170.0),
+            "也没有收起剑——\n道心"
+        );
+    }
+
+    #[test]
+    fn a_row_ends_with_a_sentence_rather_than_within_one() {
+        let text = "林月衡回白河护送药船，南瑶回南疆重修祭道。四人留下约定，哪一地再起水患，便循证物上的印记相会。";
+        assert_eq!(
+            phrased(text, 20.0, 490.0).lines().next(),
+            Some("林月衡回白河护送药船，南瑶回南疆重修祭道。")
+        );
+    }
+
+    #[test]
+    fn a_long_phrase_parts_at_a_joint_and_a_number_keeps_its_measure_word() {
+        for (text, broken) in [
+            ("仙术多造成 6 点伤害", "仙术多造成\n6 点伤害"),
+            ("御守时再多挡 8 点伤害", "御守时\n再多挡 8 点伤害"),
+            ("9 点伤害并削去敌防 3 点;", "9 点伤害\n并削去敌防 3 点;"),
+        ] {
+            assert_eq!(phrased(text, 20.0, 180.0), broken);
+        }
+    }
+
+    #[test]
+    fn a_long_phrase_without_a_pause_is_shared_among_its_rows() {
+        for (text, broken) in [
+            ("灵泉疗效只剩下一半", "灵泉疗效只\n剩下一半"),
+            ("心渊里升起一轮月亮。", "心渊里升起\n一轮月亮。"),
+        ] {
+            assert_eq!(phrased(text, 20.0, 170.0), broken);
+        }
+    }
 }
