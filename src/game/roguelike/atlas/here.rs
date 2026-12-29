@@ -338,7 +338,7 @@ pub fn paint(
                     spot(map, kit, &mut paints.vignettes, &page, *at, i, thing);
                 }
                 if scene.at.is_some() {
-                    hero(map, kit, &mut paints.trails, &page, stands[0]);
+                    hero(map, kit, paints, &page, stands[0]);
                 }
             });
         }
@@ -498,24 +498,16 @@ fn tick(parent: &mut ChildSpawnerCommands, kit: &Kit, size: f32) {
     ));
 }
 
-fn hero(
-    map: &mut ChildSpawnerCommands,
-    kit: &Kit,
-    trails: &mut Assets<Trail>,
-    page: &Page,
-    stand: Vec2,
-) {
+fn hero(map: &mut ChildSpawnerCommands, kit: &Kit, paints: &mut Paints, page: &Page, stand: Vec2) {
     let size = page.dot() * 1.05;
+    let portrait = Vignette::portrait(kit.assets.load("faces/hero.webp"), size);
     map.spawn((
-        ImageNode::new(kit.assets.load("faces/hero.webp")),
-        Node {
-            border_radius: BorderRadius::MAX,
-            ..at(stand, size)
-        },
+        MaterialNode(paints.vignettes.add(portrait)),
+        at(stand, size),
     ));
     let edge = Vec2::splat(size + 12.0);
     map.spawn((
-        MaterialNode(trails.add(Trail::around(edge, 2.8, 5.0, VERMILION))),
+        MaterialNode(paints.trails.add(Trail::around(edge, 2.8, 5.0, VERMILION))),
         at(stand, edge.x),
     ));
 }

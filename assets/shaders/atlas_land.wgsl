@@ -34,11 +34,21 @@ fn grain(p: vec2<f32>) -> f32 {
     );
 }
 
+// Four samples for every pixel, since the picture is larger than it is shown on small screens.
+fn look(uv: vec2<f32>) -> vec3<f32> {
+    let right = dpdx(uv) * 0.25;
+    let down = dpdy(uv) * 0.25;
+    return 0.25 * (textureSampleLevel(picture, picture_sampler, uv + right + down, 0.0)
+        + textureSampleLevel(picture, picture_sampler, uv + right - down, 0.0)
+        + textureSampleLevel(picture, picture_sampler, uv - right + down, 0.0)
+        + textureSampleLevel(picture, picture_sampler, uv - right - down, 0.0)).rgb;
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let p = in.uv * vec2(in.size.x / max(in.size.y, 1.0), 1.0);
     let rough = grain(p * 4.0) * 0.6 + grain(p * 13.0) * 0.4 - 0.5;
-    let seen = textureSample(picture, picture_sampler, land.cut.xy + in.uv * land.cut.zw).rgb;
+    let seen = look(land.cut.xy + in.uv * land.cut.zw);
     // mineral colours lie on the paper like glass: its own tone comes through
     let colour = seen * land.paper.rgb;
     let paint = smoothstep(0.0, 0.06, 1.0 - min(seen.r, min(seen.g, seen.b)));

@@ -196,8 +196,15 @@ impl Vignette {
         let mut painting = Self::new(Some(picture), size, soft, seed, Color::WHITE);
         painting.spread.dry.x = 0.30;
         // a large one keeps its corners
-        painting.spread.dry.z = 45.0 / size.min_element().max(100.0);
+        painting.spread.dry.z = 62.0 / size.min_element().max(100.0);
         painting
+    }
+
+    /// A round picture of somebody.
+    pub fn portrait(picture: Handle<Image>, size: f32) -> Self {
+        let mut portrait = Self::new(Some(picture), Vec2::splat(size), 1.5, 0.0, Color::WHITE);
+        portrait.spread.dry.z = 1.0;
+        portrait
     }
 
     /// A round drop of thick ink.

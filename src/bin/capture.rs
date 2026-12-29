@@ -62,7 +62,10 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-ch6", "a run that starts in chapter 6"),
     ("rogue-ch7", "a run that starts in chapter 7"),
     ("rogue-place-tour", "walk the revealed first location"),
-    ("rogue-atlas", "the journey's scroll in chapter three"),
+    (
+        "rogue-atlas",
+        "the journey's scroll in chapter three, or at CAPTURE_STAGE=0..40",
+    ),
     ("rogue-atlas-first", "the journey's scroll at the first inn"),
     ("rogue-atlas-middle", "the journey's scroll in chapter four"),
     ("rogue-atlas-last", "the journey's scroll at the last gate"),
@@ -266,20 +269,8 @@ fn main() {
     app.add_systems(Update, drive_skill_showcase);
     match preset {
         "stage" => {
-            let stage: usize = std::env::var("CAPTURE_STAGE")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0);
-            let depth = |c: usize| love_rpg::game::roguelike::CHAPTERS[c].depth;
-            let mut left = stage;
-            let chapter = (0..6)
-                .find(|c| {
-                    left < depth(*c) || {
-                        left -= depth(*c);
-                        false
-                    }
-                })
-                .unwrap_or(6);
+            let stage = asked_stage().unwrap_or(0);
+            let (chapter, left) = place_in_journey(stage);
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
             begin_run(&mut app, 0xA71A_5000 ^ stage as u64, chapter, left);
             app.world_mut()
@@ -331,7 +322,10 @@ fn main() {
                 .resource_mut::<NextState<AppState>>()
                 .set(AppState::NodeMap);
         }
-        "rogue-atlas" => open_atlas(&mut app, 2, 1),
+        "rogue-atlas" => {
+            let (chapter, stage) = asked_stage().map_or((2, 1), place_in_journey);
+            open_atlas(&mut app, chapter, stage);
+        }
         "rogue-atlas-first" => open_atlas(&mut app, 0, 0),
         "rogue-atlas-middle" | "rogue-atlas-roll" => open_atlas(&mut app, 3, 3),
         "rogue-atlas-last" => open_atlas(&mut app, 6, 10),
@@ -895,6 +889,23 @@ fn begin_run(app: &mut App, seed: u64, chapter: usize, stage: usize) {
     run.card_shown = true;
     run.accept_journey_task();
     app.world_mut().insert_resource(run);
+}
+
+/// The stage of the journey that the environment asks for.
+fn asked_stage() -> Option<usize> {
+    std::env::var("CAPTURE_STAGE").ok()?.parse().ok()
+}
+
+/// Chapter and stage of the `n`th stage of the journey.
+fn place_in_journey(n: usize) -> (usize, usize) {
+    let mut left = n;
+    for (chapter, def) in love_rpg::game::roguelike::CHAPTERS.iter().enumerate() {
+        if left < def.depth {
+            return (chapter, left);
+        }
+        left -= def.depth;
+    }
+    panic!("the journey has no stage {n}")
 }
 
 /// Turns the mouse wheel by this many notches; towards the player is negative.

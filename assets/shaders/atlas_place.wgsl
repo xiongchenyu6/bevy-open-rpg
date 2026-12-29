@@ -31,6 +31,18 @@ fn grain(p: vec2<f32>) -> f32 {
     );
 }
 
+// The painting is far larger than it is shown: several samples for every pixel, else it glitters.
+fn look(uv: vec2<f32>) -> vec3<f32> {
+    let right = dpdx(uv);
+    let down = dpdy(uv);
+    var sum = vec3(0.0);
+    for (var i = 0; i < 16; i++) {
+        let off = (vec2(f32(i % 4), f32(i / 4)) - 1.5) / 4.0;
+        sum += textureSampleLevel(picture, picture_sampler, uv + right * off.x + down * off.y, 0.0).rgb;
+    }
+    return sum / 16.0;
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let p = in.uv * place.look.xy;
@@ -46,7 +58,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let cover = 1.0 - smoothstep(-soft * 0.7, soft * 0.7, d);
     let rim = smoothstep(-soft * 2.6, 0.0, d);
     let pool = grain(p / (soft * 5.0) + seed * 2.3) * 0.6 + grain(p / (soft * 1.6) + seed) * 0.4;
-    let seen = textureSample(picture, picture_sampler, in.uv).rgb * place.tint.rgb;
+    let seen = look(in.uv) * place.tint.rgb;
     return vec4(
         seen * (1.0 - place.dry.x * rim),
         place.tint.a * cover * (1.0 - place.dry.y * (pool - 0.35 * rim)),

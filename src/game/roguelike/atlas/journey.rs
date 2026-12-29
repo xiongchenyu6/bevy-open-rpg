@@ -31,7 +31,7 @@ pub fn swell(time: Res<Time>, mut places: Query<(&Interaction, &mut UiTransform)
         let size = if *interaction == Interaction::None {
             1.0
         } else {
-            1.06
+            1.05
         };
         if (size - form.scale.x).abs() > 0.001 {
             form.scale = Vec2::splat(form.scale.x.lerp(size, by));
@@ -549,12 +549,10 @@ fn place(
         });
     }
     let face = plan.hero(stage);
+    let portrait = Vignette::portrait(kit.assets.load("faces/hero.webp"), face.width());
     painting.spawn((
-        ImageNode::new(kit.assets.load("faces/hero.webp")),
-        Node {
-            border_radius: BorderRadius::MAX,
-            ..covering(face, Vec2::ZERO)
-        },
+        MaterialNode(paints.vignettes.add(portrait)),
+        covering(face, Vec2::ZERO),
     ));
     let edge = face.inflate(7.0);
     painting.spawn((

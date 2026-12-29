@@ -61,12 +61,18 @@ fn ink(along: f32, aside: f32, pixel: f32) -> vec2<f32> {
         cover = step(at, 0.58);
         wide *= sqrt(max(lift, 0.0));
     }
-    let clear = cover * (1.0 - smoothstep(wide, wide + half * 1.5, abs(aside)));
+    var worn = 0.0;
+    if trail.look.w > 0.5 {
+        // a ring is begun with a round press, and the brush leaves the paper while it still moves
+        worn = smoothstep(0.86, 1.0, along);
+        wide *= sqrt(clamp(s / (half * 2.2), 0.0, 1.0)) * (1.0 - 0.4 * worn);
+    }
+    let clear = cover * (1.0 - worn) * (1.0 - smoothstep(wide, wide + half * 1.5, abs(aside)));
     cover *= 1.0 - smoothstep(wide - pixel, wide + pixel, abs(aside) + ragged);
-    // where the brush runs fast its hairs part
+    // where the brush runs fast its hairs part; a dash is too short for that
     let hairs = grain(vec2(s * 0.035 + seed, aside / half * 3.4 + seed * 5.0));
-    let fast = smoothstep(0.42, 0.86, grain(vec2(s * 0.016 + seed * 1.7, 4.0)));
-    cover *= 1.0 - fast * (1.0 - smoothstep(0.30, 0.52, hairs)) * 0.85;
+    let fast = smoothstep(0.42, 0.86, grain(vec2(s * 0.016 + seed * 1.7, 4.0))) * step(trail.look.y, 0.0);
+    cover *= 1.0 - max(fast, worn) * (1.0 - smoothstep(0.30 + 0.55 * worn, 0.52 + 0.55 * worn, hairs)) * mix(0.85, 1.0, worn);
     let begun = select(smoothstep(-half, half, ends), 1.0, trail.look.w > 0.5);
     return vec2(cover, clear) * begun * smoothstep(0.0, 0.05, trail.size.w * 1.06 - along);
 }
