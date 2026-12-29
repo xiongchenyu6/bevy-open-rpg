@@ -8,6 +8,9 @@
    "style": "human",
    "height": 1.78,
    "text": "A nineteen-year-old wandering swordsman of ancient China, youthful handsome clean-shaven face with a roguish half-smile, slim athletic build; black hair in a high topknot tied with a long red ribbon, loose strands at the temples; brick-red cross-collar robe with narrow sleeves under a sand-coloured sleeveless linen travelling coat that reaches the knees with a worn hem and dark brown border, broad dark red cloth sash knotted at the front, leather bracers, dark maroon trousers bound at the calves with cloth strips, black cloth boots with white soles.",
+   "dye": [
+    {"bones": ["upperarm", "lowerarm"], "hue": [0.92, 0.024], "least": 0.3, "to": [[0.36, 0.31, 0.29], [0.66, 0.6, 0.54], [0.87, 0.82, 0.74], [0.97, 0.94, 0.87]]},
+    {"bones": ["spine", "pelvis", "thigh", "clavicle"], "hue": [0.09, 0.2], "least": 0.04, "to": [[0.33, 0.29, 0.26], [0.64, 0.59, 0.51], [0.84, 0.79, 0.7], [0.94, 0.9, 0.81]]}],
    "pick": 3
   },
   "linger": {
@@ -20,6 +23,7 @@
    "style": "human",
    "height": 1.7,
    "text": "A proud, lively eighteen-year-old swordswoman; one very long high ponytail of black hair falling forward over her left shoulder down to the waist, held by a slim gold clasp; fitted crimson martial robe with cream lapels and gold phoenix embroidery, split skirt panels over dark trousers, narrow sleeves with black leather bracers, orange silk sash, dark red knee boots.",
+   "dye": [{"bones": ["spine", "pelvis", "thigh", "clavicle", "upperarm", "lowerarm"], "hue": [0.92, 0.008], "least": 0.45, "to": [[0.2, 0.03, 0.06], [0.42, 0.05, 0.08], [0.66, 0.08, 0.1], [0.88, 0.26, 0.22]]}],
    "pick": 1,
    "rig": "--cape .075"
   },

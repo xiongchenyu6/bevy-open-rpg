@@ -1,12 +1,44 @@
-"""Glow of a skin, kept in its alpha: 1 is none, .1 shines fully (0 would lose the colour in WebP).
+"""What is done to a skin once a model is rigged, all of it asked for in cast.json. Textures are numpy arrays, rows from the bottom.
 
-A spot is {"at": (x, y or None, z), "radius": metres, "colour": rgb, "near": how far a colour may be off (.35)}: what has about
+"dye" gives a cloth another colour and keeps its brush strokes: {"bones": what moves it, by the beginning of the name, "hue": [from, to] in
+turns, across 1 if from > to, "least": saturation below which nothing is touched, "to": colours from its darkest to its lightest place}.
+
+"glow" is kept in the alpha: 1 is none, .1 shines fully (0 would lose the colour in WebP). A spot is {"at": (x, y or None, z), "radius": metres, "colour": rgb, "near": how far a colour may be off (.35)}: what has about
 this colour inside the ball shines. With y None the ball sits on the skin seen from the front. "paint": rgb lights an ember of
 that colour there instead, whatever the skin was.
 """
+import os, subprocess
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+PY, ENV = os.environ["GAMES_ART"] + "/venv/bin/python", {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+
+
+def load(webp):
+    """the colours of a skin, 0 to 1"""
+    tmp = webp + ".npy"; subprocess.run([PY, "-c", "import cv2, numpy as np, sys; np.save(sys.argv[2], cv2.imread(sys.argv[1], 1)[::-1, :, ::-1])", webp, tmp], check=True, env=ENV); rgb = np.load(tmp).astype(np.float32) / 255; os.remove(tmp); return rgb
+
+
+def save(webp, rgb, a=None):
+    tmp = webp + ".npy"; np.save(tmp, (np.dstack([rgb[..., ::-1]] + ([] if a is None else [a]))[::-1] * 255 + .5).astype(np.uint8))
+    subprocess.run([PY, "-c", "import cv2, numpy as np, sys; cv2.imwrite(sys.argv[1], np.load(sys.argv[2]), [cv2.IMWRITE_WEBP_QUALITY, 90])", webp, tmp], check=True, env=ENV); os.remove(tmp)
+
+
+def dye(rgb, body, dyes):
+    """the texture `rgb` of the rigged `body` with other colours on its cloth"""
+    N = rgb.shape[0]; rgb = rgb.copy(); me = body.data; me.calc_loop_triangles(); uvs = np.array([u.uv[:] for u in me.uv_layers.active.data]) * N; names = [g.name for g in body.vertex_groups]
+    for d in dyes:
+        mine = {i for i, n in enumerate(names) if n.startswith(tuple(d["bones"]))}; led = np.array([sum(g.weight for g in v.groups if g.group in mine) for v in me.vertices]); cloth = np.zeros((N, N), bool)
+        for t in me.loop_triangles:
+            if led[list(t.vertices)].mean() < .5: continue
+            p = uvs[list(t.loops)]; a, b = np.maximum(np.floor(p.min(0)).astype(int) - 3, 0), np.minimum(np.ceil(p.max(0)).astype(int) + 4, N); y, x = np.mgrid[a[1]:b[1], a[0]:b[0]] + .5; far = np.full(x.shape, -9.0); way = np.sign((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]))
+            for q, r in ((p[0], p[1]), (p[1], p[2]), (p[2], p[0])): far = np.maximum(far, -way * ((r[0] - q[0]) * (y - q[1]) - (r[1] - q[1]) * (x - q[0])) / max(np.hypot(*(r - q)), 1e-6))
+            cloth[a[1]:b[1], a[0]:b[0]] |= far < 2.5
+        top, low = rgb.max(2), rgb.min(2); c = np.maximum(top - low, 1e-6); R, G, B = np.moveaxis(rgb, 2, 0); hue = np.where(top == R, (G - B) / c, np.where(top == G, 2 + (B - R) / c, 4 + (R - G) / c)) / 6 % 1
+        a, b = d["hue"]; off = np.minimum((a - hue) % 1, (hue - b) % 1) * (((hue - a) % 1) > ((b - a) % 1)); k = np.clip(1 - off / .02, 0, 1) * np.clip((c / np.maximum(top, 1e-6) - d["least"]) / .08, 0, 1) * cloth
+        of = top[k > .5]; dark, light = np.percentile(of, (4, 97)); u = np.clip((top - dark) / (light - dark), 0, 1); to = np.array(d["to"], np.float32); at = np.linspace(0, 1, len(to)); new = np.stack([np.interp(u, at, to[:, i]) for i in range(3)], 2)
+        rgb += (new - rgb) * k[..., None]; print("DYED %.2f %% of the skin, value %.2f to %.2f" % (100 * float((k > .5).mean()), dark, light))
+    return rgb.astype(np.float32)
 
 
 def glow(rgb, me, spots):

@@ -1,20 +1,18 @@
-"""Lets eyes and embers of a human-shaped model shine: adds "glow" of cast.json to its skin (see skin.py) and shows head and chest.
+"""Finishes the skin of a rigged human-shaped model: "dye" and "glow" of cast.json (see skin.py); shows head and chest.
 
-blender -b -P glow.py -- <name> <dir with name.glb/.webp> <picture.png>
+blender -b -P finish.py -- <name> <dir with name.glb/.webp> <picture.png>
 """
-import json, math, os, subprocess, sys
+import json, math, os, sys
 import bpy, numpy as np
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skin
-name, where, out = sys.argv[sys.argv.index("--") + 1:][:3]; PY = os.environ["GAMES_ART"] + "/venv/bin/python"; ENV = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
-spots = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cast.json")))["cast"][name].get("glow", [])
+name, where, out = sys.argv[sys.argv.index("--") + 1:][:3]; webp = f"{where}/{name}.webp"
+asked = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cast.json")))["cast"][name]
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=f"{where}/{name}.glb"); sc = bpy.context.scene; arm = next(o for o in sc.objects if o.type == "ARMATURE"); arm.data.pose_position = "REST"; body = next(o for o in sc.objects if o.type == "MESH" and o.find_armature())
-tmp = out + ".npy"; webp = f"{where}/{name}.webp"
-subprocess.run([PY, "-c", "import cv2, numpy as np, sys; np.save(sys.argv[2], cv2.imread(sys.argv[1], 1)[::-1, :, ::-1])", webp, tmp], check=True, env=ENV); rgb = np.load(tmp).astype(np.float32) / 255
-me = body.data.copy(); me.transform(body.matrix_world); rgb, a = skin.glow(rgb, me, spots)
-np.save(tmp, (np.dstack([rgb[..., ::-1], a])[::-1] * 255 + .5).astype(np.uint8))
-subprocess.run([PY, "-c", "import cv2, numpy as np, sys; cv2.imwrite(sys.argv[1], np.load(sys.argv[2]), [cv2.IMWRITE_WEBP_QUALITY, 90])", webp, tmp], check=True, env=ENV); os.remove(tmp)
+rgb, a = skin.dye(skin.load(webp), body, asked.get("dye", [])), None
+if "glow" in asked: me = body.data.copy(); me.transform(body.matrix_world); rgb, a = skin.glow(rgb, me, asked["glow"])
+skin.save(webp, rgb, a); a = np.ones(rgb.shape[:2], np.float32) if a is None else a
 N = rgb.shape[0]; m = bpy.data.materials.new("m"); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = .8
 def tex(n, c, space): im = bpy.data.images.new(n, N, N); im.colorspace_settings.name = space; im.pixels = np.dstack([c, np.ones((N, N), np.float32)]).ravel(); t = nt.nodes.new("ShaderNodeTexImage"); t.image = im; return t
 t, g = tex("skin", rgb, "sRGB"), tex("glow", np.repeat((1 - a[..., None]) / .9 * .7, 3, 2), "Non-Color"); k = nt.nodes.new("ShaderNodeMath"); k.operation = "MULTIPLY"; k.inputs[1].default_value = 2.4; link = nt.links.new
