@@ -82,7 +82,8 @@ const PRESETS: &[(&str, &str)] = &[
     ),
     (
         "rogue-skill",
-        "casts all 20 skills, or CAPTURE_SKILL=<1..20>,...; keeps only the frames of each cast, as s<skill>_<frame>.png",
+        "casts all 20 skills, or CAPTURE_SKILL=<1..20>,...; keeps only the frames of each cast, as s<skill>_<frame>.png; \
+         CAPTURE_STAGE=<chapter>.<stage> fights in another location",
     ),
     (
         "rogue-status",
@@ -712,9 +713,15 @@ fn main() {
     // nobody can fight before the location is there
     if *app.world().resource::<State<AppState>>().get() == AppState::Battle {
         let begun = std::time::Instant::now();
-        let ready = |app: &App| app.world().get_resource::<Scenery>().is_some_and(|s| s.ready);
-        while !ready(&app) {
-            assert!(begun.elapsed().as_secs() < 60, "the location does not load");
+        let scenery = |app: &App| {
+            let scenery = app.world().get_resource::<Scenery>();
+            scenery.map_or((String::new(), false), |s| (s.name.clone(), s.ready))
+        };
+        while let (name, false) = scenery(&app) {
+            assert!(
+                begun.elapsed().as_secs() < 60,
+                "assets/places/{name} does not load"
+            );
             std::thread::sleep(Duration::from_millis(5));
             clear_intent(&mut app);
             app.update();
@@ -949,10 +956,11 @@ fn open_stage<'a>(
     app.world_mut().resource_mut::<RunState>()
 }
 
-/// Sends the hero to the nearest thing left to do, by the same walking a click starts.
+/// Sends the hero to the nearest thing left to do, by the same walking a click starts. Right after a
+/// fight that a preset has set up there is no scene to walk in yet.
 fn walk_on(app: &mut App) {
     app.world_mut()
-        .resource_scope(|world, mut scene: Mut<RunSceneState>| {
+        .try_resource_scope(|world, mut scene: Mut<RunSceneState>| {
             let Some(place) = world
                 .get_resource::<Scenery>()
                 .and_then(|s| world.resource::<Assets<Place>>().get(&s.place))
@@ -981,6 +989,15 @@ fn prepare_skill_battle(
         RunState::new(&mut rng)
     };
     run.card_shown = true;
+    if let Ok(place) = std::env::var("CAPTURE_STAGE") {
+        let mut at = place
+            .split('.')
+            .map(|n| n.parse::<usize>().ok().and_then(|n| n.checked_sub(1)));
+        let (Some(Some(chapter)), Some(Some(stage))) = (at.next(), at.next()) else {
+            panic!("CAPTURE_STAGE={place} is not <chapter>.<stage>, both counted from 1");
+        };
+        (run.chapter, run.stage) = (chapter, stage);
+    }
     run.accept_journey_task();
     run.skills = skills;
     run.current_fight = Some(FightRank::Normal);
