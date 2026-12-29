@@ -1114,9 +1114,9 @@ fn write_farewell(
 /// What `RunState::rise` has left him.
 fn awake(gold: u32) -> &'static str {
     if gold > 0 {
-        "气血灵力都已复原，只是文钱散了三成。"
+        "气血和灵力都回来了，只是铜钱散了三成。"
     } else {
-        "气血灵力都已复原。"
+        "气血和灵力都回来了。"
     }
 }
 

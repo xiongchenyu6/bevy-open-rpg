@@ -99,7 +99,7 @@ impl HexMark {
     /// What it gives.
     pub fn gives(self) -> &'static str {
         match self {
-            HexMark::BloodRage => "气血不足一半时，攻击加 5 点",
+            HexMark::BloodRage => "气血不足一半时，出剑多伤敌 5 点",
             HexMark::GreedSpring => "每胜一场，多得 18 文",
             HexMark::GaleStep => "御守也能积下一层气势",
             HexMark::DemonPact => "绝技只需两层气势",
@@ -107,10 +107,10 @@ impl HexMark {
             HexMark::BloodTithe => "每斩一敌，回复 6 点气血",
             HexMark::MistWalk => "妖物察觉你的距离减半",
             HexMark::ThunderBrand => "每战第一剑，伤害多五成",
-            HexMark::LoneStar => "法宝不足三件时，攻击加 6 点",
-            HexMark::MoonBite => "仙术多造成 6 点伤害",
+            HexMark::LoneStar => "法宝不足三件时，出剑多伤敌 6 点",
+            HexMark::MoonBite => "仙术的威力加 6 点",
             HexMark::Vinegrip => "敌人每次出手后，回复 2 点气血",
-            HexMark::SoulBurn => "普攻与仙术各多 3 点伤害",
+            HexMark::SoulBurn => "出剑与仙术的威力各加 3 点",
             HexMark::EmptyCup => "灵力上限加 8 点，当下回满",
             HexMark::SeveredFate => "被妖物追上，也不会失去先手",
         }
@@ -123,16 +123,16 @@ impl HexMark {
             HexMark::GreedSpring => "每到一处新地方，失去 3 点气血",
             HexMark::GaleStep => "御守少回复 2 点灵力",
             HexMark::DemonPact => "每用一次绝技，自伤 4 点",
-            HexMark::StoneHeart => "攻击减 2 点",
+            HexMark::StoneHeart => "出剑少伤敌 2 点",
             HexMark::BloodTithe => "开战时先失去 2 点灵力",
             HexMark::MistWalk => "战利钱财少三成",
             HexMark::ThunderBrand => "敌人的第一击，多伤你 3 点",
-            HexMark::LoneStar => "得到法宝的机会减半",
+            HexMark::LoneStar => "战后得到法宝的机会减半",
             HexMark::MoonBite => "每次施法多耗 2 点灵力",
             HexMark::Vinegrip => "灵药少回复 10 点气血",
             HexMark::SoulBurn => "每战结束，失去 4 点气血",
             HexMark::EmptyCup => "气血上限减 10 点",
-            HexMark::SeveredFate => "灵泉的疗效减半",
+            HexMark::SeveredFate => "喝清水只回一半气血",
         }
     }
 

@@ -522,12 +522,12 @@ fn the_page_lists_what_the_party_knows_and_what_is_left_to_do_first() {
         things(scene).iter().map(|thing| thing.name).collect()
     };
     // the spring has not been found yet
-    assert_eq!(names(&scene), ["要见的人", "拦路的妖物", "去路未开"]);
+    assert_eq!(names(&scene), ["要紧的事", "拦路的妖物", "去路未开"]);
     scene.markers[0].cleared = true;
     scene.at = Some(scene.markers[2].at);
     assert_eq!(
         names(&scene),
-        ["拦路的妖物", "灵泉", "要见的人", "去路未开"]
+        ["拦路的妖物", "清水", "要紧的事", "去路未开"]
     );
     assert!(things(&scene)[2].done);
     for marker in &mut scene.markers {

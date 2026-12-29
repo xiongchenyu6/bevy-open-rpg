@@ -100,7 +100,7 @@ fn a_second_chance_with_the_fox_changes_its_last_meeting() {
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(run.has_relic(Relic::BreathSoil));
     assert_eq!(run.fox_stage, 3);
-    assert!(run.side_story_echoes().iter().any(|s| s.contains("补救")));
+    assert!(run.side_story_echoes().iter().any(|s| s.contains("补上了")));
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn narrative_local_commission_waits_for_affordable_resolved_choice() {
 fn narrative_market_commission_completes_only_after_goodbye() {
     let (mut d, mut stats, mut run, mut rng) = setup();
     run.accept_route_commission(NodeKind::Market);
-    d.open_market();
+    d.open_market(&run);
     d.pending_commission = Some((MapKind::Capital, NodeKind::Market));
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(!run.is_route_commission_completed());

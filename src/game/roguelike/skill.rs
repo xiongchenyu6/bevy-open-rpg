@@ -470,10 +470,10 @@ impl SkillDef {
                 format!("，并下毒 {turns} 回合，每回合{}，可叠三层", each(damage))
             }
             Some(SkillStatus::Freeze { chance }) => {
-                format!("，有 {}% 的机会冻住敌人，对首领减半", percent(chance))
+                format!("，有 {}% 的机会冻住敌人，对大敌减半", percent(chance))
             }
             Some(SkillStatus::Stun { chance }) => {
-                format!("，有 {}% 的机会镇住敌人，对首领减半", percent(chance))
+                format!("，有 {}% 的机会镇住敌人，对大敌减半", percent(chance))
             }
             None => String::new(),
         };

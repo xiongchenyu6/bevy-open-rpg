@@ -672,7 +672,7 @@ fn write_terms(row: &mut ChildSpawnerCommands, kit: &mut Kit, choice: &Choice) {
                 "event",
                 GOLD,
                 format!("{chance}%"),
-                format!("有 {chance}% 的把握得到后面的好处"),
+                format!("有 {chance}% 的机会成事"),
             );
         }
         for gain in gains {

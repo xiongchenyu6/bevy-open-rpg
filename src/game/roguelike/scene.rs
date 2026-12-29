@@ -663,7 +663,7 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
             }
         }
         NodeKind::Rest => dialogue.open_rest(run),
-        NodeKind::Market => dialogue.open_market(),
+        NodeKind::Market => dialogue.open_market(run),
         NodeKind::Guide => talk_to_guide(scene, run, dialogue),
         NodeKind::Spring => {
             let part = if run.hex_spring_halved() { 10 } else { 20 };
@@ -674,7 +674,11 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
             stats.hp += heal;
             journey.happenings.write(Happening::Drank(index));
             journey.notices.write(Notice::new(
-                format!("灵泉入喉，气血 +{heal}"),
+                if heal > 0 {
+                    format!("清水入喉，气血 +{heal}")
+                } else {
+                    "水很清，你喝了个够。".into()
+                },
                 at,
                 crate::game::ui::JADE,
             ));
@@ -697,7 +701,7 @@ fn open_chest(roll: f32, journey: &mut Journey) {
         ("箱中静静躺着一瓶灵药。", content::Effect::GainPotions(1))
     } else {
         let gold = journey.rng.range(30, 80) as u32;
-        ("箱底散着些碎银铜钱。", content::Effect::GainGold(gold))
+        ("箱底散着一把铜钱。", content::Effect::GainGold(gold))
     };
     let gains = narrative::apply_effect(effect, &mut journey.stats, run, &mut journey.rng);
     journey.dialogue.tell(
@@ -710,7 +714,7 @@ fn open_chest(roll: f32, journey: &mut Journey) {
 fn talk_to_guide(scene: &RunSceneState, run: &RunState, dialogue: &mut RunDialogue) {
     let free = !run.is_route_commission_active() && !run.is_route_commission_completed();
     match commission::route_commission_target(scene).filter(|_| free) {
-        Some(target) => dialogue.open_errand(scene.map, target),
+        Some(target) => dialogue.open_errand(scene.map, target, run),
         None => {
             let face = guide_actor(scene.map);
             dialogue.tell(
@@ -740,7 +744,7 @@ fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &m
         puzzle::Step::Held => {
             journey.happenings.write(Happening::Touched(part));
             journey.notices.write(Notice::new(
-                format!("{}亮了起来", riddle.parts[part]),
+                format!("{}有了回应", riddle.parts[part]),
                 at,
                 crate::game::ui::JADE,
             ));
@@ -748,11 +752,9 @@ fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &m
         puzzle::Step::Broken => {
             run.puzzle_mistakes += 1;
             journey.happenings.write(Happening::Broke);
-            journey.notices.write(Notice::new(
-                format!("光纹散了。{}", riddle.hint),
-                at,
-                crate::game::ui::CORAL,
-            ));
+            journey
+                .notices
+                .write(Notice::new(riddle.hint, at, crate::game::ui::CORAL));
         }
         puzzle::Step::Solved => {
             scene.markers[marker].cleared = true;

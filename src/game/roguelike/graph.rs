@@ -43,14 +43,14 @@ impl NodeKind {
             NodeKind::Fight => "拦路的妖物",
             NodeKind::Elite => "强敌",
             NodeKind::Event => "奇遇",
-            NodeKind::Story => "要见的人",
+            NodeKind::Story => "要紧的事",
             NodeKind::Rest => "歇脚处",
-            NodeKind::Market => "集市",
+            NodeKind::Market => "货摊",
             NodeKind::Puzzle => "机关",
             NodeKind::Boss => "此行的大敌",
             NodeKind::Chest => "宝箱",
-            NodeKind::Spring => "灵泉",
-            NodeKind::Guide => "乡人",
+            NodeKind::Spring => "清水",
+            NodeKind::Guide => "指路的人",
         }
     }
 }

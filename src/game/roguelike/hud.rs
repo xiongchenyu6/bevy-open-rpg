@@ -209,7 +209,7 @@ fn invitation(run: &RunState, scene: &RunSceneState, target: Target) -> String {
             return if read {
                 format!("{}{}", riddle.verb, riddle.parts[part])
             } else {
-                "查看机关".into()
+                format!("查看{}", riddle.title)
             };
         }
         Target::Marker(index) => index,
@@ -233,12 +233,12 @@ fn invitation(run: &RunState, scene: &RunSceneState, target: Target) -> String {
         NodeKind::Rest => "歇脚".into(),
         NodeKind::Market => "看看货物".into(),
         NodeKind::Chest => "打开宝箱".into(),
-        NodeKind::Spring => "饮一口灵泉".into(),
+        NodeKind::Spring => "喝一口清水".into(),
         NodeKind::Guide => format!(
             "与{}交谈",
             super::page::name_of(super::stages::guide_actor(scene.map))
         ),
-        NodeKind::Puzzle => "查看机关".into(),
+        NodeKind::Puzzle => format!("查看{}", puzzle::riddle(scene.map).title),
     }
 }
 
@@ -469,7 +469,7 @@ fn vitals(commands: &mut Commands, kit: &mut Kit, narrow: bool) {
             })
             .with_children(|row| {
                 for (icon, colour, line, tip) in [
-                    ("coin", GOLD, Line::Gold, "钱财，集市上用得着"),
+                    ("coin", GOLD, Line::Gold, "铜钱，货摊上用得着"),
                     ("item", JADE, Line::Potions, "灵药，战斗中能救急"),
                 ] {
                     row.spawn((

@@ -93,7 +93,7 @@ impl RunDialogue {
         };
     }
 
-    pub fn open_errand(&mut self, map: MapKind, target: NodeKind) {
+    pub fn open_errand(&mut self, map: MapKind, target: NodeKind, run: &RunState) {
         let face = super::stages::guide_actor(map);
         let reward = narrative::promise(commission::reward(map));
         let choices = vec![
@@ -108,7 +108,7 @@ impl RunDialogue {
         ];
         self.ask(
             page::name_of(face),
-            commission::request(map, target),
+            commission::request(run, map, target),
             choices,
             DialogueSource::Errand { map, target },
             portrait(face),
@@ -133,7 +133,7 @@ impl RunDialogue {
                     option.failure.as_ref(),
                 );
                 let note = match (index, pick) {
-                    (content::EV_FOX2_COLD, 0) => Some("也许它还肯再信你一次"),
+                    (content::EV_FOX2_COLD, 0) => Some("也许她还肯再信你一次"),
                     (content::EV_QIN1, 0) => Some("她会记得这份盘缠"),
                     (content::EV_QIN1, 1) => Some("她会记得有人听完了"),
                     _ => None,
@@ -188,28 +188,16 @@ impl RunDialogue {
                 }
             })
             .collect();
-        let party = run.party_companions();
-        let partner = [
-            (Companion::SpiritWitch, "nanyao"),
-            (Companion::SwordSister, "yueheng"),
-            (Companion::Linger, "linger"),
-        ]
-        .into_iter()
-        .find_map(|(who, face)| party.contains(&who).then_some(face))
-        .unwrap_or("hero");
-        self.ask(
-            "营地",
-            vec![
-                Page::new(run.camp_scene_line()),
-                Page::new(run.camp_party_line()),
-            ],
-            choices,
-            DialogueSource::Rest,
-            portrait(partner),
-        );
+        let pages = page::pages(run.camp_lines());
+        let partner = pages
+            .iter()
+            .find_map(|page| page.who.as_ref())
+            .map_or("hero", |(face, _)| face.as_str());
+        let scene = portrait(partner);
+        self.ask("营地", pages, choices, DialogueSource::Rest, scene);
     }
 
-    pub fn open_market(&mut self) {
+    pub fn open_market(&mut self, run: &RunState) {
         let mut choices: Vec<Choice> = content::WARES
             .iter()
             .map(|(card, name, price, effect)| Choice {
@@ -226,8 +214,8 @@ impl RunDialogue {
             .collect();
         choices.push(Choice::new("告辞", Terms::default()));
         self.ask(
-            "集市",
-            page::pages(content::MARKET_INTRO),
+            "货摊",
+            vec![Page::new(content::market_intro(run.chapter, run.stage))],
             choices,
             DialogueSource::Market,
             portrait("merchant"),
@@ -272,11 +260,11 @@ fn gift(event: usize, pick: usize, run: &RunState) -> Option<Effect> {
 
 fn camp_card(tactic: RunCampTactic, run: &RunState) -> (&'static str, &'static str) {
     match tactic {
-        RunCampTactic::Breath => ("调息守夜", "camp_breath"),
+        RunCampTactic::Breath => ("调息养神", "camp_breath"),
         RunCampTactic::SwordGuard if run.party_companions().contains(&Companion::SwordSister) => {
             ("月衡试招", "camp_sword")
         }
-        RunCampTactic::SwordGuard => ("温酒论剑", "camp_sword"),
+        RunCampTactic::SwordGuard => ("对火练剑", "camp_sword"),
         RunCampTactic::LingerWard => ("灵儿护念", "camp_lotus"),
         RunCampTactic::SpiritFocus => ("南瑶凝灵", "camp_drum"),
     }
@@ -302,14 +290,21 @@ fn camp_care(tactic: RunCampTactic, run: &RunState) -> (Vec<Effect>, i32, i32) {
     }
 }
 
-fn camp_night(tactic: RunCampTactic) -> &'static str {
+fn camp_night(tactic: RunCampTactic, run: &RunState) -> &'static str {
     match tactic {
-        RunCampTactic::Breath => "一夜吐纳，你们轮流守着火。天亮时，又能继续赶路了。",
-        RunCampTactic::SwordGuard => "以火光为敌手，一招一招拆到深夜。睡下时，剑路还在眼前走。",
-        RunCampTactic::LingerWard => {
-            "灵儿讲起小时候偷摘桃子被追着跑的糗事，火堆边的夜忽然就不冷了。"
+        RunCampTactic::Breath => "你们轮流守着火，闭眼调匀呼吸。再站起来时，手脚都是热的。",
+        RunCampTactic::SwordGuard if run.party_companions().contains(&Companion::SwordSister) => {
+            "林月衡不说话，只拿剑鞘点你的破绽。点到第十下，你终于挡住了一次。"
         }
-        RunCampTactic::SpiritFocus => "南瑶以铜铃压住杂乱的灵纹，每个人心口都清明了一线。",
+        RunCampTactic::SwordGuard => {
+            "你把火光当作对手，一招一招拆下去。添了三回柴，剑路还在眼前走。"
+        }
+        RunCampTactic::LingerWard => {
+            "灵儿把灵息拢成一只小小的灯罩，轻轻罩在你身上。她的手停得比平时久了一点。"
+        }
+        RunCampTactic::SpiritFocus => {
+            "南瑶用鼓槌一下一下敲着膝头，敲到后来，每个人的呼吸都合上了拍子。"
+        }
     }
 }
 
@@ -439,7 +434,7 @@ pub(crate) fn resolve_choice(
             gains.extend((daoxin > 0).then_some(Gain::Resolve(daoxin)));
             gains.extend((qingyuan > 0).then_some(Gain::Bond(qingyuan)));
             gains.push(Gain::Tactic(tactic));
-            let night = Page::new(camp_night(tactic)).with(gains);
+            let night = Page::new(camp_night(tactic, run)).with(gains);
             dialogue.conclude(vec![night], stats, run);
         }
         DialogueSource::Market => trade(dialogue, pick, stats, run, rng),
@@ -508,9 +503,9 @@ fn settle(
     let mut told = page::pages(outcome.lines);
     if kind == NarrativeKind::Event(content::EV_QIN2) && pick == 0 {
         told.push(Page::new(if run.qin_kind > 0 {
-            "@qin_player 苏弦递来一页写着指法的曲谱：「靠你给的盘缠，我带着他们走到了这里。这支引魂的曲子，你收好。」"
+            "@qin_player 苏弦摸出一页曲谱，是托人记下来的：「靠你给的盘缠，我把他们一路带到了城墙下。这支引魂的曲子，你收好。」"
         } else {
-            "@qin_player 苏弦把护身的指法记在纸上：「那晚你安安静静听完的曲子，就是凝成月轮的灵诀。」"
+            "@qin_player 苏弦捉住你的手按在弦上，教了一遍指法：「那回你安安静静听完的曲子，就是凝成月轮的灵诀。」"
         }));
     }
     let mut gains: Vec<Gain> = paid.into_iter().collect();
@@ -519,7 +514,9 @@ fn settle(
         NarrativeKind::Event(index) => {
             run.resolve_chain(index, pick, lucky);
             if index == content::EV_FOX2_COLD && run.fox_kind == 2 {
-                told.push(Page::new("它走出几步，又回过头来望你。这一次，它没有跑。"));
+                told.push(Page::new(
+                    "@fox_spirit=阿狸 她走出几步，又回过头来：「我叫阿狸。下回见了，别只站着看。」",
+                ));
             }
             content::EVENTS[index].title
         }
@@ -610,7 +607,7 @@ mod tests {
     #[test]
     fn an_accepted_errand_is_on_the_list() {
         let (mut dialogue, mut stats, mut run, mut rng) = setup();
-        dialogue.open_errand(MapKind::Village, NodeKind::Event);
+        dialogue.open_errand(MapKind::Village, NodeKind::Event, &run);
         assert!(dialogue.choices[0].terms.gains.contains(&Gain::Favour(1)));
         resolve_choice(&mut dialogue, 0, &mut stats, &mut run, &mut rng);
         assert!(run.is_route_commission_active());
@@ -621,7 +618,7 @@ mod tests {
     #[test]
     fn asking_the_way_accepts_nothing() {
         let (mut dialogue, mut stats, mut run, mut rng) = setup();
-        dialogue.open_errand(MapKind::Village, NodeKind::Event);
+        dialogue.open_errand(MapKind::Village, NodeKind::Event, &run);
         resolve_choice(&mut dialogue, 1, &mut stats, &mut run, &mut rng);
         assert!(!run.is_route_commission_active());
     }
@@ -680,7 +677,7 @@ mod tests {
     fn a_ware_too_dear_leaves_the_stall_open_and_the_purse_alone() {
         let (mut dialogue, mut stats, mut run, mut rng) = setup();
         stats.gold = 10;
-        dialogue.open_market();
+        dialogue.open_market(&run);
         let pages = dialogue.pages.len();
         resolve_choice(&mut dialogue, 0, &mut stats, &mut run, &mut rng);
         assert_eq!((stats.gold, dialogue.pages.len()), (10, pages));

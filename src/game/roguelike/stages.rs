@@ -31,6 +31,10 @@ const RAIN: Mood = Mood {
     key_strength: 0.3,
     ..Mood::NIGHT
 };
+const DRIZZLE: Mood = Mood {
+    rain: 0.35,
+    ..Mood::NIGHT
+};
 const FOG: Mood = Mood {
     key: rgb(0.75, 0.85, 0.95),
     key_strength: 0.3,
@@ -109,12 +113,15 @@ impl Stage {
 
 pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     &[
-        stage("yuhang_inn", lit("night", Mood::NIGHT))
+        stage("yuhang_inn", lit("night", DRIZZLE))
             .told_by("linger")
-            .folk(&[("market", "aunt", "tend")]),
+            .folk(&[
+                ("spawn", "aunt", "idle_easy"),
+                ("story", "villager_m", "sit"),
+            ]),
         stage("bamboo_slope", lit("rain", RAIN)).events(&[21, 16]),
         stage("moon_shoal", lit("moon", Mood::NIGHT))
-            .events(&[5, 8])
+            .events(&[5])
             .puzzle(),
         stage("moon_cave", lit("vow", CAVE)),
         stage("ruined_temple", lit("ember", FIRE)),
@@ -132,9 +139,9 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
             ),
         )
         .events(&[12, 2])
-        .folk(&[("market", "boatman", "idle_easy")]),
+        .folk(&[("exit", "boatman", "idle_easy")]),
         stage("moon_stair", lit("stair", CAVE)),
-        stage("moon_cave", lit("tide", CAVE)).events(&[8, 5]),
+        stage("moon_cave", lit("tide", CAVE)).events(&[8]),
         stage("moon_stair", lit("wraith", CAVE)),
     ],
     &[
@@ -145,16 +152,16 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
             .events(&[13, 5])
             .puzzle(),
         stage("reed_ferry", lit("lanterns", Mood::NIGHT)).told_by("lantern_girl"),
-        stage("river_islet", lit("tide", FOG)).events(&[10, 5]),
+        stage("river_islet", lit("tide", FOG)).events(&[10]),
         stage("whirlpool", lit("maw", STORM)),
     ],
     &[
         stage("plague_village", lit("rain", RAIN))
             .told_by("old_doctor")
-            .folk(&[("rest", "villager_f", "pray")]),
-        stage("buddha_steps", lit("twofires", FIRE)).events(&[7, 18]),
-        stage("drowned_town", lit("blackwater", RAIN)),
-        stage("plague_village", lit("well", RAIN))
+            .folk(&[("story", "villager_f", "pray")]),
+        stage("buddha_steps", lit("twofires", FIRE)).events(&[7]),
+        stage("drowned_town", lit("blackwater", RAIN)).folk(&[("rest", "villager_m", "sit")]),
+        stage("plague_village", lit("well", DAWN))
             .told_by("plague_elder")
             .puzzle(),
         stage("miasma_pool", lit("miasma", FIRE)),
@@ -162,17 +169,17 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     &[
         stage("night_market", lit("fair", FIRE))
             .told_by("villager_m")
-            .events(&[4, 12])
+            .events(&[20, 4])
             .folk(&[
                 ("guide", "city_lady", "idle_easy"),
                 ("market", "city_man", "talk"),
                 ("chest", "guard", "idle"),
             ]),
-        stage("mansion_gate", lit("twomoons", Mood::NIGHT)).events(&[20, 3]),
+        stage("mansion_gate", lit("twomoons", Mood::NIGHT)).events(&[17]),
         stage("mirror_gallery", lit("reflections", CAVE))
-            .events(&[3, 6])
+            .events(&[3])
             .puzzle(),
-        stage("plank_road", lit("chase", DAWN)).events(&[13, 9]),
+        stage("plank_road", lit("chase", DAWN)).events(&[9]),
         stage("mirror_court", lit("minister", CAVE)),
     ],
     &[
@@ -186,16 +193,16 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     ],
     &[
         stage("ruined_wall", lit("bleached", FOG)),
-        stage("water_palace", lit("black", CAVE)).events(&[5, 1]),
-        stage("dream_waterway", lit("memory", FOG)).events(&[19, 8]),
+        stage("water_palace", lit("black", CAVE)).events(&[5]),
+        stage("dream_waterway", lit("memory", FOG)).events(&[8]),
         stage("nuwa_altar", lit("mirror", CAVE)).puzzle(),
-        stage("old_palace", lit("lamps", FIRE)).events(&[18, 1]),
+        stage("old_palace", lit("lamps", FIRE)).events(&[1]),
         stage("dream_waterway", lit("scales", FOG)),
         stage("yuhang_inn", lit("dream", DAWN))
             .told_by("aunt")
-            .events(&[6, 3]),
+            .events(&[19]),
         stage("nuwa_altar", lit("lifeline", CAVE)),
-        stage("old_palace", lit("hearts", FIRE)).events(&[1, 18]),
+        stage("old_palace", lit("hearts", FIRE)).events(&[15]),
         stage("final_steps", lit("ascent", FOG)),
         stage("final_pool", lit("fate", CAVE)),
     ],
@@ -225,15 +232,14 @@ pub fn event_actor(event: usize) -> Option<&'static str> {
         | content::EV_FOX2_COLD
         | content::EV_FOX3_WARM
         | content::EV_FOX3_COLD => "fox_spirit",
-        2 | 12 => "merchant",
-        3 => "taoist",
+        2 | 12 => "villager_m",
         6 => "final_oracle",
-        7 | 11 => "monk",
+        11 => "monk",
         9 => "escort",
         13 => "scholar",
         20 => "guard",
-        21 => "villager_m",
-        19 | content::EV_QIN1 | content::EV_QIN2 => "qin_player",
+        19 | 21 => "villager_m",
+        content::EV_QIN1 | content::EV_QIN2 => "qin_player",
         _ => return None,
     })
 }
@@ -244,7 +250,7 @@ pub fn guide_actor(map: MapKind) -> &'static str {
         MapKind::Village => "herb_healer",
         MapKind::Bamboo => "bamboo_scout",
         MapKind::Cave | MapKind::MoonEchoCorridor => "cave_priestess",
-        MapKind::RiverTown | MapKind::RiverReedBed => "merchant",
+        MapKind::RiverTown | MapKind::RiverReedBed => "villager_f",
         MapKind::PlagueVillage => "plague_elder",
         MapKind::PlagueShrinePath => "shrine_keeper",
         MapKind::Capital | MapKind::CapitalMansion => "capital_envoy",

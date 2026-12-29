@@ -11,8 +11,15 @@ use super::{
 };
 use crate::game::battle;
 
-/// The party, and those whose stories run through most chapters.
-const EVERYWHERE: [&str; 5] = ["linger", "yueheng", "nanyao", "fox_spirit", "qin_player"];
+/// The party, the seller at every market, and those whose stories run through most chapters.
+const EVERYWHERE: [&str; 6] = [
+    "linger",
+    "yueheng",
+    "nanyao",
+    "merchant",
+    "fox_spirit",
+    "qin_player",
+];
 
 fn chapter_files() -> String {
     let mut files: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
