@@ -144,9 +144,9 @@ fn the_press_that_ended_the_fight_does_not_hurry_the_ending() {
 }
 
 #[test]
-fn a_defeat_leads_straight_into_a_new_journey_or_to_the_title() {
+fn a_defeat_leads_back_to_the_lost_fight_or_to_the_title() {
     let choices: [(fn(&mut App), AppState); 5] = [
-        (confirm, AppState::NodeMap),
+        (confirm, AppState::RunScene),
         (|app| press(app, |keys| keys.cancel = true), AppState::Title),
         (
             |app| {
@@ -164,7 +164,7 @@ fn a_defeat_leads_straight_into_a_new_journey_or_to_the_title() {
                 point(app, |choice: &Choice| choice.0 == 1);
                 click(app, |choice: &Choice| choice.0 == 0);
             },
-            AppState::NodeMap,
+            AppState::RunScene,
         ),
     ];
     for (choose, there) in choices {
@@ -179,7 +179,11 @@ fn a_defeat_leads_straight_into_a_new_journey_or_to_the_title() {
     wait(&mut app, 0.3);
     confirm(&mut app);
     let run = app.world().resource::<RunState>();
-    assert_eq!((run.chapter, run.fights_won), (0, 0));
+    assert_eq!(
+        (run.outcome, run.fights_won),
+        (None, 1_234),
+        "the journey goes on"
+    );
 }
 
 #[test]
@@ -224,14 +228,14 @@ fn numbers_are_said_before_their_measure_word() {
 #[test]
 fn a_defeat_says_kindly_how_far_this_life_came() {
     let mut run = empty(RunOutcome::Defeat);
-    assert_eq!(kindly(&run), "这一世，你才刚走出客栈，路还长着呢。");
+    assert_eq!(kindly(&run), "这一路，你才刚走出客栈，路还长着呢。");
     run.fights_won = 2;
-    assert_eq!(kindly(&run), "这一世，你才刚走出客栈，打赢两场恶战。");
+    assert_eq!(kindly(&run), "这一路，你才刚走出客栈，打赢两场恶战。");
     run.stage = 1;
     run.route_contacts_helped = 1;
     let place = run.journey_beat().place;
     assert_eq!(
         kindly(&run),
-        format!("这一世，你走到了{place}，打赢两场恶战，帮过一个人。")
+        format!("这一路，你走到了{place}，打赢两场恶战，帮过一个人。")
     );
 }

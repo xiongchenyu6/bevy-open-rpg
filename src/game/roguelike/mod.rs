@@ -1224,10 +1224,10 @@ impl RunState {
         }
     }
 
-    /// A bell rings and he stands before the lost fight again: whole, but with a third of his coins gone.
+    /// A bell rings and he stands before the lost fight again: whole, but with three coins in ten gone.
     pub fn rise(&mut self, stats: &mut PlayerStats) {
         self.falls += 1;
-        stats.gold -= stats.gold / 3;
+        stats.gold -= stats.gold * 3 / 10;
         stats.full_restore();
         stats.potions = stats.potions.max(2);
     }

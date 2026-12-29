@@ -8,11 +8,10 @@ use super::{
     cast::OnStage,
     content::{self, Ending},
     narrative::{Gain, NarrativeKind, NarrativeRecord},
-    title::{Entry, SettingOut},
 };
 use crate::game::{
     InteractiveInputState,
-    core::Intent,
+    core::{Intent, PlayerStats},
     state::AppState,
     ui::{
         Canvas, INK, NOT_YET, ON_PAPER, PAPER, TEXT, Tooltip, VERMILION,
@@ -838,7 +837,7 @@ struct Farewell {
     chosen: usize,
 }
 
-const CHOICES: [&str; 2] = ["新的旅程", "回到标题"];
+const CHOICES: [&str; 2] = ["拔剑再战", "回到标题"];
 
 #[derive(Component, Clone, Copy)]
 struct Choice(usize);
@@ -859,7 +858,7 @@ fn choose(
     telling: Res<Telling>,
     mut intent: ResMut<Intent>,
     mut farewell: ResMut<Farewell>,
-    mut setting_out: ResMut<SettingOut>,
+    mut run: ResMut<RunState>,
     mut next: ResMut<NextState<AppState>>,
     strokes: Query<(&Choice, &Interaction), Changed<Interaction>>,
 ) {
@@ -889,7 +888,9 @@ fn choose(
     }
     farewell.chosen = chosen;
     if intent.confirm && chosen == 0 {
-        setting_out.begin(Entry::Anew, 0);
+        // `save::settle_on_ending` has put everyone back on their feet
+        run.outcome = None;
+        next.set(AppState::RunScene);
     } else if intent.confirm || intent.cancel {
         commands.remove_resource::<RunState>();
         next.set(AppState::Title);
@@ -978,6 +979,7 @@ fn tell_defeat(
     mut vistas: ResMut<Assets<Vista>>,
     canvas: Res<Canvas>,
     run: Option<Res<RunState>>,
+    stats: Res<PlayerStats>,
     farewell: Res<Farewell>,
     roots: Query<Entity, With<EndingRoot>>,
     mut painted: Local<Option<Canvas>>,
@@ -1014,7 +1016,7 @@ fn tell_defeat(
                 let band = kit.paint(Brush::Band, INK);
                 root.spawn((band, unroll::node(below), Told::at(0.2)));
             }
-            write_farewell(root, &mut kit, &at, &run, farewell.chosen);
+            write_farewell(root, &mut kit, &at, &run, stats.gold, farewell.chosen);
         });
 }
 
@@ -1026,6 +1028,7 @@ fn write_farewell(
     kit: &mut Kit,
     at: &Quiet,
     run: &RunState,
+    gold: i32,
     chosen: usize,
 ) {
     let ending = &content::ENDING_DEFEAT;
@@ -1044,6 +1047,7 @@ fn write_farewell(
         now += 0.12;
     }
     let far = line(&kindly(run), PAPER, now);
+    let left = line(awake(gold), TEXT, now + 0.12);
     root.spawn(Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
@@ -1076,6 +1080,7 @@ fn write_farewell(
                 ..default()
             })
             .with_child(far);
+        column.spawn(left);
         column
             .spawn(Node {
                 flex_direction: if at.beside {
@@ -1106,7 +1111,16 @@ fn write_farewell(
     });
 }
 
-/// How far this life came.
+/// What `RunState::rise` has left him.
+fn awake(gold: i32) -> &'static str {
+    if gold > 0 {
+        "气血灵力都已复原，只是文钱散了三成。"
+    } else {
+        "气血灵力都已复原。"
+    }
+}
+
+/// How far this journey came.
 fn kindly(run: &RunState) -> String {
     let mut deeds = Vec::new();
     for (count, before, after) in [
@@ -1119,9 +1133,9 @@ fn kindly(run: &RunState) -> String {
         }
     }
     let far = if (run.chapter, run.stage) == (0, 0) {
-        "这一世，你才刚走出客栈".to_string()
+        "这一路，你才刚走出客栈".to_string()
     } else {
-        format!("这一世，你走到了{}", run.journey_beat().place)
+        format!("这一路，你走到了{}", run.journey_beat().place)
     };
     match deeds.pop() {
         None => format!("{far}，路还长着呢。"),

@@ -970,7 +970,7 @@ mod tests {
         world.run_system_once(settle_on_ending).unwrap();
         let stats = world.resource::<PlayerStats>();
         assert_eq!((stats.hp, stats.mp), (stats.max_hp, stats.max_mp));
-        assert_eq!((stats.gold, stats.potions), (67, 2));
+        assert_eq!((stats.gold, stats.potions), (70, 2));
         assert_eq!(world.resource::<RunState>().falls, 1);
     }
 

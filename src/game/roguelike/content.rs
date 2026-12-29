@@ -2324,7 +2324,7 @@ pub const ENDING_DEFEAT: Ending = Ending {
     picture: "ui/ending/defeat.webp",
     lines: &[
         "剑光熄灭时，很远的地方有铃响了一声。",
-        "黑暗像溪水一样托起你，慢慢送回那个雨夜。",
-        "余杭客栈的灯，还亮着。",
+        "黑暗像溪水，把你托回这一战之前。",
+        "剑还立在雨里，等你去拔。",
     ],
 };
