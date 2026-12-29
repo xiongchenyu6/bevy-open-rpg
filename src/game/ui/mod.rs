@@ -1,6 +1,8 @@
 //! Ink and paper: the colours, the canvas and the pieces every screen is made of.
 pub mod ink;
 pub mod pieces;
+pub mod unroll;
+pub mod vista;
 
 use std::borrow::Cow;
 
@@ -10,6 +12,8 @@ use bevy::ui::VisualBox;
 
 pub const INK: Color = Color::srgb(0.071, 0.094, 0.102);
 pub const PAPER: Color = Color::srgb(0.918, 0.875, 0.776);
+/// The paper of the painted scrolls.
+pub const SCROLL_PAPER: Color = Color::srgb(0.905, 0.846, 0.712);
 pub const PAPER_DIM: Color = Color::srgb(0.804, 0.745, 0.624);
 pub const VERMILION: Color = Color::srgb(0.710, 0.196, 0.165);
 /// Text on paper, and its quiet version.
@@ -29,6 +33,10 @@ pub const SPIRIT: Color = Color::srgb(0.24, 0.68, 0.78);
 pub const JADE: Color = Color::srgb(0.498, 0.722, 0.643);
 pub const CORAL: Color = Color::srgb(0.94, 0.52, 0.44);
 pub const VIOLET: Color = Color::srgb(0.82, 0.62, 0.98);
+
+/// A screen that follows a fight or another screen takes no presses for this many seconds: they were
+/// meant for what was there before.
+pub const NOT_YET: f32 = 0.25;
 
 /// The screen in the units the interface is laid out in: at least 480 on its short side, and
 /// 1280 by 720 or more on a desktop.

@@ -30,7 +30,10 @@ impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(world::WorldPlugin)
             .add_plugins(ui_scroll::UiScrollPlugin)
-            .add_plugins(ui::ink::InkPlugin)
+            .add_plugins((
+                ui::ink::InkPlugin,
+                UiMaterialPlugin::<ui::vista::Vista>::default(),
+            ))
             .init_resource::<ui::Canvas>()
             .add_systems(Update, (ui::scale_to_viewport, ui::show_tooltips))
             .add_systems(

@@ -8,7 +8,8 @@ struct Paint {
     lost: vec4<f32>,
     // how far it is drawn, how full it is, how full it was, width of the mask in heights
     form: vec4<f32>,
-    // how it is laid: 0 stretched, 1 a stroke that keeps its ends, 2 a flood without a mask
+    // how it is laid: 0 stretched, 1 a stroke that keeps its ends, 2 a flood without a mask,
+    // 3 letters whose red says when a point is written, 4 a flood that draws back from the middle
     way: vec4<f32>,
 }
 
@@ -52,17 +53,20 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
             at.x = (head + (x - head) / (wide - head - tail) * (own - head - tail)) / own;
         }
     }
-    let covered = textureSample(mask, mask_sampler, at).a;
+    let brushed = textureSample(mask, mask_sampler, at);
     let shown = textureSample(picture, picture_sampler, in.uv);
 
-    var ink = covered;
+    var ink = brushed.a;
     let drawn = paint.form.x;
-    if way == 2.0 {
+    if way == 2.0 || way == 4.0 {
         // spreads from the middle, faster along the fibres of the paper
         let p = in.uv * vec2(wide, 1.0);
         let rough = grain(p * 3.0) * 0.55 + grain(p * 9.0) * 0.30 + grain(p * 31.0) * 0.15;
         let far = length((in.uv - 0.5) * vec2(1.25, 1.1));
-        ink = 1.0 - smoothstep(0.0, 0.05, far + rough * 0.42 - drawn * 1.38);
+        let outside = smoothstep(0.0, 0.05, far + rough * 0.42 - drawn * 1.38);
+        ink = select(1.0 - outside, outside, way == 4.0);
+    } else if way == 3.0 {
+        ink *= smoothstep(0.0, 0.06, drawn * 1.06 - brushed.r);
     } else if drawn < 1.0 {
         let streak = grain(vec2(in.uv.x * 5.0, in.uv.y * 17.0));
         var front = in.uv.x;

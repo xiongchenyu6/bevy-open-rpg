@@ -75,13 +75,14 @@ impl UiMaterial for Paint {
 }
 
 impl Paint {
-    /// How far a flood has spread, from nothing at 0 to everything at 1.
+    /// How far a flood has spread or a cover has opened, from nothing at 0 to everything at 1.
     pub fn spread(&mut self, to: f32) {
         self.pigment.form.x = to;
     }
 }
 
-/// Appears as if it were being painted, from `from` to `to` (0 is nothing, 1 the whole piece).
+/// Appears as if it were being painted, from `from` to `to` (0 is nothing, 1 the whole piece). A text
+/// darkens instead.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Drawn {
     pub wait: f32,
@@ -98,6 +99,17 @@ impl Drawn {
             from: 0.0,
             to: 1.0,
         }
+    }
+
+    /// How much there is `secs` after there was `now`, and whether that was the last bit.
+    fn next(&mut self, now: f32, secs: f32) -> (f32, bool) {
+        if self.wait > 0.0 {
+            self.wait -= secs;
+            return (self.from, false);
+        }
+        let way = self.to - self.from;
+        let at = (now - self.from) / way + secs / self.secs.max(0.001);
+        (self.from + way * at.clamp(0.0, 1.0), at >= 1.0)
     }
 }
 
@@ -168,6 +180,39 @@ impl Kit<'_> {
         node
     }
 
+    /// Ink over the whole screen that opens from a point.
+    pub fn cover(&mut self, colour: Color, from: Vec2, screen: Vec2) -> impl Bundle + use<> {
+        let material = self.flood(colour, 0.0);
+        if let Some(mut paint) = self.paints.get_mut(&material.0) {
+            paint.pigment.way.x = 4.0;
+        }
+        let half = from.max(screen - from);
+        let node = Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(from.x - half.x),
+            top: Val::Px(from.y - half.y),
+            width: Val::Px(half.x * 2.0),
+            height: Val::Px(half.y * 2.0),
+            ..default()
+        };
+        (material, node)
+    }
+
+    /// A picture painted on the paper of a scroll. What it leaves white is the paper.
+    pub fn washed(&mut self, picture: Handle<Image>) -> MaterialNode<Paint> {
+        self.lay(Brush::Blot, super::SCROLL_PAPER, Some(picture))
+    }
+
+    /// Letters of `assets/ui/ink` that know in which order they were written.
+    pub fn written(&mut self, letters: &str, colour: Color) -> MaterialNode<Paint> {
+        let node = self.lay(Brush::Blot, colour, None);
+        if let Some(mut paint) = self.paints.get_mut(&node.0) {
+            paint.pigment.way.x = 3.0;
+            paint.mask = Some(self.assets.load(format!("ui/ink/{letters}.webp")));
+        }
+        node
+    }
+
     /// An icon of `assets/ui/icons`, painted in one colour.
     pub fn icon(&self, name: &str, size: f32, colour: Color) -> impl Bundle + use<> {
         (
@@ -211,22 +256,27 @@ fn draw(
     mut commands: Commands,
     mut paints: ResMut<Assets<Paint>>,
     mut pieces: Query<(Entity, &mut Drawn, &MaterialNode<Paint>)>,
+    mut texts: Query<(Entity, &mut Drawn, &mut TextColor), Without<MaterialNode<Paint>>>,
 ) {
+    let dt = time.delta_secs();
+    let mut finish = |entity| {
+        commands.entity(entity).remove::<Drawn>();
+    };
     for (entity, mut drawn, node) in &mut pieces {
         let Some(mut paint) = paints.get_mut(&node.0) else {
             continue;
         };
-        if drawn.wait > 0.0 {
-            drawn.wait -= time.delta_secs();
-            paint.pigment.form.x = drawn.from;
-            continue;
+        let (next, last) = drawn.next(paint.pigment.form.x, dt);
+        paint.pigment.form.x = next;
+        if last {
+            finish(entity);
         }
-        let step = time.delta_secs() / drawn.secs.max(0.001);
-        let way = drawn.to - drawn.from;
-        let at = (paint.pigment.form.x - drawn.from) / way + step;
-        paint.pigment.form.x = drawn.from + way * at.clamp(0.0, 1.0);
-        if at >= 1.0 {
-            commands.entity(entity).remove::<Drawn>();
+    }
+    for (entity, mut drawn, mut text) in &mut texts {
+        let (next, last) = drawn.next(text.0.alpha(), dt);
+        text.0.set_alpha(next);
+        if last {
+            finish(entity);
         }
     }
 }
