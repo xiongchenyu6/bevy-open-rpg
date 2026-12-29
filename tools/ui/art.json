@@ -280,7 +280,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a straight slender Chinese jian sword flying point first through the air, a narrow blade and a very small guard, trailing a wide crescent of silver light. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.06
   },
   "skills/cinder_meteor": {
    "kind": "card",
@@ -295,7 +297,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a long spear of clear blue ice flying diagonally, a leaf-shaped ice blade at its front end, frost mist streaming behind it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.08
   },
   "skills/storm_chain": {
    "kind": "card",
@@ -326,7 +330,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a long serpentine Chinese dragon without wings, deer antlers, long whiskers, a flowing mane, its coiling body made of rushing blue water and foam. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.08
   },
   "skills/thorn_cage": {
    "kind": "card",
@@ -349,7 +355,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a hexagonal Chinese palace lantern with a dark wooden frame and paper panes, a violet flame burning inside, a black silk tassel below, pale wisps of smoke drawn towards it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.09
   },
   "skills/karma_lotus": {
    "kind": "card",
@@ -381,14 +389,18 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a whirlwind made of dozens of flying straight Chinese jian swords, all pointing along the spiral, streaks of pale wind between them. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.075
   },
   "skills/mountain_aegis": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of five steep dark mountain peaks standing close together like a wall, seams of warm gold light between the rocks, stones floating around them. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.05
   },
   "skills/whale_breath": {
    "kind": "card",
@@ -435,7 +447,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of one broad heavy sword blade held diagonally, short and very thick, with a small guard and a ring at the end of the hilt, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 1
   },
   "icons/guard": {
    "kind": "icon",
@@ -918,7 +931,9 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of a grass-grown burial mound in a misty valley, many old straight Chinese jian swords with small guards and faded tassels stuck upright in its earth, one of them at the top glows faintly pale blue. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 2,
+   "inset": 0.05
   },
   "events/02": {
    "kind": "card",
@@ -957,7 +972,9 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of an unfinished game of go with black and white stones on a stone table in a mountain pavilion at dusk, one figure in white robes sits opposite, a wide veiled bamboo hat hides the face. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.06
   },
   "events/07": {
    "kind": "card",
@@ -981,7 +998,8 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of a campfire at night beside loaded two-wheeled Chinese carts and resting camels of a caravan, an old grey-bearded guard in a padded hemp robe holds out a steaming bowl. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1
   },
   "events/10": {
    "kind": "card",
@@ -1013,7 +1031,8 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of a thin young Confucian scholar in a long pale blue robe and a black cloth cap, hugging a tall stack of thread-bound books at a fork of a forest road beside a crooked old tree, looking lost. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1
   },
   "events/14": {
    "kind": "card",
@@ -1141,14 +1160,17 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of an old red lacquered Chinese wooden chest with a round brass clasp and brass corners, standing half open in tall grass at night, warm golden light rising out of it. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1
   },
   "faces/tanuki": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game character portrait, close-up of the head and shoulders of a sly raccoon dog spirit merchant, furry animal face with dark eye patches, wearing a wide straw hat and a patched indigo hemp robe with crossed collar of an ancient Chinese pedlar, toothy trader's grin filling the frame, looking at the viewer. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no white paper, no torn edges, no text, no border.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.06
   },
   "faces/old_dragon": {
    "kind": "card",
