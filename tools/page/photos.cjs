@@ -12,7 +12,7 @@ const SHAPES = {
   tall: {width: 390, height: 844, phone: true, deviceScaleFactor: 2}, low: {width: 844, height: 390, phone: true, deviceScaleFactor: 2},
   narrow: {width: 320, height: 568, phone: true, deviceScaleFactor: 2}, long: {width: 2560, height: 1080}, tablet: {width: 1024, height: 768},
 };
-const WEIGHTS = {engine: 6.3e6, chapter: [22.2e6, 17.9e6, 11.3e6, 12.7e6, 21.7e6, 6.1e6, 11.4e6], common: 58e6, sound: 14.5e6};
+const WEIGHTS = {engine: 6.7e6, stage: 6.5e6, common: 17e6, sound: 12e6};
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
@@ -28,7 +28,7 @@ const fails = (site, start, fault) => { site.fault = name => name.startsWith(sta
 /** Somebody has played before, and a newer release is out. */
 const newer = async (page, site) => {
   await saved(page, 'chapter1', 'common');
-  await site.publish('second', put => put(`assets/${site.chapters[1][0]}`, Buffer.alloc(3.4e6)));
+  await site.publish('second', put => put(`assets/${site.stages['1.1'][0]}`, Buffer.alloc(3.4e6)));
 };
 
 /**
@@ -51,19 +51,19 @@ const STATES = {
   offline: {before: page => saved(page, 'core'), arriving: (site, page) => page.context().setOffline(true)},
   update: {publishes: true, before: newer, go: () => wait(1200)},
   updating: {publishes: true, before: newer, go: async (page, site) => {
-    holds(site, 'assets/' + site.chapters[1][0]);
+    holds(site, 'assets/' + site.stages['1.1'][0]);
     await page.click('#update');
     await wait(900);
   }},
   not_updated: {publishes: true, before: newer, go: async (page, site) => {
-    fails(site, 'assets/' + site.chapters[1][0], 'cut');
+    fails(site, 'assets/' + site.stages['1.1'][0], 'cut');
     await page.click('#update');
     await told(page, '#notice');
   }},
   settings: {before: page => saved(page, 'chapter1', 'common'), go: settings},
   settings_empty: {visit: {language: 'en'}, go: settings},
   settings_saving: {before: page => saved(page, 'chapter1', 'common'), go: async (page, site) => {
-    holds(site, 'assets/' + site.chapters[4][1]);
+    holds(site, 'assets/' + site.stages['4.1'][1]);
     await settings(page);
     await page.click('#save-all');
     await wait(3000);
@@ -71,23 +71,23 @@ const STATES = {
   chapter: {go: async (page, site) => {
     await playing(page);
     await saved(page, 'common');
-    holds(site, 'assets/' + site.chapters[2][1]);
-    await page.evaluate(() => window.play.setOut(1));
+    holds(site, 'assets/' + site.stages['2.1'][1]);
+    await page.evaluate(() => window.play.setOut('2.1'));
     await wait(1200);
   }},
-  metered: {visit: {line: {saveData: true}}, go: async page => { await playing(page); await page.evaluate(() => window.play.setOut(0)); await wait(900); }},
+  metered: {visit: {line: {saveData: true}}, go: async page => { await playing(page); await page.evaluate(() => window.play.setOut('1.1')); await wait(900); }},
   chapter_broken: {go: async (page, site) => {
     await playing(page);
     await saved(page, 'common');
-    fails(site, 'assets/' + site.chapters[2][1], 'cut');
-    await page.evaluate(() => window.play.setOut(1));
+    fails(site, 'assets/' + site.stages['2.1'][1], 'cut');
+    await page.evaluate(() => window.play.setOut('2.1'));
     await told(page, '#chapter-stroke:enabled');
   }},
   paused: {visit: {language: 'en'}, go: async (page, site) => {
     await scene(page, site, 'RunScene', 'walk');
     await saved(page, 'common');
-    holds(site, 'assets/' + site.chapters[2][1]);
-    await page.evaluate(() => window.play.goOn(1));
+    holds(site, 'assets/' + site.stages['2.1'][1]);
+    await page.evaluate(() => window.play.goOn('2.1'));
     await wait(1200);
     await page.click('#chapter-stroke');
     await wait(500);

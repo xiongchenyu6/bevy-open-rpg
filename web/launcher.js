@@ -1,5 +1,5 @@
 // The way into the game: brings what starts it, opens it behind the title painting, and steps aside.
-import {fetchAhead} from './chapters.js';
+import {fetchAhead} from './stages.js';
 import {compileEngine, startEngine} from './engine.js';
 import {createSound} from './sound.js';
 import {fetchGroups, look, onUpdate, update} from './store.js';
@@ -89,7 +89,7 @@ async function go() {
   }
   enter('starting');
   $('said').textContent = text('starting');
-  fetchAhead();
+  void fetchAhead();
   try { await startEngine(await engine); }
   catch (error) {
     console.error(error);

@@ -38,18 +38,18 @@ async function loadFont() {
 // --- the bridge ---------------------------------------------------------------------------------------------------
 
 const filesOf = stage => {
-  const {stage: on, status} = window.loveChapterDownload ?? {};
+  const {stage: on, status} = window.loveStageDownload ?? {};
   return on !== stage ? 'missing' : {ready: 'here', downloading: 'coming'}[status] ?? 'missing';
 };
-const ask = (stage, between) => {
-  if (filesOf(stage) === 'missing') window.lovePrepareChapter(stage, between);
+const ask = (stage, onTheWay) => {
+  if (filesOf(stage) === 'missing') window.lovePrepareStage(stage, onTheWay);
   return filesOf(stage);
 };
 
 window.play = {
   /** Setting out from the title: the game waits, and goes back to listening if it is called off. */
-  setOut(stage = 0) { wanted = {stage}; ask(stage, false); },
-  /** A chapter is won, and the next one follows. */
+  setOut(stage = '1.1') { wanted = {stage}; ask(stage, false); },
+  /** A stage is done, and the next one follows. */
   goOn(stage) { wanted = {stage}; state = 'NodeMap'; },
   goHome() { state = 'Title'; seen = 0; },
   enter(next) { state = next; },
@@ -64,7 +64,7 @@ function frame(now) {
   last = now;
   if (told !== state) {
     window.loveState = told = state;
-    if (state === 'Title') { window.loveReleaseChapter(); window.loveChapterDownload = null; }
+    if (state === 'Title') { window.loveReleaseStages(); window.loveStageDownload = null; }
   }
   window.loveReading = window.play.reading;
   window.loveDialogue = window.play.talking;

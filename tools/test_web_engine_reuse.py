@@ -203,7 +203,7 @@ class BuildWrapperTests(unittest.TestCase):
             root = Path(temporary) / 'project'
             for directory in ['scripts', 'tools', 'src', 'web', 'assets/fonts', 'assets/data', 'THIRD_PARTY_NOTICES', 'fakebin']:
                 (root / directory).mkdir(parents=True, exist_ok=True)
-            for name in ['scripts/build_web.sh', 'tools/web_engine_inputs.py', 'tools/reuse_web_engine.py', 'tools/generate_web_manifest.py', 'tools/chapter_files.txt', 'tools/title_assets.txt', 'tools/sw-template.js']:
+            for name in ['scripts/build_web.sh', 'tools/web_engine_inputs.py', 'tools/reuse_web_engine.py', 'tools/generate_web_manifest.py', 'tools/stage_files.txt', 'tools/title_assets.txt', 'tools/sw-template.js']:
                 shutil.copyfile(repo / name, root / name)
             (root / 'Cargo.toml').write_text('[package]\nname="fixture"')
             (root / 'Cargo.lock').write_text('[[package]]\nname = "wasm-bindgen"\nversion = "0.2.126"\n')

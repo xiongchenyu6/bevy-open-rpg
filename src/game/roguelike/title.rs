@@ -14,7 +14,7 @@ use crate::game::{
         unroll::node,
         vista::{Canvases, MIST, Scene, Vista, settled},
     },
-    web_runtime::{self, Files},
+    web_runtime::{self, Files, StageAt},
 };
 
 pub struct TitlePlugin;
@@ -101,14 +101,14 @@ impl Menu {
     }
 }
 
-/// What was decided. It happens as soon as the chapter is there, which a browser may have to fetch.
+/// What was decided. It happens as soon as the stage is there, which a browser may have to fetch.
 #[derive(Resource, Default)]
-pub struct SettingOut(Option<(Entry, usize)>);
+pub struct SettingOut(Option<(Entry, StageAt)>);
 
 impl SettingOut {
-    pub fn begin(&mut self, entry: Entry, chapter: usize) {
-        web_runtime::fetch_chapter(chapter, false);
-        self.0 = Some((entry, chapter));
+    pub fn begin(&mut self, entry: Entry, stage: StageAt) {
+        web_runtime::fetch_stage(stage, false);
+        self.0 = Some((entry, stage));
     }
 }
 
@@ -173,13 +173,13 @@ fn input(
     let decided = if intent.confirm { menu.press() } else { None };
     intent.clear();
     if let Some(entry) = decided {
-        let chapter = match entry {
+        let stage = match entry {
             Entry::GoOn if interactive.is_some() => {
-                save::load_saved_run().map_or(0, |saved| saved.run.chapter)
+                save::load_saved_run().map_or((0, 0), |saved| (saved.run.chapter, saved.run.stage))
             }
-            _ => 0,
+            _ => (0, 0),
         };
-        setting_out.begin(entry, chapter);
+        setting_out.begin(entry, stage);
     }
 }
 
@@ -192,10 +192,10 @@ fn set_out(
     mut next: ResMut<NextState<AppState>>,
     time: Res<Time<Real>>,
 ) {
-    let Some((entry, chapter)) = setting_out.0 else {
+    let Some((entry, stage)) = setting_out.0 else {
         return;
     };
-    match web_runtime::chapter_files(chapter) {
+    match web_runtime::stage_files(stage) {
         Files::Coming => return,
         Files::Missing => {
             setting_out.0 = None;

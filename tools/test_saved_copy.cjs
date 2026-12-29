@@ -53,8 +53,8 @@ const lookForUpdate = page => page.evaluate(async () => {
 const tenMinutesLater = async (context, page) => (await context.newCDPSession(page)).send('Network.clearBrowserCache');
 
 promise('what is saved opens and plays without a connection', async (site, context, page) => {
-  const [first] = site.chapters[1], [second] = site.chapters[2];
-  await save(page, ['chapter1']);
+  const [first] = site.stages['1.1'], [second] = site.stages['2.1'];
+  await save(page, ['stage1.1']);
   await tenMinutesLater(context, page);
   await context.setOffline(true);
   await page.reload();
@@ -76,12 +76,12 @@ promise('who has never started gets the newest release, however long ago the fir
 
 for (const fault of ['cut', 'altered']) promise(`a file that arrives ${fault} is not kept, and the next try gets it whole`, async (site, context, page) => {
   await save(page, ['common']);
-  const [damaged] = site.chapters[1];
+  const [damaged] = site.stages['1.1'];
   site.fault = name => name === 'assets/' + damaged ? fault : undefined;
-  assert.equal((await ask(page, 'PREPARE', {groups: ['chapter1']})).reason, 'network');
+  assert.equal((await ask(page, 'PREPARE', {groups: ['stage1.1']})).reason, 'network');
   site.fault = () => undefined;
   site.take();
-  await save(page, ['chapter1', 'common']);
+  await save(page, ['stage1.1', 'common']);
   const again = site.take();
   assert.ok(again.includes('assets/' + damaged));
   assert.ok(!again.some(name => name.includes('for_all')), 'what was here has been kept');
@@ -117,8 +117,8 @@ promise('the same content under two names is fetched once', {change: async put =
 });
 
 promise('a newer release waits until the player takes it, and brings along just what was saved', async (site, context, page) => {
-  const [mine] = site.chapters[1], [notMine] = site.chapters[2];
-  await save(page, ['chapter1']);
+  const [mine] = site.stages['1.1'], [notMine] = site.stages['2.1'];
+  await save(page, ['stage1.1']);
   await site.publish('second', async put => {
     await put('assets/' + mine, 'repainted');
     await put('assets/' + notMine, 'repainted too');
@@ -140,7 +140,7 @@ promise('a newer release waits until the player takes it, and brings along just 
 });
 
 promise('an open tab stays with the release it began with', async (site, context, page) => {
-  const [file] = site.chapters[1];
+  const [file] = site.stages['1.1'];
   await save(page, ['core']);
   await site.publish('second', put => put('assets/' + file, 'repainted'));
   const other = await context.newPage();
@@ -154,8 +154,8 @@ promise('an open tab stays with the release it began with', async (site, context
 });
 
 promise('a newer release that cannot be had leaves the saved one as it is', async (site, context, page) => {
-  const [file] = site.chapters[1];
-  await save(page, ['chapter1']);
+  const [file] = site.stages['1.1'];
+  await save(page, ['stage1.1']);
   await site.publish('second', put => put('assets/' + file, 'repainted'));
   await lookForUpdate(page);
   site.fault = name => name === 'assets/' + file ? 500 : undefined;
@@ -166,17 +166,17 @@ promise('a newer release that cannot be had leaves the saved one as it is', asyn
   assert.match(await asset(page, file), new RegExp(file));
 });
 
-promise('calling a download off loses nothing but the file on its way', {weights: {chapter: 1.5e6}}, async (site, context, page) => {
+promise('calling a download off loses nothing but the file on its way', {weights: {stage: 1.5e6}}, async (site, context, page) => {
   await save(page, ['core', 'common']);
-  const files = site.chapters[1].map(file => 'assets/' + file), gate = site.hold(files[1]);
+  const files = site.stages['1.1'].map(file => 'assets/' + file), gate = site.hold(files[1]);
   site.take();
-  const download = ask(page, 'PREPARE', {groups: ['chapter1']});
+  const download = ask(page, 'PREPARE', {groups: ['stage1.1']});
   await gate.reached;
   await ask(page, 'CANCEL');
   assert.equal((await download).reason, 'cancelled');
   gate.open();
   const before = site.take();
-  await save(page, ['chapter1']);
+  await save(page, ['stage1.1']);
   assert.deepEqual(site.take().filter(name => before.includes(name)), [files[1]]);
 });
 
@@ -185,7 +185,7 @@ promise('calling off means what was asked for before it, and nothing that is ask
   // In one breath: the worker hears all three before it has looked at a single file.
   const [before, , after] = await page.evaluate(async () => {
     const {active} = await navigator.serviceWorker.getRegistration('./');
-    return Promise.all([['PREPARE', ['chapter3']], ['CANCEL'], ['PREPARE', ['chapter5']]].map(([type, groups]) => new Promise(resolve => {
+    return Promise.all([['PREPARE', ['stage3.1']], ['CANCEL'], ['PREPARE', ['stage5.1']]].map(([type, groups]) => new Promise(resolve => {
       const {port1, port2} = new MessageChannel();
       port1.onmessage = ({data}) => { if (['DONE', 'ERROR'].includes(data.type)) resolve(data); };
       active.postMessage({type, groups}, [port2]);
@@ -200,16 +200,16 @@ promise('two tabs do not fetch the same file twice', async (site, context, page)
   await other.goto(site.url);
   await save(page, ['core']);
   site.take();
-  await Promise.all([save(page, ['chapter1']), save(other, ['chapter1'])]);
+  await Promise.all([save(page, ['stage1.1']), save(other, ['stage1.1'])]);
   const names = site.take();
   assert.equal(names.length, new Set(names).size);
 });
 
-promise('one tab does not call off what another one downloads', {weights: {chapter: 1.5e6}}, async (site, context, page) => {
+promise('one tab does not call off what another one downloads', {weights: {stage: 1.5e6}}, async (site, context, page) => {
   const other = await context.newPage();
   await other.goto(site.url);
   await save(page, ['core']);
-  const gate = site.hold('assets/' + site.chapters[1][0]), download = ask(page, 'PREPARE', {groups: ['chapter1']});
+  const gate = site.hold('assets/' + site.stages['1.1'][0]), download = ask(page, 'PREPARE', {groups: ['stage1.1']});
   await gate.reached;
   await ask(other, 'CANCEL');
   gate.open();
@@ -218,33 +218,33 @@ promise('one tab does not call off what another one downloads', {weights: {chapt
 
 promise('files that the host no longer has are told apart from a bad connection', async (site, context, page) => {
   await save(page, ['core']);
-  await site.publish('second', put => put('assets/' + site.chapters[1][0], 'repainted'));
+  await site.publish('second', put => put('assets/' + site.stages['1.1'][0], 'repainted'));
   site.forget('first');
-  assert.equal((await ask(page, 'PREPARE', {groups: ['chapter1']})).reason, 'gone');
+  assert.equal((await ask(page, 'PREPARE', {groups: ['stage1.1']})).reason, 'gone');
 });
 
-promise('removing leaves what an open game uses and what another chapter shares', async (site, context, page) => {
-  const shared = (await ask(page, 'STATUS', {groups: ['all']})).groups.length;
-  assert.equal(shared, 10 + 1, 'seven chapters, core, common, sound and optional');
+promise('removing leaves the chapter that an open game uses, and what others share with it', async (site, context, page) => {
+  const known = (await ask(page, 'STATUS', {groups: ['all']})).groups.length;
+  assert.equal(known, 41 + 7 + 4, 'the stages, the chapters, core, common, sound and optional');
   await save(page, ['all']);
   await ask(page, 'PIN_GROUPS', {groups: ['chapter1', 'common']});
   await ask(page, 'REMOVE_GROUPS', {groups: ['all']});
   const {groups} = await ask(page, 'STATUS');
-  assert.deepEqual(groups.filter(({ready}) => ready).map(({id}) => id).sort(), ['chapter1', 'common', 'core']);
+  assert.deepEqual(groups.filter(({ready}) => ready).map(({id}) => id).sort(), ['chapter1', 'common', 'core', 'stage1.1', 'stage1.2', 'stage1.3', 'stage1.4', 'stage1.5']);
 });
 
 promise('a full disk is reported, and the game still gets its files', async (site, context, page) => {
   await save(page, ['core']);
   await page.reload();
-  const [file] = site.chapters[1], {origin} = new URL(site.url);
+  const [file] = site.stages['1.1'], {origin} = new URL(site.url);
   await (await context.newCDPSession(page)).send('Storage.overrideQuotaForOrigin', {origin, quotaSize: 1});
-  assert.equal((await ask(page, 'PREPARE', {groups: ['chapter1']})).reason, 'storage');
+  assert.equal((await ask(page, 'PREPARE', {groups: ['stage1.1']})).reason, 'storage');
   assert.match(await asset(page, file), new RegExp(file));
 });
 
 promise('a long download goes on turn by turn', async (site, context, page) => {
   let turns = 0;
-  for (; !(await ask(page, 'STATUS', {groups: ['chapter1']})).ready; turns++) await save(page, ['chapter1'], {turnMs: 1});
+  for (; !(await ask(page, 'STATUS', {groups: ['stage1.1']})).ready; turns++) await save(page, ['stage1.1'], {turnMs: 1});
   assert.ok(turns > 1, `${turns} turns`);
 });
 
@@ -254,8 +254,8 @@ const before = {worker: source => source
   .replace(/const isOld = .*/, 'const isOld = () => false;')};
 
 promise('the page from before gives way to the new one by itself, and nothing of it is left', {first: before}, async (site, context, page) => {
-  const [file] = site.chapters[1];
-  await save(page, ['chapter1']);
+  const [file] = site.stages['1.1'];
+  await save(page, ['stage1.1']);
   await site.publish('second', put => put('assets/' + file, 'repainted'));
   await page.reload();
   await lookForUpdate(page).catch(() => {}); // the page may be gone before the answer is there
@@ -272,9 +272,9 @@ promise('the page from before gives way to the new one by itself, and nothing of
 });
 
 promise('a journey that is going on in the page from before is left to its end', {first: before}, async (site, context, page) => {
-  const [file] = site.chapters[1];
-  await save(page, ['chapter1']);
-  await ask(page, 'PIN_GROUPS', {groups: ['chapter1']});
+  const [file] = site.stages['1.1'];
+  await save(page, ['stage1.1']);
+  await ask(page, 'PIN_GROUPS', {groups: ['stage1.1']});
   await site.publish('second', put => put('assets/' + file, 'repainted'));
   const other = await context.newPage();
   await other.goto(site.url);

@@ -104,7 +104,7 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
 - **`*_tests.rs`** beside these three play them headless with `ui::trial`, which lays a screen out
   with the real fonts, moves a pointer and presses keys, and checks that everything fits on five
   shapes of screen.
-- **`web_files.rs`** — which files each chapter shows; its test writes `tools/chapter_files.txt` with `WRITE_LISTS=1`.
+- **`web_files.rs`** — which files each stage shows; its test writes `tools/stage_files.txt` with `WRITE_LISTS=1`.
 
 ## The interface (`src/game/ui/`)
 
@@ -246,9 +246,9 @@ the game and turns into the running game without a cut.
 - `launcher.js` — the one stroke that begins the game, tells how much has arrived and says what to do when
   something fails. `engine.js` compiles the engine while it arrives and waits for `loveUiReady`; no timer hides
   the loading.
-- `chapters.js` — brings the files of a chapter when the game asks for it, with a sheet of paper if that takes
-  longer than a moment; asks first where data costs money; fetches the next chapter ahead without a word, and
-  drops that at once when the player wants something else.
+- `stages.js` — brings the files of a stage when the game asks for it, with a sheet of paper if that takes longer
+  than a moment; asks once in a chapter where data costs money; fetches the next six stages ahead without a word,
+  one after the other, and drops that at once when the player wants something else.
 - `settings.js` (sound, language, full screen), `saved.js` (which chapters are saved, saving them all, making
   room), `install.js` (home screen), `stroke.js` (words on a brush stroke).
 - `texts.js` and `names.js` — every word of the page in Chinese and English; what is written with the brush is in
@@ -264,9 +264,9 @@ Page and game speak through `window` (`src/game/web_runtime.rs`):
 | set by the page | |
 |---|---|
 | `loveMenuOpen`, `loveDownloadsOpen` | a sheet of the page is open: the game rests and hears no key |
-| `loveChapterDownload` | `{stage, status}` with `downloading`, `ready` or `cancelled` |
-| `lovePrepareChapter(stage, between)` | the game asks for the files of a chapter; `between` two chapters there is no way back, only a pause |
-| `loveReleaseChapter()` | the journey is over, its files may go |
+| `loveStageDownload` | `{stage, status}` with a stage like `2.5` and `downloading`, `ready` or `cancelled` |
+| `lovePrepareStage(stage, onTheWay)` | the game asks for the files of a stage; `onTheWay` from one to the next there is no way back, only a pause |
+| `loveReleaseStages()` | the journey is over, its files may go |
 
 | set by the game | |
 |---|---|
@@ -274,10 +274,10 @@ Page and game speak through `window` (`src/game/web_runtime.rs`):
 | `loveState`, `loveDialogue`, `loveReading` | what is on the screen, for the place of the settings button |
 
 - `web_runtime.rs` installs a web-only AssetReader gate before DefaultPlugins: what `tools/title_assets.txt` lists
-  is read at once, everything else waits until a chapter is prepared. Native behaviour does not depend on the browser.
-- Groups of files (`tools/generate_web_manifest.py`): `core` (page, engine, title), `common` (what several chapters
-  show), `chapter1`–`chapter7` (`tools/chapter_files.txt`, written by a test of `roguelike/web_files.rs`), `sound`,
-  which never holds anything up, and `optional` (licences and lists).
+  is read at once, everything else waits until a stage is prepared. Native behaviour does not depend on the browser.
+- Groups of files (`tools/generate_web_manifest.py`): `core` (page, engine, title), `common` (what any stage may
+  show), `stage1.1`–`stage7.11` (`tools/stage_files.txt`, written by a test of `roguelike/web_files.rs`) and their sums
+  `chapter1`–`chapter7`, `sound`, which never holds anything up, and `optional` (licences and lists).
 - `scripts/build_web.sh` fingerprints the sources, Cargo files and build inputs. With
   `WASM_REUSE_BASE_URL`, an exact verified published engine is reused for shell/art
   updates; changed compiled inputs rebuild normally. `tools/retain_web_releases.py`
@@ -286,7 +286,7 @@ Page and game speak through `window` (`src/game/web_runtime.rs`):
   the engine is loading, then loads `assets/sound` in the order it is needed and never blocks: a missing file costs one
   console warning. Music on the road rests for half a minute after every second round, so that the place is heard.
   Volumes and mute are the fields with `data-sound` in the settings, kept under `love-rpg-sound` in localStorage. The
-  group `sound` comes with "save all", not with any chapter; what has been heard once is kept anyway.
+  group `sound` comes with "save all", not with any stage; what has been heard once is kept anyway.
 - Checks: `python3 -m unittest discover -s tools -p 'test_*.py'`, and in a real Chromium with a stand-in for the
   engine (`tools/page/`): `node --test tools/test_page.cjs` (what a player meets) and `tools/test_saved_copy.cjs`
   (what the service worker promises). `tools/test_sound.cjs` measures the player's output: loop seams, timing, keys, missing

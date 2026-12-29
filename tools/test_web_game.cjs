@@ -92,7 +92,7 @@ async function hear(page, goOn) {
   throw Error('the conversation does not end');
 }
 
-const journeyBegins = page => page.waitForFunction(() => window.loveState === 'RunScene' && window.loveChapterDownload?.status === 'ready', null, PATIENCE);
+const journeyBegins = page => page.waitForFunction(() => window.loveState === 'RunScene' && window.loveStageDownload?.status === 'ready', null, PATIENCE);
 
 /** The first visit, on a desk. */
 async function firstVisit(page, site) {
@@ -132,8 +132,9 @@ async function firstVisit(page, site) {
   await page.click('#open-settings');
   await is(page, 'loveMenuOpen', true);
   await picture(page, 'desk-settings');
-  // The next visit is without a connection, and this page has fetched the first chapter already.
-  await page.waitForFunction(async () => (await (await import('./store.js')).look(['common', 'chapter1'])).ready, null, PATIENCE);
+  // The next visit is without a connection, and this page has fetched the first stage already.
+  const saved = () => page.evaluate(async () => (await (await import('./store.js')).look(['common', 'stage1.1'])).ready);
+  for (const end = Date.now() + PATIENCE.timeout; !await saved(); await page.waitForTimeout(200)) assert.ok(Date.now() < end, 'the first stage has not been saved');
   await page.keyboard.press('Escape');
   await is(page, 'loveMenuOpen', false);
   passed('the bag and the settings open and close');

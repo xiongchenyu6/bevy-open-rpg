@@ -281,6 +281,8 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
                 ("guide", "city_lady", "idle_easy"),
                 ("market", "city_man", "talk"),
                 ("chest", "guard", "idle"),
+                ("spring", "scholar", "idle_easy"),
+                ("exit", "monk", "idle"),
             ]),
         stage("mansion_gate", at(52, 38), lit("twomoons", Mood::NIGHT))
             .events(&[17])

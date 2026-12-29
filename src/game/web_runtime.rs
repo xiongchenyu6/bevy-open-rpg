@@ -1,4 +1,4 @@
-//! Delay shared-world IO until chapter preparation has completed.
+//! Delay shared-world IO until the first stage has been prepared.
 //! Handles remain real AssetServer handles; the gate delays IO, not identity.
 #[cfg(any(target_arch = "wasm32", test))]
 use std::{
@@ -47,7 +47,7 @@ fn menu_asset(path: &std::path::Path) -> bool {
     TITLE_ASSETS.lines().any(|root| path.starts_with(root))
 }
 
-/// Where the files of a chapter are.
+/// Where the files of a stage are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Files {
     Here,
@@ -57,16 +57,19 @@ pub enum Files {
     Missing,
 }
 
-/// Outside a browser every chapter is installed.
+/// A stage by its chapter and its place in it.
+pub type StageAt = (usize, usize);
+
+/// Outside a browser every stage is installed.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn chapter_files(_chapter: usize) -> Files {
+pub fn stage_files(_stage: StageAt) -> Files {
     Files::Here
 }
 
-/// Asks for the files of a chapter if they are missing, and says where they are.
+/// Asks for the files of a stage if they are missing, and says where they are.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn fetch_chapter(chapter: usize, _between_chapters: bool) -> Files {
-    chapter_files(chapter)
+pub fn fetch_stage(stage: StageAt, _on_the_way: bool) -> Files {
+    stage_files(stage)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -153,26 +156,27 @@ mod browser {
             bridge.after(super::super::gather_keyboard_intent),
         );
     }
-    pub fn chapter_files(chapter: usize) -> Files {
-        let state = value("loveChapterDownload");
-        let field = |k: &str| js_sys::Reflect::get(&state, &k.into()).ok();
-        if field("stage").and_then(|v| v.as_f64()) != Some(chapter as f64) {
+    /// The page calls the stages 1.1 to 7.11.
+    fn name((chapter, stage): StageAt) -> String {
+        format!("{}.{}", chapter + 1, stage + 1)
+    }
+    pub fn stage_files(stage: StageAt) -> Files {
+        let state = value("loveStageDownload");
+        let field = |k: &str| js_sys::Reflect::get(&state, &k.into()).ok()?.as_string();
+        if field("stage") != Some(name(stage)) {
             return Files::Missing;
         }
-        match field("status").and_then(|v| v.as_string()).as_deref() {
+        match field("status").as_deref() {
             Some("ready") => Files::Here,
             Some("downloading") => Files::Coming,
             _ => Files::Missing,
         }
     }
-    pub fn fetch_chapter(chapter: usize, between_chapters: bool) -> Files {
-        if chapter_files(chapter) == Files::Missing {
-            call(
-                "lovePrepareChapter",
-                &[(chapter as u32).into(), between_chapters.into()],
-            );
+    pub fn fetch_stage(stage: StageAt, on_the_way: bool) -> Files {
+        if stage_files(stage) == Files::Missing {
+            call("lovePrepareStage", &[name(stage).into(), on_the_way.into()]);
         }
-        chapter_files(chapter)
+        stage_files(stage)
     }
     fn bridge(
         state: Option<Res<State<super::super::AppState>>>,
@@ -193,8 +197,8 @@ mod browser {
         if previous.as_ref() != Some(state.get()) {
             set("loveState", format!("{:?}", state.get()));
             if *state.get() == super::super::AppState::Title {
-                call("loveReleaseChapter", &[]);
-                set("loveChapterDownload", js_sys::wasm_bindgen::JsValue::NULL);
+                call("loveReleaseStages", &[]);
+                set("loveStageDownload", js_sys::wasm_bindgen::JsValue::NULL);
             }
             *previous = Some(*state.get());
         }
@@ -211,7 +215,7 @@ mod browser {
                 set("loveUiReady", true);
             }
         }
-        let download = value("loveChapterDownload");
+        let download = value("loveStageDownload");
         let ready = js_sys::Reflect::get(&download, &"status".into())
             .ok()
             .and_then(|v| v.as_string())
@@ -234,7 +238,7 @@ mod browser {
     }
 }
 #[cfg(target_arch = "wasm32")]
-pub use browser::{chapter_files, fetch_chapter, install};
+pub use browser::{fetch_stage, install, stage_files};
 
 #[cfg(test)]
 mod tests {
@@ -267,7 +271,7 @@ mod tests {
         assert!(pin!(gate.wait()).as_mut().poll(&mut context).is_ready());
     }
     #[test]
-    fn only_what_the_title_shows_is_loaded_before_a_chapter() {
+    fn only_what_the_title_shows_is_loaded_before_a_stage() {
         for shown in crate::game::roguelike::title::SHOWN {
             assert!(menu_asset(Path::new(shown)), "{shown} would never come");
         }

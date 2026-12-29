@@ -367,7 +367,7 @@ pub fn advance_stage(
         next.set(AppState::Title);
         return;
     };
-    if web_runtime::fetch_chapter(run.chapter, true) != web_runtime::Files::Here {
+    if web_runtime::fetch_stage((run.chapter, run.stage), true) != web_runtime::Files::Here {
         return;
     }
     // 贪泉纹的代价：每程入图先失血。

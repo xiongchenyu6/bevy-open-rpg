@@ -45,13 +45,20 @@ const says = (page, place, ...words) => page.waitForFunction(([place, words]) =>
 }, [place, words]);
 const read = (page, place) => page.locator(place).innerText();
 const has = (page, name, value) => page.waitForFunction(([name, value]) => window[name] === value, [name, value]);
-/** Waits until groups of files are saved. */
-const here = (page, ...groups) => page.waitForFunction(async groups => (await (await import('./store.js')).look(groups))?.ready, groups);
+/** Waits until what is saved of some groups is as wanted: `waitForFunction` would take the first answer of an asynchronous question. */
+async function savedAs(page, wanted, groups) {
+  const end = Date.now() + 20_000;
+  while (!wanted(await page.evaluate(async groups => (await import('./store.js')).look(groups), groups))) {
+    assert.ok(Date.now() < end, `still waiting for ${groups}`);
+    await page.waitForTimeout(50);
+  }
+}
+const here = (page, ...groups) => savedAs(page, saved => saved?.ready, groups);
 /** Breaks the line in the middle of one file, when everything else of these groups has arrived. */
 async function breakOff(page, site, gate, name, ...groups) {
   const {bytes} = site.releases[0].list.find(file => file.path === name);
   await gate.reached;
-  await page.waitForFunction(async ([groups, bytes]) => (await (await import('./store.js')).look(groups)).downloadBytes === bytes, [groups, bytes]);
+  await savedAs(page, ({downloadBytes}) => downloadBytes === bytes, groups);
   gate.cut();
 }
 const level = (page, stroke) => page.locator(stroke).evaluate(node => Number(node.style.getPropertyValue('--level')));
@@ -62,8 +69,8 @@ async function begin(page) {
 }
 const setOut = (page, stage) => page.evaluate(stage => window.play.setOut(stage), stage);
 const travelled = (page, stage) => page.waitForFunction(stage => window.play.stage === stage && window.loveState === 'RunScene', stage);
-const files = (site, chapter) => site.chapters[chapter].map(asset);
-const chapterFiles = names => names.filter(name => /^assets\/(?!ui|fonts|sound|licenses)/.test(name));
+const files = (site, stage) => site.stages[stage].map(asset);
+const stageFiles = names => names.filter(name => /^assets\/(?!ui|fonts|sound|licenses)/.test(name));
 
 // --- opening ----------------------------------------------------------------------------------------------------
 
@@ -84,7 +91,7 @@ story('however long the engine takes, the painting stays until the game listens'
 story('nothing is loaded twice on the way into the game', async (page, site) => {
   await page.waitForLoadState('networkidle');
   await begin(page);
-  await here(page, 'common', 'chapter1');
+  await here(page, 'common', 'stage1.1');
   const names = site.take().filter(name => name !== 'index.html'); // it was opened under another address
   assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), []);
 });
@@ -102,7 +109,7 @@ story('the stroke tells how much has arrived', {weights: {engine: 4e6}}, async (
 
 story('the second visit needs nothing from the host, and not even a connection', async (page, site, context) => {
   await begin(page);
-  await here(page, 'common', 'chapter1');
+  await here(page, 'common', 'stage1.1');
   await page.reload();
   site.take();
   await page.waitForSelector('#begin.told');
@@ -112,8 +119,8 @@ story('the second visit needs nothing from the host, and not even a connection',
   await context.setOffline(true);
   await page.reload();
   await begin(page);
-  await setOut(page, 0);
-  await travelled(page, 0);
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
 });
 
 story('a download that breaks off says so, and goes on from there', async (page, site) => {
@@ -177,8 +184,8 @@ story('where the browser keeps nothing, the game is played from the host', async
   await context.addInitScript(() => Object.defineProperty(navigator, 'serviceWorker', {value: undefined}));
   await page.reload();
   await begin(page);
-  await setOut(page, 0);
-  await travelled(page, 0);
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
   assert.deepEqual(await page.evaluate(() => window.sheets), []);
   await page.evaluate(() => window.play.enter('RunScene'));
   await page.click('#open-settings');
@@ -190,8 +197,8 @@ story('a full disk does not keep anybody from playing', async (page, site, conte
   const {origin} = new URL(site.url);
   await (await context.newCDPSession(page)).send('Storage.overrideQuotaForOrigin', {origin, quotaSize: 1});
   await begin(page);
-  await setOut(page, 0);
-  await travelled(page, 0);
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
 });
 
 // --- a newer release --------------------------------------------------------------------------------------------
@@ -199,8 +206,8 @@ story('a full disk does not keep anybody from playing', async (page, site, conte
 /** Plays once and comes back when the next release is out. */
 async function comeBack(page, site) {
   await begin(page);
-  await here(page, 'common', 'chapter1');
-  await site.publish('second', put => put(asset(site.chapters[1][0]), Buffer.alloc(3e5)));
+  await here(page, 'common', 'stage1.1');
+  await site.publish('second', put => put(asset(site.stages['1.1'][0]), Buffer.alloc(3e5)));
   await page.reload();
   await says(page, '#update', '更新', '0.3 MB');
   assert.equal(await page.evaluate(() => document.body.dataset.release), 'first');
@@ -211,7 +218,7 @@ story('a newer release is offered, and comes with one press', async (page, site)
   site.take();
   await page.click('#update');
   await page.waitForFunction(() => document.body.dataset.release === 'second');
-  assert.deepEqual(site.take().sort(), [asset(site.chapters[1][0]), 'index.html'].sort(), 'what has not changed does not come again');
+  assert.deepEqual(site.take().sort(), [asset(site.stages['1.1'][0]), 'index.html'].sort(), 'what has not changed does not come again');
   await begin(page);
   assert.equal(await page.locator('#update').isVisible(), false);
 });
@@ -220,14 +227,14 @@ story('who does not want it plays on with the saved one', async (page, site) => 
   await comeBack(page, site);
   await begin(page);
   assert.equal(await page.locator('#update').isVisible(), false);
-  await setOut(page, 0);
-  await travelled(page, 0);
-  assert.equal(await page.evaluate(file => fetch(file).then(answer => answer.arrayBuffer()).then(({byteLength}) => byteLength < 1e5), asset(site.chapters[1][0])), true);
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
+  assert.equal(await page.evaluate(file => fetch(file).then(answer => answer.arrayBuffer()).then(({byteLength}) => byteLength < 1e5), asset(site.stages['1.1'][0])), true);
 });
 
 story('an update that breaks off can be tried again, and does not stand in the way', async (page, site) => {
   await comeBack(page, site);
-  site.fault = name => name === asset(site.chapters[1][0]) ? 'cut' : undefined;
+  site.fault = name => name === asset(site.stages['1.1'][0]) ? 'cut' : undefined;
   await page.click('#update');
   await says(page, '#notice', '新版本没能下完');
   assert.ok(await page.locator('#update').isVisible());
@@ -235,66 +242,66 @@ story('an update that breaks off can be tried again, and does not stand in the w
   assert.equal(await page.evaluate(() => document.body.dataset.release), 'first');
 });
 
-// --- chapters ---------------------------------------------------------------------------------------------------
+// --- stages -----------------------------------------------------------------------------------------------------
 
-story('a chapter that is here begins without a word', async page => {
+story('a stage that is here begins without a word', async page => {
   await begin(page);
-  await here(page, 'common', 'chapter1');
-  await setOut(page, 0);
-  await travelled(page, 0);
+  await here(page, 'common', 'stage1.1');
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
   assert.deepEqual(await page.evaluate(() => window.sheets), []);
 });
 
-story('a missing chapter comes at once, and a sheet shows how far it is', async (page, site) => {
+story('a missing stage comes at once, and a sheet shows how far it is', async (page, site) => {
   await begin(page);
-  const gate = site.hold(files(site, 3)[1]);
-  await setOut(page, 2);
+  const gate = site.hold(files(site, '3.1')[1]);
+  await setOut(page, '3.1');
   await says(page, '#chapter', '第三卷', '苏州江灯', '取画', 'MB');
   assert.equal(await page.evaluate(() => window.play.paused), true, 'the game waits');
   gate.open();
-  await travelled(page, 2);
+  await travelled(page, '3.1');
   assert.equal(await page.locator('#chapter').isVisible(), false);
   await page.waitForFunction(() => !window.play.paused);
 });
 
 for (const [way, close] of [['its seal', page => page.click('#chapter button.close')], ['Escape', page => page.keyboard.press('Escape')]]) {
-  story(`closing the sheet with ${way} calls the chapter off, and the title listens again`, async (page, site) => {
+  story(`closing the sheet with ${way} calls the stage off, and the title listens again`, async (page, site) => {
     await begin(page);
-    const gate = site.hold(files(site, 3)[1]);
-    await setOut(page, 2);
+    const gate = site.hold(files(site, '3.1')[1]);
+    await setOut(page, '3.1');
     await says(page, '#chapter', '苏州江灯');
     await close(page);
-    await page.waitForFunction(() => window.loveChapterDownload.status === 'cancelled' && !window.play.paused);
+    await page.waitForFunction(() => window.loveStageDownload.status === 'cancelled' && !window.play.paused);
     assert.equal(await page.evaluate(() => window.loveState), 'Title');
     gate.open();
-    await setOut(page, 2);
-    await travelled(page, 2);
+    await setOut(page, '3.1');
+    await travelled(page, '3.1');
   });
 }
 
-story('a chapter that was called off neither begins later nor ends the one that follows', async (page, site) => {
+story('a stage that was called off neither begins later nor ends the one that follows', async (page, site) => {
   await begin(page);
-  await here(page, 'common', 'chapter1');
-  const late = site.hold(files(site, 3)[1]);
-  await setOut(page, 2);
+  await here(page, 'common', 'stage1.1');
+  const late = site.hold(files(site, '3.1')[1]);
+  await setOut(page, '3.1');
   await late.reached;
   await page.click('#chapter button.close');
-  const next = site.hold(files(site, 5)[1]);
-  await setOut(page, 4);
+  const next = site.hold(files(site, '5.1')[1]);
+  await setOut(page, '5.1');
   await next.reached;
   late.open();
   await says(page, '#chapter', '京华镜影');
-  assert.deepEqual(await page.evaluate(() => [window.loveState, window.loveChapterDownload]), ['Title', {stage: 4, status: 'downloading'}]);
+  assert.deepEqual(await page.evaluate(() => [window.loveState, window.loveStageDownload]), ['Title', {stage: '5.1', status: 'downloading'}]);
   next.open();
-  await travelled(page, 4);
+  await travelled(page, '5.1');
 });
 
-story('between two chapters one can pause and go on, but not turn back', async (page, site) => {
+story('between two stages one can pause and go on, but not turn back', async (page, site) => {
   await begin(page);
-  await setOut(page, 0);
-  await travelled(page, 0);
-  const gate = site.hold(files(site, 5)[1]);
-  await page.evaluate(() => window.play.goOn(4));
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
+  const gate = site.hold(files(site, '5.1')[1]);
+  await page.evaluate(() => window.play.goOn('5.1'));
   await says(page, '#chapter', '京华镜影', '歇一歇');
   assert.equal(await page.locator('#chapter button.close').isVisible(), false);
   for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
@@ -302,67 +309,89 @@ story('between two chapters one can pause and go on, but not turn back', async (
   assert.equal(await page.evaluate(() => window.play.paused), true);
   gate.open();
   await page.click('#chapter-stroke');
-  await travelled(page, 4);
+  await travelled(page, '5.1');
 });
 
-story('a chapter that breaks off keeps what has arrived', async (page, site) => {
+story('a stage that breaks off keeps what has arrived', async (page, site) => {
   await begin(page);
-  await here(page, 'common', 'chapter1');
-  const [damaged] = files(site, 3), gate = site.hold(damaged);
+  await here(page, 'common', 'stage1.1');
+  const [damaged] = files(site, '3.1'), gate = site.hold(damaged);
   site.take();
-  await setOut(page, 2);
-  await breakOff(page, site, gate, damaged, 'common', 'chapter3');
+  await setOut(page, '3.1');
+  await breakOff(page, site, gate, damaged, 'common', 'stage3.1');
   await says(page, '#chapter', '网络断了', '接着取');
   const before = site.take();
   await page.click('#chapter-stroke');
-  await travelled(page, 2);
-  assert.deepEqual(chapterFiles(site.take()).filter(name => before.includes(name)), [damaged]);
+  await travelled(page, '3.1');
+  assert.deepEqual(stageFiles(site.take()).filter(name => before.includes(name)), [damaged]);
 });
 
 for (const line of [{saveData: true}, {type: 'cellular'}]) {
-  story(`on a line that costs money (${Object.keys(line)}) a chapter asks first, and nothing comes unasked`, {line, weights: {chapter: 2e6, common: 3e6}}, async (page, site) => {
+  story(`on a line that costs money (${Object.keys(line)}) a chapter asks first, once, and nothing else comes unasked`, {line, weights: {stage: 4e5, common: 3e6}}, async (page, site) => {
     await begin(page);
-    await setOut(page, 0);
+    await setOut(page, '1.1');
     await says(page, '#chapter', '流量', '5.0 MB', '展卷');
-    assert.deepEqual(chapterFiles(site.take()), []);
+    assert.deepEqual(stageFiles(site.take()), []);
     await page.click('#chapter-stroke');
-    await travelled(page, 0);
+    await travelled(page, '1.1');
+    await here(page, 'chapter1');
     await page.waitForTimeout(500);
-    const others = [2, 3, 4, 5, 6, 7].flatMap(chapter => files(site, chapter).slice(0, 2));
+    const others = [2, 3, 4, 5, 6, 7].flatMap(chapter => files(site, `${chapter}.1`).slice(0, 2));
     assert.deepEqual(site.take().filter(name => others.includes(name)), []);
+    await page.evaluate(() => { window.sheets = []; window.play.goOn('1.2'); });
+    await travelled(page, '1.2');
+    assert.deepEqual(await page.evaluate(() => window.sheets), []);
+    await page.evaluate(() => window.play.goOn('2.1'));
+    await says(page, '#chapter', '水月洞天', '流量', '2.0 MB');
   });
 }
 
 story('what comes without being asked for steps aside at any moment', async page => {
   await begin(page);
-  await here(page, 'common', 'chapter1');
+  await here(page, 'common', 'stage1.1');
   const groups = await page.evaluate(async () => {
     const {fetchQuietly, stopQuietly, look} = await import('./store.js');
-    void fetchQuietly(['chapter5']);
+    void fetchQuietly(['stage5.1']);
     await new Promise(done => setTimeout(done)); // the worker is still counting what is missing
     await stopQuietly();
     return (await look([])).groups;
   });
-  assert.equal(groups.find(({id}) => id === 'chapter5').ready, false);
+  assert.equal(groups.find(({id}) => id === 'stage5.1').ready, false);
 });
 
-story('while a chapter is played, the next one comes without a word', async page => {
+story('while a stage is played, the next ones come in their order without a word', async (page, site) => {
   await begin(page);
-  await setOut(page, 0);
-  await travelled(page, 0);
-  await here(page, 'chapter2');
-  await page.evaluate(() => { window.sheets = []; window.play.goOn(1); });
-  await travelled(page, 1);
+  await here(page, 'common', 'stage1.1');
+  await page.waitForTimeout(300);
+  assert.deepEqual(site.take().filter(name => files(site, '1.2').includes(name)), [], 'before a journey only its beginning');
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
+  await here(page, 'stage2.2');
+  const asked = site.take(), came = ['1.2', '1.3', '1.4', '1.5', '2.1', '2.2'].map(stage => asked.indexOf(files(site, stage)[0]));
+  assert.deepEqual(came, came.toSorted((a, b) => a - b));
+  assert.ok(came[0] >= 0);
+  await page.evaluate(() => { window.sheets = []; window.play.goOn('1.2'); });
+  await travelled(page, '1.2');
   assert.deepEqual(await page.evaluate(() => window.sheets), []);
-  await here(page, 'chapter3');
+  await here(page, 'stage2.3');
+});
+
+story('whoever comes back finds the stage they were on', async page => {
+  await begin(page);
+  await setOut(page, '3.4');
+  await travelled(page, '3.4');
+  await page.evaluate(() => import('./store.js').then(({free}) => free()));
+  await page.reload();
+  await begin(page);
+  await here(page, 'common', 'stage3.4');
 });
 
 story('what the player asks for does not wait for what comes unasked', async (page, site) => {
-  const gate = site.hold(files(site, 1)[0]);
+  const gate = site.hold(files(site, '1.1')[0]);
   await begin(page);
   await gate.reached;
-  await setOut(page, 2);
-  await travelled(page, 2);
+  await setOut(page, '3.1');
+  await travelled(page, '3.1');
 });
 
 story('a phone that does not tell its line gets nothing unasked before the first journey', {phone: true, width: 390, height: 844}, async (page, site, context) => {
@@ -370,10 +399,10 @@ story('a phone that does not tell its line gets nothing unasked before the first
   await page.reload();
   await begin(page);
   await page.waitForTimeout(500);
-  assert.deepEqual(chapterFiles(site.take()), []);
-  await setOut(page, 0);
-  await travelled(page, 0);
-  await here(page, 'chapter2');
+  assert.deepEqual(stageFiles(site.take()), []);
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
+  await here(page, 'stage1.2');
 });
 
 // --- settings ---------------------------------------------------------------------------------------------------
@@ -390,14 +419,14 @@ story('the settings list every chapter, and save them all for a journey without 
   await context.setOffline(true);
   await page.reload();
   await begin(page);
-  await setOut(page, 5);
-  await travelled(page, 5);
+  await setOut(page, '6.1');
+  await travelled(page, '6.1');
 });
 
 story('saving them all can be stopped, and goes on later', async (page, site) => {
   await begin(page);
-  await here(page, 'common', 'chapter1');
-  const gate = site.hold(files(site, 4)[0]);
+  await here(page, 'common', 'stage1.1');
+  const gate = site.hold(files(site, '4.1')[0]);
   await page.click('#open-settings');
   await page.click('#save-all');
   await gate.reached;
@@ -409,28 +438,28 @@ story('saving them all can be stopped, and goes on later', async (page, site) =>
   await says(page, '#saved-text', '都存好了');
 });
 
-story('a chapter that is wanted now comes before all that is being saved, which goes on afterwards', {weights: {chapter: 9e5}}, async (page, site) => {
+story('a stage that is wanted now comes before all that is being saved, which goes on afterwards', {weights: {stage: 9e5}}, async (page, site) => {
   await begin(page);
-  await here(page, 'common', 'chapter1');
-  site.speed = 6e5;
+  await here(page, 'common', 'stage1.1');
+  site.speed = 3e6;
   await page.click('#open-settings');
   await page.click('#save-all');
   await says(page, '#save-all', '停下');
   await page.keyboard.press('Escape');
-  await setOut(page, 6);
-  await travelled(page, 6);
+  await setOut(page, '7.1');
+  await travelled(page, '7.1');
   assert.equal(await page.evaluate(async () => (await (await import('./store.js')).look(['all'])).ready), false);
   await here(page, 'all');
 });
 
 story('making room leaves what is being played', async page => {
   await begin(page);
-  await setOut(page, 0);
-  await travelled(page, 0);
-  await here(page, 'chapter2');
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
+  await here(page, 'stage2.1');
   await page.click('#open-settings');
   await page.click('#free');
-  await page.waitForFunction(async () => !(await (await import('./store.js')).look(['chapter2'])).ready);
+  await savedAs(page, ({ready}) => !ready, ['stage2.1']);
   await here(page, 'common', 'chapter1');
 });
 
@@ -458,8 +487,8 @@ story('the game rests while the settings are open, and has the keyboard again af
 
 story('the settings button keeps out of the way of what is read', async page => {
   await begin(page);
-  await setOut(page, 0);
-  await travelled(page, 0);
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
   await page.waitForSelector('#open-settings');
   await page.evaluate(() => window.play.talk(true));
   await page.waitForSelector('#open-settings', {state: 'hidden'});
@@ -564,7 +593,7 @@ for (const language of ['zh-CN', 'en']) for (const [width, height, phone] of [[1
     await page.click('#settings button.close');
     site.fault = () => undefined;
     await begin(page);
-    await setOut(page, 4);
+    await setOut(page, '5.1');
     await page.waitForSelector('#chapter[open]');
     assert.deepEqual(await misplaced(page), [], 'chapter');
   });

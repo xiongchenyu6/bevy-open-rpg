@@ -91,6 +91,11 @@ fn fallen(boss: BossKind) -> Fallen {
     }
 }
 
+/// Who comes free with a boss's end and stands there while it is told.
+pub(super) fn freed(boss: BossKind) -> Option<&'static str> {
+    (boss == BossKind::MirrorMinister).then_some("taoist")
+}
+
 /// Light of a mechanism's part.
 #[derive(Component)]
 pub(super) struct PartLight(usize);
@@ -251,6 +256,13 @@ pub(super) fn enter(
     let mut busy = Vec::new();
     let mut sleepers = Vec::new();
     let mut gone = None;
+    let beside = |at: Vec2, facing: f32| {
+        let ahead = Vec2::from_angle(facing);
+        let side = ahead.perp() * 1.1 - ahead * 0.4;
+        let mut sides = [at + side, at - side].into_iter();
+        let free = sides.find(|spot| place.ground.fits(*spot, 0.3));
+        free.unwrap_or(at + side)
+    };
     for (i, marker) in scene.markers.iter().enumerate() {
         let local = match marker.kind {
             NodeKind::Fight | NodeKind::Elite if !marker.cleared => {
@@ -273,6 +285,11 @@ pub(super) fn enter(
                     Fallen::Lies => busy.push((entity, "sleep")),
                     Fallen::Stands => {}
                     Fallen::Fades => gone = Some(entity),
+                }
+                if let Some(who) = freed(run.boss) {
+                    let at = beside(marker.at, marker.facing);
+                    let at = place.ground.nearest_open(at, 0.3).unwrap_or(at);
+                    person(Person::human(who), at, marker.facing);
                 }
                 continue;
             }
@@ -321,13 +338,7 @@ pub(super) fn enter(
             // in front of her, sideways
             (anchor.at + ahead * 0.85, anchor.facing + FRAC_PI_2)
         } else {
-            let side = ahead.perp() * 1.1 - ahead * 0.4;
-            let at = [side, side * -1.0]
-                .into_iter()
-                .map(|s| anchor.at + s)
-                .find(|p| place.ground.fits(*p, 0.3))
-                .unwrap_or(anchor.at + side);
-            (at, anchor.facing)
+            (beside(anchor.at, anchor.facing), anchor.facing)
         };
         let at = place.ground.nearest_open(at, 0.3).unwrap_or(at);
         let entity = person(Person::human(model), at, facing);

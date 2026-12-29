@@ -90,7 +90,7 @@ export async function fetchGroups(groups, onProgress, {canWait = false} = {}) {
     await bring(registration.active, {groups, turnMs: canWait ? SHORT_TURN_MS : TURN_MS}, mine.stop, onProgress);
   } catch (error) {
     if (error.reason === 'storage') return false;
-    if (error.reason === 'network') await callOff();
+    if (error.reason === 'network' && mine === asked) await callOff();
     throw error;
   } finally { mine.count -= 1; }
   return true;
@@ -107,14 +107,19 @@ async function cancel() {
   if (registration) await ask(registration.active, 'CANCEL');
 }
 
+/** Brings groups that nobody waits for. False when that was not to be. */
 export async function fetchQuietly(groups) {
   const registration = await registered;
-  if (!registration || quiet || asked.count) return;
+  if (!registration || quiet || asked.count) return false;
   const stop = new AbortController();
-  const done = bring(registration.active, {groups, turnMs: SHORT_TURN_MS}, stop).catch(error => console.info('fetching ahead has stopped:', error.message));
+  const done = bring(registration.active, {groups, turnMs: SHORT_TURN_MS}, stop).then(() => true, error => {
+    console.info('fetching ahead has stopped:', error.message);
+    return false;
+  });
   quiet = {stop, done};
-  await done;
+  const brought = await done;
   quiet = null;
+  return brought;
 }
 
 export async function stopQuietly() {

@@ -163,7 +163,7 @@ async function bring(files, end, stop, onBytes) {
   catch (error) {
     stop.abort(error);
     await Promise.allSettled(lanes);
-    throw error;
+    throw stop.signal.reason; // whoever called it off gave the reason first
   }
   return brought;
 }

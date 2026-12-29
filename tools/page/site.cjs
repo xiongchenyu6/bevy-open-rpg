@@ -1,4 +1,4 @@
-// The page as it is published, with a stand-in for the engine and chapters whose weight is chosen by the test.
+// The page as it is published, with a stand-in for the engine and stages whose weight is chosen by the test.
 const fs = require('node:fs/promises'), http = require('node:http'), os = require('node:os'), path = require('node:path');
 const {spawnSync} = require('node:child_process'), {gzipSync} = require('node:zlib');
 
@@ -11,16 +11,15 @@ const SHOWN = require('node:fs').readFileSync(path.join(ROOT, 'tools/title_asset
   .concat('ui/title/wide.webp', 'ui/title/tall.webp', 'fonts/brush.ttf');
 const DOT = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64');
 
-/** One file that only this chapter shows, one that others show too, and a small one. */
-function chapterFiles() {
-  return fs.readFile(path.join(ROOT, 'tools/chapter_files.txt'), 'utf8').then(list => {
-    const lines = list.trim().split('\n').map(line => line.split(' ')), files = {};
-    for (const chapter of '1234567') {
-      files[chapter] = lines.filter(([chapters]) => chapters === chapter).slice(0, 2).map(([, file]) => file);
-      files[chapter].push(...lines.filter(([chapters]) => chapters.length > 1 && chapters.startsWith(chapter)).slice(0, 1).map(([, file]) => file));
-    }
-    return files;
-  });
+/** For every stage two files that only it shows, and one that others show too. */
+async function stageFiles() {
+  const list = await fs.readFile(path.join(ROOT, 'tools/stage_files.txt'), 'utf8'), files = {};
+  for (const line of list.trim().split('\n')) {
+    const [stages, file] = line.split(' '), [first, ...others] = stages.split(',');
+    const {own, shared} = files[first] ??= {own: [], shared: []};
+    (others.length ? shared : own).push(file);
+  }
+  return Object.fromEntries(Object.entries(files).map(([stage, {own, shared}]) => [stage, [...own.slice(0, 2), ...shared.slice(0, 1)]]));
 }
 
 /** An engine without any function, as heavy as wanted. */
@@ -33,14 +32,14 @@ function engineOf(bytes) {
 }
 
 /**
- * Serves the page. `weights` are bytes: {engine, chapter, common, sound}; `pictures` is a folder like assets/ with real ones;
+ * Serves the page. `weights` are bytes: {engine, stage, common, sound}; `pictures` is a folder like assets/ with real ones;
  * `change` alters the files of every release, `first` is how the first one is made.
  * Under HOME, like the real page, which is not at the root of its host either.
  */
 async function open({weights = {}, pictures, change: always = async () => {}, first} = {}) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'love-page-')), files = new Map(), requests = [];
-  const chapters = await chapterFiles();
-  const site = {requests, folder, chapters, releases: [], fault: () => undefined, latency: 0, speed: Infinity};
+  const stages = await stageFiles();
+  const site = {requests, folder, stages, releases: [], fault: () => undefined, latency: 0, speed: Infinity};
 
   /**
    * Makes another release. The files of older ones stay, as on the real host. `source` is a folder with web/ and tools/
@@ -59,7 +58,7 @@ async function open({weights = {}, pictures, change: always = async () => {}, fi
     await put('pkg/love_rpg_bg.wasm.gz', gzipSync(engine, {level: 1}));
     for (const file of SHOWN) await put('assets/' + file, pictures ? await fs.readFile(path.join(pictures, file)).catch(() => DOT) : Buffer.concat([DOT, Buffer.from(file)]));
     const heavy = (file, bytes) => put('assets/' + file, Buffer.concat([Buffer.from(file), Buffer.alloc(Math.max(0, bytes - file.length))]));
-    for (const [chapter, names] of Object.entries(chapters)) for (const name of names) await heavy(name, Math.round((weights.chapter?.[chapter - 1] ?? weights.chapter ?? 3000) / names.length));
+    for (const names of Object.values(stages)) for (const name of names) await heavy(name, Math.round((weights.stage ?? 3000) / names.length));
     for (let i = 0; i < 4; i++) await heavy(`people/for_all_${i}.glb`, (weights.common ?? 4000) / 4);
     await heavy('sound/music/title.mp3', weights.sound ?? 2000);
     await put('assets/sound/sound.json', JSON.stringify({lead: 0.2, mark: 0.1, tuned: [], heavy: [], music: {}, stings: {}, beds: {}, sprites: {}}));

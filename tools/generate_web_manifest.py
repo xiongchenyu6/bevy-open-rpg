@@ -12,20 +12,24 @@ EXCLUDED = {'sw.js', 'asset-manifest.json', 'build.json', 'release-index.json', 
 TOOLS = Path(__file__).parent
 # what the title screen shows: files and folders under assets/; the game reads the same list
 TITLE = tuple(f'assets/{line}' for line in (TOOLS / 'title_assets.txt').read_text().split())
-# what only some chapters show: "2,7 people/monk.glb"
-CHAPTERS = {f'assets/{path}': [f'chapter{n}' for n in chapters.split(',')]
-            for chapters, path in map(str.split, (TOOLS / 'chapter_files.txt').read_text().splitlines())}
+# what only some stages show: "1.4,2.4 places/moon_cave/height.webp"
+STAGES = {f'assets/{path}': stages.split(',')
+          for stages, path in map(str.split, (TOOLS / 'stage_files.txt').read_text().splitlines())}
 
 
 def resource_groups(path: str):
-    """When a file is loaded: core before the title, common before the first chapter, a chapter's own before it begins; nobody waits for sound."""
+    """When a file is loaded: core before the title, common before the first stage, a stage's own before it begins; nobody waits for sound.
+    A chapter is the sum of its stages."""
     if not path.startswith('assets/') or any(path == file or path.startswith(file + '/') for file in TITLE):
         return ['core']
     if path.startswith('assets/sound/'):
         return ['sound']
     if path.endswith(('.txt', '.md', '.json')):
         return ['optional']
-    return CHAPTERS.get(path, ['common'])
+    stages = STAGES.get(path)
+    if not stages:
+        return ['common']
+    return sorted({'chapter' + stage.split('.')[0] for stage in stages}) + ['stage' + stage for stage in stages]
 
 
 def generate(root: Path, revision: str, template: Path):

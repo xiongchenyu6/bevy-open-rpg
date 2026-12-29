@@ -11,8 +11,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(resource_groups('assets/people/CREDITS.txt'), ['optional'])
         for path in ('music/inn.mp3', 'sound.json'):
             self.assertEqual(resource_groups('assets/sound/' + path), ['sound'])
-        self.assertEqual(resource_groups('assets/places/yuhang_inn/night.webp'), ['chapter1'])
-        self.assertEqual(resource_groups('assets/places/yuhang_inn/height.webp'), ['chapter1', 'chapter7'])
+        self.assertEqual(resource_groups('assets/places/yuhang_inn/night.webp'), ['chapter1', 'stage1.1'])
+        self.assertEqual(resource_groups('assets/places/yuhang_inn/height.webp'), ['chapter1', 'chapter7', 'stage1.1', 'stage7.7'])
 
     def test_only_what_the_title_shows_is_downloaded_before_the_game_starts(self):
         for path in ('fonts/body.ttf', 'shaders/vista.wgsl', 'ui/title/wide.webp', 'ui/title/tall.webp', 'ui/ink/name.webp', 'ui/paper/seal.webp'):
