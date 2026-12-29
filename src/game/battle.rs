@@ -20,7 +20,7 @@ use super::roguelike::scene::RunSceneState;
 use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
 use super::skill_vfx::{self, SkillVfxAssets, StatusBurstKind, StatusVfxState};
 use super::state::AppState;
-use super::world::{BossKind, Companion};
+use super::journey::{BossKind, Companion};
 
 const COMPANION_BATTLE_SIZE: f32 = 212.0;
 

@@ -15,7 +15,7 @@ use js_sys::wasm_bindgen::JsCast;
 
 use super::super::battle::BattleLesson;
 use super::super::core::{MAP_H, MAP_W, PlayerStats, Rng};
-use super::super::world::{BossKind, MapKind};
+use super::super::journey::{BossKind, MapKind};
 use super::event::RunDialogue;
 use super::graph::NodeKind;
 use super::grid::{MapData, Tile};

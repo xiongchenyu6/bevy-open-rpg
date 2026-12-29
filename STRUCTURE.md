@@ -228,7 +228,7 @@ persistent `StatusAura`s.
 down abstraction driven by keyboard or capture scripts), `PlayerStats`,
 xorshift `Rng` (drives all run randomness).
 
-### `world.rs`
+### `journey.rs`
 `MapKind` (the 15 places), `Companion` and `BossKind`.
 
 ### `animation.rs` / `ui.rs` (`ShadowAnchor`) / `lighting.rs`

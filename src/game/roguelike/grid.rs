@@ -13,7 +13,7 @@ use bevy::{
 use crate::game::{
     core::{MAP_H, MAP_W, TILE},
     state::AppState,
-    world::MapKind,
+    journey::MapKind,
 };
 
 /// Each row must be exactly `MAP_W` chars and there must be `MAP_H` rows.

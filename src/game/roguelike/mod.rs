@@ -27,7 +27,7 @@ pub mod skill;
 use super::battle::{EncounterKind, EncounterZone};
 use super::core::Rng;
 use super::state::AppState;
-use super::world::{BossKind, Companion, MapKind};
+use super::journey::{BossKind, Companion, MapKind};
 use graph::NodeKind;
 
 // ---------------------------------------------------------------------------

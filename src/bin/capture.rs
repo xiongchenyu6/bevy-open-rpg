@@ -30,7 +30,7 @@ use love_rpg::{
     game::{
         battle::{EncounterKind, EncounterZone, PendingEncounter},
         lighting,
-        world::{BossKind, MapKind},
+        journey::{BossKind, MapKind},
     },
 };
 

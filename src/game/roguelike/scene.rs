@@ -20,7 +20,7 @@ use super::super::battle::{EncounterZone, PendingEncounter};
 use super::super::core::{GameFont, Intent, MAP_H, MAP_W, PlayerStats, Rng, TILE, tile_to_world};
 use super::super::lighting::{self, LightingAssets};
 use super::super::motion::{self, MotionId, MotionState2d};
-use super::super::world::{Companion, MapKind};
+use super::super::journey::{Companion, MapKind};
 use super::event::RunDialogue;
 use super::graph::NodeKind;
 use super::grid::{GridAssets, MapData, TerrainMaterial, Tile, spawn_terrain_map};

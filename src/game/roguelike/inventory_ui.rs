@@ -11,7 +11,7 @@ use crate::game::{
     core::{GameFont, Intent, PlayerStats},
     state::AppState,
     ui as theme,
-    world::Companion,
+    journey::Companion,
 };
 use bevy::prelude::*;
 

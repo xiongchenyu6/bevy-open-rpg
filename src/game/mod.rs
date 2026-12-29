@@ -4,6 +4,7 @@ use bevy::prelude::*;
 pub mod animation;
 pub mod battle;
 pub mod core;
+pub mod journey;
 pub mod lighting;
 pub mod motion;
 pub mod roguelike;
@@ -12,7 +13,7 @@ pub mod state;
 pub mod ui;
 pub mod ui_scroll;
 pub mod web_runtime;
-pub mod world;
+
 
 pub use core::{Intent, PlayerStats, Rng};
 pub use state::AppState;

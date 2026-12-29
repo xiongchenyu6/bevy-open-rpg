@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use super::state::AppState;
-use super::world::Companion;
+use super::journey::Companion;
 
 #[derive(Clone)]
 struct AtlasClipAsset {
