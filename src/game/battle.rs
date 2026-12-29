@@ -66,18 +66,20 @@ pub enum Opening {
     Ambush,
     /// The enemy ran the party down.
     Caught,
+    /// A chest came to life. It bites only somebody who did not expect it.
+    Chest { bites: bool },
 }
 
 /// What the way the sides met does to the start. Returns the hero's momentum.
 fn open_fight(opening: Opening, enemy: &mut EnemyInstance, stats: &mut PlayerStats) -> u32 {
     match opening {
-        Opening::Even => 0,
+        Opening::Even | Opening::Chest { bites: false } => 0,
         Opening::Ambush => {
             let hurt = (enemy.max_hp * 12 / 100).max(1);
             enemy.hp = (enemy.hp - hurt).max(1);
             1
         }
-        Opening::Caught => {
+        Opening::Caught | Opening::Chest { bites: true } => {
             stats.hp -= (stats.max_hp * 6 / 100).max(1).min(stats.hp - 1);
             0
         }
@@ -391,6 +393,7 @@ pub enum BattleLesson {
     Heavy,
     Counter,
     Break,
+    Haze,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -701,6 +704,7 @@ fn spawn_battle(
     match opening {
         Opening::Ambush => lines.push("趁它还没察觉，你先给了它一剑。".into()),
         Opening::Caught => lines.push("没能甩开它，先挨了一下。".into()),
+        Opening::Chest { .. } => lines.push("箱盖自己张开，露出两排牙。".into()),
         // a boss needs no announcement
         Opening::Even if matches!(kind, EncounterKind::Boss(_)) => {}
         Opening::Even => lines.push(format!("{}拦住了去路。", enemy.name)),
@@ -711,7 +715,7 @@ fn spawn_battle(
     }
     let (hp, mp) = (stats.hp, stats.mp);
     if apply_run_route_guidance_to_boss(&run, kind, &mut stats, &mut enemy) {
-        say("乡人赶来送了碗热汤，还说了它的习性。");
+        say("你照应过的人送了药，还说了它的习性。");
     }
 
     let rested = stats.hp;
@@ -1019,23 +1023,22 @@ fn show_deed(commands: &mut Commands, state: &BattleState, command: Command, dee
     }
 }
 
-/// What a beginner needs to know now, once in a run.
+/// What a beginner needs to know now, one thing in a turn and each once in a run.
 fn battle_lessons(mut state: ResMut<BattleState>, mut run: ResMut<RunState>) {
-    if state.phase != Phase::Menu {
+    if state.phase != Phase::Menu || state.lesson.is_some() {
         return;
     }
-    let lesson = if state.tactics.riposte {
-        BattleLesson::Counter
-    } else if state.tactics.exposed {
-        BattleLesson::Break
-    } else if state.intent.heavy() {
-        BattleLesson::Heavy
-    } else if state.intent == EnemyIntent::Charge {
-        BattleLesson::Charge
-    } else {
-        return;
-    };
-    if !run.battle_lessons_seen.contains(&lesson) {
+    let now = [
+        (state.miasma > 0, BattleLesson::Haze),
+        (state.tactics.riposte, BattleLesson::Counter),
+        (state.tactics.exposed, BattleLesson::Break),
+        (state.intent.heavy(), BattleLesson::Heavy),
+        (state.intent == EnemyIntent::Charge, BattleLesson::Charge),
+    ];
+    let new = now
+        .into_iter()
+        .find(|(holds, lesson)| *holds && !run.battle_lessons_seen.contains(lesson));
+    if let Some((_, lesson)) = new {
         run.battle_lessons_seen.push(lesson);
         state.lesson = Some(lesson);
     }
@@ -1185,7 +1188,6 @@ fn battle_tick(
                 state.tell(cry);
                 if boss == BossKind::MiasmaRoot {
                     state.miasma = MIASMA_START;
-                    state.tell("瘴气漫过来了，御守可挡不住。用风用火，吹散它！");
                 }
                 state.enemy_turns += 1;
                 state.intent = EnemyIntent::Strike;
@@ -1784,16 +1786,16 @@ fn boss_phase2_transform(
     match boss {
         BossKind::MountainFiend => {
             enemy.atk += 3;
-            "「绳子断了……你们一个也别想走！」"
+            "「一身饭菜味……本王今晚就拿你下饭！」"
         }
         BossKind::MoonWraith => {
             enemy.atk += 2;
-            "「月亮圆了，把你的魂借我用用。」"
+            "「你不过来……那我过去。」"
         }
         BossKind::RiverDemon => {
             enemy.atk += 6;
             enemy.def = (enemy.def - 2).max(0);
-            "「翻了你们的船，淹了你们的城！」"
+            "「推船……不记得！我只记得饿！」"
         }
         BossKind::MiasmaRoot => "「吸吧，吸吧……这雾里全是我的根。」",
         BossKind::MirrorMinister => "「看看镜子里的你，剑正指着谁？」",
@@ -1804,7 +1806,7 @@ fn boss_phase2_transform(
         BossKind::DreamEclipse if eclipse_heart => "「逍遥哥哥，别打了……」",
         BossKind::DreamEclipse => {
             enemy.atk += 2;
-            "「你的道，不过如此。」"
+            "「收剑吧……回去，把盘子端完。」"
         }
     }
 }
@@ -2389,6 +2391,26 @@ mod tests {
         assert_eq!((turn.drained, stats.mp), (3, 7));
         assert_eq!(stats.hp, before_hp - attack.damage);
         assert_eq!(state.enemy_turns, 1);
+    }
+
+    #[test]
+    fn one_lesson_at_a_time_and_each_only_once() {
+        let mut state = status_test_state(EncounterKind::Boss(BossKind::MiasmaRoot));
+        state.phase = Phase::Menu;
+        (state.miasma, state.intent) = (2, EnemyIntent::Heavy);
+        let mut app = App::new();
+        app.insert_resource(state)
+            .insert_resource(RunState::new(&mut Rng::default()))
+            .add_systems(Update, battle_lessons);
+        let mut taught = || {
+            app.update();
+            app.update();
+            let mut state = app.world_mut().resource_mut::<BattleState>();
+            state.lesson.take()
+        };
+        assert_eq!(taught(), Some(BattleLesson::Haze));
+        assert_eq!(taught(), Some(BattleLesson::Heavy));
+        assert_eq!(taught(), None);
     }
 
     #[test]

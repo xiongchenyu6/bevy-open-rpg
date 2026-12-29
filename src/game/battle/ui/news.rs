@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn a_longer_sentence_stays_longer() {
         let told = |line: &str| reading(&News::Told(line.into()));
-        assert!(told("它冻得动弹不得。") < told("乡人赶来送了碗热汤，还说了它的习性。"));
+        assert!(told("它冻得动弹不得。") < told("你照应过的人送了药，还说了它的习性。"));
         assert!(told("它冻得动弹不得。") > 1.5);
     }
 }

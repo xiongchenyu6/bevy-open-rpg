@@ -1001,6 +1001,7 @@ fn lesson(lesson: BattleLesson) -> (usize, &'static str) {
         BattleLesson::Heavy => (1, "重击要落下来了。\n先御守，挡住便能反击。"),
         BattleLesson::Counter => (0, "借到了它的力，\n下一剑多伤一半。"),
         BattleLesson::Break => (0, "它的架势散了，\n趁现在狠狠来一下。"),
+        BattleLesson::Haze => (ARTS, "御守挡不住瘴气。\n用风用火，吹散它！"),
     }
 }
 

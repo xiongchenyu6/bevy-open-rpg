@@ -1583,6 +1583,8 @@ fn how_the_sides_met_changes_the_start_of_the_fight() {
     let (ambush, caught) = (start(Opening::Ambush), start(Opening::Caught));
     assert!(ambush.0 > 0 && ambush.1 == 1 && ambush.2 == 0);
     assert!(caught.0 == 0 && caught.1 == 0 && caught.2 > 0);
+    assert_eq!(start(Opening::Chest { bites: true }), caught);
+    assert_eq!(start(Opening::Chest { bites: false }), (0, 0, 0));
 }
 
 /// Else nobody would spend spirit on them once the seals have made the sword strong.

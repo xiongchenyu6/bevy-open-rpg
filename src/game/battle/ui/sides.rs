@@ -413,8 +413,8 @@ fn rank(state: &BattleState) -> Option<(&'static str, &'static str)> {
         return Some((
             "boss",
             match boss {
-                BossKind::DreamEclipse => "你的宿命。伤到一半，它会换一副样子",
-                _ => "此地妖物都听它的。伤到一半，它会现出真身",
+                BossKind::DreamEclipse => "它没有自己的脸。伤到一半，它会换一副样子",
+                _ => "此地最难缠的对手。伤到一半，它会使出真本事",
             },
         ));
     }
