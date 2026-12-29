@@ -1,0 +1,14 @@
+{
+ "souls": {
+  "seed": 2,
+  "look": "Eerie late dusk over a reed ferry: the river water is rust red and dark wine brown, slow ripples drawn over all of it, with blood-orange glints; low copper light rakes over tall golden reed beds, long violet shadows lie on olive grass. The floating lotus lanterns burn pale, bone white and cold, like the lights of wandering souls. Three big white lotus lanterns stand on round stone feet beside the path, and out of each rises one tall orange flame bent sideways. Weeping willows with thin drooping twigs and small olive leaves. The campfire beside the open shed burns bright orange and red. A small clear spring basin beside the huts, ringed by pale rocks.",
+  "detail": "single reed stalks with feathery plumes, blades of grass, trodden mud on the path, worn grey boards with nail heads and gaps, straw bundles on the roofs, crisp folds of paper, thin ripples and reflections on the water",
+  "materials": "golden and grey-green reeds with feathery plumes, weeping willow twigs with small leaves, straw thatch, worn grey planks, a plain dull grey cloth awning over the peddler's dark, unlit boat, trodden mud and short grass, dark wet shore rocks, paper lotus lanterns, still river water"
+ },
+ "lanterns": {
+  "seed": 1,
+  "look": "Clear deep night in a reed bay: blue-teal moonlight on tall reed beds, grass and weeping willows with thin drooping twigs, deep blue water with slow ripples drawn over all of it, and many warm golden lotus lanterns that glow on the banks and float on the river, each with a soft amber halo and a bright reflection; three big golden lotus lanterns stand on round stone feet beside the path, and out of each rises one tall flame bent sideways. Warm lamplight on the plank walks and huts, an orange campfire beside the open shed, a small clear spring basin beside the huts, ringed by pale rocks.",
+  "detail": "single reed stalks with feathery plumes, blades of grass, trodden mud on the path, worn grey boards with nail heads and gaps, straw bundles on the roofs, crisp folds of paper, thin ripples and reflections on the water",
+  "materials": "golden and grey-green reeds with feathery plumes, weeping willow twigs with small leaves, straw thatch, worn grey planks, a plain grey cloth awning over the peddler's boat, trodden mud and short grass, dark wet shore rocks, paper lotus lanterns, still river water"
+ }
+}

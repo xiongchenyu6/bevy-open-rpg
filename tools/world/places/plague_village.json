@@ -1,0 +1,14 @@
+{
+ "rain": {
+  "seed": 1,
+  "look": "Late afternoon under a low rain overcast, gloomy but clear to read, with a strong plan of light and dark. The wet earth roads, the ruts and the puddles are the lightest ground and shine pale silver-grey with the light from above; the grass is a calm mid olive green; field edges, ditches and the foot of the walls are dark wet umber; the soaked straw thatch of the cottages is deep tawny brown, the earth walls dull yellow, and the big hall has the same dark slate-grey tiles as the gate and the well. Clear pools of warm amber light lie on the wet ground before the open door of the big hall, the sick house, the gate and the lamp posts, and bright orange fire fills the three wide mouths of the clay medicine stove. Thin pale haze between the rear houses makes them lighter and softer than the front.",
+  "detail": "two long cart ruts with standing rainwater in the trodden road, blades of wet grass, straw bundles on the roofs, rammed-earth courses with washed-out edges, worn roof tiles, wood grain, frayed cloth and rope, green patina on old bronze",
+  "materials": "wet tawny straw thatch, rammed yellow earth walls, wet brown trodden soil, short olive grass, weathered timber, green bronze bells under small tiled roofs, grey roof tiles only on the hall, the gate, the bells and the well, grey field stones, split firewood"
+ },
+ "well": {
+  "seed": 1,
+  "look": "Clearing evening after long rain: low honey-gold sunlight from the left breaks through and rakes over wet straw roofs and mud walls, long soft blue-violet shadows, clean washed air, fresh olive grass, wet roads with golden glints, shallow puddles of clear water that mirror soft blue light, thin golden haze between the rear houses, warm lamplight in the windows and lanterns; bright orange fire fills the three wide mouths of the clay medicine stove. Quiet and hopeful.",
+  "detail": "two long cart ruts with standing rainwater in the trodden road, blades of wet grass, straw bundles on the roofs, rammed-earth courses with washed-out edges, worn roof tiles, wood grain, frayed cloth and rope, green patina on old bronze",
+  "materials": "straw thatch, rammed yellow earth walls, brown trodden soil, short grass, weathered timber, green bronze bells under small tiled roofs, grey roof tiles only on the hall, the gate, the bells and the well, grey field stones, split firewood"
+ }
+}
