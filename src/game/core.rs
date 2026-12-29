@@ -78,7 +78,7 @@ impl Intent {
 // Persistent player progression (survives state transitions)
 // ---------------------------------------------------------------------------
 
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub struct PlayerStats {
     pub name: String,
     pub hp: i32,
@@ -109,6 +109,20 @@ impl Default for PlayerStats {
 
 impl PlayerStats {
     pub const POTION_HEAL: i32 = 40;
+
+    /// Gives back health, never past the full measure. Returns how much.
+    pub fn heal(&mut self, amount: i32) -> i32 {
+        let healed = amount.min(self.max_hp - self.hp).max(0);
+        self.hp += healed;
+        healed
+    }
+
+    /// Gives back spirit, never past the full measure. Returns how much.
+    pub fn restore(&mut self, amount: i32) -> i32 {
+        let restored = amount.min(self.max_mp - self.mp).max(0);
+        self.mp += restored;
+        restored
+    }
 
     pub fn full_restore(&mut self) {
         self.hp = self.max_hp;

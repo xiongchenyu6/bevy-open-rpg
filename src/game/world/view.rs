@@ -2,7 +2,7 @@
 
 use bevy::{camera::ScalingMode, core_pipeline::tonemapping::Tonemapping, prelude::*};
 
-use super::{Place, WorldSet, painting::Scenery};
+use super::{Place, WorldSet, painting::Scenery, place::Frame};
 
 /// Metres visible from top to bottom at zoom 1.
 pub const HEIGHT: f32 = 8.6;
@@ -78,6 +78,39 @@ pub fn visible_height(projection: &Projection) -> f32 {
             ..
         }) => *viewport_height,
         _ => HEIGHT,
+    }
+}
+
+/// From the location to the interface that is drawn over it.
+pub struct Lens {
+    frame: Frame,
+    eye: Vec2,
+    middle: Vec2,
+    /// Interface units to a metre of the picture.
+    pub metre: f32,
+}
+
+impl Lens {
+    pub fn new(
+        frame: Frame,
+        camera: &Camera,
+        eye: &Transform,
+        projection: &Projection,
+        scale: &UiScale,
+    ) -> Option<Self> {
+        let size = camera.logical_viewport_size()? / scale.0;
+        Some(Self {
+            frame,
+            eye: frame.plane(eye.translation),
+            middle: size * 0.5,
+            metre: size.y / visible_height(projection),
+        })
+    }
+
+    /// Where a point of the location is on the screen, from the upper left corner.
+    pub fn spot(&self, point: Vec3) -> Vec2 {
+        let away = (self.frame.plane(point) - self.eye) * self.metre;
+        self.middle + Vec2::new(away.x, -away.y)
     }
 }
 

@@ -1,4 +1,5 @@
 // Ink and paint of the interface: a painted mask in one colour, or a picture inside it.
+#import bevy_render::globals::Globals
 #import bevy_ui::ui_vertex_output::UiVertexOutput
 
 struct Paint {
@@ -8,10 +9,13 @@ struct Paint {
     lost: vec4<f32>,
     // how far it is drawn, how full it is, how full it was, width of the mask in heights
     form: vec4<f32>,
-    // how it is laid: 0 stretched, 1 a stroke that keeps its ends, 2 a flood without a mask
+    // how it is laid: 0 stretched, 1 a stroke that keeps its ends, 2 a flood without a mask, 5 a ring,
+    // 6 stretched and filled from below;
+    // 1 if it runs from right to left; how full a gauge will be after the least and the most loss
     way: vec4<f32>,
 }
 
+@group(0) @binding(1) var<uniform> globals: Globals;
 @group(1) @binding(0) var<uniform> paint: Paint;
 @group(1) @binding(1) var mask: texture_2d<f32>;
 @group(1) @binding(2) var mask_sampler: sampler;
@@ -34,14 +38,26 @@ fn grain(p: vec2<f32>) -> f32 {
     );
 }
 
+fn up_to(level: f32, here: f32, soft: f32) -> f32 {
+    return smoothstep(-soft, soft, level - here) * step(0.001, level);
+}
+
+// where to look in the picture so that it fills its piece without being stretched
+fn cover(uv: vec2<f32>, wide: f32) -> vec2<f32> {
+    let size = vec2<f32>(textureDimensions(picture));
+    let more = wide / (size.x / size.y);
+    return (uv - 0.5) * vec2(min(more, 1.0), min(1.0 / more, 1.0)) + 0.5;
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let wide = in.size.x / max(in.size.y, 1.0);
     let own = paint.form.w;
     let way = paint.way.x;
-    var at = in.uv;
+    let uv = vec2(mix(in.uv.x, 1.0 - in.uv.x, paint.way.y), in.uv.y);
+    var at = uv;
     if way == 1.0 && wide > own {
-        let x = in.uv.x * wide;
+        let x = uv.x * wide;
         let head = own * 0.30;
         let tail = own * 0.45;
         if x < head {
@@ -53,33 +69,45 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         }
     }
     let covered = textureSample(mask, mask_sampler, at).a;
-    let shown = textureSample(picture, picture_sampler, in.uv);
+    let shown = textureSample(picture, picture_sampler, cover(in.uv, wide));
 
     var ink = covered;
     let drawn = paint.form.x;
     if way == 2.0 {
         // spreads from the middle, faster along the fibres of the paper
-        let p = in.uv * vec2(wide, 1.0);
+        let p = uv * vec2(wide, 1.0);
         let rough = grain(p * 3.0) * 0.55 + grain(p * 9.0) * 0.30 + grain(p * 31.0) * 0.15;
-        let far = length((in.uv - 0.5) * vec2(1.25, 1.1));
+        let far = length((uv - 0.5) * vec2(1.25, 1.1));
         ink = 1.0 - smoothstep(0.0, 0.05, far + rough * 0.42 - drawn * 1.38);
     } else if drawn < 1.0 {
-        let streak = grain(vec2(in.uv.x * 5.0, in.uv.y * 17.0));
-        var front = in.uv.x;
-        if way == 0.0 {
-            front = length(in.uv - 0.5) * 1.35;
+        let streak = grain(vec2(uv.x * 5.0, uv.y * 17.0));
+        var front = uv.x;
+        if way == 0.0 || way == 6.0 {
+            front = length(uv - 0.5) * 1.35;
+        } else if way == 5.0 {
+            // clockwise from the gap where its ends nearly meet
+            front = fract((atan2(uv.y - 0.5, uv.x - 0.5) + 0.62) / 6.2832);
         }
         ink *= smoothstep(0.0, 0.10, drawn * 1.30 - front - streak * 0.20);
     }
 
     var colour = paint.colour;
-    if paint.form.y < 1.0 || paint.form.z < 1.0 {
-        let streak = (grain(vec2(3.7, in.uv.y * 9.0)) - 0.5) * 0.05 / max(wide * 0.25, 1.0);
-        let here = in.uv.x + streak;
-        let soft = 0.6 / max(in.size.x, 1.0);
-        let was = smoothstep(-soft, soft, paint.form.z - here) * step(0.001, paint.form.z);
-        let full = smoothstep(-soft, soft, paint.form.y - here) * step(0.001, paint.form.y);
-        colour = mix(mix(paint.empty, paint.lost, was), paint.colour, full);
+    if min(paint.form.y, paint.form.z) < 1.0 || paint.way.w < 1.0 {
+        let streak = (grain(vec2(3.7, uv.y * 9.0)) - 0.5) * 0.05 / max(wide * 0.25, 1.0);
+        var here = uv.x + streak;
+        var soft = 0.6 / max(in.size.x, 1.0);
+        if way == 6.0 {
+            // a surface that is never quite still
+            here = 1.0 - uv.y + (grain(vec2(uv.x * 6.0 + globals.time * 0.7, 1.9)) - 0.5) * 0.12;
+            soft = 0.012;
+        }
+        let was = up_to(paint.form.z, here, soft);
+        let full = up_to(paint.form.y, here, soft);
+        // what a command would take breathes
+        let taken = (1.0 - up_to(paint.way.z, here, soft)) * 0.55
+            + (1.0 - up_to(paint.way.w, here, soft)) * 0.30;
+        let breath = 0.62 + 0.38 * sin(globals.time * 5.0);
+        colour = mix(mix(paint.empty, paint.lost, was), mix(paint.colour, paint.lost, taken * breath), full);
     }
     return vec4(colour.rgb * shown.rgb, colour.a * shown.a * ink);
 }
