@@ -2320,8 +2320,8 @@ pub fn battle_mods_for(run: &RunState, rank: FightRank) -> RunBattleMods {
         // Keep the first boss approachable, then let warning-aware play matter.
         // Late attack growth caps before missed guards become a guaranteed death spiral.
         FightRank::Boss => RunBattleMods {
-            hp_mul: 0.72 + run.chapter as f32 * 0.13,
-            atk_mul: (0.68 + run.chapter as f32 * 0.13).min(1.20),
+            hp_mul: 0.76 + run.chapter as f32 * 0.17,
+            atk_mul: (0.70 + run.chapter as f32 * 0.16).min(1.42),
             rank,
         },
         FightRank::Elite => RunBattleMods {

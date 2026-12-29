@@ -34,14 +34,14 @@ impl EnemyStyle {
             ],
             Self::Trickster => [
                 EnemyIntent::Drain,
-                EnemyIntent::Strike,
                 EnemyIntent::Charge,
                 EnemyIntent::Brace,
+                EnemyIntent::Strike,
             ],
             Self::Spirit => [
                 EnemyIntent::Drain,
-                EnemyIntent::Gather,
                 EnemyIntent::Charge,
+                EnemyIntent::Gather,
                 EnemyIntent::Strike,
             ],
         };
@@ -105,7 +105,7 @@ impl Tactics {
         }
     }
 
-    pub fn hit(&mut self, raw: i32, kind: StrikeKind, intent: EnemyIntent) -> Hit {
+    pub fn hit(&mut self, raw: i32, kind: StrikeKind, intent: EnemyIntent, weak: bool) -> Hit {
         let counter = std::mem::take(&mut self.riposte);
         let exposed = std::mem::take(&mut self.exposed);
         let resisted =
@@ -117,17 +117,19 @@ impl Tactics {
         } else {
             raw
         };
+        let damage = if weak { damage * 5 / 4 } else { damage };
         let pressure = if exposed {
             0
         } else if resisted {
             0
         } else {
             (match kind {
-                StrikeKind::Sword => 2,
-                StrikeKind::Spell => 1,
-                StrikeKind::Breaker => 2,
+                StrikeKind::Sword => 1,
+                StrikeKind::Spell => 2,
+                StrikeKind::Breaker => 3,
                 StrikeKind::Burst => 3,
             }) + if counter { 3 } else { 0 }
+                + if weak { 2 } else { 0 }
         };
         self.pressure = self.pressure.saturating_add(pressure).min(self.limit);
         let broke = self.pressure >= self.limit && !self.broken;
@@ -143,6 +145,8 @@ impl Tactics {
             "【追击】抓住破绽，这一击伤害 +50%。".into()
         } else if resisted {
             "【铁甲】普攻被架开；用仙术破甲或等待出手窗口。".into()
+        } else if weak {
+            "【克制】击中弱点，伤害 +25%，额外施压 2。".into()
         } else {
             String::new()
         };
@@ -194,26 +198,39 @@ mod tests {
     #[test]
     fn brace_resists_swords_but_not_breaking_magic() {
         let mut t = Tactics::new(EnemyStyle::Armored, false);
-        assert_eq!(t.hit(20, StrikeKind::Sword, EnemyIntent::Brace).damage, 10);
+        assert_eq!(
+            t.hit(20, StrikeKind::Sword, EnemyIntent::Brace, false)
+                .damage,
+            10
+        );
         assert_eq!(t.pressure, 0);
         assert_eq!(
-            t.hit(20, StrikeKind::Breaker, EnemyIntent::Brace).damage,
+            t.hit(20, StrikeKind::Breaker, EnemyIntent::Brace, false)
+                .damage,
             20
         );
-        assert_eq!(t.pressure, 2);
+        assert_eq!(t.pressure, 3);
     }
     #[test]
     fn break_cancels_once_and_followup_cannot_chain_breaks() {
         let mut t = Tactics::new(EnemyStyle::Assault, false);
-        for _ in 0..3 {
-            t.hit(10, StrikeKind::Sword, EnemyIntent::Strike);
+        for _ in 0..6 {
+            t.hit(10, StrikeKind::Sword, EnemyIntent::Strike, false);
         }
         assert!(t.cancel_action(EnemyIntent::Heavy));
         assert!(!t.cancel_action(EnemyIntent::Heavy));
-        assert_eq!(t.hit(10, StrikeKind::Sword, EnemyIntent::Strike).damage, 15);
+        assert_eq!(
+            t.hit(10, StrikeKind::Sword, EnemyIntent::Strike, false)
+                .damage,
+            15
+        );
         assert_eq!(t.pressure, 0);
-        assert_eq!(t.hit(10, StrikeKind::Sword, EnemyIntent::Strike).damage, 10);
-        assert_eq!(t.pressure, 2);
+        assert_eq!(
+            t.hit(10, StrikeKind::Sword, EnemyIntent::Strike, false)
+                .damage,
+            10
+        );
+        assert_eq!(t.pressure, 1);
     }
     #[test]
     fn heavy_guard_creates_one_counter_and_waiting_expires_it() {
@@ -221,12 +238,22 @@ mod tests {
         t.successful_guard(EnemyIntent::Strike);
         assert!(!t.riposte);
         t.successful_guard(EnemyIntent::Heavy);
-        assert_eq!(t.hit(20, StrikeKind::Sword, EnemyIntent::Strike).damage, 30);
-        assert_eq!(t.pressure, 5);
+        assert_eq!(
+            t.hit(20, StrikeKind::Sword, EnemyIntent::Strike, false)
+                .damage,
+            30
+        );
+        assert_eq!(t.pressure, 4);
         assert!(!t.riposte);
         t.successful_guard(EnemyIntent::Special);
         t.wait();
         assert!(!t.riposte);
+    }
+    #[test]
+    fn a_weak_element_hurts_more_and_shakes_the_stance() {
+        let mut t = Tactics::new(EnemyStyle::Assault, false);
+        let hit = t.hit(20, StrikeKind::Spell, EnemyIntent::Strike, true);
+        assert_eq!((hit.damage, t.pressure), (25, 4));
     }
     #[test]
     fn enemy_styles_have_different_repeatable_rhythms() {

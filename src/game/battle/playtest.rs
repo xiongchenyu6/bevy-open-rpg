@@ -239,7 +239,10 @@ fn journey_sweep(story_rewards: bool) {
     for seed in 1u64..=32 {
         for player in [Player::HpOnly, Player::Notice70, Player::Fumble20] {
             let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 0, seed * 12345);
-            app.add_systems(FixedLoot, reward_input);
+            // the reward screen re-skins its cards
+            app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+                .init_asset::<Image>()
+                .add_systems(FixedLoot, reward_input);
             let mut rng = app.world_mut().remove_resource::<Rng>().unwrap();
             let mut skills = vec![skill::SkillId::SwordGleam];
             if let Some(id) = skill::roll_skill(&skills, &mut rng) {

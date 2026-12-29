@@ -18,7 +18,7 @@ use super::journey::{BossKind, Companion};
 use super::lighting::{self, LightingAssets};
 use super::motion;
 use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
-use super::roguelike::{cast::close_place, scene::RunSceneState};
+use super::roguelike::{cast::close_place, scene::RunSceneState, skill::Element};
 use super::skill_vfx::{self, SkillVfxAssets, StatusBurstKind, StatusVfxState};
 use super::state::AppState;
 use super::world::{Person, WorldSet};
@@ -155,6 +155,8 @@ struct EnemyDef {
     def: i32,
     /// Model in `assets/people`.
     model: &'static str,
+    /// Elements that hurt it most and shake its stance.
+    weak: [Element; 2],
     /// Metres from its middle to its side.
     girth: f32,
     /// 击败后掉落的文钱(另有固定底数)。
@@ -168,6 +170,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 12,
         def: 3,
         model: "water_serpent",
+        weak: [Element::Thunder, Element::Ice],
         girth: 0.7,
         gold: 6,
     },
@@ -177,6 +180,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 15,
         def: 5,
         model: "stone_guardian",
+        weak: [Element::Wood, Element::Water],
         girth: 0.55,
         gold: 9,
     },
@@ -186,6 +190,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 18,
         def: 4,
         model: "cave_bat",
+        weak: [Element::Light, Element::Fire],
         girth: 0.45,
         gold: 11,
     },
@@ -195,6 +200,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 20,
         def: 2,
         model: "fire_wisp",
+        weak: [Element::Water, Element::Ice],
         girth: 0.4,
         gold: 10,
     },
@@ -204,6 +210,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 21,
         def: 4,
         model: "thunder_roc",
+        weak: [Element::Earth, Element::Ice],
         girth: 0.7,
         gold: 14,
     },
@@ -213,6 +220,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 23,
         def: 5,
         model: "blood_mantis",
+        weak: [Element::Fire, Element::Wind],
         girth: 0.5,
         gold: 15,
     },
@@ -222,6 +230,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 25,
         def: 6,
         model: "shadow_swordsman",
+        weak: [Element::Light, Element::Thunder],
         girth: 0.4,
         gold: 17,
     },
@@ -231,6 +240,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 18,
         def: 8,
         model: "moss_turtle",
+        weak: [Element::Wind, Element::Fire],
         girth: 0.8,
         gold: 16,
     },
@@ -240,6 +250,7 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 17,
         def: 3,
         model: "lotus_spirit",
+        weak: [Element::Fire, Element::Dark],
         girth: 0.45,
         gold: 12,
     },
@@ -260,6 +271,7 @@ const MOUNTAIN_FIEND_BOSS: EnemyDef = EnemyDef {
     atk: 23,
     def: 6,
     model: "mountain_fiend",
+    weak: [Element::Water, Element::Wood],
     girth: 0.75,
     gold: 26,
 };
@@ -270,6 +282,7 @@ const MOON_WRAITH_BOSS: EnemyDef = EnemyDef {
     atk: 26,
     def: 7,
     model: "moon_wraith",
+    weak: [Element::Light, Element::Earth],
     girth: 0.5,
     gold: 30,
 };
@@ -280,6 +293,7 @@ const RIVER_DEMON_BOSS: EnemyDef = EnemyDef {
     atk: 29,
     def: 8,
     model: "river_demon",
+    weak: [Element::Thunder, Element::Ice],
     girth: 1.3,
     gold: 41,
 };
@@ -290,6 +304,7 @@ const MIASMA_ROOT_BOSS: EnemyDef = EnemyDef {
     atk: 32,
     def: 10,
     model: "miasma_root",
+    weak: [Element::Fire, Element::Wind],
     girth: 0.75,
     gold: 52,
 };
@@ -300,6 +315,7 @@ const MIRROR_MINISTER_BOSS: EnemyDef = EnemyDef {
     atk: 35,
     def: 12,
     model: "mirror_minister",
+    weak: [Element::Earth, Element::Dark],
     girth: 0.5,
     gold: 66,
 };
@@ -310,6 +326,7 @@ const THUNDER_QILIN_BOSS: EnemyDef = EnemyDef {
     atk: 39,
     def: 13,
     model: "thunder_qilin",
+    weak: [Element::Earth, Element::Wood],
     girth: 0.9,
     gold: 80,
 };
@@ -320,6 +337,7 @@ const DREAM_ECLIPSE_BOSS: EnemyDef = EnemyDef {
     atk: 43,
     def: 15,
     model: "dream_eclipse",
+    weak: [Element::Light, Element::Sword],
     girth: 0.75,
     gold: 95,
 };
@@ -386,6 +404,9 @@ impl EnemyIntent {
 
 /// 气势上限:攻击/仙术各叠 1 层,满层可施展绝技·剑气爆发。
 const MOMENTUM_MAX: u32 = 3;
+/// An announced blow taken without a guard is what loses fights.
+const HEAVY_FORCE: f32 = 2.8;
+const SPECIAL_FORCE: f32 = 1.7;
 /// 御守回合回复的灵力。
 const GUARD_MP_RESTORE: i32 = 4;
 
@@ -393,6 +414,7 @@ struct EnemyInstance {
     name: String,
     /// Portrait in `assets/faces`.
     face: &'static str,
+    weak: [Element; 2],
     hp: i32,
     max_hp: i32,
     atk: i32,
@@ -417,6 +439,10 @@ struct BattleState {
     spell_contact_secs: f32,
     intent: EnemyIntent,
     guarding: bool,
+    /// The blow now landing meets a guard.
+    guarded: bool,
+    /// Damage a guard takes away on top of its share.
+    guard_block: i32,
     momentum: u32,
     /// Boss 半血后的真身阶段:变身宣言 + 专属强化机制。
     boss_phase2: bool,
@@ -549,7 +575,7 @@ struct EnemyStatuses {
     burn: TimedDamageStatus,
     frozen: bool,
     stunned: bool,
-    freeze_immunity: u8,
+    control_immunity: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -727,6 +753,8 @@ fn spawn_battle(
             initial_intent(def, kind)
         },
         guarding: false,
+        guarded: false,
+        guard_block: 0,
         boss_phase2: false,
         boss_heal_remaining: boss_heal_budget,
         eclipse_heart: false,
@@ -739,7 +767,7 @@ fn spawn_battle(
         run_camp_tactic,
     });
 
-    ui::spawn(&mut commands, &font, &asset_server);
+    ui::spawn(&mut commands, &font, &asset_server, def.weak);
 }
 
 fn apply_run_chapter_vow_to_boss(
@@ -838,6 +866,7 @@ fn scaled_enemy(def: &EnemyDef, mods: Option<&RunBattleMods>, rng: &mut Rng) -> 
     let mut enemy = EnemyInstance {
         name: def.name.into(),
         face: def.model,
+        weak: def.weak,
         hp: def.max_hp,
         max_hp: def.max_hp,
         atk: def.atk,
@@ -891,8 +920,14 @@ fn initial_intent(def: &EnemyDef, kind: EncounterKind) -> EnemyIntent {
     }
 }
 
-fn tactical_damage(state: &mut BattleState, damage: i32, kind: StrikeKind) -> i32 {
-    state.tactics.hit(damage, kind, state.intent).damage
+fn tactical_damage(
+    state: &mut BattleState,
+    damage: i32,
+    kind: StrikeKind,
+    element: Option<Element>,
+) -> i32 {
+    let weak = element.is_some_and(|e| state.enemy.weak.contains(&e));
+    state.tactics.hit(damage, kind, state.intent, weak).damage
 }
 
 // ---------------------------------------------------------------------------
@@ -1019,7 +1054,7 @@ fn battle_input(
                 .round() as i32;
             let heavy_slash =
                 state.tactics.riposte || state.tactics.broken || state.tactics.exposed;
-            let dmg = tactical_damage(&mut state, dmg, StrikeKind::Sword);
+            let dmg = tactical_damage(&mut state, dmg, StrikeKind::Sword, None);
             state.enemy.hp -= dmg;
             state.message = format!(
                 "李逍遥 挥剑而上，对 {} 造成 {} 点伤害！",
@@ -1074,6 +1109,7 @@ fn battle_input(
         1 => {
             // 御守:本回合卸去大半来势,顺势回灵。
             state.guarding = true;
+            state.guard_block = run.hex_guard_block();
             let restore = run.guard_mp_restore();
             let run_camp_restore = run_camp_guard_mp_bonus(run_camp_tactic);
             let hex_mp = run.hex_guard_mp_delta();
@@ -1121,7 +1157,7 @@ fn battle_input(
                     * hunter_mul
                     * burst_mul)
                     .round() as i32;
-                let dmg = tactical_damage(&mut state, dmg, StrikeKind::Burst);
+                let dmg = tactical_damage(&mut state, dmg, StrikeKind::Burst, None);
                 state.enemy.hp -= dmg;
                 state.momentum = 0;
                 state.message =
@@ -2051,7 +2087,7 @@ fn apply_skill_status(state: &mut BattleState, status: SkillStatus, rng: &mut Rn
             )
         }
         SkillStatus::Freeze { chance } => {
-            if state.statuses.freeze_immunity > 0
+            if state.statuses.control_immunity > 0
                 && matches!(state.encounter_kind, EncounterKind::Boss(_))
             {
                 "\n【抗冻】首领震碎寒意,本回合不会再次被冻结。".to_string()
@@ -2063,7 +2099,11 @@ fn apply_skill_status(state: &mut BattleState, status: SkillStatus, rng: &mut Rn
             }
         }
         SkillStatus::Stun { chance } => {
-            if rng.chance(chance) {
+            if state.statuses.control_immunity > 0
+                && matches!(state.encounter_kind, EncounterKind::Boss(_))
+            {
+                "\n【抗震】首领已有防备,本回合不会再次被震慑。".to_string()
+            } else if rng.chance(chance) {
                 state.statuses.stunned = true;
                 "\n【震慑】雷意锁住妖物,下一次行动将被跳过。".to_string()
             } else {
@@ -2088,6 +2128,7 @@ fn begin_enemy_turn(
     state.enemy_turns += 1;
     let guarding = state.guarding;
     state.guarding = false;
+    state.guarded = guarding;
 
     // 中毒先于敌方行动结算,因此致死时可以直接阻止这一手。
     let poison_damage = tick_poison(state);
@@ -2115,11 +2156,14 @@ fn begin_enemy_turn(
     let control = if state.statuses.frozen {
         state.statuses.frozen = false;
         if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
-            state.statuses.freeze_immunity = 1;
+            state.statuses.control_immunity = 1;
         }
         Some(StatusBurstKind::Freeze)
     } else if state.statuses.stunned {
         state.statuses.stunned = false;
+        if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
+            state.statuses.control_immunity = 1;
+        }
         Some(StatusBurstKind::Stun)
     } else {
         None
@@ -2139,9 +2183,6 @@ fn begin_enemy_turn(
             state.enemy.name
         ));
         let burn_damage = tick_burn(state);
-        if control == StatusBurstKind::Stun {
-            age_freeze_immunity(state);
-        }
         state.intent = EnemyIntent::Strike;
         state.intent = next_intent(state, rng);
         state.phase = Phase::EnemyActing;
@@ -2163,7 +2204,7 @@ fn begin_enemy_turn(
         );
         prepend_status_note(&mut state.message, poison_note.as_deref());
         let burn_damage = tick_burn(state);
-        age_freeze_immunity(state);
+        age_control_immunity(state);
         state.intent = EnemyIntent::Strike;
         state.intent = next_intent(state, rng);
         state.phase = Phase::EnemyActing;
@@ -2199,7 +2240,7 @@ fn begin_enemy_turn(
             }
             prepend_status_note(&mut state.message, poison_note.as_deref());
             let burn_damage = tick_burn(state);
-            age_freeze_immunity(state);
+            age_control_immunity(state);
             state.intent = EnemyIntent::Strike;
             state.intent = next_intent(state, rng);
             return EnemyTurnResult {
@@ -2237,7 +2278,7 @@ fn begin_enemy_turn(
         (0, false)
     } else {
         let (mult, strong) = match intent {
-            EnemyIntent::Heavy => (1.8, true),
+            EnemyIntent::Heavy => (HEAVY_FORCE, true),
             EnemyIntent::Drain => (0.7, false),
             EnemyIntent::Brace => (0.65, false),
             _ => (1.0, false),
@@ -2259,7 +2300,7 @@ fn begin_enemy_turn(
         let mut dmg = (raw - camp_blocked - relic_guard - strong_cut).max(0);
         let mut guard_note = String::new();
         if guarding {
-            let absorbed = dmg - dmg * guard_keep / 100;
+            let absorbed = dmg - (dmg * guard_keep / 100 - state.guard_block).max(0);
             dmg -= absorbed;
             guard_note = format!("\n李逍遥 御守卸力,挡下 {absorbed} 点伤害!");
         }
@@ -2329,7 +2370,7 @@ fn begin_enemy_turn(
     }
     prepend_status_note(&mut state.message, poison_note.as_deref());
     let burn_damage = tick_burn(state);
-    age_freeze_immunity(state);
+    age_control_immunity(state);
     state.intent = next_intent(state, rng);
     state.phase = Phase::EnemyActing;
     state.phase_duration = if state.enemy_attacked { 0.60 } else { 0.34 };
@@ -2389,9 +2430,9 @@ fn prepend_status_note(message: &mut String, note: Option<&str>) {
     *message = format!("{note}\n{message}");
 }
 
-fn age_freeze_immunity(state: &mut BattleState) {
-    if state.statuses.freeze_immunity > 0 && !state.statuses.frozen {
-        state.statuses.freeze_immunity -= 1;
+fn age_control_immunity(state: &mut BattleState) {
+    if state.statuses.control_immunity > 0 && !state.statuses.frozen {
+        state.statuses.control_immunity -= 1;
     }
 }
 
@@ -2451,7 +2492,7 @@ fn next_intent(state: &BattleState, _rng: &mut Rng) -> EnemyIntent {
 
 /// 首领秘法节奏:默认每三回合;宿命水影二阶段加速到每两回合。
 fn boss_special_cadence(boss: BossKind, phase2: bool) -> u32 {
-    if phase2 && boss == BossKind::DreamEclipse {
+    if phase2 && matches!(boss, BossKind::DreamEclipse | BossKind::ThunderQilin) {
         2
     } else {
         3
@@ -2474,11 +2515,12 @@ fn begin_boss_special_turn(
     }
 
     let (raw, message, mp_drain, enemy_heal) = boss_special_attack(boss, state, stats, rng);
+    let raw = (raw as f32 * SPECIAL_FORCE) as i32;
     let camp_blocked = run_camp_guard_block(state.run_camp_tactic, raw);
     let mut dmg = (raw - camp_blocked - relic_guard - strong_guard).max(0);
     let mut guard_note = String::new();
     if guarding {
-        let absorbed = dmg - dmg * guard_keep / 100;
+        let absorbed = dmg - (dmg * guard_keep / 100 - state.guard_block).max(0);
         dmg -= absorbed;
         guard_note = format!("\n李逍遥 御守卸力,挡下 {absorbed} 点伤害!");
     }
@@ -2966,11 +3008,17 @@ pub fn skill_cost(id: skill::SkillId, run: &RunState) -> i32 {
 }
 
 /// Apply offensive bonuses once per cast, including multi-hit skills.
-fn skill_hit_damage(state: &mut BattleState, run: &RunState, raw: i32, kind: StrikeKind) -> i32 {
+fn skill_hit_damage(
+    state: &mut BattleState,
+    run: &RunState,
+    raw: i32,
+    kind: StrikeKind,
+    element: Element,
+) -> i32 {
     let camp = run_camp_damage_bonus(state.run_camp_tactic, PlayerAction::Spell);
     let multiplier = run.hunter_multiplier(run.current_fight.unwrap_or(FightRank::Normal));
     let damage = ((raw + run.spell_bonus() + camp) as f32 * multiplier).round() as i32;
-    tactical_damage(state, damage, kind)
+    tactical_damage(state, damage, kind, Some(element))
 }
 
 fn spawn_skill_damage_text(
@@ -3025,21 +3073,21 @@ fn cast_skill(
     match def.kind {
         SkillKind::Slash | SkillKind::Burst => {
             let dmg = (base - state.enemy.def / 2).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind);
+            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
             state.message = format!("「{name}」剑气迸发,造成 {dmg} 点元素伤害!");
             spawn_skill_damage_text(commands, font, state, dmg);
         }
         SkillKind::Corrode => {
             let dmg = (base - state.enemy.def / 3).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind);
+            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
             state.message = format!("「{name}」蚀入妖躯,造成 {dmg} 点伤害!");
             spawn_skill_damage_text(commands, font, state, dmg);
         }
         SkillKind::Bind => {
             let dmg = (base - state.enemy.def / 3).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind);
+            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
             state.enemy.def = (state.enemy.def - 3).max(0);
             state.message = format!("「{name}」缠住妖物,造成 {dmg} 点伤害并削去 3 点防御!");
@@ -3047,7 +3095,7 @@ fn cast_skill(
         }
         SkillKind::Drain => {
             let dmg = (base - state.enemy.def / 2).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind);
+            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
             let heal = (dmg / 2).min(stats.max_hp - stats.hp).max(0);
             stats.hp += heal;
@@ -3063,7 +3111,7 @@ fn cast_skill(
             for _ in 0..hits {
                 total += (base - state.enemy.def / 2 + rng.range(-1, 2)).max(1);
             }
-            let total = skill_hit_damage(state, run, total, strike_kind);
+            let total = skill_hit_damage(state, run, total, strike_kind, def.element);
             state.enemy.hp -= total;
             state.message = format!("「{name}」连绵 {hits} 段,共造成 {total} 点伤害!");
             spawn_skill_damage_text(commands, font, state, total);
@@ -3084,7 +3132,7 @@ fn cast_skill(
         }
         SkillKind::Stun => {
             let dmg = (base - state.enemy.def / 3).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind);
+            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
             state.message = format!("「{name}」轰然震荡,造成 {dmg} 点伤害!");
             spawn_skill_damage_text(commands, font, state, dmg);
@@ -3095,7 +3143,7 @@ fn cast_skill(
             if low {
                 dmg *= 2;
             }
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind);
+            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
             state.message = if low {
                 format!("「{name}」诛机已现——{dmg} 点致命一击!")
@@ -3147,6 +3195,7 @@ mod tests {
         BattleState {
             enemy: EnemyInstance {
                 face: "hero",
+                weak: [Element::Dark; 2],
                 name: "试炼妖".into(),
                 hp: 100,
                 max_hp: 100,
@@ -3170,6 +3219,8 @@ mod tests {
             spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
             intent: EnemyIntent::Strike,
             guarding: false,
+            guarded: false,
+            guard_block: 0,
             momentum: 0,
             boss_phase2: false,
             boss_heal_remaining: 25,
@@ -3253,7 +3304,7 @@ mod tests {
     }
 
     #[test]
-    fn boss_gains_one_turn_of_freeze_immunity_after_thawing() {
+    fn boss_gains_one_turn_of_control_immunity_after_thawing() {
         let mut state = status_test_state(EncounterKind::Boss(BossKind::MountainFiend));
         let mut stats = PlayerStats::default();
         let mut rng = Rng::default();
@@ -3262,7 +3313,7 @@ mod tests {
 
         let frozen_turn = begin_enemy_turn(&mut state, &mut stats, &mut rng, 0, 0, 35, 0);
         assert_eq!(frozen_turn.control, Some(StatusBurstKind::Freeze));
-        assert_eq!(state.statuses.freeze_immunity, 1);
+        assert_eq!(state.statuses.control_immunity, 1);
 
         let resisted =
             apply_skill_status(&mut state, SkillStatus::Freeze { chance: 1.0 }, &mut rng);
@@ -3271,7 +3322,7 @@ mod tests {
 
         state.phase = Phase::PlayerActing;
         let _ = begin_enemy_turn(&mut state, &mut stats, &mut rng, 0, 0, 35, 0);
-        assert_eq!(state.statuses.freeze_immunity, 0);
+        assert_eq!(state.statuses.control_immunity, 0);
         apply_skill_status(&mut state, SkillStatus::Freeze { chance: 1.0 }, &mut rng);
         assert!(state.statuses.frozen);
     }
@@ -3308,6 +3359,7 @@ mod tests {
     fn trial_enemy() -> EnemyInstance {
         EnemyInstance {
             face: "hero",
+            weak: [Element::Dark; 2],
             name: "试炼妖".into(),
             hp: 40,
             max_hp: 40,
@@ -3411,6 +3463,7 @@ mod tests {
         run.record_chapter_vow(0, RunChapterVow::Heart);
         let mut enemy = EnemyInstance {
             face: "hero",
+            weak: [Element::Dark; 2],
             name: "赤鬼山妖".into(),
             hp: 100,
             max_hp: 100,
@@ -3435,6 +3488,7 @@ mod tests {
         run.record_chapter_vow(1, RunChapterVow::Resolve);
         let mut boss = EnemyInstance {
             face: "hero",
+            weak: [Element::Dark; 2],
             name: "月魄妖".into(),
             hp: 100,
             max_hp: 100,
@@ -3455,6 +3509,7 @@ mod tests {
 
         let mut random = EnemyInstance {
             face: "hero",
+            weak: [Element::Dark; 2],
             name: "路边妖".into(),
             hp: 100,
             max_hp: 100,
@@ -3487,6 +3542,7 @@ mod tests {
         };
         let mut enemy = EnemyInstance {
             face: "hero",
+            weak: [Element::Dark; 2],
             name: "赤鬼山妖".into(),
             hp: 100,
             max_hp: 100,
@@ -3525,6 +3581,7 @@ mod tests {
         };
         let mut enemy = EnemyInstance {
             face: "hero",
+            weak: [Element::Dark; 2],
             name: "赤鬼山妖".into(),
             hp: 100,
             max_hp: 100,
@@ -3552,6 +3609,7 @@ mod tests {
 
         let mut random_enemy = EnemyInstance {
             face: "hero",
+            weak: [Element::Dark; 2],
             name: "路边妖".into(),
             hp: 100,
             max_hp: 100,
@@ -3619,6 +3677,7 @@ mod tests {
         let mut state = BattleState {
             enemy: EnemyInstance {
                 face: "hero",
+                weak: [Element::Dark; 2],
                 name: "碧水妖蛇".to_string(),
                 hp: 30,
                 max_hp: 60,
@@ -3639,6 +3698,8 @@ mod tests {
             spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
             intent: EnemyIntent::Strike,
             guarding: false,
+            guarded: false,
+            guard_block: 0,
             boss_phase2: false,
             boss_heal_remaining: 25,
             eclipse_heart: false,
@@ -3670,6 +3731,7 @@ mod tests {
         let mut state = BattleState {
             enemy: EnemyInstance {
                 face: "hero",
+                weak: [Element::Dark; 2],
                 name: "月魄妖".to_string(),
                 hp: 128,
                 max_hp: 128,
@@ -3690,6 +3752,8 @@ mod tests {
             spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
             intent: EnemyIntent::Special,
             guarding: false,
+            guarded: false,
+            guard_block: 0,
             boss_phase2: false,
             boss_heal_remaining: 25,
             eclipse_heart: false,
@@ -3723,6 +3787,7 @@ mod tests {
         let mut state = BattleState {
             enemy: EnemyInstance {
                 face: "hero",
+                weak: [Element::Dark; 2],
                 name: "宿命水影".to_string(),
                 hp: 120,
                 max_hp: 288,
@@ -3743,6 +3808,8 @@ mod tests {
             spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
             intent: EnemyIntent::Special,
             guarding: false,
+            guarded: false,
+            guard_block: 0,
             boss_phase2: false,
             boss_heal_remaining: 25,
             eclipse_heart: false,

@@ -719,7 +719,7 @@ pub(super) fn perform(
             if over || hit.kill || fighter.act.is_some_and(|a| !a.swung) {
                 continue;
             }
-            let guarded = fighter.role == Role::Hero && state.tactics.riposte;
+            let guarded = fighter.role == Role::Hero && state.guarded;
             let clip = match hit.weight {
                 _ if guarded => fighter.moves.guard,
                 Weight::Light => continue,

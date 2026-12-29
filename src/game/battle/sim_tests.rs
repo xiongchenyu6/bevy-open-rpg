@@ -230,7 +230,7 @@ fn menu_choice(app: &App, policy: Policy) -> usize {
         if matches!(state.intent, EnemyIntent::Heavy | EnemyIntent::Special) {
             return 1;
         }
-        if state.intent == EnemyIntent::Charge && state.tactics.pressure + 2 >= state.tactics.limit
+        if state.intent == EnemyIntent::Charge && state.tactics.pressure + 1 >= state.tactics.limit
         {
             return 0;
         }
@@ -648,7 +648,7 @@ fn guarding_real_shielded_special_earns_single_next_attack_counter() {
     let state = app.world().resource::<BattleState>();
     assert!(!state.tactics.riposte);
     assert!(state.tactics.last_hit.counter);
-    assert!(state.tactics.pressure >= 5);
+    assert!(state.tactics.pressure >= 4);
 }
 
 #[test]
@@ -662,7 +662,7 @@ fn real_attack_break_interrupts_advertised_special_and_exposes_one_followup() {
     {
         let mut state = app.world_mut().resource_mut::<BattleState>();
         state.intent = EnemyIntent::Special;
-        state.tactics.pressure = state.tactics.limit - 2;
+        state.tactics.pressure = state.tactics.limit - 1;
     }
     let hp = app.world().resource::<PlayerStats>().hp;
     let mp = app.world().resource::<PlayerStats>().mp;
@@ -1679,6 +1679,14 @@ fn actual_enemy_damage_result_remains_visible_after_both_party_supports() {
         state.enemy.atk = 45;
         state.intent = EnemyIntent::Strike;
     }
+    app.world_mut()
+        .resource_mut::<RunState>()
+        .battle_lessons_seen = vec![
+        BattleLesson::Charge,
+        BattleLesson::Heavy,
+        BattleLesson::Counter,
+        BattleLesson::Break,
+    ];
     let starting_hp = app.world().resource::<PlayerStats>().hp;
     let starting_mp = app.world().resource::<PlayerStats>().mp;
     // Deliberately attack rather than defend; observe the real incoming result.

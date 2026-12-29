@@ -73,7 +73,7 @@ pub(super) enum BattleLabel {
     Command(usize),
 }
 
-pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServer) {
+pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServer, weak: [Element; 2]) {
     commands.insert_resource(SkillPage::default());
     let scope = || DespawnOnExit(AppState::Battle);
     commands.spawn(theme::vignette(assets, AppState::Battle));
@@ -159,6 +159,27 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                                 font.text_font(18.5),
                                 TextColor(theme::GOLD_BRIGHT),
                             ));
+                            left.spawn((
+                                Text::new("弱"),
+                                font.text_font(12.0),
+                                TextColor(theme::MUTED),
+                                Node {
+                                    margin: UiRect::left(Val::Px(6.0)),
+                                    ..default()
+                                },
+                            ));
+                            for element in weak {
+                                left.spawn((
+                                    ImageNode::new(
+                                        assets.load(crate::game::ui::element_icon_path(element)),
+                                    ),
+                                    Node {
+                                        width: Val::Px(20.0),
+                                        height: Val::Px(20.0),
+                                        ..default()
+                                    },
+                                ));
+                            }
                         });
 
                         hdr.spawn(Node {
@@ -961,7 +982,7 @@ fn command_detail(state: &BattleState, run: &RunState, stats: &PlayerStats) -> (
                         String::new()
                     },
                     format!(
-                        "{}\n{}",
+                        "{}\n{}{}",
                         def.desc(),
                         if matches!(
                             def.kind,
@@ -975,9 +996,14 @@ fn command_detail(state: &BattleState, run: &RunState, stats: &PlayerStats) -> (
                                 | super::super::roguelike::skill::SkillKind::Flurry
                                 | super::super::roguelike::skill::SkillKind::Stun
                         ) {
-                            "破甲类：施压 2，可穿透架甲。"
+                            "破甲类：施压 3，可穿透架甲。"
                         } else {
-                            "进攻类：施压 1，可穿透架甲。"
+                            "进攻类：施压 2，可穿透架甲。"
+                        },
+                        if state.enemy.weak.contains(&def.element) {
+                            "\n【克制】伤害 +25%，额外施压 2。"
+                        } else {
+                            ""
                         }
                     ),
                     if stats.mp < cost {
@@ -994,13 +1020,13 @@ fn command_detail(state: &BattleState, run: &RunState, stats: &PlayerStats) -> (
         0 => (
             "挥剑 · 攻击".into(),
             if state.tactics.riposte {
-                "机会已至！下一击伤害 +50%。\n普攻施压 2；反击额外施压 3。".into()
+                "机会已至！下一击伤害 +50%。\n普攻施压 1；反击额外施压 3。".into()
             } else if state.tactics.exposed {
-                "破绽已开！下一次进攻伤害 +50%。\n普攻施压 2，趁敌失衡痛击。".into()
+                "破绽已开！下一次进攻伤害 +50%。\n普攻施压 1，趁敌失衡痛击。".into()
             } else if state.intent == EnemyIntent::Brace {
                 "敌人架甲：普攻伤害减半，无法施压。\n改用仙术穿透，或御守回灵。".into()
             } else {
-                "普攻施压 2，积累气势。\n架势条填满可打断敌人，打开追击机会。".into()
+                "普攻施压 1，积累气势。\n架势条填满可打断敌人，打开追击机会。".into()
             },
         ),
         1 => (
@@ -1013,7 +1039,7 @@ fn command_detail(state: &BattleState, run: &RunState, stats: &PlayerStats) -> (
         ),
         2 => (
             "秘卷 · 仙术".into(),
-            "仙术穿透架甲，通常施压 1。\n缠缚、连击、震荡类施压 2；疗伤/护罩不施压。".into(),
+            "仙术穿透架甲，通常施压 2，命中弱点再 +2。\n缠缚、连击、震荡类施压 3；疗伤/护罩不施压。".into(),
         ),
         3 => (
             "绝技 · 剑气爆发".into(),
@@ -1412,7 +1438,7 @@ pub(super) fn update(
                 } else {
                     state.intent.describe().to_string()
                 };
-                if state.statuses.freeze_immunity > 0 {
+                if state.statuses.control_immunity > 0 {
                     s.push_str(" · 抗冻");
                 }
                 s
