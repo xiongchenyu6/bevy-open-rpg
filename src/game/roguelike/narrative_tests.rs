@@ -252,11 +252,8 @@ fn cost(cost: Cost) -> String {
 }
 
 #[test]
-#[ignore = "writes every choice with its terms and its real result for review"]
+#[ignore = "every choice with its terms and its real result, for review; writes choices.csv"]
 fn narrative_reward_audit() {
-    let Some(path) = std::env::var_os("NARRATIVE_REWARD_OUT") else {
-        return;
-    };
     let mut rows = vec!["kind,chapter,title,choice,cost,preview,result".to_string()];
     let quote = |s: String| format!("\"{}\"", s.replace('"', "\"\"").replace('\n', " / "));
     for chapter in 0..super::super::CHAPTER_COUNT {
@@ -303,9 +300,6 @@ fn narrative_reward_audit() {
             ));
         }
     }
-    std::fs::write(path, rows.join("\n") + "\n").unwrap();
-    eprintln!(
-        "narrative_reward_audit: {} reviewed choices",
-        rows.len() - 1
-    );
+    let path = crate::game::core::write_table("choices.csv", &(rows.join("\n") + "\n"));
+    eprintln!("{} choices saved to {path}", rows.len() - 1);
 }

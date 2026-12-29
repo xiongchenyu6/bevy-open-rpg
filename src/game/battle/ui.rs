@@ -858,18 +858,12 @@ fn command_detail(state: &BattleState, run: &RunState, stats: &PlayerStats) -> (
         if let Some(id) = run.skills.get(state.skill_cursor) {
             let def = super::super::roguelike::skill::skill(*id);
             let cost = skill_cost(*id, run);
-            let mastery = skill_mastery_bonus(run);
             return (
                 def.name().into(),
                 format!(
-                    "{} · 灵力 {}{}\n{}{}",
+                    "{} · 灵力 {}\n{}{}",
                     def.grade.name(),
                     cost,
-                    if mastery > 0 {
-                        format!(" · 修习威力 +{mastery}")
-                    } else {
-                        String::new()
-                    },
                     format!(
                         "{}\n{}{}",
                         def.desc(),
@@ -890,7 +884,7 @@ fn command_detail(state: &BattleState, run: &RunState, stats: &PlayerStats) -> (
                             "进攻类：施压 2，可穿透架甲。"
                         },
                         if state.enemy.weak.contains(&def.element) {
-                            "\n【克制】伤害 +25%，额外施压 2。"
+                            "\n【克制】伤害 +25%，额外施压 1。"
                         } else {
                             ""
                         }
@@ -1312,7 +1306,7 @@ pub(super) fn update(
                 *color = TextColor(match active_intent {
                     EnemyIntent::Heavy | EnemyIntent::Special | EnemyIntent::Charge => theme::CORAL,
                     EnemyIntent::Brace | EnemyIntent::Gather => theme::JADE,
-                    EnemyIntent::Drain => theme::VIOLET,
+                    EnemyIntent::Drain | EnemyIntent::Spread => theme::VIOLET,
                     EnemyIntent::Strike => theme::GOLD_BRIGHT,
                 });
                 let mut s = if state.phase == Phase::Won {

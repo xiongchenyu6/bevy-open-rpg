@@ -29,17 +29,20 @@ export function createSound() {
   // --- context and levels -------------------------------------------------------------------------------------
 
   const volume = key => (settings[key] / AS_COMPOSED) ** 2;
+  /** Begins a moment from now: a change that reaches Firefox's audio thread too late starts with a jump. */
   const glide = (param, value, seconds) => {
-    const now = ctx.currentTime, from = param.value;
-    param.cancelScheduledValues(now);
-    param.setValueAtTime(from, now); // or Firefox starts from the default in a node that has not sounded yet
-    param.setTargetAtTime(value, now, seconds / 3);
+    const at = ctx.currentTime + 0.02;
+    param.cancelScheduledValues(at);
+    param.setTargetAtTime(value, at, seconds / 3);
   };
   const node = (type, to, values) => {
     const made = new window[type + 'Node'](ctx, values);
     made.connect(to);
+    for (const param of [made.gain, made.frequency]) param?.setValueAtTime(param.value, ctx.currentTime); // where a fade begins; Firefox would take the default
     return made;
   };
+  /** Leaves the game's frame first. While a frame lasts Firefox's clock stands still, and what is asked for comes late. */
+  const soon = work => { setTimeout(work); };
 
   function open() {
     ctx = new AudioContext();
@@ -197,7 +200,7 @@ export function createSound() {
       }
       if (about?.fight) endSting(0.3);
       if (!about || loaded.includes(null)) return;
-      const from = left.get(scene.piece) ?? 0;
+      const from = left.get(scene.piece) ?? about.starts[0];
       tune = startLoop(paths, about.length, buses.loops, from, old && !about.fight ? 1.1 : 0.02);
       tune.name = scene.piece;
       tune.layers.forEach((layer, i) => { layer.level = about.gains?.[i] ?? 1; });
@@ -279,21 +282,22 @@ export function createSound() {
     let turn = Math.floor(Math.random() * effect.takes.length);
     if (turn === effect.turn) turn = (turn + 1) % effect.takes.length;
     const [at, length, accent, mixed] = effect.takes[turn], plain = effect.path === 'effects/ui.mp3', rate = pitch * turned(effect);
-    const start = now + delay - (lands ? accent / rate : 0), skip = Math.max(0, now - start) * rate;
+    // what comes too late for its beginning comes in softly
+    const start = now + delay - (lands ? accent / rate : 0), begin = start < now ? now + 0.02 : start, skip = (begin - start) * rate;
     if (!buffer || skip >= length || Math.abs(start - effect.start) < 0.03) { counts.dropped++; return; }
     Object.assign(effect, {start, turn});
     if (voices.size >= VOICES) {
       const [oldest] = voices;
       glide(oldest.gain, 0, 0.03);
-      oldest.source.stop(now + 0.05);
+      oldest.source.stop(now + 0.08);
       voices.delete(oldest);
     }
     const loud = gain * mixed * (plain ? 1 : 10 ** ((Math.random() - 0.5) * 0.15));
     const side = node('StereoPanner', buses.effects, {pan: Math.min(0.8, Math.max(-0.8, pan))});
     const level = node('Gain', side, {gain: skip ? 0 : loud}), source = node('AudioBufferSource', level, {buffer, playbackRate: rate});
-    if (skip) glide(level.gain, loud, 0.01);
+    if (skip) level.gain.setTargetAtTime(loud, begin, 0.004);
     if (buses.echo && !plain) level.connect(buses.echo.input);
-    source.start(Math.max(now, start), at + shift(buffer) + skip, length - skip);
+    source.start(begin, at + shift(buffer) + skip, length - skip);
     if (effect.heavy) giveWay(start + accent / rate, 0.4 * Math.min(1, gain));
     counts.started++;
     const voice = {gain: level.gain, source};
@@ -339,7 +343,7 @@ export function createSound() {
 
   return {
     cue,
-    sting: name => { playSting(name); },
+    sting: name => soon(() => playSting(name)),
     /** The theme, for the wait until the game itself is here. Fetches nothing else: the game needs the line. */
     overture() {
       scene = {piece: 'title', more: false, beds: new Map(), echo: [0, 0], next: null, veiled: false};
@@ -348,9 +352,11 @@ export function createSound() {
     /** `ambience` reads "rain=1 wind=0.4"; `next` names the pieces that may be needed soon; an echo is seconds and level. */
     scene(piece, more, ambience, echoSeconds, echoLevel, next, veiled) {
       const levels = words(ambience).map(bed => bed.split('=')).map(([name, level]) => [name, Number(level)]);
-      if (scene && piece !== scene.piece) endSting(1.8); // the moment is over before its music
-      scene = {piece, more, beds: new Map(levels), echo: [echoSeconds, echoLevel], next: words(next), veiled};
-      dress();
+      soon(() => {
+        if (scene && piece !== scene.piece) endSting(1.8); // the moment is over before its music
+        scene = {piece, more, beds: new Map(levels), echo: [echoSeconds, echoLevel], next: words(next), veiled};
+        dress();
+      });
     },
     /** For tests: what is going on. */
     report: () => ({state: ctx?.state ?? 'none', piece: tune?.name ?? '', from: tune?.from ?? 0, more: !!(tune?.layers[1] && scene.more), sting: sting?.name ?? '', beds: [...beds.keys()],

@@ -10,6 +10,8 @@ what hides them, where water is and what the wind moves. The picture is painted 
     place.py               runs in Blender: beauty.<mood>.png, data.npz, walk.npz, place.json
     export.py              geometry -> assets/places/<place>/{height,aux}.webp, ground.place; picture -> <mood>.webp
     paint.py               beauty.<mood>.png -> painting (needs PAINTER and ENLARGER, see its header)
+    thumbs.py              paintings -> assets/places/<place>/<mood>.small.webp, what the atlas shows of them; run it after every new painting
+    ../sound/surfaces.py   what feet meet there -> src/game/sound/ground.txt; run it whenever a place was rebuilt
 
 ## Space
 

@@ -1,6 +1,6 @@
 //! Blows with the body: what a blade leaves in the air, the instant of contact, guard and ultimate.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
@@ -586,12 +586,17 @@ pub fn ultimate(contact: f32) -> Effect {
 // Foes and companions
 // ---------------------------------------------------------------------------
 
-/// How a foe reaches the hero.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What a foe's blow looks like, after the move it is struck with.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Assault {
     Claws,
-    /// Comes down with its whole weight.
-    Slam,
+    /// Two blades swung from both sides.
+    Blades,
+    Fangs,
+    /// An open palm: what hits is the air before it.
+    Palm,
+    /// Comes down with its weight, all of it at 1.
+    Slam(f32),
     /// Sent across from where the foe stands.
     Curse,
 }
@@ -599,198 +604,410 @@ pub enum Assault {
 pub fn assault(kind: Assault, contact: f32) -> Effect {
     let cue = Site::hero(contact);
     match kind {
-        Assault::Claws => Effect::new(cue, contact + 0.46, |c, t, cue| {
-            let s = t - cue.contact;
-            let at = cue.to + UP * 150.0 + NEARER * 140.0;
-            // down and across; the rips lie side by side, the outer ones shorter and later
-            let down = Vec2::new(-0.62, -0.78);
-            let aside = down.perp();
-            let on_picture = |p: Vec2| at + Vec3::X * p.x + SKY * p.y;
-            for (i, (off, from, long)) in [
-                (-66.0, 72.0, 150.0),
-                (-24.0, 128.0, 250.0),
-                (20.0, 116.0, 236.0),
-                (62.0, 88.0, 168.0),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let n = i as f32;
-                let late = 0.010 * (n - 1.2).abs();
-                let k = settle(way(s, -0.034 + late, 0.030 + late));
-                let gone = way(s, 0.07 + 0.02 * n, 0.32 + 0.03 * n);
-                if k <= 0.0 {
-                    continue;
-                }
-                let start = aside * off - down * from;
-                let path = curve(
-                    on_picture(start),
-                    on_picture(start + down * long * 0.5 * k + aside * 13.0 * k),
-                    on_picture(start + down * long * k),
-                    14,
-                );
-                c.level(3.0);
-                c.stroke(&path, 30.0, claw, SUMI.dry(0.55).seed(n).worn(0.05 + gone));
-                c.stroke(
-                    &path,
-                    12.0,
-                    claw,
-                    BLOOD
-                        .shine(0.25)
-                        .dry(0.5)
-                        .lean(0.3)
-                        .seed(n + 0.5)
-                        .worn(0.05 + gone),
-                );
-            }
-            c.flicks(
-                at,
-                s,
-                Throw {
-                    count: 10,
-                    speed: 900.0,
-                    towards: Vec3::new(down.x, down.y, 0.0),
-                    scatter: 0.35,
-                    life: 0.4,
-                    size: 8.0,
-                    ..default()
-                },
-                Paint::new(BLOOD.ink, BLOOD.ink, BLOOD.body),
-            );
-        }),
-        Assault::Slam => Effect::new(cue, contact + 0.95, |c, t, cue| {
-            let s = t - cue.contact;
-            if s < -0.02 {
-                return;
-            }
-            let gone = way(s, 0.35, 0.85);
-            let at = cue.to + Vec3::X * 40.0;
-            c.level(-2.0);
-            c.decal(
-                Mark::Cracks,
-                at,
-                440.0 * settle(way(s, -0.02, 0.06)),
-                0.5,
-                CRACK.worn(gone),
-            );
-            c.ring(
-                at,
-                60.0 + 200.0 * settle(way(s, 0.0, 0.5)),
-                36.0,
-                0.4,
-                5.8,
-                needle,
-                BLOOD.dry(0.8).worn(way(s, 0.0, 0.5)),
-            );
-            // slabs jump up along the rim
-            for i in 0..8 {
-                let n = i as f32;
-                let a = TAU * (n + 0.3 * throw(n)) / 8.0;
-                let up = settle(way(s, 0.0, 0.08)) * (1.0 - rush(way(s, 0.25, 0.6)));
-                let back = a.sin() > 0.0;
-                let foot = at + around(a) * 118.0;
-                c.level(if back { -1.0 } else { 1.0 });
-                let tall = (70.0 + 50.0 * dice(n)) * if back { 1.0 } else { 0.5 };
-                c.crag(
-                    foot,
-                    foot + (around(a) * 0.35 + UP) * tall * up,
-                    56.0,
-                    EARTH.seed(n),
-                );
-            }
-            c.level(3.0);
-            c.dust(at, s, 0.75, 190.0, 10, DUST.seed(3.0));
-            stones(c, at, s, 14, 720.0, 32.0, EARTH.seed(41.0));
-            c.shine(at, 0xff8050, 1.6 * pulse(s, 0.3), 260.0);
-        }),
-        Assault::Curse => Effect::new(cue, contact + 0.65, |c, t, cue| {
-            let s = t - cue.contact;
-            let from = cue.from + Vec3::new(-60.0, 190.0, 30.0);
-            let to = cue.to + UP * 145.0 + NEARER * 80.0;
-            // it gathers as a turning blot
-            let leave = cue.contact - 0.22;
-            let swell = settle(way(t, 0.0, leave));
-            let left = way(t, leave, leave + 0.12);
-            if left < 1.0 {
-                c.level(1.0);
-                c.mark(
-                    Mark::Splat(2),
-                    from,
-                    Vec2::splat(150.0 * swell * (1.0 - 0.5 * left)),
-                    t * 5.0,
-                    GLOOM.dry(0.8).worn(left),
-                );
-                for i in 0..5 {
-                    let a = i as f32 * TAU / 5.0 + t * 7.0;
-                    let path = trace(0.0, 1.0, 10, |u| {
-                        from + facing(a + u * 1.9) * (96.0 - 52.0 * u) * swell
-                    });
-                    let paint = if i % 2 == 0 { BLOOD } else { GLOOM };
-                    c.stroke(&path, 15.0, sweep, paint.dry(0.5).seed(i as f32).worn(left));
-                }
-            }
-            // four souls are let go, one after the other, and wail their way across
-            for i in 0..4 {
-                let n = i as f32;
-                let lane = [0.2, -1.0, 1.0, -0.3][i];
-                let k = way(t, leave + 0.018 * n, cue.contact + 0.018 * n);
-                let bow = Vec3::new(0.0, 150.0 * lane, 90.0 * lane);
-                let path = |u: f32| {
-                    let mid = from.lerp(to, 0.45) + bow;
-                    from.lerp(mid, u).lerp(mid.lerp(to, u), u)
-                        + SKY * 20.0 * (u * 11.0 - t * 14.0 + n).sin() * (1.0 - u)
-                };
-                let gone = way(s, 0.02, 0.16);
-                if k > 0.0 && gone < 1.0 {
-                    c.level(1.0 + 0.1 * n);
-                    soul(
-                        c,
-                        &path,
-                        0.35 * k + 0.65 * k * k,
-                        104.0 - 9.0 * n,
-                        SPITE.seed(n).worn(gone),
-                    );
-                }
-            }
-            if s >= 0.0 {
-                let gone = way(s, 0.05, 0.45);
-                c.level(-1.0);
-                c.mark(
-                    Mark::Splat(0),
-                    to - NEARER * 200.0,
-                    Vec2::splat(300.0 + 90.0 * settle(s * 6.0)),
-                    0.8,
-                    GLOOM.dry(0.8).worn(0.03 + gone),
-                );
-                c.stain(cue.to, 170.0, GLOOM.alpha(0.7 * (1.0 - gone)));
-                c.ring(
-                    cue.to,
-                    60.0 + 130.0 * settle(s * 2.2),
-                    22.0,
-                    1.0,
-                    5.7,
-                    needle,
-                    BLOOD.dry(0.7).worn(gone),
-                );
-                c.level(3.0);
-                c.flicks(
-                    to,
-                    s,
-                    Throw {
-                        count: 14,
-                        speed: 1000.0,
-                        scatter: 0.7,
-                        life: 0.45,
-                        size: 9.0,
-                        ..default()
-                    },
-                    SPITE,
-                );
-            }
-            c.shine(cue.from, 0xc03a5a, 0.8 * swell * (1.0 - left), 220.0);
-            c.shine(cue.to, 0xc03a5a, 1.7 * pulse(s, 0.35), 260.0);
-        }),
+        Assault::Claws => Effect::new(cue, contact + 0.46, claws),
+        Assault::Blades => Effect::new(cue, contact + 0.46, blades),
+        Assault::Fangs => Effect::new(cue, contact + 0.46, fangs),
+        Assault::Palm => Effect::new(cue, contact + 0.60, palm),
+        Assault::Slam(force) => {
+            Effect::new(cue, contact + 0.95, move |c, t, cue| slam(c, t, cue, force))
+        }
+        Assault::Curse => Effect::new(cue, contact + 0.65, curse),
     }
+}
+
+/// Blood that leaves the wound in ink, red only where it thins out.
+fn spatter(c: &mut Canvas, at: Vec3, s: f32, towards: Vec3, scatter: f32) {
+    c.flicks(
+        at,
+        s,
+        Throw {
+            count: 10,
+            speed: 900.0,
+            towards,
+            scatter,
+            life: 0.4,
+            size: 8.0,
+            ..default()
+        },
+        Paint::new(BLOOD.ink, BLOOD.ink, BLOOD.body),
+    );
+}
+
+fn claws(c: &mut Canvas, t: f32, cue: &Cue) {
+    let s = t - cue.contact;
+    let at = cue.to + UP * 150.0 + NEARER * 140.0;
+    // down and across; the rips lie side by side, the outer ones shorter and later
+    let down = Vec2::new(-0.62, -0.78);
+    let aside = down.perp();
+    let on_picture = |p: Vec2| at + Vec3::X * p.x + SKY * p.y;
+    for (i, (off, from, long)) in [
+        (-66.0, 72.0, 150.0),
+        (-24.0, 128.0, 250.0),
+        (20.0, 116.0, 236.0),
+        (62.0, 88.0, 168.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let n = i as f32;
+        let late = 0.010 * (n - 1.2).abs();
+        let k = settle(way(s, -0.034 + late, 0.030 + late));
+        let gone = way(s, 0.07 + 0.02 * n, 0.32 + 0.03 * n);
+        if k <= 0.0 {
+            continue;
+        }
+        let start = aside * off - down * from;
+        let path = curve(
+            on_picture(start),
+            on_picture(start + down * long * 0.5 * k + aside * 13.0 * k),
+            on_picture(start + down * long * k),
+            14,
+        );
+        c.level(3.0);
+        c.stroke(&path, 30.0, claw, SUMI.dry(0.55).seed(n).worn(0.05 + gone));
+        c.stroke(
+            &path,
+            12.0,
+            claw,
+            BLOOD
+                .shine(0.25)
+                .dry(0.5)
+                .lean(0.3)
+                .seed(n + 0.5)
+                .worn(0.05 + gone),
+        );
+    }
+    spatter(c, at, s, Vec3::new(down.x, down.y, 0.0), 0.35);
+}
+
+fn blades(c: &mut Canvas, t: f32, cue: &Cue) {
+    let s = t - cue.contact;
+    let at = cue.to + UP * 150.0 + NEARER * 140.0;
+    c.level(3.0);
+    for (i, side) in [1.0, -1.0].into_iter().enumerate() {
+        let late = 0.024 * i as f32;
+        let k = settle(way(s, -0.050 + late, 0.026 + late));
+        let gone = way(s, 0.07 + late, 0.32 + late);
+        if k <= 0.0 || gone >= 1.0 {
+            continue;
+        }
+        // from the shoulder on one side to the hip on the other, bowed like the arm that swings it
+        let on_picture = |x: f32, y: f32| at + Vec3::X * side * x + SKY * y;
+        let (from, bow, to) = (
+            on_picture(134.0, 102.0),
+            on_picture(-20.0, 54.0),
+            on_picture(-126.0, -112.0),
+        );
+        let path = trace(0.0, k, 18, |u| from.lerp(bow, u).lerp(bow.lerp(to, u), u));
+        gash(
+            c,
+            &path,
+            29.0,
+            side,
+            blade,
+            BLOOD.seed(3.0 + i as f32).fading(gone, gone * gone),
+        );
+    }
+    spatter(c, at, s, Vec3::NEG_Y, 0.8);
+    c.shine(cue.to, 0xff8050, 0.9 * pulse(s, 0.2), 200.0);
+}
+
+fn fangs(c: &mut Canvas, t: f32, cue: &Cue) {
+    const BONE: Paint = Paint::new(0x2a0a10, 0xd6c4a2, 0xfffaea).dry(0.2);
+    let s = t - cue.contact;
+    let at = cue.to + Vec3::X * 8.0 + UP * 146.0 + NEARER * 140.0;
+    let open = 1.0 - rush(way(s, -0.12, 0.0));
+    let there = way(s, -0.14, -0.08);
+    let gone = way(s, 0.05, 0.24);
+    if there <= 0.0 || gone >= 1.0 {
+        return;
+    }
+    let (across, along) = (Vec2::from_angle(-0.22), Vec2::from_angle(-0.22).perp());
+    let on_picture = |x: f32, y: f32| {
+        let p = across * x + along * y;
+        at + Vec3::X * p.x + SKY * p.y
+    };
+    c.level(3.0);
+    for jaw in [-1.0, 1.0] {
+        // shut, the two rows stand in each other's gaps
+        let gum = |x: f32| jaw * (112.0 * open + 34.0 - 0.0026 * x * x);
+        let shift = if jaw > 0.0 { 0.0 } else { 14.0 };
+        c.stroke(
+            &trace(-1.0, 1.0, 14, |u| on_picture(u * 108.0, gum(u * 108.0))),
+            26.0,
+            needle,
+            SUMI.dry(0.7).seed(jaw).alpha(0.9 * there).worn(gone),
+        );
+        for (i, (x, long)) in [
+            (-78.0, 40.0),
+            (-47.0, 82.0),
+            (-16.0, 52.0),
+            (14.0, 52.0),
+            (44.0, 78.0),
+            (72.0, 36.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = x + shift;
+            let long = if jaw > 0.0 { long } else { 0.85 * long };
+            let root = gum(x) + jaw * 5.0;
+            c.stroke(
+                &curve(
+                    on_picture(x, root),
+                    on_picture(x + 5.0, root - jaw * long * 0.5),
+                    on_picture(x * 0.9, root - jaw * long),
+                    8,
+                ),
+                0.17 * long + 9.0,
+                thorn,
+                BONE.alpha(there).seed(i as f32 + jaw).worn(gone),
+            );
+        }
+    }
+    spatter(c, at, s, Vec3::Y, 1.6);
+}
+
+fn palm(c: &mut Canvas, t: f32, cue: &Cue) {
+    /// Pressed air, with a little of the night it comes from.
+    const BREATH: Paint = Paint::new(0x17111f, 0x9488ac, 0xf8f3f6);
+    let s = t - cue.contact;
+    let at = cue.to + Vec3::X * 40.0 + UP * 150.0;
+    c.level(3.0);
+    gather(
+        c,
+        at + NEARER * 60.0,
+        s + 0.26,
+        0.26,
+        120.0,
+        BREATH.dry(0.5),
+    );
+    if s < -0.03 {
+        return;
+    }
+    // it goes in at the chest, through the body, and out at the back in ever smaller rings
+    for (i, (start, x, size, near)) in [
+        (-0.03, 0.0, 128.0, 60.0),
+        (0.03, -98.0, 88.0, -60.0),
+        (0.08, -172.0, 62.0, -60.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let k = settle(way(s, start, start + 0.18));
+        let gone = way(s, start + 0.06, start + 0.30);
+        if k <= 0.0 || gone >= 1.0 {
+            continue;
+        }
+        let middle = at + Vec3::X * (x - 40.0 * k) + NEARER * near;
+        c.level(if near > 0.0 { 3.0 } else { -1.0 });
+        // two strokes that do not quite meet
+        for (from, sweep) in [(1.3, 2.9), (4.5, 2.2)] {
+            let arc = |by: f32| {
+                let r = size * (0.24 + 0.76 * k) + by;
+                trace(0.0, 1.0, 20, |u| {
+                    let a = from + 0.5 * i as f32 + sweep * u;
+                    middle + Vec3::X * 0.34 * r * a.cos() + SKY * r * a.sin()
+                })
+            };
+            let wide = 0.22 * size;
+            c.stroke(
+                &arc(5.0),
+                1.3 * wide,
+                needle,
+                SUMI.dry(0.95).alpha(0.7).worn(gone),
+            );
+            c.stroke(
+                &arc(0.0),
+                wide,
+                needle,
+                BREATH.dry(0.7).shine(0.2).seed(from + i as f32).worn(gone),
+            );
+        }
+    }
+    for i in 0..11 {
+        let n = i as f32;
+        let off = (n - 5.0) * 17.0 + 8.0 * throw(n);
+        let late = 0.012 * dice(n + 0.4);
+        let k = settle(way(s, late, 0.09 + late));
+        let gone = way(s, 0.05 + late, 0.28 + 0.08 * dice(n));
+        if k <= 0.0 || gone >= 1.0 {
+            continue;
+        }
+        let front = i % 3 == 0;
+        let long = (350.0 - 1.6 * off.abs()) * (0.7 + 0.4 * dice(n + 0.2));
+        let from = at - Vec3::X * 40.0 + SKY * off + NEARER * if front { 60.0 } else { -60.0 };
+        let to = from - Vec3::X * long + SKY * 0.5 * off;
+        c.level(if front { 3.0 } else { -1.0 });
+        c.stroke(
+            &trace(0.0, k, 8, |u| from.lerp(to, u)),
+            14.0 + 11.0 * dice(n + 0.6),
+            sweep,
+            if i % 4 == 1 { SUMI } else { BREATH }
+                .dry(0.8)
+                .seed(n)
+                .fading(gone.sqrt(), gone * gone),
+        );
+    }
+    c.level(3.0);
+    c.flicks(
+        at + NEARER * 60.0,
+        s,
+        Throw {
+            count: 9,
+            speed: 1100.0,
+            towards: Vec3::NEG_X,
+            scatter: 0.55,
+            life: 0.4,
+            size: 8.0,
+            ..default()
+        },
+        BREATH,
+    );
+    c.dust(cue.to - Vec3::X * 40.0, s, 0.5, 110.0, 6, DUST.seed(6.0));
+    c.shine(cue.to, 0xd8cfe4, pulse(s, 0.25), 240.0);
+}
+
+fn slam(c: &mut Canvas, t: f32, cue: &Cue, force: f32) {
+    let s = t - cue.contact;
+    if s < -0.02 {
+        return;
+    }
+    let gone = way(s, 0.35, 0.85);
+    let at = cue.to + Vec3::X * 40.0;
+    c.level(-2.0);
+    c.decal(
+        Mark::Cracks,
+        at,
+        440.0 * force * settle(way(s, -0.02, 0.06)),
+        0.5,
+        CRACK.worn(gone),
+    );
+    c.ring(
+        at,
+        (60.0 + 200.0 * settle(way(s, 0.0, 0.5))) * force,
+        36.0,
+        0.4,
+        5.8,
+        needle,
+        BLOOD.dry(0.8).worn(way(s, 0.0, 0.5)),
+    );
+    // slabs jump up along the rim
+    for i in 0..8 {
+        let n = i as f32;
+        let a = TAU * (n + 0.3 * throw(n)) / 8.0;
+        let up = settle(way(s, 0.0, 0.08)) * (1.0 - rush(way(s, 0.25, 0.6)));
+        let back = a.sin() > 0.0;
+        let foot = at + around(a) * 118.0 * force;
+        c.level(if back { -1.0 } else { 1.0 });
+        let tall = (70.0 + 50.0 * dice(n)) * force * if back { 1.0 } else { 0.5 };
+        c.crag(
+            foot,
+            foot + (around(a) * 0.35 + UP) * tall * up,
+            56.0 * force,
+            EARTH.seed(n),
+        );
+    }
+    c.level(3.0);
+    c.dust(at, s, 0.75, 190.0 * force, 10, DUST.seed(3.0));
+    stones(
+        c,
+        at,
+        s,
+        (14.0 * force) as usize,
+        720.0 * force,
+        32.0 * force,
+        EARTH.seed(41.0),
+    );
+    c.shine(at, 0xff8050, 1.6 * force * pulse(s, 0.3), 260.0);
+}
+
+fn curse(c: &mut Canvas, t: f32, cue: &Cue) {
+    let s = t - cue.contact;
+    let from = cue.from + Vec3::new(-60.0, 190.0, 30.0);
+    let to = cue.to + UP * 145.0 + NEARER * 80.0;
+    // it gathers as a turning blot
+    let leave = cue.contact - 0.22;
+    let swell = settle(way(t, 0.0, leave));
+    let left = way(t, leave, leave + 0.12);
+    if left < 1.0 {
+        c.level(1.0);
+        c.mark(
+            Mark::Splat(2),
+            from,
+            Vec2::splat(150.0 * swell * (1.0 - 0.5 * left)),
+            t * 5.0,
+            GLOOM.dry(0.8).worn(left),
+        );
+        for i in 0..5 {
+            let a = i as f32 * TAU / 5.0 + t * 7.0;
+            let path = trace(0.0, 1.0, 10, |u| {
+                from + facing(a + u * 1.9) * (96.0 - 52.0 * u) * swell
+            });
+            let paint = if i % 2 == 0 { BLOOD } else { GLOOM };
+            c.stroke(&path, 15.0, sweep, paint.dry(0.5).seed(i as f32).worn(left));
+        }
+    }
+    // four souls are let go, one after the other, and wail their way across
+    for i in 0..4 {
+        let n = i as f32;
+        let lane = [0.2, -1.0, 1.0, -0.3][i];
+        let k = way(t, leave + 0.018 * n, cue.contact + 0.018 * n);
+        let bow = Vec3::new(0.0, 150.0 * lane, 90.0 * lane);
+        let path = |u: f32| {
+            let mid = from.lerp(to, 0.45) + bow;
+            from.lerp(mid, u).lerp(mid.lerp(to, u), u)
+                + SKY * 20.0 * (u * 11.0 - t * 14.0 + n).sin() * (1.0 - u)
+        };
+        let gone = way(s, 0.02, 0.16);
+        if k > 0.0 && gone < 1.0 {
+            c.level(1.0 + 0.1 * n);
+            soul(
+                c,
+                &path,
+                0.35 * k + 0.65 * k * k,
+                104.0 - 9.0 * n,
+                SPITE.seed(n).worn(gone),
+            );
+        }
+    }
+    if s >= 0.0 {
+        let gone = way(s, 0.05, 0.45);
+        c.level(-1.0);
+        c.mark(
+            Mark::Splat(0),
+            to - NEARER * 200.0,
+            Vec2::splat(300.0 + 90.0 * settle(s * 6.0)),
+            0.8,
+            GLOOM.dry(0.8).worn(0.03 + gone),
+        );
+        c.stain(cue.to, 170.0, GLOOM.alpha(0.7 * (1.0 - gone)));
+        c.ring(
+            cue.to,
+            60.0 + 130.0 * settle(s * 2.2),
+            22.0,
+            1.0,
+            5.7,
+            needle,
+            BLOOD.dry(0.7).worn(gone),
+        );
+        c.level(3.0);
+        c.flicks(
+            to,
+            s,
+            Throw {
+                count: 14,
+                speed: 1000.0,
+                scatter: 0.7,
+                life: 0.45,
+                size: 9.0,
+                ..default()
+            },
+            SPITE,
+        );
+    }
+    c.shine(cue.from, 0xc03a5a, 0.8 * swell * (1.0 - left), 220.0);
+    c.shine(cue.to, 0xc03a5a, 1.7 * pulse(s, 0.35), 260.0);
 }
 
 /// The rip of a claw: set down hard, torn out to a long point.
@@ -798,54 +1015,102 @@ fn claw(u: f32) -> f32 {
     (u * 7.0).min(1.0) * (1.0 - u).powf(0.6) * (0.86 + 0.14 * (u * 37.0).sin())
 }
 
-/// Something does the hero good, a companion's help or a potion: a ribbon winds down and flecks rise.
-pub fn blessing(paint: Paint, side: f32) -> Effect {
-    Effect::new(Site::hero(0.0), 1.0, move |c, t, cue| {
-        let coil = |x: f32| {
-            let a = side + x * TAU * 1.25;
-            cue.to + around(a) * (74.0 + 26.0 * x) + UP * (250.0 * (1.0 - x) + 12.0)
-        };
-        let k = settle(way(t, 0.0, 0.8)) * 1.02;
-        c.stroke(
-            &trace((k - 0.5).max(0.0), k, 24, coil),
-            17.0,
-            sweep,
-            paint
-                .dry(0.45)
-                .shine(0.2)
-                .flow(t * 200.0)
-                .fading(0.4 + 0.6 * k, way(t, 0.45, 0.95)),
+/// A scroll of cloud as in old embroidery: it climbs `high` from `foot`, then curls in on itself towards
+/// `turn`, -1 or 1.
+fn scroll(foot: Vec3, high: f32, size: f32, turn: f32) -> impl Fn(f32) -> Vec3 {
+    const CLIMB: f32 = 0.40;
+    move |u| {
+        let v = (u - CLIMB) / (1.0 - CLIMB);
+        if v < 0.0 {
+            let up = u / CLIMB;
+            let bow = 0.5 * size * (up * PI).sin().powi(2);
+            foot + UP * high * up - Vec3::X * turn * bow
+        } else {
+            let r = size * (1.0 - 0.72 * v);
+            let a = PI * (1.0 - 2.35 * v);
+            foot + UP * (high + r * a.sin()) + Vec3::X * turn * (size + r * a.cos())
+        }
+    }
+}
+
+/// Something does the hero good, a companion's help or a potion: scrolls of cloud climb on both sides of
+/// the body, and what they carry goes on rising. It starts `late`, when another comes first.
+pub fn blessing(paint: Paint, late: f32) -> Effect {
+    Effect::new(Site::hero(0.0), late + 1.2, move |c, t, cue| {
+        let (t, seed) = (t - late, 9.0 * late);
+        if t < 0.0 {
+            return;
+        }
+        let gone = way(t, 0.60, 1.10);
+        let on = settle(way(t, 0.0, 0.25)) * (1.0 - gone);
+        c.level(-3.0);
+        c.wash(
+            cue.to + UP * 120.0 - NEARER * 60.0,
+            Vec2::new(150.0, 200.0),
+            Paint::new(0, paint.body, paint.light)
+                .shine(0.4)
+                .alpha(0.45 * on),
         );
-        for i in 0..7 {
-            let n = i as f32 + side;
-            let k = way(t, 0.15 + 0.05 * i as f32, 0.62 + 0.05 * i as f32);
+        c.level(-2.0);
+        c.ring(
+            cue.to,
+            70.0 + 62.0 * settle(way(t, 0.0, 0.7)),
+            21.0,
+            seed,
+            5.4,
+            enso,
+            paint.dry(0.75).seed(seed).worn(gone),
+        );
+        for (i, (x, y, z, high, size)) in [
+            (82.0, 2.0, 40.0, 104.0, 47.0),
+            (-88.0, 18.0, 40.0, 88.0, 42.0),
+            (60.0, 128.0, -50.0, 92.0, 36.0),
+            (-56.0, 138.0, -50.0, 106.0, 41.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let n = i as f32 + seed;
+            let start = 0.075 * i as f32;
+            let drawn = settle(way(t, start, start + 0.44));
+            let dried = way(t, start + 0.42, start + 0.88);
+            if drawn <= 0.0 || dried >= 1.0 {
+                continue;
+            }
+            let foot =
+                cue.to + Vec3::new(x + 12.0 * throw(n), y + 16.0 * throw(n + 0.5) + 52.0 * t, z);
+            c.level(if z < 0.0 { -1.0 } else { 1.0 });
+            c.stroke(
+                &trace(0.0, drawn, 40, scroll(foot, high, size, x.signum())),
+                0.56 * size,
+                sweep,
+                paint
+                    .dry(0.62)
+                    .shine(0.2)
+                    .seed(n)
+                    .fading(dried.sqrt(), dried * dried),
+            );
+        }
+        c.level(2.0);
+        for i in 0..10 {
+            let n = i as f32 * 2.4 + seed;
+            let k = way(t, 0.12 + 0.045 * i as f32, 0.66 + 0.05 * i as f32);
             if k > 0.0 && k < 1.0 {
-                let p = cue.to + around(n * 2.4) * 62.0 + UP * (30.0 + 170.0 * k);
+                let p = cue.to
+                    + around(n) * (40.0 + 52.0 * dice(n))
+                    + UP * (20.0 + 230.0 * k * (0.7 + 0.5 * dice(n + 0.3)));
+                let up = (UP + Vec3::X * 0.3 * throw(n)) * (13.0 - 6.0 * k);
                 c.stroke(
-                    &[p - UP * 9.0, p, p + UP * 9.0],
-                    7.0 * (1.0 - k),
+                    &[p - up, p, p + up],
+                    8.0 * (1.0 - k).sqrt(),
                     needle,
-                    paint.dry(0.0).shine(0.4),
+                    Paint::new(paint.body, paint.light, 0xffffff)
+                        .dry(0.0)
+                        .shine(0.3),
                 );
             }
         }
-        c.level(-1.0);
-        let k = way(t, 0.35, 0.95);
-        c.ring(
-            cue.to,
-            50.0 + 70.0 * settle(k),
-            13.0,
-            side,
-            5.5,
-            needle,
-            paint.dry(0.6).alpha(k * 8.0).worn(k),
-        );
-        c.shine(
-            cue.to,
-            paint.body,
-            0.6 * (t * 5.0).min(1.0) * (1.0 - t),
-            200.0,
-        );
+        c.shine(cue.to, paint.light, on, 220.0);
     })
     .staying_with(Host::Hero)
 }
@@ -937,9 +1202,12 @@ mod tests {
             tumble(Site::foe(0.46)),
             parting(),
             assault(Assault::Claws, 0.36),
-            assault(Assault::Slam, 0.36),
+            assault(Assault::Blades, 0.36),
+            assault(Assault::Fangs, 0.36),
+            assault(Assault::Palm, 0.36),
+            assault(Assault::Slam(1.0), 0.36),
             assault(Assault::Curse, 0.36),
-            blessing(WATER, 0.0),
+            blessing(WATER, 0.3),
         ] {
             for i in 0..=(effect.life * 60.0) as usize {
                 let mut c = Canvas::default();

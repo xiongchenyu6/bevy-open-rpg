@@ -8,9 +8,9 @@ use bevy::prelude::*;
 #[derive(Resource, Clone, Default)]
 pub struct GameFont {
     /// For reading.
-    body: Handle<Font>,
+    pub(super) body: Handle<Font>,
     /// For names and headings.
-    brush: Handle<Font>,
+    pub(super) brush: Handle<Font>,
 }
 
 impl GameFont {
@@ -165,6 +165,17 @@ impl Rng {
         }
         lo + (self.next_u64() % ((hi - lo + 1) as u64)) as i32
     }
+}
+
+/// Keeps what a measuring test has found: in SWEEP_OUT, or in target/sweeps. Returns where.
+#[cfg(test)]
+pub fn write_table(name: &str, csv: &str) -> String {
+    let dir = std::env::var_os("SWEEP_OUT").unwrap_or_else(|| "target/sweeps".into());
+    let path = std::path::Path::new(&dir).join(name);
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&path, csv))
+        .expect(name);
+    path.display().to_string()
 }
 
 #[cfg(test)]

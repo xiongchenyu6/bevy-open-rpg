@@ -11,7 +11,10 @@ use super::super::{
     core::{Intent, PlayerStats, Rng},
     journey::MapKind,
     state::AppState,
-    world::{Place, map_of, painting::Scenery},
+    world::{
+        Place, map_of,
+        painting::{Pointed, Scenery},
+    },
 };
 use super::{
     FightRank, RunState, battle_mods_for, commission, content, encounter_kind_for,
@@ -26,6 +29,8 @@ use super::{
 
 /// Room the hero needs, in metres.
 pub const BODY: f32 = 0.28;
+/// Room he takes while he walks: less than ways are planned with, so that nobody hangs in a narrow passage.
+const SLIM: f32 = BODY - 0.08;
 const RUN: f32 = 4.2;
 /// Metres at which an enemy sees the hero in front of it.
 const SIGHT: f32 = 4.6;
@@ -195,33 +200,34 @@ impl RunSceneState {
         done == all
     }
 
-    /// What the hero can use right now.
-    pub fn target(&self) -> Option<Target> {
-        let at = self.at?;
-        let mut best: Option<(f32, Target)> = None;
-        let mut offer = |distance: f32, reach: f32, target: Target| {
-            if distance <= reach && best.is_none_or(|(d, _)| distance < d) {
-                best = Some((distance, target));
+    /// How far away something is, if the hero can use it from here.
+    pub fn reaches(&self, target: Target) -> Option<f32> {
+        let (open, reach) = match target {
+            Target::Part(i, part) => (
+                !self.markers[i].cleared && !self.touched.contains(&part),
+                1.5,
+            ),
+            Target::Marker(i) => {
+                let marker = &self.markers[i];
+                let reach = if marker.is_foe() { 2.2 } else { marker.reach };
+                (marker.is_visitable(), reach)
             }
         };
-        for (i, marker) in self
-            .markers
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.is_visitable())
-        {
-            if marker.kind == NodeKind::Puzzle {
-                for (part, spot) in self.parts.iter().enumerate() {
-                    if !self.touched.contains(&part) {
-                        offer(at.distance(*spot), 1.5, Target::Part(i, part));
-                    }
-                }
-            } else {
-                let reach = if marker.is_foe() { 2.2 } else { marker.reach };
-                offer(at.distance(marker.at), reach, Target::Marker(i));
-            }
-        }
-        best.map(|(_, t)| t)
+        let distance = self.at?.distance(self.position_of(target));
+        (open && distance <= reach).then_some(distance)
+    }
+
+    /// What the hero can use right now: the nearest thing.
+    pub fn target(&self) -> Option<Target> {
+        let markers = self.markers.iter().enumerate();
+        let things = markers.flat_map(|(i, marker)| match marker.kind {
+            NodeKind::Puzzle => (0..self.parts.len()).map(|n| Target::Part(i, n)).collect(),
+            _ => vec![Target::Marker(i)],
+        });
+        things
+            .filter_map(|thing| Some((self.reaches(thing)?, thing)))
+            .min_by(|(a, _), (b, _)| a.total_cmp(b))
+            .map(|(_, thing)| thing)
     }
 
     pub fn position_of(&self, target: Target) -> Vec2 {
@@ -460,7 +466,7 @@ pub fn walk(
     scene: Option<ResMut<RunSceneState>>,
     footing: Footing,
     inventory: Res<InventoryOpen>,
-    atlas: Res<super::atlas_ui::AtlasOpen>,
+    atlas: Res<super::atlas::Atlas>,
     mut journey: Journey,
 ) {
     let (Some(mut scene), Some(place)) = (scene, footing.place()) else {
@@ -470,7 +476,7 @@ pub fn walk(
     if !scene.placed || journey.run.is_none() {
         return;
     }
-    if journey.dialogue.active || inventory.0 || atlas.0 {
+    if journey.dialogue.active || inventory.0 || atlas.is_open() {
         scene.velocity = Vec2::ZERO;
         scene.route.clear();
         return;
@@ -496,36 +502,8 @@ pub fn walk(
             screen_direction(place, screen) * RUN,
             time.delta_secs(),
         );
-    } else if let Some(corner) = scene.route.first().copied() {
-        let way = corner - scene.at.unwrap_or_default();
-        let last = scene.route.len() == 1;
-        // slow down into the final spot instead of stopping dead
-        let speed = if last {
-            RUN.min(way.length() * 5.0 + 0.8)
-        } else {
-            RUN
-        };
-        let before = scene.at;
-        step(
-            scene,
-            place,
-            way.normalize_or_zero() * speed,
-            time.delta_secs(),
-        );
-        let left = corner - scene.at.unwrap_or_default();
-        let stuck = before == scene.at;
-        if left.length() < 0.12 || left.dot(way) <= 0.0 || stuck {
-            scene.route.remove(0);
-        }
-        if scene.route.is_empty()
-            || (last && scene.errand.is_some() && scene.errand == scene.target())
-        {
-            scene.route.clear();
-            used = scene
-                .errand
-                .take()
-                .filter(|errand| scene.target() == Some(*errand));
-        }
+    } else if !scene.route.is_empty() {
+        used = follow(scene, place, time.delta_secs()).or(used);
     } else {
         step(scene, place, Vec2::ZERO, time.delta_secs());
     }
@@ -535,6 +513,35 @@ pub fn walk(
         return;
     }
     leave(scene, &mut journey);
+}
+
+/// One step along the route. Names what the hero set off for as soon as it is within reach.
+fn follow(scene: &mut RunSceneState, place: &Place, dt: f32) -> Option<Target> {
+    let corner = *scene.route.first()?;
+    let way = corner - scene.at.unwrap_or_default();
+    let last = scene.route.len() == 1;
+    // slow down into the final spot instead of stopping dead
+    let speed = if last {
+        RUN.min(way.length() * 5.0 + 0.8)
+    } else {
+        RUN
+    };
+    let before = scene.at;
+    step(scene, place, way.normalize_or_zero() * speed, dt);
+    let left = corner - scene.at.unwrap_or_default();
+    let stuck = before == scene.at;
+    if left.length() < 0.12 || left.dot(way) <= 0.0 || stuck {
+        scene.route.remove(0);
+    }
+    let there = scene
+        .errand
+        .filter(|errand| scene.reaches(*errand).is_some());
+    if scene.route.is_empty() || (last && there.is_some()) {
+        scene.route.clear();
+        scene.errand = None;
+        return there;
+    }
+    None
 }
 
 fn screen_direction(place: &Place, screen: Vec2) -> Vec2 {
@@ -550,7 +557,7 @@ fn step(scene: &mut RunSceneState, place: &Place, wanted: Vec2, dt: f32) {
         scene.velocity = Vec2::ZERO;
         return;
     }
-    let to = place.ground.slide(at, scene.velocity * dt, BODY);
+    let to = place.ground.slide(at, scene.velocity * dt, SLIM);
     if wanted != Vec2::ZERO {
         scene.facing = turn(scene.facing, wanted.to_angle(), 13.0, dt);
     }
@@ -767,7 +774,7 @@ pub fn watch(
     scene: Option<ResMut<RunSceneState>>,
     footing: Footing,
     inventory: Res<InventoryOpen>,
-    atlas: Res<super::atlas_ui::AtlasOpen>,
+    atlas: Res<super::atlas::Atlas>,
     state: Res<State<AppState>>,
     mut journey: Journey,
 ) {
@@ -778,7 +785,8 @@ pub fn watch(
     let (Some(hero), true) = (scene.at, scene.placed) else {
         return;
     };
-    let busy = journey.dialogue.active || inventory.0 || atlas.0 || scene.battle_marker.is_some();
+    let busy =
+        journey.dialogue.active || inventory.0 || atlas.is_open() || scene.battle_marker.is_some();
     if busy || *state.get() != AppState::RunScene {
         for marker in &mut scene.markers {
             marker.watch.pace = 0.0;
@@ -863,8 +871,41 @@ pub fn watch(
     }
 }
 
-/// Clicking or tapping the ground walks there; on something usable, uses it.
+/// A finger or mouse button that stays down on the ground leads the hero along.
+#[derive(Clone, Copy)]
+pub struct Lead {
+    from: Vec2,
+    /// When to look again where it points.
+    next: f32,
+}
+
+impl Lead {
+    /// A tap is over sooner than this.
+    const HOLD: f32 = 0.25;
+    const AGAIN: f32 = 0.1;
+    /// Further than a finger trembles.
+    const DRAG: f32 = 24.0;
+
+    fn new(from: Vec2, now: f32) -> Self {
+        Self {
+            from,
+            next: now + Self::HOLD,
+        }
+    }
+
+    /// Whether the hero turns to where it points now. On an errand he does so only when it moves away.
+    fn turns(&mut self, to: Vec2, now: f32, errand: bool) -> bool {
+        let due = now >= self.next && !(errand && to.distance(self.from) < Self::DRAG);
+        if due {
+            self.next = now + Self::AGAIN;
+        }
+        due
+    }
+}
+
+/// Clicking or tapping the ground walks there, holding on leads along; on something usable, uses it.
 pub fn point(
+    time: Res<Time>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     touches: Option<Res<Touches>>,
     windows: Query<&Window>,
@@ -874,9 +915,11 @@ pub fn point(
     camera: Query<(&Camera, &Transform), With<super::super::world::PlaceCamera>>,
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
-    atlas: Res<super::atlas_ui::AtlasOpen>,
+    atlas: Res<super::atlas::Atlas>,
     prompts: Query<&Interaction, (With<super::hud::Prompt>, Changed<Interaction>)>,
     mut intent: ResMut<Intent>,
+    mut pointed: MessageWriter<Pointed>,
+    mut lead: Local<Option<Lead>>,
 ) {
     let (Some(mut scene), Some(place)) = (scene, footing.place()) else {
         return;
@@ -884,20 +927,37 @@ pub fn point(
     if prompts.iter().any(|i| *i == Interaction::Pressed) {
         intent.confirm = true;
     }
-    if dialogue.active || inventory.0 || atlas.0 || buttons.iter().any(|i| *i != Interaction::None)
+    let mouse = |pressed: fn(&ButtonInput<MouseButton>, MouseButton) -> bool| {
+        let mouse = mouse.as_ref()?;
+        pressed(mouse, MouseButton::Left)
+            .then(|| windows.iter().next().and_then(Window::cursor_position))
+            .flatten()
+    };
+    let finger = touches.as_ref();
+    let tap = finger
+        .and_then(|t| t.iter_just_pressed().next().map(|t| t.position()))
+        .or_else(|| mouse(ButtonInput::just_pressed));
+    let down = finger
+        .and_then(|t| t.iter().next().map(|t| t.position()))
+        .or_else(|| mouse(ButtonInput::pressed));
+    let busy = dialogue.active
+        || inventory.0
+        || atlas.is_open()
+        || buttons.iter().any(|i| *i != Interaction::None);
+    let Some(cursor) = tap.or(down).filter(|_| !busy) else {
+        *lead = None;
+        return;
+    };
+    let now = time.elapsed_secs();
+    if tap.is_some() {
+        *lead = Some(Lead::new(cursor, now));
+    } else if !lead
+        .as_mut()
+        .is_some_and(|lead| lead.turns(cursor, now, scene.errand.is_some()))
     {
         return;
     }
-    let click = mouse.is_some_and(|m| m.just_pressed(MouseButton::Left));
-    let cursor = touches
-        .and_then(|t| t.iter_just_pressed().next().map(|t| t.position()))
-        .or_else(|| {
-            click
-                .then(|| windows.iter().next().and_then(Window::cursor_position))
-                .flatten()
-        });
-    let (Some(cursor), Ok((camera, transform)), Some(at)) = (cursor, camera.single(), scene.at)
-    else {
+    let (Ok((camera, transform)), Some(at)) = (camera.single(), scene.at) else {
         return;
     };
     let Ok(ray) = camera.viewport_to_world(&GlobalTransform::from(*transform), cursor) else {
@@ -922,7 +982,7 @@ pub fn point(
         .markers
         .iter()
         .enumerate()
-        .filter(|(_, m)| m.is_visitable())
+        .filter(|(_, m)| tap.is_some() && m.is_visitable())
     {
         if marker.kind == NodeKind::Puzzle {
             errand = (0..scene.parts.len())
@@ -934,7 +994,10 @@ pub fn point(
         }
     }
     let goal = errand.map_or(spot, |e| scene.position_of(e));
-    scene.go(place, goal, errand);
+    if scene.go(place, goal, errand) && tap.is_some() {
+        let end = scene.route.last().copied().unwrap_or(goal);
+        pointed.write(Pointed(place.stand(errand.map_or(end, |_| goal))));
+    }
 }
 
 #[cfg(test)]

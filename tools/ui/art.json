@@ -5,22 +5,26 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of a straight double-edged Chinese jian sword with a small plain cloud-shaped guard, standing in its black lacquered scabbard, a long blue silk tassel with a knotted cord and a green jade bead hanging from the end of its hilt. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "prompt": "Painted game card illustration, ancient China, of the hilt and guard of a straight Chinese jian sword seen from near by, only the upper third of its black lacquered scabbard in the picture, a long thick blue silk tassel with a knotted cord and a green jade bead hanging down from the end of its hilt. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4
   },
   "cards/sword_sutra": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a thin soft Chinese booklet stitched with white thread along its spine, lying open, its yellowed rice-paper pages painted with small brush figures in sword stances, a narrow blade of pale light hovering above it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 2,
+   "inset": 0.08
   },
   "cards/jade_vial": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a slender vase with a narrow neck carved from one piece of pale green translucent jade, a single fresh willow twig standing in its mouth, a few drops of dew falling from the leaves. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.08
   },
   "cards/spirit_pendant": {
    "kind": "card",
@@ -35,14 +39,18 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of the domed shell of an old tortoise worn as a shield for the chest, its large hexagonal plates clearly visible, a bronze rim, red silk cords threaded through its edge. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.09
   },
   "cards/cloud_sleeves": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a white silk hanfu robe with extremely wide long sleeves spread out on a plain wooden clothes stand, grey clouds embroidered along the sleeves, their ends lifted by the wind, nobody wearing it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.08
   },
   "cards/sandal_charm": {
    "kind": "card",
@@ -114,7 +122,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a fist-sized rough red crystal with fire burning inside it, embers rising, in its heart a thin upright needle of white-hot light. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.08
   },
   "cards/star_sand": {
    "kind": "card",
@@ -129,7 +139,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a gilded bronze Tibetan dorje vajra lying diagonally, a short sceptre with a round knob in the middle and at each of its two ends four curved prongs closing into a point like a lotus bud. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 2,
+   "inset": 0.07
   },
   "cards/breath_soil": {
    "kind": "card",
@@ -168,15 +180,17 @@
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of an ancient bronze tiger tally, a small crouching tiger figurine with gold inlaid lines, cut lengthwise into two matching halves that lie side by side. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "prompt": "Painted game card illustration, ancient China, of one single ancient bronze tiger tally: a small figurine of a crouching tiger seen from the side, its flat back covered with inlaid gold lines, a thin straight seam running along its whole length where its two halves meet. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4
   },
   "cards/potion": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a dried calabash gourd shaped like the figure eight, small round upper part and larger round lower part, tan and glossy, a red silk cord tied round its narrow waist, a small wooden stopper, a warm red glow around it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 2,
+   "inset": 0.08
   },
   "cards/tonic": {
    "kind": "card",
@@ -191,14 +205,16 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a long dark grey whetstone wet with water on a low wooden cradle, a straight Chinese jian sword blade laid across it, fine sparks. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.08
   },
   "cards/coins": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of three strings of old Chinese copper coins with square holes, threaded on red cord, heaped in a coil. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "prompt": "Painted game card illustration, ancient China, of three long strings of old round copper coins threaded through the square holes in their middle on red cord, coiled into a heap; the faces of the coins are worn completely smooth and blank. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4
   },
   "cards/camp_breath": {
    "kind": "card",
@@ -213,14 +229,18 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a straight Chinese jian sword in a dark scabbard leaning against a mossy rock beside a small campfire at night. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 2,
+   "inset": 0.08
   },
   "cards/camp_lotus": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a paper river lantern folded like a pink lotus flower with one small candle flame between its petals, floating on black water among reeds. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.08
   },
   "cards/camp_drum": {
    "kind": "card",
@@ -235,28 +255,34 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a heavy round stone dial with a bronze needle, eight carved moons from new to full around its rim, some of them glowing blue, no numbers and no letters. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.08
   },
   "cards/oddity": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a small Chinese box of black and red lacquer with a brass clasp, its lid slightly open, golden light and a few sparks escaping. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.09
   },
   "cards/vow": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
-   "prompt": "Painted game card illustration, ancient China, of two small round silver bells like cherries, tied together by one red cord with a red Chinese knot above them. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "prompt": "Painted game card illustration, ancient China, of two small round brass jingle bells hanging side by side from one red cord with a red Chinese knot, each bell with one long dark slot across its lower half that ends in two round holes, a little loose ball visible inside the slot. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4
   },
   "skills/sword_gleam": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a straight slender Chinese jian sword flying point first through the air, a narrow blade and a very small guard, trailing a wide crescent of silver light. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.06
   },
   "skills/cinder_meteor": {
    "kind": "card",
@@ -271,7 +297,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a long spear of clear blue ice flying diagonally, a leaf-shaped ice blade at its front end, frost mist streaming behind it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.08
   },
   "skills/storm_chain": {
    "kind": "card",
@@ -302,7 +330,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a long serpentine Chinese dragon without wings, deer antlers, long whiskers, a flowing mane, its coiling body made of rushing blue water and foam. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.08
   },
   "skills/thorn_cage": {
    "kind": "card",
@@ -325,7 +355,9 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a hexagonal Chinese palace lantern with a dark wooden frame and paper panes, a violet flame burning inside, a black silk tassel below, pale wisps of smoke drawn towards it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.09
   },
   "skills/karma_lotus": {
    "kind": "card",
@@ -357,14 +389,18 @@
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of a whirlwind made of dozens of flying straight Chinese jian swords, all pointing along the spiral, streaks of pale wind between them. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.075
   },
   "skills/mountain_aegis": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "prompt": "Painted game card illustration, ancient China, of five steep dark mountain peaks standing close together like a wall, seams of warm gold light between the rocks, stones floating around them. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, behind it nothing but one very dark blue-green ink wash that runs over all four edges of the picture, no people, no text, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.05
   },
   "skills/whale_breath": {
    "kind": "card",
@@ -411,7 +447,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of one broad heavy sword blade held diagonally, short and very thick, with a small guard and a ring at the end of the hilt, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 1
   },
   "icons/guard": {
    "kind": "icon",
@@ -449,9 +486,8 @@
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of two bare footprints one behind the other, walking up to the right, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4,
-   "pick": 3
+   "prompt": "One bold simple pictogram of a person in a short robe running away to the left at full speed, seen from the side, one leg stretched far back, a scarf flying behind, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
   },
   "icons/health": {
    "kind": "icon",
@@ -848,6 +884,7 @@
    "out": [1536, 0],
    "prompt": "One long horizontal handscroll lying open between two vertical dark wooden rollers with carved round knobs at its left and right end, blank cream rice paper between them with a narrow border of dark teal silk along the top and bottom. Seen exactly from the front, flat and symmetrical, evenly lit, the whole object visible with a margin on all sides, isolated on a pure flat bright green chroma key background, no shadow, no text, no writing, no drawing on the paper.",
    "ground": "green",
+   "shadow": true,
    "seeds": 5,
    "pick": 3,
    "tone": [0.92, 0.885, 0.82]
@@ -895,7 +932,9 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of a grass-grown burial mound in a misty valley, many old straight Chinese jian swords with small guards and faded tassels stuck upright in its earth, one of them at the top glows faintly pale blue. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 2,
+   "inset": 0.05
   },
   "events/02": {
    "kind": "card",
@@ -934,7 +973,9 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of an unfinished game of go with black and white stones on a stone table in a mountain pavilion at dusk, one figure in white robes sits opposite, a wide veiled bamboo hat hides the face. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 3,
+   "inset": 0.06
   },
   "events/07": {
    "kind": "card",
@@ -958,7 +999,8 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of a campfire at night beside loaded two-wheeled Chinese carts and resting camels of a caravan, an old grey-bearded guard in a padded hemp robe holds out a steaming bowl. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1
   },
   "events/10": {
    "kind": "card",
@@ -990,7 +1032,8 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of a thin young Confucian scholar in a long pale blue robe and a black cloth cap, hugging a tall stack of thread-bound books at a fork of a forest road beside a crooked old tree, looking lost. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1
   },
   "events/14": {
    "kind": "card",
@@ -1118,14 +1161,17 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of an old red lacquered Chinese wooden chest with a round brass clasp and brass corners, standing half open in tall grass at night, warm golden light rising out of it. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1
   },
   "faces/tanuki": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game character portrait, close-up of the head and shoulders of a sly raccoon dog spirit merchant, furry animal face with dark eye patches, wearing a wide straw hat and a patched indigo hemp robe with crossed collar of an ancient Chinese pedlar, toothy trader's grin filling the frame, looking at the viewer. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no white paper, no torn edges, no text, no border.",
-   "seeds": 3
+   "seeds": 3,
+   "pick": 1,
+   "inset": 0.06
   },
   "faces/old_dragon": {
    "kind": "card",
@@ -1232,98 +1278,114 @@
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: the roaring open jaws of a beast with long fangs, drawn in dripping cinnabar red strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: the roaring open jaws of a beast with long fangs, drawn in dripping cinnabar red strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/greed_spring": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a three-legged toad with a stream of round square-holed coins pouring out of its mouth, drawn in greedy amber gold strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a three-legged toad with a stream of round square-holed coins pouring out of its mouth, drawn in greedy amber gold strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 2,
+   "inset": 0.07
   },
   "hex/gale_step": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a whirlwind that coils upward with three curved feathers torn loose, drawn in pale jade green strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a whirlwind that coils upward with three curved feathers torn loose, drawn in pale jade green strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/demon_pact": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: an open clawed hand with one staring eye in the middle of its palm, drawn in violet and cinnabar strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: an open clawed hand with one staring eye in the middle of its palm, drawn in violet and cinnabar strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/stone_heart": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a heart of cracked grey rock with ember light in its cracks, drawn in heavy stone grey strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a heart of cracked grey rock with ember light in its cracks, drawn in heavy stone grey strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/blood_tithe": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: one long curved fang with a single drop of blood falling from its tip into a small bowl, drawn in dark red strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: one long curved fang with a single drop of blood falling from its tip into a small bowl, drawn in dark red strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/mist_walk": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a slender fox slipping away into curling mist so that only its head and tail are clear, drawn in pale blue-white strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a slender fox slipping away into curling mist so that only its head and tail are clear, drawn in pale blue-white strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/thunder_brand": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a branching lightning bolt burnt into a round drum skin, drawn in electric violet-white strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a branching lightning bolt burnt into a round drum skin, drawn in electric violet-white strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/lone_star": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: one bright eight-pointed star over a single sharp mountain peak, drawn in cold silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: one bright eight-pointed star over a single sharp mountain peak, drawn in cold silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/moon_bite": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a full moon with a large bite taken out of it by a dark wolf's jaw, drawn in moon-yellow and dark violet strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a full moon with a large bite taken out of it by a dark wolf's jaw, drawn in moon-yellow and dark violet strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/vinegrip": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a thorny vine wound tightly into a ring with small dark leaves, drawn in deep green strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a thorny vine wound tightly into a ring with small dark leaves, drawn in deep green strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/soul_burn": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a tall white-blue soul flame burning inside a broken ring of chains, drawn in icy blue strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a tall white-blue soul flame burning inside a broken ring of chains, drawn in icy blue strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/empty_cup": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: an empty round wine bowl floating above its shadow with a ring of pale light rising out of it, drawn in clear water-blue strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: an empty round wine bowl floating above its shadow with a ring of pale light rising out of it, drawn in clear water-blue strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/severed_fate": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a taut red thread cut through by a thin blade, its two ends curling away, drawn in cinnabar red and silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a taut red thread cut through by a thin blade, its two ends curling away, drawn in cinnabar red and silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 2,
+   "inset": 0.07
   }
  }
 }

@@ -6,12 +6,17 @@ use bevy::prelude::*;
 
 use super::{Cue, Effect, Host, blows::Site, canvas::*, skills::*};
 
+/// The miasma has no more layers than this.
+pub const MIASMA_MAX: u8 = 5;
+
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StatusVfxState {
     pub poison_stacks: u8,
     pub burn_turns: u8,
     pub frozen: bool,
     pub stunned: bool,
+    /// Layers of haze over the hero's side.
+    pub miasma: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,31 +35,45 @@ pub(super) enum Aura {
     Burn,
     Freeze,
     Stun,
+    /// One layer of the haze.
+    Miasma(u8),
 }
 
 pub(super) fn follow(
     mut commands: Commands,
     status: Res<StatusVfxState>,
-    shown: Query<(Entity, &Aura)>,
+    mut shown: Query<(Entity, &Aura, &mut Effect)>,
 ) {
-    for (kind, on) in [
+    let on_the_foe = [
         (Aura::Poison, status.poison_stacks > 0),
         (Aura::Burn, status.burn_turns > 0),
         (Aura::Freeze, status.frozen),
         (Aura::Stun, status.stunned),
-    ] {
-        let there = shown.iter().find(|(_, k)| **k == kind);
+    ];
+    let layers = (0..MIASMA_MAX).map(|layer| (Aura::Miasma(layer), status.miasma > layer));
+    for (kind, on) in on_the_foe.into_iter().chain(layers) {
+        let there = shown.iter_mut().find(|(_, k, _)| **k == kind);
         match (there, on) {
-            (Some((entity, _)), false) => commands.entity(entity).despawn(),
+            (Some((entity, _, mut effect)), false) => {
+                effect.leave();
+                commands.entity(entity).remove::<Aura>();
+            }
             (None, true) => {
-                let paint = match kind {
-                    Aura::Poison => poisoned,
-                    Aura::Burn => burning,
-                    Aura::Freeze => frozen,
-                    Aura::Stun => stunned,
+                let lasting = |paint: fn(&mut Canvas, f32, &Cue)| {
+                    Effect::new(Site::foe(0.0), f32::INFINITY, paint).staying_with(Host::Foe)
                 };
-                let aura = Effect::new(Site::foe(0.0), f32::INFINITY, paint);
-                commands.spawn((kind, aura.staying_with(Host::Foe)));
+                let aura = match kind {
+                    Aura::Poison => lasting(poisoned),
+                    Aura::Burn => lasting(burning),
+                    Aura::Freeze => lasting(frozen),
+                    Aura::Stun => lasting(stunned),
+                    Aura::Miasma(layer) => Effect::new(
+                        Site::hero(0.0),
+                        f32::INFINITY,
+                        move |c: &mut Canvas, t: f32, cue: &Cue| haze(c, t, cue, layer),
+                    ),
+                };
+                commands.spawn((kind, aura));
             }
             _ => {}
         }
@@ -186,6 +205,68 @@ fn stunned(c: &mut Canvas, t: f32, cue: &Cue) {
     }
 }
 
+/// A layer of the miasma: banks of it creep from the root over the ground, thickest around the hero, each
+/// layer higher and wider than the one below.
+fn haze(c: &mut Canvas, t: f32, cue: &Cue, layer: u8) {
+    let n = layer as f32;
+    let on = settle(way(t, 0.0, 1.1));
+    let (root, hero) = (cue.from, cue.to);
+    c.stain(
+        hero.lerp(root, 0.12),
+        150.0 + 26.0 * n,
+        MIASMA.seed(n).alpha(0.26 * on),
+    );
+    for i in 0..6 {
+        // from the root to well past the hero, slowly, then again
+        let (round, k) = round(t, 7.0 + 0.9 * n, (i as f32 + 0.37 * n) / 6.0);
+        let seed = round * 4.3 + i as f32 * 1.7 + n * 11.0;
+        let along = root.lerp(hero, 0.18 + 1.12 * k);
+        let aside = NEARER * (120.0 * throw(seed) - 14.0 * n);
+        let at = along + aside + UP * (16.0 + 30.0 * n + 8.0 * (t * 0.9 + seed).sin());
+        let there = (k * 5.0).min(1.0) * ((1.0 - k) * 4.0).min(1.0);
+        let size = 74.0 + 34.0 * k + 12.0 * n;
+        c.mark(
+            Mark::Puff(i),
+            at,
+            Vec2::new(size * 2.3, size),
+            0.16 * throw(seed + 0.5),
+            MIASMA
+                .seed(seed)
+                .alpha(0.46 * on * there)
+                .worn(0.18 + 0.5 * (1.0 - there)),
+        );
+    }
+}
+
+/// The haze closes around the hero and is breathed in.
+pub fn choke(contact: f32) -> Effect {
+    Effect::new(Site::hero(contact), contact + 0.9, |c, t, cue| {
+        let age = t - cue.contact;
+        if age < 0.0 {
+            return;
+        }
+        let k = settle(way(age, 0.0, 0.55));
+        let gone = way(age, 0.45, 0.9);
+        for i in 0..7 {
+            let seed = i as f32;
+            let from = around(TAU * seed / 7.0) * 130.0 + UP * 20.0;
+            let into = UP * (105.0 + 60.0 * dice(seed)) + around(TAU * dice(seed + 0.4)) * 18.0;
+            let size = 74.0 - 26.0 * k;
+            c.mark(
+                Mark::Puff(i),
+                cue.to + from.lerp(into, k),
+                Vec2::new(size * 1.4, size),
+                0.9 * throw(seed),
+                MIASMA
+                    .seed(seed)
+                    .alpha(0.7 * way(age, 0.0, 0.12) * (1.0 - gone))
+                    .worn(0.2 + 0.7 * gone),
+            );
+        }
+    })
+    .staying_with(Host::Hero)
+}
+
 /// The moment an affliction bites.
 pub fn burst(kind: StatusBurstKind) -> Effect {
     let cue = Site::foe(0.0);
@@ -298,4 +379,26 @@ pub fn burst(kind: StatusBurstKind) -> Effect {
         }),
     };
     bite.staying_with(Host::Foe)
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
+    use super::*;
+
+    #[test]
+    fn an_affliction_that_ends_fades_instead_of_vanishing() {
+        let mut world = World::new();
+        world.insert_resource(StatusVfxState {
+            burn_turns: 1,
+            ..default()
+        });
+        world.run_system_once(follow).unwrap();
+        world.insert_resource(StatusVfxState::default());
+        world.run_system_once(follow).unwrap();
+        let mut left = world.query::<(&Effect, Has<Aura>)>();
+        let (fire, lasting) = left.single(&world).expect("the fire is still there");
+        assert!(fire.leaving && fire.life.is_finite() && !lasting);
+    }
 }

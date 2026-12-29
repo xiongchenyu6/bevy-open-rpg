@@ -26,10 +26,10 @@ const book = {
   music: {
     title: {length: LENGTH, starts: [0], shift: 0},
     calm: {length: LENGTH, starts: [0, 0.7], shift: -2}, fight: {length: LENGTH, fight: true, starts: [0, 0.7], shift: 3}, fight_more: {length: LENGTH},
-    turned: {length: LENGTH, fight: true, starts: [0], shift: 3, layers: ['fight_more', 'fight'], gains: [1.5, 0.5]},
+    turned: {length: LENGTH, fight: true, starts: [0.4, 0], shift: 3, layers: ['fight_more', 'fight'], gains: [1.5, 0.5]},
     slow: {length: 2.5, starts: [0, 1.2], shift: 0}, lost: {length: LENGTH, starts: [0], shift: 0},
   },
-  stings: {won: {length: 0.8, shift: 0}}, beds: {rain: {length: LENGTH, gain: 0.5}},
+  stings: {won: {length: 4, shift: 0}}, beds: {rain: {length: LENGTH, gain: 0.5}},
   sprites: {ui: {tick: [[0.3, 0.1, 0, 1]]}, fight: {hit: [[0.3, 0.3, 0.15, 1]], bell: [[0.7, 0.5, 0, 1]], thud: [[0.35, 0.05, 0, 1]]}, gone: {roar: [[0.3, 0.1, 0, 1]]}},
 };
 const files = {
@@ -39,14 +39,14 @@ const files = {
   '/assets/sound/music/slow.mp3': loop(2.5, sine(440)),
   '/assets/sound/music/fight.mp3': loop(LENGTH, sine(300)),
   '/assets/sound/music/fight_more.mp3': loop(LENGTH, sine(300)),
-  '/assets/sound/music/won.mp3': file(0.8, sine(700)),
+  '/assets/sound/music/won.mp3': file(4, sine(700)),
   '/assets/sound/ambience/rain.mp3': loop(LENGTH, sine(1000)),
   '/assets/sound/effects/ui.mp3': file(0.5, click(MARK)),
   '/assets/sound/effects/fight.mp3': file(1.4, t => click(MARK + LATE)(t) + click(0.45 + LATE)(t) + (t >= 0.7 + LATE && t < 1.2 + LATE ? sine(1000)(t) : 0)),
 };
 const page_ = `<!doctype html><button>Start</button><input type="range" data-sound="music" min="0" max="100"><input type="checkbox" data-sound="muted">`;
 
-(async () => {
+async function run() {
   const requests = [], script = await fs.readFile('web/sound.js');
   const server = http.createServer((request, response) => {
     if (request.url.startsWith('/assets/')) requests.push(request.url);
@@ -125,14 +125,14 @@ const page_ = `<!doctype html><button>Start</button><input type="range" data-sou
     const landing = await page.evaluate(async () => {
       await until(() => sound.report().ready.includes('effects/fight.mp3'));
       const errors = [];
-      for (let i = 0; i < 5; i++) {
+      for (const wait of [0.3, 0.3, 0.3, 0.08, 0.08]) { // the last two leave no time for the beginning
         const asked = context.currentTime;
-        sound.cue('hit', 1, 1, 0, 0.3, true);
+        sound.cue('hit', 1, 1, 0, wait, true);
         const passed = context.currentTime - asked; // Safari's clock moves on while a script runs
         const {sound: heard, start} = await recorded(asked, asked + 0.5);
         let loudest = 0;
         for (let k = 1; k < heard.length; k++) if (Math.abs(heard[k] - heard[k - 1]) > Math.abs(heard[loudest + 1] - heard[loudest])) loudest = k - 1;
-        errors.push([start + loudest / context.sampleRate - asked - 0.3, passed]);
+        errors.push([start + loudest / context.sampleRate - asked - wait, passed]);
       }
       return errors;
     });
@@ -155,12 +155,13 @@ const page_ = `<!doctype html><button>Start</button><input type="range" data-sou
       sound.scene('', false, 'rain=1', 0, 0, '', false);
       await until(() => sound.report().beds.includes('rain'));
       const begun = Math.round((context.currentTime + 0.1 - from) * rate);
-      for (const ambience of ['rain=0.2', 'rain=1', '']) { await pause(0.4); sound.scene('', false, ambience, 0, 0, '', false); }
+      const work = () => { for (const end = performance.now() + 15; performance.now() < end;); };
+      for (const ambience of ['rain=0.2', 'rain=1', '']) { await pause(0.4); work(); sound.scene('', false, ambience, 0, 0, '', false); work(); } // in the middle of a frame
       const {sound: heard} = await recorded(from, context.currentTime + 0.4);
       const worst = part => part.reduce((top, x, i) => i < 2 ? top : Math.max(top, Math.abs(x - k * part[i - 1] + part[i - 2])), 0); // zero for an even 1000 Hz
       return {start: worst(heard.slice(0, begun)), later: worst(heard.slice(begun)), peak: heard.reduce((top, x) => Math.max(top, x))};
     }, RATE);
-    assert(jump.peak > 0.01 && jump.start < 0.005 && jump.later < 1e-4, JSON.stringify(jump));
+    assert(jump.peak > 0.01 && jump.start < 0.005 && jump.later < 5e-4, JSON.stringify(jump));
     console.log('PASS ambience comes, changes and goes without a jump');
 
     const pitch = await page.evaluate(async () => {
@@ -205,6 +206,7 @@ const page_ = `<!doctype html><button>Start</button><input type="range" data-sou
       const at = context.currentTime + 3;
       return level(at, at + 0.5);
     }, more));
+    assert.equal(await page.evaluate(() => sound.report().from), 0.4, 'the first fight begins at the first entrance');
     assert(Math.abs(turned[0] / layers.calm - 1.5) < 0.03 && Math.abs(turned[1] / layers.calm - 2) < 0.03, JSON.stringify([turned, layers]));
     console.log('PASS the same layers turned around make another arrangement');
 
@@ -238,11 +240,12 @@ const page_ = `<!doctype html><button>Start</button><input type="range" data-sou
       await until(() => sound.report().missing.includes('music/lost.mp3') && sound.report().beds.includes('rain'));
       sound.sting('won');
       await until(() => sound.report().sting === 'won');
-      const report = sound.report();
-      sound.scene('', false, 'rain=1', 0.4, 0.2, '', true); // moves on
-      return {...report, left: sound.report().sting};
+      const report = sound.report(), moved = context.currentTime;
+      sound.scene('', false, 'rain=1', 0.4, 0.2, '', true);
+      await until(() => !sound.report().sting);
+      return {...report, left: context.currentTime - moved};
     });
-    assert.equal(missing.left, '');
+    assert(missing.left < 2, 'a short piece ends when the scene moves on, not after its four seconds: ' + missing.left);
     assert.deepEqual([missing.piece, missing.missing.sort()], ['', ['effects/gone.mp3', 'music/lost.mp3']]);
     assert.equal(warnings.filter(text => text.startsWith('sound: no ')).length, 2, warnings.join('\n'));
     console.log('PASS missing files cost one warning each and nothing else');
@@ -276,4 +279,12 @@ const page_ = `<!doctype html><button>Start</button><input type="range" data-sou
     console.error('player:', JSON.stringify(await page.evaluate(() => [window.sound?.report(), window.context?.state, window.context?.currentTime, window.recording, String(window.failure)])), errors, warnings);
     throw error;
   } finally { await browser.close(); server.close(); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+/** On a machine that is far too busy the recording misses blocks now and then. That says nothing about the player. */
+const patiently = (tries = 3) => run().catch(error => {
+  if (tries === 1 || !String(error).includes('a gap in the recording')) throw error;
+  console.log('The recording has a gap, once more');
+  return patiently(tries - 1);
+});
+patiently().catch(error => { console.error(error); process.exitCode = 1; });

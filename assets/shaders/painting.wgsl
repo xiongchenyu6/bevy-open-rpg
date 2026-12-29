@@ -17,6 +17,7 @@ struct Painting {
     key: vec4<f32>,      // towards the light that throws shadows, w: shadow strength
     shade: vec4<f32>,    // colour a shadow tints towards, w: fade to black 0..1
     counts: vec4<u32>,   // lamps, people, glows
+    pointed: vec4<f32>,  // where somebody pointed, w: 0 just now .. 1 gone
     lamps: array<vec4<f32>, LAMPS>,     // position, w: 1 lantern, 2 open fire
     people: array<vec4<f32>, PEOPLE>,   // feet, w: radius of the contact shadow
     glow_at: array<vec4<f32>, GLOWS>,   // moving lights: position, w: reach
@@ -77,6 +78,18 @@ fn drops(p: vec2<f32>, t: f32, scale: f32, amount: f32) -> vec3<f32> {
         }
     }
     return out;
+}
+
+// A ring drawn in one breath of the brush: x its pale paint, y the ink that sets it off from bright ground.
+fn stroke_round(d: vec3<f32>, age: f32) -> vec2<f32> {
+    if (age >= 1.0 || abs(d.y) > 0.5) { return vec2(0.0); }
+    let far = length(d.xz);
+    let turn = fract(atan2(d.z, d.x) / 6.2832 + 0.4);   // 0 where the brush comes down .. 1 where it lifts
+    let off = abs(far - 0.30 - 0.03 * age - 0.02 * sin(turn * 5.0));
+    let wide = mix(0.050, 0.020, turn) * smoothstep(0.0, 0.06, turn);
+    let bristles = smoothstep(0.30, 0.62, noise(vec2(far * 130.0, turn * 9.0)) + 0.55 - turn * 0.6 - age * 0.5);
+    let drawn = smoothstep(turn, turn + 0.08, age * 5.0) * (1.0 - smoothstep(0.35, 1.0, age));
+    return vec2(1.0 - smoothstep(wide * 0.55, wide, off), 1.0 - smoothstep(wide, wide + 0.035, off)) * bristles * drawn;
 }
 
 @fragment
@@ -174,6 +187,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let ring = drops(world.xz, t, 2.6, m.weather.rain * 0.55);
         colour += (colour * 1.4 + vec3(0.03, 0.04, 0.05)) * ring.z * 0.55;
     }
+
+    let ring = stroke_round(world - m.pointed.xyz, m.pointed.w);
+    colour = mix(colour * (1.0 - ring.y * 0.55), vec3(0.86, 0.80, 0.66), ring.x * 0.85);
 
     let mist = mist_amount(m.weather, world, t);
     colour = mix(colour, m.weather.mist.rgb, mist);

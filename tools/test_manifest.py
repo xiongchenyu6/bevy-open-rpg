@@ -11,6 +11,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(resource_groups('assets/ui/title/wide.webp'), ['core'])
         self.assertEqual(resource_groups('assets/people/hero.glb'), ['common'])
         self.assertEqual(resource_groups('assets/people/CREDITS.txt'), ['optional'])
+        for path in ('music/inn.mp3', 'sound.json'):
+            self.assertEqual(resource_groups('assets/sound/' + path), ['sound'])
         self.assertEqual(resource_groups('assets/places/yuhang_inn/night.webp'), ['chapter1'])
         self.assertEqual(resource_groups('assets/places/yuhang_inn/height.webp'), ['chapter1', 'chapter7'])
 

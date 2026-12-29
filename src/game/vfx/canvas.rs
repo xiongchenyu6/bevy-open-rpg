@@ -344,6 +344,8 @@ pub struct Canvas {
     index: Vec<u32>,
     pieces: Vec<(f32, Range<usize>)>,
     level: f32,
+    /// Share of all colour and light that is gone.
+    faded: f32,
     pub lights: Vec<Light>,
 }
 
@@ -374,6 +376,12 @@ impl Canvas {
         self.pieces.clear();
         self.lights.clear();
         self.level = 0.0;
+        self.faded = 0.0;
+    }
+
+    /// Whatever is painted from now on has lost this share of its colour and light, 0..1.
+    pub fn fade(&mut self, share: f32) {
+        self.faded = share.clamp(0.0, 1.0);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -399,7 +407,8 @@ impl Canvas {
         let n = self.position.len() as u32;
         self.position.push(at.to_array());
         self.uv.push(uv);
-        self.ink.push(bytes(paint.ink, paint.alpha));
+        self.ink
+            .push(bytes(paint.ink, paint.alpha * (1.0 - self.faded)));
         self.body.push(bytes(paint.body, paint.shine));
         self.light.push(bytes(paint.light, paint.dry));
         self.how.push([kind, paint.seed, worn, paint.lean]);
@@ -819,6 +828,7 @@ impl Canvas {
     }
 
     pub fn shine(&mut self, at: Vec3, colour: u32, strength: f32, reach: f32) {
+        let strength = strength * (1.0 - self.faded);
         if strength > 0.02 {
             self.lights.push(Light {
                 at,
@@ -1130,6 +1140,19 @@ mod tests {
         c.stroke(&line, 10.0, even, Paint::new(0, 0, 0));
         let (most, full) = width(&c);
         assert!((most - 10.0).abs() < 0.1 && full > 0.7, "{most} {full}");
+    }
+
+    #[test]
+    fn what_fades_loses_colour_and_light() {
+        let paint = |share: f32| {
+            let mut c = Canvas::default();
+            c.fade(share);
+            c.stain(Vec3::ZERO, 50.0, Paint::new(0, 0, 0));
+            c.shine(Vec3::ZERO, 0xffffff, 1.0, 100.0);
+            (c.ink[0][3], c.lights[0].strength)
+        };
+        assert_eq!(paint(0.0), (255, 1.0));
+        assert_eq!(paint(0.5), (127, 0.5));
     }
 
     #[test]

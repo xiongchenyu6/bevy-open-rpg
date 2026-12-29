@@ -13,7 +13,8 @@ seals / breakthroughs.
 
 - Bevy **0.19.1** (default features off; trimmed 2D feature set — see `Cargo.toml`).
   Audio (`bevy_audio`/alsa) and gamepad (`bevy_gilrs`/udev) are disabled to avoid
-  native system-lib build deps. Windowing is **Wayland only**. On NixOS-like
+  native system-lib build deps; the web build plays its sound through WebAudio (see
+  `sound.rs`). Windowing is **Wayland only**. On NixOS-like
   hosts, run inside `nix develop` / `direnv` so Wayland, libxkbcommon, and Vulkan
   runtime libraries are on `LD_LIBRARY_PATH`.
 - Package: `love-rpg`, edition 2024.
@@ -64,7 +65,12 @@ seals / breakthroughs.
   geography eligibility, chain completion and honest ending echoes.
 - **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` / `item_tonic.png` / `item_whetstone.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`1–4`, `←/→`, and `↑/↓` keyboard + pointer controls, plus sculpted glossy mini-vital gauges).
 - **`inventory_ui.rs`** — skeuomorphic 9-slice 4-tab RPG Equipment Bag & Codex (`行囊 · 修行录`: `1 命盘` / `2 仙术` / `3 行囊` / `4 缘忆`) with astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 4 square Equipped Relic quick-sockets, 7-chapter cinnabar seal rack, Build Synergy Resonance Dashboard (`流派共鸣总览`), 5-tier rarity-framed 3-column Spell Trading Card wall + live Spell Inspector, and 4-category filterable (`全部/法宝/妖纹/资财`) 4-column RPG Item Bag Grid + 7-archetype hand-painted Treasure Inspector (`relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew` / `item_coin_chest` / `card_relic` / `card_hex` / `item_potion`).
-- **`atlas_ui.rs`** — live GPU cartography texture (`MinimapImage`, `180×96` px, `6×6` px per `30×16` map cell) driving both the overworld top-right Xuanji Compass Minimap (`灵识罗盘`, clickable + `探明 X%` + `[命盘]/[仙术]/[缘忆]` quick-dock) and the full-screen 2-column World Atlas modal (`山河舆图 · 七卷行迹`, toggled via `M` or clicking the minimap: left 7-chapter scroll with seals & vows + right `468×250` tactical stage map, 7-swatch legend, and stage marker ledger).
+- **`atlas/`** — the atlas (`M`, the mountain button, the small map on the HUD) on a painted scroll: a long one read
+  from right to left, on an upright phone a hanging one read downwards. `mod.rs`: `Atlas` (which `View` lies open), keys
+  and presses, `roll` (arrows, wheel, finger, soft ends), silk and rollers cut from `ui/paper/{handscroll,scroll}.webp`,
+  opening and closing. `plan.rs`: where everything lies on every shape of screen. `journey.rs`: the whole way, in colour
+  as far as the party has come. `here.rs`: the map of the present place and the list of `things` on it. `paint.rs` with
+  `shaders/atlas_{trail,land,place}.wgsl`: strokes along a curve, landscapes, small paintings in a wash.
 - **`event.rs`** — `RunDialogue` overlay for chapter cards, stories, events,
   rests and markets. It checks costs before RNG, records resolved choices
   once, settles pending local commissions, and displays selected-choice
@@ -147,7 +153,7 @@ seals / breakthroughs.
 ### `mod.rs` — `GamePlugin`
 Registers the font, `AppState`, persistent
 resources (`PlayerStats`, `Rng`, `Intent`), and
-plugins: battle effects, battle, roguelike.
+plugins: battle effects, battle, roguelike, sound.
 Deliberately no camera/input — `DesktopInputPlugin` (keyboard → `Intent`
 incl. Esc→cancel; spawns `Camera2d` with `ScalingMode::Fixed` 1280×720 so the
 game fills any window) and the capture binary wire those separately. While in
@@ -215,14 +221,39 @@ stands in the location in 3D, so strokes pass behind and in front of people.
 - `skills.rs` — pigments, `contact_secs`, passages that several effects share (`gash`, the common cut;
   `ice_ring`, `shatter`, `stones`, `soul`) and the twenty choreographies.
 - `blows.rs` — contact marks, `Trail` (the stroke a blade leaves, fed by `arena::follow_blades` from the
-  bone of the hand), guard, ultimate, what foes and companions do, `tumble` (a body hits the ground) and
-  `parting`: the ink of a beaten foe blows away while `people.wgsl` wipes the figure and its shadow off the
-  picture (`PersonLook::dissolve`).
-- `status.rs` — lasting afflictions and the moment they bite.
+  bone of the hand), guard, ultimate, `blessing` (potions, companions' help), the blows of foes (`Assault`:
+  `arena::assault_of` picks it by the clip the foe strikes with, so a palm does not leave claw marks),
+  `tumble` (a body hits the ground) and `parting`: the ink of a beaten foe blows away while `people.wgsl`
+  wipes the figure and its shadow off the picture (`PersonLook::dissolve`).
+- `status.rs` — lasting afflictions, which fade when they end, and the moment they bite.
 
 `arena::hold_sheet` keeps the sheet on the spot where the two stand and tells how far each has left their
 place (`Strides`), for effects that stay with somebody (`Effect::staying_with`); `arena::shine` turns the
 brightest `Canvas::lights` into lights of the location.
+
+### `sound.rs` — `SoundPlugin`
+
+Decides what should be heard; `web/sound.js` plays it, native builds keep the last 256
+effects in `Sound::record` for tests.
+
+- `Sound::play(name)` returns a `Cue` to place: `.gain` (1 is the mixed level), `.pitch`,
+  `.pan`, `.after(seconds)`, `.landing(seconds)` (the loudest moment falls there). `sting`
+  plays a short piece over the music.
+- `score` composes the lasting `Scene` every frame from state, stage, weather, dialogue and
+  fight: `air` maps each location to its piece, beds and echo; the second layer of a fight's
+  piece joins against elites, true forms and at low HP. From the fourth chapter on the two
+  layers change places (`onslaught`, `siege`). The player is told only when it changes.
+- The watchers (`talk`, `panels`, `belongings`, `happenings`, `footsteps`, `thunder`) run in
+  `Last` and compare with the frame before, so rules and screens need not know about sound.
+  Steps come from the toe bones; `sound/ground.txt` says what lies under them.
+- `battle/cues.rs` is the same for a fight and runs between `feel::observe` and the hit
+  sparks: blows sound on the frame `BattleFeel` fires their contact, casts and swings are
+  timed to it. `strokes` lists what a skill's picture strikes besides that contact; `arena`
+  says what the enemy's blow looks like and when a felled body meets the ground. The effects
+  `swords` and `stars` are written to the beats of their pictures in `vfx/skills.rs`.
+- A new location needs a line in `air` and in `sound/ground.txt` (`tools/sound/surfaces.py`
+  writes it from the place's build data; run it again after changing walkable ground); a test
+  names what is missing.
 
 ### `core.rs` — shared types
 `TILE/MAP_W/MAP_H`, `tile_to_world`, `GameFont`, `Intent` (move/confirm/up/
@@ -281,6 +312,11 @@ xorshift `Rng` (drives all run randomness).
   wall time.
 - Chapter-start presets `rogue-ch2` to `rogue-ch7` begin a run directly at that
   chapter.
+- Sound: `tools/sound` holds scores, instruments and effects as Python (numpy, scipy, numba,
+  soundfile; ffmpeg). `fetch.py` gets the recordings (1 GB into `$SOUND_WORK/src`),
+  `build.py render [name...]` and `build.py ship` make `assets/sound`; `check.py rolls | balance |
+  seams | ranges | clashes | effects | beds | shipped` and `view.py` measure and draw the result.
+
 ## UI art (`assets/ui/`)
 
 - `title_bg.png`, `reward_bg.png`, `ending_bg.png` — full-screen backdrops.
@@ -288,9 +324,12 @@ xorshift `Rng` (drives all run randomness).
   32-frame atlases; chapter 1 shows `backgrounds/battle-village.png`.
 - `assets/tiles/ai_*_wall.png`, `ground-*.png`, `water_surface.png` — terrain sources
   that `grid.rs` picks by `MapKind`.
-- `assets/ui/skins/` — 16 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、玄机罗盘边框(`frame_minimap`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
-- `assets/ui/cards/` — 17 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_tonic` / `item_whetstone` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷、行囊奇珍检视台与战后三选一品阶大卡;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/罗盘(`map_compass`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
-
+- `assets/ui/skins/` — 15 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
+- `assets/ui/cards/` — 17 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_tonic` / `item_whetstone` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷、行囊奇珍检视台与战后三选一品阶大卡;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
+- `assets/ui/atlas/` — the country along the journey for the atlas: one picture for every chapter, two for the last,
+  `beyond` for what nobody can know yet, each lying and standing (`_up`), on white, which is where the paper stays bare.
+  `tools/atlas/scenes.py` paints them; its `Plan` repeats the distances of `atlas/plan.rs`, so change both together.
+  The small pictures of the places are `assets/places/<place>/<mood>.small.webp` from `tools/world/thumbs.py`.
 
 ## Presentation polish (2026-10-06)
 
@@ -527,9 +566,15 @@ Page and game speak through `window` (`src/game/web_runtime.rs`):
   `WASM_REUSE_BASE_URL`, an exact verified published engine is reused for shell/art
   updates; changed compiled inputs rebuild normally. `tools/retain_web_releases.py`
   retains two previous immutable releases before the existing release→Pages flow.
+- `web/sound.js` (`window.loveSound`) opens WebAudio with the first real key press, click or tap, plays the theme while
+  the engine is loading, then loads `assets/sound` in the order it is needed and never blocks: a missing file costs one
+  console warning. Music on the road rests for half a minute after every second round, so that the place is heard.
+  Volumes and mute are the fields with `data-sound` in the settings, kept under `love-rpg-sound` in localStorage. The
+  group `sound` comes with "save all", not with any chapter; what has been heard once is kept anyway.
 - Checks: `python3 -m unittest discover -s tools -p 'test_*.py'`, and in a real Chromium with a stand-in for the
-  engine (`tools/page/`): `node --test tools/test_page.cjs` (what a player meets), `tools/test_saved_copy.cjs` (what
-  the service worker promises) and `tools/test_sound.cjs`. `tools/test_web_game.cjs` plays the compiled game.
+  engine (`tools/page/`): `node --test tools/test_page.cjs` (what a player meets) and `tools/test_saved_copy.cjs`
+  (what the service worker promises). `tools/test_sound.cjs` measures the player's output: loop seams, timing, keys, missing
+  files, settings; `TEST_BROWSER=firefox` or `webkit` does it there. `tools/test_web_game.cjs` plays the compiled game.
   `tools/page/photos.cjs` takes pictures and films of every state of the page. All need `playwright-core` in
   `NODE_PATH` and a browser in `CHROMIUM_EXECUTABLE_PATH`.
 - Mobile cards keep logical 44px targets and scroll when tall; short landscape map cameras show a closer view.
