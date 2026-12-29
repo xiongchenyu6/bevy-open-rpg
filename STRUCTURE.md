@@ -215,10 +215,11 @@ stands in the location in 3D, so strokes pass behind and in front of people.
 - `skills.rs` — pigments, `contact_secs`, passages that several effects share (`gash`, the common cut;
   `ice_ring`, `shatter`, `stones`, `soul`) and the twenty choreographies.
 - `blows.rs` — contact marks, `Trail` (the stroke a blade leaves, fed by `arena::follow_blades` from the
-  bone of the hand), guard, ultimate, what foes and companions do, `tumble` (a body hits the ground) and
-  `parting`: the ink of a beaten foe blows away while `people.wgsl` wipes the figure and its shadow off the
-  picture (`PersonLook::dissolve`).
-- `status.rs` — lasting afflictions and the moment they bite.
+  bone of the hand), guard, ultimate, `blessing` (potions, companions' help), the blows of foes (`Assault`:
+  `arena::assault_of` picks it by the clip the foe strikes with, so a palm does not leave claw marks),
+  `tumble` (a body hits the ground) and `parting`: the ink of a beaten foe blows away while `people.wgsl`
+  wipes the figure and its shadow off the picture (`PersonLook::dissolve`).
+- `status.rs` — lasting afflictions, which fade when they end, and the moment they bite.
 
 `arena::hold_sheet` keeps the sheet on the spot where the two stand and tells how far each has left their
 place (`Strides`), for effects that stay with somebody (`Effect::staying_with`); `arena::shine` turns the

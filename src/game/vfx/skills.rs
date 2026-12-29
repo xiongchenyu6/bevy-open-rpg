@@ -117,7 +117,7 @@ fn chest(at: Vec3) -> Vec3 {
 }
 
 /// Strokes that curl inwards to a point: breath being gathered.
-fn gather(c: &mut Canvas, at: Vec3, t: f32, time: f32, radius: f32, paint: Paint) {
+pub(super) fn gather(c: &mut Canvas, at: Vec3, t: f32, time: f32, radius: f32, paint: Paint) {
     for i in 0..7 {
         let n = i as f32;
         let k = way(t, n * 0.02, time - 0.02 * (6.0 - n) * 0.5);
