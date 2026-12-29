@@ -73,7 +73,7 @@ impl Plate<'_, '_> {
         }
         for (vital, mut text) in &mut self.numbers {
             let (now, max) = of(*vital);
-            text.set_if_neq(Text(format!("{now}/{max}")));
+            text.set_if_neq(Text(format!("{}/{max}", now.max(0))));
         }
         for mut tone in &mut self.rings {
             tone.set_if_neq(Tone(if part(hp, stats.max_hp) < 0.3 {

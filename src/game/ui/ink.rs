@@ -309,7 +309,7 @@ fn draw(
 fn fill(
     time: Res<Time>,
     mut paints: ResMut<Assets<Paint>>,
-    gauges: Query<(&Level, Option<&Foreseen>, &MaterialNode<Paint>)>,
+    gauges: Query<(Ref<Level>, Option<&Foreseen>, &MaterialNode<Paint>)>,
 ) {
     let dt = time.delta_secs();
     for (level, foreseen, node) in &gauges {
@@ -327,6 +327,10 @@ fn fill(
         };
         (paint.pigment.way.z, paint.pigment.way.w) = after.into();
         let form = &mut paint.pigment.form;
+        if level.is_added() {
+            // it has not lost anything yet
+            (form.y, form.z) = (level.0, level.0);
+        }
         form.y += (level.0 - form.y) * (1.0 - (-dt * 16.0).exp());
         if (form.y - level.0).abs() < 0.002 {
             form.y = level.0;
@@ -428,7 +432,11 @@ struct Stock(#[allow(dead_code)] Vec<Handle<Image>>);
 
 fn stock_up(mut commands: Commands, assets: Res<AssetServer>) {
     let brushes = Brush::ALL.map(|brush| brush.form().0);
-    let paper = ["ui/paper/scroll.webp"];
+    let paper = [
+        "ui/paper/scroll.webp",
+        "ui/paper/seal.webp",
+        "ui/paper/sheet.webp",
+    ];
     commands.insert_resource(Stock(
         brushes
             .into_iter()
