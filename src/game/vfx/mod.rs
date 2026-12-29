@@ -11,7 +11,7 @@
 
 use bevy::{
     asset::{AssetEventSystems, RenderAssetUsages},
-    camera::visibility::NoFrustumCulling,
+    camera::visibility::{NoFrustumCulling, VisibilitySystems},
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology},
@@ -122,8 +122,10 @@ impl Plugin for VfxPlugin {
                     .chain()
                     .in_set(Painting)
                     .after(TransformSystems::Propagate)
-                    // a mesh changed later than this is drawn a frame late, after the blow it belongs to
+                    // a mesh changed or shown later than this is drawn a frame late, after the blow it
+                    // belongs to
                     .before(AssetEventSystems)
+                    .before(VisibilitySystems::VisibilityPropagate)
                     .run_if(in_state(AppState::Battle)),
             );
     }
@@ -314,5 +316,50 @@ pub(super) fn show(
         if !canvas.is_empty() {
             let _ = meshes.insert(&mesh.0, mesh_of(&mut canvas));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::{
+        camera::visibility::VisibilityPlugin, mesh::skinning::SkinnedMeshInverseBindposes,
+        state::app::StatesPlugin,
+    };
+
+    #[test]
+    fn an_effect_is_seen_in_the_frame_it_begins() {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            StatesPlugin,
+            TransformPlugin,
+            VisibilityPlugin,
+        ))
+        .init_asset::<Image>()
+        .init_asset::<Mesh>()
+        .init_asset::<SkinnedMeshInverseBindposes>()
+        .init_resource::<BattleFeel>()
+        .insert_state(AppState::Battle)
+        .add_plugins(VfxPlugin);
+        let sheet = app
+            .world_mut()
+            .spawn((
+                Sheet,
+                Mesh3d::default(),
+                MeshMaterial3d::<BrushMaterial>::default(),
+                Visibility::Hidden,
+            ))
+            .id();
+        let seen = |app: &App| app.world().get::<InheritedVisibility>(sheet).unwrap().get();
+        app.update();
+        assert!(!seen(&app), "there is nothing on the sheet yet");
+        app.world_mut()
+            .spawn(Effect::new(blows::Site::hero(0.0), 1.0, |c, _, cue| {
+                c.stain(cue.to, 90.0, skills::DUST);
+            }));
+        app.update();
+        assert!(seen(&app), "the first frame of an effect is lost");
     }
 }
