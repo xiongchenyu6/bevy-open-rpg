@@ -2,7 +2,7 @@
 
 水墨画风的**仙侠回合制 RPG**，用 Bevy 0.19 写成，桌面和浏览器都能玩。
 
-[![御剑行实机演示：地图探索、剧情抉择与读招战斗](docs/showcase.gif)](https://xiongchenyu6.github.io/bevy-open-rpg/)
+[![御剑行实机演示：地图探索、剧情抉择与读招战斗](docs/showcase.webp)](https://xiongchenyu6.github.io/bevy-open-rpg/)
 
 **▶ 点上面的画面，或直接[在浏览器里玩](https://xiongchenyu6.github.io/bevy-open-rpg/)**
 （需要支持 WebGPU 的浏览器：新版 Chrome / Edge，或 iOS / iPadOS / macOS 26 起的 Safari。玩过的卷没有网络也能接着玩，还可以放到主屏幕。）
@@ -42,6 +42,7 @@ bash scripts/build_web.sh         # 网页版，生成在 web/
 python3 scripts/serve_web.py      # 在本机打开网页版
 bash scripts/check.sh             # 提交前的全部检查
 bash scripts/run_audit.sh         # 自动把四十一程走一遍
+bash scripts/showcase.sh          # 重拍上面那段演示
 ```
 
 `STRUCTURE.md` 讲架构，`GAME_SCOPE.md` 讲故事与内容，`ASSETS.md` 讲美术和声音是怎么做的、用了谁的录音。
