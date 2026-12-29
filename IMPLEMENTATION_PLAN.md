@@ -1,41 +1,18 @@
 # Painted world rebuild
 
-The overworld becomes painted isometric locations. Each location is one Blender scene
-(`tools/world/places/*.py`); its geometry gives the painter the layout and gives the game
-its walkable ground, heights, depth and lights, so the picture and the rules cannot disagree.
-Characters are 3D models on one shared skeleton, drawn with ink outlines on top of the painting
-and in battle.
+Painted locations with 3D people in them replace the tile maps; fights, story, interface, sound and web page follow.
 
-## Stage 1: Remove the retired free-roam mode
-**Goal**: `explore.rs`, `quest.rs`, their presets, tests and unused assets are gone; run mode still plays.
-**Success Criteria**: build without new warnings, `cargo test --lib` green, `rogue-audit` passes.
+## Stage 1: World, fights, interface, sound, story, web page
+**Goal**: every system of the game works on painted locations.
+**Success Criteria**: `scripts/check.sh` green, `scripts/run_audit.sh` ends in victory, the web build can be played in Chrome.
 **Status**: Complete
 
-## Stage 2: One finished location
-**Goal**: the inn courtyard at final quality: painted map, water, rain, lights, occlusion, free movement, party, NPCs.
-**Success Criteria**: every walkable cell lies on painted ground, none on water; no flicker or foot sliding in captured video.
-**Tests**: walk grid against painted water mask; path between all anchors; frame-by-frame capture.
+## Stage 2: Final paintings and creatures
+**Goal**: every light of every place is a finished painting, every foe moves on a skeleton of its own.
+**Success Criteria**: no bare render is left in `assets/places`; steps, blows and falls look right in films.
 **Status**: In Progress
 
-## Stage 3: Production
-**Goal**: all locations, cast, enemies, bosses and battle backdrops in the same style.
-**Success Criteria**: every stage's objective text names things that are really in the picture.
-**Status**: Not Started
-
-## Stage 4: Rules on the new map
-**Goal**: objectives are people, objects and visible enemies at named anchors; fights complete only on victory; saves, minimap and audit follow.
-**Tests**: anchor coverage for all 41 stages, flee keeps the objective, save round trip, full-run audit.
-**Status**: Not Started
-
-## Stage 5: Battle
-**Goal**: 3D actors with real attack, cast, guard, hit and defeat animation and contact; choices decide fights; sound.
-**Tests**: attack-only loses to elites and bosses in the simulator, reading intents wins.
-**Status**: Not Started
-
-## Stage 6: Interface and portraits
-**Goal**: one portrait style, one icon family, title, reward and ending screens in the painted style.
-**Status**: Not Started
-
-## Stage 7: Review
-**Goal**: full playthrough in the real build, frame-by-frame checks, review by an independent critic, second pass.
+## Stage 3: Review
+**Goal**: the merged game is judged by people who have not worked on it, and their worst points are worked in.
+**Success Criteria**: a second pass over all 41 stages, desktop and phone; frame times in the browser measured.
 **Status**: Not Started
