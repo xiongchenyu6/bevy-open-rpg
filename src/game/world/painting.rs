@@ -203,6 +203,22 @@ pub fn load_ground(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
 }
 
 impl Scenery {
+    /// Whether painted scenery is in front of a point.
+    pub fn covers(&self, images: &Assets<Image>, place: &Place, p: Vec3) -> bool {
+        let Some(image) = images.get(&self.height) else {
+            return false;
+        };
+        let size = image.size();
+        let at = (place.frame.uv(p) * size.as_vec2())
+            .clamp(Vec2::ZERO, size.as_vec2() - 1.0)
+            .as_uvec2();
+        image.get_color_at(at.x, at.y).is_ok_and(|c| {
+            // the height is split over red and green, as in place.wgsl
+            let c = c.to_srgba();
+            (c.red * 65280.0 + c.green * 255.0) * 0.01 - 8.0 > p.y + 0.14
+        })
+    }
+
     pub fn bare(name: &str, mood: Mood, place: Handle<Place>) -> Self {
         Self {
             name: name.into(),

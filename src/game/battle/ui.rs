@@ -45,8 +45,6 @@ pub(super) struct PageButton(bool);
 #[derive(Component)]
 pub(super) struct PageText;
 #[derive(Component)]
-pub(super) struct MotionBadgePanel;
-#[derive(Component)]
 pub(super) struct BattleMessageBox;
 #[derive(Component)]
 pub(super) struct DamageVignetteOverlay;
@@ -65,7 +63,6 @@ pub(super) enum BattleLabel {
     Enemy,
     Intent,
     Tactics,
-    MotionBadge,
     Party,
     Vitals,
     Momentum,
@@ -209,28 +206,6 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                                         ));
                                     });
                             }
-
-                            right_badges
-                                .spawn((
-                                    MotionBadgePanel,
-                                    theme::slot_socket(
-                                        assets,
-                                        Node {
-                                            padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
-                                            display: Display::None,
-                                            ..default()
-                                        },
-                                        true,
-                                    ),
-                                ))
-                                .with_children(|badge| {
-                                    badge.spawn((
-                                        BattleLabel::MotionBadge,
-                                        Text::new(""),
-                                        font.text_font(11.5),
-                                        TextColor(theme::GOLD_BRIGHT),
-                                    ));
-                                });
                         });
                     });
 
@@ -1135,7 +1110,6 @@ pub(super) fn update(
         Query<&mut Node, With<PlayerMpFill>>,
         Query<&mut Node, With<PressureFill>>,
         Query<&mut Node, With<PageControls>>,
-        Query<&mut Node, With<MotionBadgePanel>>,
         Query<&mut Node, With<BattleMessageBox>>,
     )>,
     mut extra_nodes: Query<
@@ -1153,7 +1127,6 @@ pub(super) fn update(
             Without<PlayerMpFill>,
             Without<PressureFill>,
             Without<PageControls>,
-            Without<MotionBadgePanel>,
             Without<BattleMessageBox>,
             Without<MenuCard>,
         ),
@@ -1169,11 +1142,6 @@ pub(super) fn update(
         (Without<BattleLabel>, Without<PageText>),
     >,
     mut page: ResMut<SkillPage>,
-    enemy_motion: Query<
-        (&MotionState2d, Option<&Sprite>),
-        (With<BattleEnemy>, Without<BattleHero>),
-    >,
-    hero_motion: Query<&MotionState2d, (With<BattleHero>, Without<BattleEnemy>)>,
     mut page_text: Query<
         &mut Text,
         (
@@ -1195,7 +1163,6 @@ pub(super) fn update(
                 Without<PlayerMpFill>,
                 Without<PressureFill>,
                 Without<PageControls>,
-                Without<MotionBadgePanel>,
                 Without<BattleMessageBox>,
             ),
         >,
@@ -1230,17 +1197,10 @@ pub(super) fn update(
         page.0 = state.skill_cursor / 5;
     }
 
-    // Sync Enemy Portrait from live BattleEnemy sprite (cropping frame 0 when using a sprite-sheet atlas!)
-    if let Ok((_, Some(enemy_spr))) = enemy_motion.single()
-        && let Ok(mut portrait_img) = icon_queries.p3().single_mut()
-    {
-        let want_rect = enemy_spr
-            .texture_atlas
-            .as_ref()
-            .map(|_| Rect::new(0.0, 0.0, 384.0, 384.0));
-        if portrait_img.image != enemy_spr.image || portrait_img.rect != want_rect {
-            portrait_img.image = enemy_spr.image.clone();
-            portrait_img.rect = want_rect;
+    if let Ok(mut portrait) = icon_queries.p3().single_mut() {
+        let face = assets.load(format!("faces/{}.webp", state.enemy.face));
+        if portrait.image != face {
+            portrait.image = face;
         }
     }
 
@@ -1404,27 +1364,8 @@ pub(super) fn update(
     if let Some(camp) = &camp_str {
         detail.push_str(&format!("\n{camp}"));
     }
-    let mut badge_parts = Vec::new();
-    if let Ok((ms, _)) = enemy_motion.single()
-        && let Some(label) = ms.badge_text()
-    {
-        badge_parts.push(format!("敌势 {label}"));
-    }
-    if let Ok(ms) = hero_motion.single()
-        && let Some(label) = ms.badge_text()
-    {
-        badge_parts.push(format!("己势 {label}"));
-    }
-    let motion_badge_text = badge_parts.join("  |  ");
-    if let Ok(mut node) = bars.p5().single_mut() {
-        node.display = if motion_badge_text.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-    }
     let msg_text = latest_message(&state.message);
-    if let Ok(mut msg_box) = bars.p6().single_mut() {
+    if let Ok(mut msg_box) = bars.p5().single_mut() {
         msg_box.display = if msg_text.trim().is_empty() {
             Display::None
         } else {
@@ -1492,7 +1433,6 @@ pub(super) fn update(
                     )
                 }
             }
-            BattleLabel::MotionBadge => motion_badge_text.clone(),
             BattleLabel::Party => run.party_summary(),
             BattleLabel::Vitals => format!(
                 "气血 {}/{}   灵力 {}/{}",

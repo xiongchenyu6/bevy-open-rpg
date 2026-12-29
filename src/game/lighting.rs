@@ -1,15 +1,8 @@
+//! Lights of the effects layer: a soft orb, and [`Flare`], which lights the location below it.
+
 use bevy::prelude::*;
-use bevy_firefly::prelude::*;
 
 use super::state::AppState;
-
-pub struct LightingPlugin;
-
-impl Plugin for LightingPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_plugins(FireflyPlugin);
-    }
-}
 
 #[derive(Resource)]
 pub struct LightingAssets {
@@ -24,27 +17,14 @@ impl LightingAssets {
     }
 }
 
-pub fn camera_config() -> FireflyConfig {
-    FireflyConfig {
-        ambient_color: Color::srgb(0.86, 0.90, 1.0),
-        // Bright enough that painted scenes keep their own palette; lights add
-        // focus instead of carving coloured discs out of a dark screen.
-        ambient_brightness: 0.62,
-        light_bands: None,
-        soft_shadows: true,
-        z_sorting: true,
-        z_sorting_error_margin: 0.06,
-        normal_mode: NormalMode::None,
-        normal_attenuation: 0.85,
-        combination_mode: CombinationMode::Multiply,
-        lightmap_size: LightmapSize::Scaled(1.0),
-        lightmap_filtering: true,
-        enable_32bit_stencils: false,
-    }
+/// How brightly an effect shines on the ground and people around it.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Flare {
+    pub colour: LinearRgba,
+    pub intensity: f32,
+    /// In units of the effects layer.
+    pub radius: f32,
 }
-
-/// How far a light's colour is pulled toward white before it multiplies the scene.
-const LIGHT_WHITEN: f32 = 0.6;
 
 pub fn spawn_light(
     commands: &mut Commands,
@@ -54,26 +34,13 @@ pub fn spawn_light(
     color: Color,
     exit_state: AppState,
 ) -> Entity {
-    let srgba = color.to_srgba();
-    // Lights multiply the scene, so a saturated light repaints everything it
-    // touches. Keep a hint of the hue and let the orb sprite carry the colour.
-    let tint = |channel: f32| channel + (1.0 - channel) * LIGHT_WHITEN;
-    let light_color = Color::srgb(tint(srgba.red), tint(srgba.green), tint(srgba.blue));
-    let radius = size * 0.72;
-    let intensity = 0.45 + srgba.alpha * 2.0;
-
     commands
         .spawn((
-            PointLight2d {
-                color: light_color,
-                intensity,
-                radius,
-                falloff: Falloff::linear(-0.28),
-                core: LightCore::from_radius_boost((radius * 0.14).clamp(14.0, 58.0), 1.25),
-                cast_shadows: true,
-                ..default()
+            Flare {
+                colour: color.with_alpha(1.0).to_linear(),
+                intensity: 0.45 + color.alpha() * 2.0,
+                radius: size * 0.72,
             },
-            LightHeight((radius * 0.2).clamp(28.0, 110.0)),
             Sprite {
                 image: assets.orb.clone(),
                 color,

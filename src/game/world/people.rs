@@ -84,6 +84,10 @@ pub struct Motion {
     playing: Option<&'static str>,
     fade: f32,
     restart: bool,
+    /// Stays in the last frame of the clip that played once.
+    stay: bool,
+    /// Holds the pose, as in ice or on the frame of a blow.
+    pub frozen: bool,
 }
 
 impl Motion {
@@ -95,6 +99,8 @@ impl Motion {
             playing: None,
             fade: 0.22,
             restart: false,
+            stay: false,
+            frozen: false,
         }
     }
 
@@ -103,6 +109,13 @@ impl Motion {
         self.once = Some((clip, speed));
         self.restart = true;
         self.fade = 0.10;
+        self.stay = false;
+    }
+
+    /// Plays `clip` one time and remains as it ends: a fall.
+    pub fn end_with(&mut self, clip: &'static str, speed: f32) {
+        self.once(clip, speed);
+        self.stay = true;
     }
 
     pub fn is_busy(&self) -> bool {
@@ -111,6 +124,7 @@ impl Motion {
 
     pub fn stop(&mut self) {
         self.once = None;
+        self.stay = false;
     }
 }
 
@@ -141,6 +155,67 @@ struct Dressed {
     skin: Handle<InkMaterial>,
     line: Handle<InkMaterial>,
     seed: f32,
+    /// Materials of what they hold.
+    held: Vec<Handle<InkMaterial>>,
+}
+
+/// Something in the right hand: `people/<name>.glb`, modelled in the axes of the hand's bone.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Held {
+    name: &'static str,
+    given: bool,
+}
+
+impl Held {
+    pub const fn new(name: &'static str) -> Self {
+        Self { name, given: false }
+    }
+}
+
+/// Middle of the closed fist in the axes of the hand's bone.
+const GRIP: Vec3 = Vec3::new(-0.030, 0.082, 0.0);
+
+fn hand_over(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    scenery: Option<Res<Scenery>>,
+    mut people: Query<(&mut Held, &Bones, &mut Dressed)>,
+    mut materials: ResMut<Assets<InkMaterial>>,
+) {
+    let Some(scenery) = scenery else { return };
+    for (mut held, bones, mut dressed) in &mut people {
+        let Some(hand) = bones.get("hand_r").filter(|_| !held.given) else {
+            continue;
+        };
+        held.given = true;
+        let mesh = assets.load(
+            GltfAssetLabel::Primitive {
+                mesh: 0,
+                primitive: 0,
+            }
+            .from_asset(format!("people/{}.glb", held.name)),
+        );
+        for outline in [false, true] {
+            let material = materials.add(InkMaterial {
+                uniform: PersonUniform::default(),
+                skin: assets.load(format!("people/{}.webp", held.name)),
+                height: scenery.height.clone(),
+                aux: scenery.aux.clone(),
+                outline,
+            });
+            let mut part = commands.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(GRIP),
+                NoFrustumCulling,
+                ChildOf(hand),
+            ));
+            if outline {
+                part.insert(NotShadowCaster);
+            }
+            dressed.held.push(material);
+        }
+    }
 }
 
 /// Puts a person into the location, feet at `at`, facing `facing` radians from +x of the map.
@@ -252,7 +327,7 @@ impl Plugin for PeoplePlugin {
             .add_observer(dress)
             .add_systems(
                 Update,
-                (open_libraries, start, animate)
+                (open_libraries, start, hand_over, animate)
                     .chain()
                     .in_set(WorldSet::Show),
             )
@@ -332,9 +407,15 @@ fn dress(
         .sin()
         .abs()
         * 60.0;
-    commands
-        .entity(ready.entity)
-        .insert((Bones(bones), Dressed { skin, line, seed }));
+    commands.entity(ready.entity).insert((
+        Bones(bones),
+        Dressed {
+            skin,
+            line,
+            seed,
+            held: Vec::new(),
+        },
+    ));
 }
 
 /// Loads the clip library of everyone who needs one.
@@ -410,6 +491,7 @@ fn animate(
         let node = |clip: &str| library.clips.get(clip).copied();
         if let Some((clip, _)) = motion.once
             && !motion.restart
+            && !motion.stay
             && node(clip)
                 .and_then(|n| player.animation(n))
                 .is_none_or(|a| a.is_finished())
@@ -451,7 +533,9 @@ fn animate(
             }
             motion.playing = Some(clip);
             motion.restart = false;
-        } else if let Some(active) = player.animation_mut(node)
+        }
+        let speed = if motion.frozen { 0.0 } else { speed };
+        if let Some(active) = player.animation_mut(node)
             && active.speed() != speed
         {
             active.set_speed(speed);
@@ -469,14 +553,14 @@ fn light(
     places: Res<Assets<Place>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<InkMaterial>>,
-    people: Query<(&Person, &PersonLook, &Dressed, &GlobalTransform)>,
+    people: Query<(&PersonLook, &Dressed, &GlobalTransform)>,
     glows: Query<(&Glow, &GlobalTransform)>,
 ) {
     let Some(place) = places.get(&scenery.place).filter(|_| scenery.ready) else {
         return;
     };
     let mood = &scenery.mood;
-    for (person, look, dressed, at) in &people {
+    for (look, dressed, at) in &people {
         let feet = at.translation();
         let chest = feet + Vec3::Y * 1.1;
         let ground = images
@@ -536,7 +620,10 @@ fn light(
             look: Vec4::new(look.hidden, look.dissolve, dressed.seed, scenery.fade),
             lamps: slots,
         };
-        for handle in [&dressed.skin, &dressed.line] {
+        for handle in [&dressed.skin, &dressed.line]
+            .into_iter()
+            .chain(&dressed.held)
+        {
             if let Some(mut material) = materials.get_mut(handle) {
                 material.uniform = uniform;
             }
@@ -549,7 +636,6 @@ fn light(
         {
             add_mips(&mut image);
         }
-        let _ = person;
     }
 }
 

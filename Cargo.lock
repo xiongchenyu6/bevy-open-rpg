@@ -756,17 +756,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bevy_firefly"
-version = "0.19.0"
-dependencies = [
- "bevy",
- "bitflags 2.13.1",
- "bytemuck",
- "fixedbitset",
- "indexmap",
-]
-
-[[package]]
 name = "bevy_gizmos"
 version = "0.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -990,7 +979,6 @@ dependencies = [
  "bevy_camera",
  "bevy_color",
  "bevy_ecs",
- "bevy_gizmos",
  "bevy_image",
  "bevy_log",
  "bevy_math",
@@ -3106,7 +3094,6 @@ name = "love-rpg"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "bevy_firefly",
  "flate2",
  "js-sys",
  "serde",

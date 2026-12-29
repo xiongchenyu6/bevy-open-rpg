@@ -10,6 +10,7 @@ use super::tactics::Hit;
 use super::{BattleState, EnemyIntent, Phase, PlayerAction, action_duration};
 use crate::game::PlayerStats;
 use crate::game::animation::AnimationHold;
+use crate::game::world::PlaceCamera;
 
 /// Fraction of the hero's sword action at which the blade reaches the enemy.
 pub(super) const ATTACK_CONTACT_FRACTION: f32 = 0.30;
@@ -34,7 +35,6 @@ const SHAKE_DECAY_SECS: f32 = 0.30;
 /// A second impact inside this window cannot restart the shake.
 const SHAKE_MIN_GAP_SECS: f32 = 0.09;
 const FLASH_SECS: f32 = 0.075;
-pub(super) const HIT_FLASH_SECS: f32 = 0.075;
 const CHROMA_DECAY_PER_SEC: f32 = 0.24;
 const DAMAGE_VIGNETTE_DECAY_PER_SEC: f32 = 2.6;
 pub(super) const LOW_HP_THRESHOLD: f32 = 0.35;
@@ -42,7 +42,7 @@ pub(super) const STREAK_TIMEOUT_SECS: f32 = 6.5;
 pub(super) const STREAK_POP_SECS: f32 = 0.16;
 const ZOOM_RECOVERY_SECS: f32 = 0.28;
 const ZOOM_PUNCH_MAX: f32 = 0.088;
-const FOLLOWUP_GAP_SECS: f32 = 0.14;
+pub(super) const FOLLOWUP_GAP_SECS: f32 = 0.14;
 const REACTION_SECS: f32 = 0.36;
 const RECOIL_PX: f32 = 26.0;
 
@@ -362,95 +362,6 @@ pub(super) fn dispatch_contact_sfx(impact: FiredImpact, pitch_speed: f32) {
     }
 }
 
-/// Temporary 75ms bright-white emissive-style hit-flash applied directly to a
-/// struck actor's `Sprite` (and any sprite descendants), saving and restoring
-/// the exact original `Sprite::color` with zero permanent tint drift.
-#[derive(Component, Debug, Clone)]
-pub(super) struct SpriteHitFlash {
-    pub timer: Timer,
-    pub original_color: Color,
-    pub flash_color: Color,
-}
-
-pub(super) fn hit_flash_color(original: Color, critical: bool) -> Color {
-    let alpha = original.alpha();
-    if critical {
-        Color::srgba(3.2, 3.05, 2.75, alpha)
-    } else {
-        Color::srgba(2.75, 2.72, 2.65, alpha)
-    }
-}
-
-pub(super) fn queue_sprite_hit_flash(commands: &mut Commands, target: Entity, critical: bool) {
-    commands.queue(move |world: &mut World| {
-        if world.get_entity(target).is_err() {
-            return;
-        }
-        let mut stack = vec![(target, 0_u8)];
-        let mut sprite_entities = Vec::new();
-        while let Some((node, depth)) = stack.pop() {
-            if world.get::<Sprite>(node).is_some() {
-                sprite_entities.push(node);
-            }
-            if depth < 4
-                && let Some(children) = world.get::<Children>(node)
-            {
-                for child in children.iter() {
-                    stack.push((child, depth + 1));
-                }
-            }
-        }
-        for entity in sprite_entities {
-            // Preserve the true original color if already mid-flash (zero drift on rapid multi-hits).
-            let original_color = if let Some(existing) = world.get::<SpriteHitFlash>(entity) {
-                existing.original_color
-            } else if let Some(sprite) = world.get::<Sprite>(entity) {
-                sprite.color
-            } else {
-                continue;
-            };
-            let flash_color = hit_flash_color(original_color, critical);
-            if let Some(mut sprite) = world.get_mut::<Sprite>(entity) {
-                sprite.color = flash_color;
-            }
-            if let Ok(mut em) = world.get_entity_mut(entity) {
-                em.insert(SpriteHitFlash {
-                    timer: Timer::from_seconds(HIT_FLASH_SECS, TimerMode::Once),
-                    original_color,
-                    flash_color,
-                });
-            }
-        }
-    });
-}
-
-pub(super) fn tick_sprite_hit_flashes(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut flashes: Query<(Entity, &mut SpriteHitFlash, &mut Sprite)>,
-) {
-    let delta = time.delta();
-    for (entity, mut flash, mut sprite) in &mut flashes {
-        flash.timer.tick(delta);
-        if flash.timer.is_finished() {
-            sprite.color = flash.original_color;
-            commands.entity(entity).try_remove::<SpriteHitFlash>();
-        } else {
-            sprite.color = flash.flash_color;
-        }
-    }
-}
-
-pub(super) fn clear_sprite_hit_flashes(
-    mut commands: Commands,
-    mut flashes: Query<(Entity, &SpriteHitFlash, &mut Sprite)>,
-) {
-    for (entity, flash, mut sprite) in &mut flashes {
-        sprite.color = flash.original_color;
-        commands.entity(entity).try_remove::<SpriteHitFlash>();
-    }
-}
-
 impl BattleFeel {
     /// Seconds every battle animation, effect and phase timer should advance.
     pub(crate) fn dt(&self) -> f32 {
@@ -459,6 +370,10 @@ impl BattleFeel {
 
     pub(super) fn is_hit_stopped(&self) -> bool {
         self.hit_stop > 0.0
+    }
+
+    pub(super) fn fired_impacts(&self) -> &[FiredImpact] {
+        &self.fired_impacts
     }
 
     pub(super) fn take_fired_impacts(&mut self) -> Vec<FiredImpact> {
@@ -676,16 +591,6 @@ impl BattleFeel {
         }
     }
 
-    /// 0..1 through the current hit reaction, or `None` when at rest.
-    pub(super) fn reaction_progress(&self, target: Target) -> Option<f32> {
-        let reaction = match target {
-            Target::Enemy => self.enemy,
-            Target::Hero => self.hero,
-        };
-        (reaction.strength > 0.0 && reaction.age < REACTION_SECS)
-            .then(|| reaction.age / REACTION_SECS)
-    }
-
     fn clear(&mut self) {
         *self = Self::default();
     }
@@ -850,18 +755,11 @@ pub(super) fn observe(
     feel.seen_hp = Some(now);
 }
 
-pub(super) fn shake_camera(
-    feel: Res<BattleFeel>,
-    mut cameras: Query<(&mut Transform, &mut Projection), With<Camera2d>>,
-) {
-    let offset = feel.shake_offset();
-    let zoom_scale = feel.camera_zoom_scale();
-    for (mut transform, mut projection) in &mut cameras {
-        transform.translation.x = offset.x;
-        transform.translation.y = offset.y;
-        if let Projection::Orthographic(ortho) = projection.as_mut() {
-            ortho.scale = zoom_scale;
-        }
+/// Blows shake the location's camera; effects are glued to it.
+pub(super) fn shake_camera(feel: Res<BattleFeel>, mut cameras: Query<&mut PlaceCamera>) {
+    for mut camera in &mut cameras {
+        camera.shake = feel.shake_offset() / super::arena::PX;
+        camera.punch = feel.camera_zoom_scale();
     }
 }
 
@@ -872,7 +770,7 @@ pub(super) fn reset(
     mut hold: ResMut<AnimationHold>,
     mut streak: Option<ResMut<BattleStreakState>>,
     #[cfg(target_arch = "wasm32")] mut language: Option<ResMut<BattleLanguage>>,
-    mut cameras: Query<(&mut Transform, &mut Projection), With<Camera2d>>,
+    mut cameras: Query<&mut PlaceCamera>,
 ) {
     feel.clear();
     hold.0 = 0.0;
@@ -883,12 +781,9 @@ pub(super) fn reset(
     if let Some(lang) = language.as_deref_mut() {
         *lang = BattleLanguage::detect_runtime();
     }
-    for (mut transform, mut projection) in &mut cameras {
-        transform.translation.x = 0.0;
-        transform.translation.y = 0.0;
-        if let Projection::Orthographic(ortho) = projection.as_mut() {
-            ortho.scale = 1.0;
-        }
+    for mut camera in &mut cameras {
+        camera.shake = Vec2::ZERO;
+        camera.punch = 1.0;
     }
 }
 
@@ -1281,84 +1176,5 @@ mod tests {
         }
         assert_eq!(feel.damage_vignette(), 0.0);
         assert_eq!(impact_chroma_intensity(feel.chroma_pulse()), 0.0);
-    }
-
-    #[test]
-    fn sprite_hit_flash_75ms_applies_white_and_restores_exact_original_color() {
-        let mut app = App::new();
-        app.insert_resource(Time::<()>::default())
-            .add_systems(Update, tick_sprite_hit_flashes);
-
-        let body_original = Color::srgba(0.92, 0.86, 0.98, 0.95);
-        let child_original = Color::srgba(0.64, 0.80, 1.0, 0.88);
-        let target = app
-            .world_mut()
-            .spawn(Sprite {
-                color: body_original,
-                ..default()
-            })
-            .id();
-        let child = app
-            .world_mut()
-            .spawn((
-                Sprite {
-                    color: child_original,
-                    ..default()
-                },
-                ChildOf(target),
-            ))
-            .id();
-
-        {
-            let mut cmds = app.world_mut().commands();
-            queue_sprite_hit_flash(&mut cmds, target, false);
-        }
-        app.world_mut().flush();
-        app.update();
-
-        // Both parent and child sprites flash bright white while preserving original alpha.
-        let flashed_body = app.world().get::<Sprite>(target).unwrap().color;
-        let flashed_child = app.world().get::<Sprite>(child).unwrap().color;
-        assert_ne!(flashed_body, body_original);
-        assert_ne!(flashed_child, child_original);
-        assert!(flashed_body.to_srgba().red > 2.0);
-        assert!((flashed_body.alpha() - body_original.alpha()).abs() < 1e-6);
-        assert!((flashed_child.alpha() - child_original.alpha()).abs() < 1e-6);
-
-        // Advance 40ms (still inside 75ms window) and re-trigger a crit flash mid-flash.
-        app.world_mut()
-            .resource_mut::<Time<()>>()
-            .advance_by(std::time::Duration::from_secs_f32(0.040));
-        app.update();
-        assert!(app.world().get::<SpriteHitFlash>(target).is_some());
-        {
-            let mut cmds = app.world_mut().commands();
-            queue_sprite_hit_flash(&mut cmds, target, true);
-        }
-        app.world_mut().flush();
-        // Original color must remain the true pre-flash color (zero permanent tint drift!).
-        assert_eq!(
-            app.world()
-                .get::<SpriteHitFlash>(target)
-                .unwrap()
-                .original_color,
-            body_original
-        );
-
-        // Advance 80ms (> 75ms) -> exact original colors restored and component removed.
-        app.world_mut()
-            .resource_mut::<Time<()>>()
-            .advance_by(std::time::Duration::from_secs_f32(0.080));
-        app.update();
-        assert_eq!(
-            app.world().get::<Sprite>(target).unwrap().color,
-            body_original
-        );
-        assert_eq!(
-            app.world().get::<Sprite>(child).unwrap().color,
-            child_original
-        );
-        assert!(app.world().get::<SpriteHitFlash>(target).is_none());
-        assert!(app.world().get::<SpriteHitFlash>(child).is_none());
     }
 }

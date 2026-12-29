@@ -28,8 +28,7 @@ pub struct GamePlugin;
 
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(lighting::LightingPlugin)
-            .add_plugins(world::WorldPlugin)
+        app.add_plugins(world::WorldPlugin)
             .add_plugins(ui_scroll::UiScrollPlugin)
             .add_systems(Update, (ui::scale_to_viewport, ui::show_tooltips))
             .add_systems(
@@ -112,7 +111,6 @@ fn spawn_camera(mut commands: Commands) {
             },
             ..OrthographicProjection::default_2d()
         }),
-        lighting::camera_config(),
     ));
 }
 

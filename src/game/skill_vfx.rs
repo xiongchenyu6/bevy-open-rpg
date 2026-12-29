@@ -35,11 +35,10 @@ use bevy::{
     shader::ShaderRef,
     sprite_render::{AlphaMode2d, Material2d, Material2dKey, Material2dPlugin, MeshMaterial2d},
 };
-use bevy_firefly::prelude::PointLight2d;
 
 use super::{
     battle::{BattleFeel, BattleOpticalState},
-    lighting::{self, LightingAssets},
+    lighting::{self, Flare, LightingAssets},
     roguelike::skill::VfxStyle,
     state::AppState,
 };
@@ -3051,7 +3050,7 @@ fn update_vfx_nodes(
         Option<&MeshMaterial2d<VfxMaterial>>,
         Option<&VfxShaderRuntime>,
         Option<&MeshMaterial2d<ColorMaterial>>,
-        Option<&mut PointLight2d>,
+        Option<&mut Flare>,
         Option<&VfxLight>,
     )>,
 ) {

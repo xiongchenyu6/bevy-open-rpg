@@ -72,7 +72,7 @@ pub(super) struct Leaving;
 #[derive(Component)]
 pub(super) struct PartLight(usize);
 
-fn companion_model(who: Companion) -> &'static str {
+pub(in crate::game) fn companion_model(who: Companion) -> &'static str {
     match who {
         Companion::Linger => "linger",
         Companion::SwordSister => "yueheng",
@@ -80,7 +80,44 @@ fn companion_model(who: Companion) -> &'static str {
     }
 }
 
-/// Opens the stage's location. One that is already open stays.
+impl Cast {
+    pub(in crate::game) fn hero(&self) -> Entity {
+        self.hero
+    }
+
+    pub(in crate::game) fn actor(&self, marker: usize) -> Option<Entity> {
+        self.actors.get(&marker).copied()
+    }
+
+    pub(in crate::game) fn companion(&self, who: Companion) -> Option<Entity> {
+        self.party.iter().find(|f| f.who == who).map(|f| f.entity)
+    }
+}
+
+/// Makes the stage's location the one on screen. One that is already open stays.
+pub(in crate::game) fn show_place(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    run: &RunState,
+    scenery: Option<&Scenery>,
+    unseen: bool,
+    parts: &Query<Entity, With<SceneryPart>>,
+) {
+    let stage = stage_at(run.chapter, run.stage);
+    if scenery.is_some_and(|s| s.name == stage.place && s.mood.picture == stage.mood.picture) {
+        return;
+    }
+    for part in parts {
+        commands.entity(part).despawn();
+    }
+    commands.insert_resource(if unseen {
+        painting::load_ground(assets, stage.place, stage.mood)
+    } else {
+        painting::load(assets, stage.place, stage.mood)
+    });
+}
+
+/// Opens the stage's location with its own camera.
 pub(super) fn open_place(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -91,17 +128,14 @@ pub(super) fn open_place(
     mut flat: Query<(Entity, &mut Camera, Option<&RenderTarget>), With<Camera2d>>,
 ) {
     let Some(run) = run else { return };
-    let stage = stage_at(run.chapter, run.stage);
-    if scenery.is_none_or(|s| s.name != stage.place || s.mood.picture != stage.mood.picture) {
-        for part in &parts {
-            commands.entity(part).despawn();
-        }
-        commands.insert_resource(if unseen.is_some() {
-            painting::load_ground(&assets, stage.place, stage.mood)
-        } else {
-            painting::load(&assets, stage.place, stage.mood)
-        });
-    }
+    show_place(
+        &mut commands,
+        &assets,
+        &run,
+        scenery.as_deref(),
+        unseen.is_some(),
+        &parts,
+    );
     if unseen.is_some() {
         return;
     }
@@ -118,11 +152,16 @@ pub(super) fn open_place(
     }
 }
 
-pub(super) fn close_place(
+/// Takes the stage off the screen. A fight keeps it and closes it when it is over.
+pub(in crate::game) fn close_place(
     mut commands: Commands,
+    state: Res<State<AppState>>,
     everyone: Query<Entity, With<OnStage>>,
     mut flat: Query<(Entity, &mut Camera), With<Camera2d>>,
 ) {
+    if *state.get() == AppState::Battle {
+        return;
+    }
     for entity in &everyone {
         commands.entity(entity).despawn();
     }

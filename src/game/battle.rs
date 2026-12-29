@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-mod enemy_animation;
+mod arena;
 mod feel;
 mod impact_post;
 #[cfg(test)]
@@ -12,18 +12,16 @@ use feel::{Contact, Target};
 pub(crate) use impact_post::BattleOpticalState;
 use tactics::{EnemyStyle, StrikeKind, Tactics};
 
-use super::animation::{self, AnimationAssets, AnimationClip, AnimationSystems, SpriteAnimation};
+use super::animation::{AnimationAssets, AnimationClip, AnimationSystems, SpriteAnimation};
 use super::core::{GameFont, Intent, PlayerStats, Rng};
 use super::journey::{BossKind, Companion};
 use super::lighting::{self, LightingAssets};
-use super::motion::{self, MotionId, MotionState2d};
-use super::roguelike::scene::RunSceneState;
+use super::motion;
 use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
+use super::roguelike::{cast::close_place, scene::RunSceneState};
 use super::skill_vfx::{self, SkillVfxAssets, StatusBurstKind, StatusVfxState};
 use super::state::AppState;
-use super::world::Person;
-
-const COMPANION_BATTLE_SIZE: f32 = 212.0;
+use super::world::{Person, WorldSet};
 
 const MENU: [&str; 6] = ["攻击", "御守", "仙术", "绝技", "物品", "逃跑"];
 
@@ -155,20 +153,12 @@ struct EnemyDef {
     max_hp: i32,
     atk: i32,
     def: i32,
-    image: &'static str,
     /// Model in `assets/people`.
     model: &'static str,
     /// Metres from its middle to its side.
     girth: f32,
-    size: f32,
-    light: [f32; 4],
     /// 击败后掉落的文钱(另有固定底数)。
     gold: u32,
-}
-
-#[derive(Clone, Copy)]
-struct BattleBackdrop {
-    light: Color,
 }
 
 const ENEMIES: [EnemyDef; 9] = [
@@ -177,11 +167,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 38,
         atk: 12,
         def: 3,
-        image: "creatures/ai_water_serpent.png",
         model: "water_serpent",
         girth: 0.7,
-        size: 210.0,
-        light: [0.34, 0.74, 1.0, 0.28],
         gold: 6,
     },
     EnemyDef {
@@ -189,11 +176,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 52,
         atk: 15,
         def: 5,
-        image: "creatures/ai_stone_guardian.png",
         model: "stone_guardian",
         girth: 0.55,
-        size: 214.0,
-        light: [0.48, 1.0, 0.56, 0.24],
         gold: 9,
     },
     EnemyDef {
@@ -201,11 +185,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 46,
         atk: 18,
         def: 4,
-        image: "creatures/ai_cave_bat.png",
         model: "cave_bat",
         girth: 0.45,
-        size: 210.0,
-        light: [0.72, 0.46, 1.0, 0.24],
         gold: 11,
     },
     EnemyDef {
@@ -213,11 +194,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 36,
         atk: 20,
         def: 2,
-        image: "creatures/ai_fire_wisp.png",
         model: "fire_wisp",
         girth: 0.4,
-        size: 196.0,
-        light: [1.0, 0.45, 0.12, 0.36],
         gold: 10,
     },
     EnemyDef {
@@ -225,11 +203,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 58,
         atk: 21,
         def: 4,
-        image: "creatures/ai_thunder_roc.png",
         model: "thunder_roc",
         girth: 0.7,
-        size: 230.0,
-        light: [0.45, 0.82, 1.0, 0.34],
         gold: 14,
     },
     EnemyDef {
@@ -237,11 +212,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 62,
         atk: 23,
         def: 5,
-        image: "creatures/ai_blood_mantis.png",
         model: "blood_mantis",
         girth: 0.5,
-        size: 218.0,
-        light: [1.0, 0.18, 0.14, 0.28],
         gold: 15,
     },
     EnemyDef {
@@ -249,11 +221,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 68,
         atk: 25,
         def: 6,
-        image: "creatures/ai_shadow_swordsman.png",
         model: "shadow_swordsman",
         girth: 0.4,
-        size: 226.0,
-        light: [0.72, 0.56, 1.0, 0.30],
         gold: 17,
     },
     EnemyDef {
@@ -261,11 +230,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 74,
         atk: 18,
         def: 8,
-        image: "creatures/ai_moss_turtle.png",
         model: "moss_turtle",
         girth: 0.8,
-        size: 222.0,
-        light: [0.46, 1.0, 0.62, 0.26],
         gold: 16,
     },
     EnemyDef {
@@ -273,11 +239,8 @@ const ENEMIES: [EnemyDef; 9] = [
         max_hp: 44,
         atk: 17,
         def: 3,
-        image: "creatures/ai_lotus_spirit.png",
         model: "lotus_spirit",
         girth: 0.45,
-        size: 206.0,
-        light: [1.0, 0.56, 0.82, 0.30],
         gold: 12,
     },
 ];
@@ -296,11 +259,8 @@ const MOUNTAIN_FIEND_BOSS: EnemyDef = EnemyDef {
     max_hp: 112,
     atk: 23,
     def: 6,
-    image: "creatures/boss_mountain_fiend.png",
     model: "mountain_fiend",
     girth: 0.75,
-    size: 280.0,
-    light: [1.0, 0.34, 0.16, 0.40],
     gold: 26,
 };
 
@@ -309,11 +269,8 @@ const MOON_WRAITH_BOSS: EnemyDef = EnemyDef {
     max_hp: 128,
     atk: 26,
     def: 7,
-    image: "creatures/boss_moon_wraith.png",
     model: "moon_wraith",
     girth: 0.5,
-    size: 286.0,
-    light: [0.95, 0.55, 1.0, 0.42],
     gold: 30,
 };
 
@@ -322,11 +279,8 @@ const RIVER_DEMON_BOSS: EnemyDef = EnemyDef {
     max_hp: 156,
     atk: 29,
     def: 8,
-    image: "creatures/boss_river_demon.png",
     model: "river_demon",
     girth: 1.3,
-    size: 292.0,
-    light: [0.30, 0.82, 1.0, 0.46],
     gold: 41,
 };
 
@@ -335,11 +289,8 @@ const MIASMA_ROOT_BOSS: EnemyDef = EnemyDef {
     max_hp: 184,
     atk: 32,
     def: 10,
-    image: "creatures/boss_miasma_root.png",
     model: "miasma_root",
     girth: 0.75,
-    size: 300.0,
-    light: [0.50, 0.90, 0.42, 0.44],
     gold: 52,
 };
 
@@ -348,11 +299,8 @@ const MIRROR_MINISTER_BOSS: EnemyDef = EnemyDef {
     max_hp: 216,
     atk: 35,
     def: 12,
-    image: "creatures/boss_mirror_minister.png",
     model: "mirror_minister",
     girth: 0.5,
-    size: 290.0,
-    light: [0.72, 0.62, 1.0, 0.48],
     gold: 66,
 };
 
@@ -361,11 +309,8 @@ const THUNDER_QILIN_BOSS: EnemyDef = EnemyDef {
     max_hp: 252,
     atk: 39,
     def: 13,
-    image: "creatures/boss_thunder_qilin.png",
     model: "thunder_qilin",
     girth: 0.9,
-    size: 296.0,
-    light: [0.52, 0.88, 1.0, 0.52],
     gold: 80,
 };
 
@@ -374,11 +319,8 @@ const DREAM_ECLIPSE_BOSS: EnemyDef = EnemyDef {
     max_hp: 288,
     atk: 43,
     def: 15,
-    image: "creatures/boss_dream_eclipse.png",
     model: "dream_eclipse",
     girth: 0.75,
-    size: 300.0,
-    light: [0.46, 0.78, 1.0, 0.56],
     gold: 95,
 };
 
@@ -449,6 +391,8 @@ const GUARD_MP_RESTORE: i32 = 4;
 
 struct EnemyInstance {
     name: String,
+    /// Portrait in `assets/faces`.
+    face: &'static str,
     hp: i32,
     max_hp: i32,
     atk: i32,
@@ -524,42 +468,6 @@ pub struct BattleAutomationView {
 // ---------------------------------------------------------------------------
 // Components
 // ---------------------------------------------------------------------------
-
-#[derive(Component)]
-struct BattleHero;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BattleCompanionKind {
-    Linger,
-    SwordSister,
-    SpiritWitch,
-}
-
-impl BattleCompanionKind {
-    fn to_companion(self) -> Companion {
-        match self {
-            Self::Linger => Companion::Linger,
-            Self::SwordSister => Companion::SwordSister,
-            Self::SpiritWitch => Companion::SpiritWitch,
-        }
-    }
-}
-
-#[derive(Component)]
-struct BattleCompanion {
-    kind: BattleCompanionKind,
-    origin: Vec3,
-    age: f32,
-}
-
-#[derive(Component)]
-struct BattleEnemy;
-
-#[derive(Component)]
-struct BattleEnemyMotion {
-    origin: Vec3,
-    age: f32,
-}
 
 #[derive(Component)]
 struct BattleEffect {
@@ -654,43 +562,6 @@ struct EnemyTurnResult {
 
 pub const ENEMY_POS: Vec3 = Vec3::new(300.0, 72.0, 1.0);
 pub const HERO_POS: Vec3 = Vec3::new(-400.0, 52.0, 1.0);
-const LINGER_POS: Vec3 = Vec3::new(HERO_POS.x + 130.0, HERO_POS.y + 8.0, 0.9);
-const SWORD_SISTER_POS: Vec3 = Vec3::new(HERO_POS.x + 245.0, HERO_POS.y - 6.0, 0.92);
-const SPIRIT_WITCH_POS: Vec3 = Vec3::new(HERO_POS.x + 340.0, HERO_POS.y + 16.0, 0.88);
-
-fn spawn_battle_companion_sprite(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    asset_server: &AssetServer,
-    companion: Companion,
-    position: Vec3,
-) -> Entity {
-    let actor = animation::spawn_animated_sprite(
-        commands,
-        anims,
-        AnimationClip::CompanionIdle(companion),
-        position,
-        Vec2::splat(COMPANION_BATTLE_SIZE),
-        AppState::Battle,
-    );
-    let shadow_y = position.y - 88.0;
-    let shadow = super::ui::contact_shadow(
-        commands,
-        asset_server,
-        Vec3::new(position.x, shadow_y, 0.65),
-        96.0,
-        AppState::Battle,
-    );
-    commands
-        .entity(shadow)
-        .insert(super::ui::ShadowAnchor::grounded(
-            actor,
-            Vec2::new(0.0, -88.0),
-            shadow_y,
-        ));
-    actor
-}
-
 pub struct BattlePlugin;
 
 impl Plugin for BattlePlugin {
@@ -700,10 +571,13 @@ impl Plugin for BattlePlugin {
             .init_resource::<BattleFeel>()
             .init_resource::<feel::BattleStreakState>()
             .insert_resource(feel::BattleLanguage::detect_runtime())
-            .add_systems(OnEnter(AppState::Battle), (feel::reset, spawn_battle))
+            .add_systems(
+                OnEnter(AppState::Battle),
+                (feel::reset, arena::open, spawn_battle),
+            )
             .add_systems(
                 OnExit(AppState::Battle),
-                (feel::reset, feel::clear_sprite_hit_flashes),
+                (feel::reset, arena::close, close_place),
             )
             .add_systems(
                 Update,
@@ -713,13 +587,13 @@ impl Plugin for BattlePlugin {
                     battle_input,
                     battle_tick,
                     feel::observe,
+                    arena::line_up,
+                    ApplyDeferred,
+                    arena::perform,
                     spawn_contact_impact_juice,
                     sync_status_vfx_state,
                     update_tactical_feedback,
-                    update_battle_animations,
-                    feel::tick_sprite_hit_flashes,
                     update_battle_effects,
-                    animate_battle_rain,
                     update_floating_combat_text,
                     feel::shake_camera,
                     battle_lessons,
@@ -729,6 +603,14 @@ impl Plugin for BattlePlugin {
                 )
                     .chain()
                     .before(AnimationSystems)
+                    .in_set(WorldSet::Act)
+                    .run_if(in_state(AppState::Battle)),
+            )
+            .add_systems(
+                Update,
+                (arena::glue, arena::shine)
+                    .chain()
+                    .after(WorldSet::Show)
                     .run_if(in_state(AppState::Battle)),
             );
     }
@@ -740,11 +622,8 @@ impl Plugin for BattlePlugin {
 
 fn spawn_battle(
     mut commands: Commands,
-    mut atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
     font: Res<GameFont>,
     asset_server: Res<AssetServer>,
-    lights: Res<LightingAssets>,
-    anims: Res<AnimationAssets>,
     mut rng: ResMut<Rng>,
     mut stats: ResMut<PlayerStats>,
     mut vfx_status: ResMut<StatusVfxState>,
@@ -753,10 +632,6 @@ fn spawn_battle(
     mods: Option<Res<RunBattleMods>>,
 ) {
     *vfx_status = StatusVfxState::default();
-    let zone = encounter
-        .as_ref()
-        .map(|encounter| encounter.zone)
-        .unwrap_or(EncounterZone::Village);
     let kind = encounter
         .as_ref()
         .map(|encounter| encounter.kind)
@@ -864,184 +739,6 @@ fn spawn_battle(
         run_camp_tactic,
     });
 
-    let rainy_night = (run.chapter == 0 && run.stage <= 1)
-        || run.chapter == 3
-        || zone == EncounterZone::PlagueVillage;
-    spawn_battle_backdrop(&mut commands, &asset_server, &lights, zone, rainy_night);
-
-    // A single painted body keeps edges intact during breathing and recoil.
-    lighting::spawn_light(
-        &mut commands,
-        &lights,
-        Vec3::new(ENEMY_POS.x, ENEMY_POS.y - 2.0, 0.5),
-        360.0,
-        Color::srgba(def.light[0], def.light[1], def.light[2], def.light[3]),
-        AppState::Battle,
-    );
-    let authored_sprite = enemy_animation::sprite_for(def, &asset_server, &mut atlas_layouts);
-    let animated = authored_sprite.is_some();
-    let mut sprite = authored_sprite.unwrap_or_else(|| Sprite {
-        image: asset_server.load(enemy_primary_image(def)),
-        custom_size: Some(Vec2::splat(enemy_primary_size(def))),
-        ..default()
-    });
-    sprite.color = enemy_primary_color(Phase::Menu, feel::Pose::REST);
-    let enemy_initial_motion = if matches!(kind, EncounterKind::Boss(_)) {
-        MotionId::BossEntranceRoar
-    } else {
-        MotionId::IdleCombat
-    };
-    let mut enemy_motion = MotionState2d::new(enemy_initial_motion, -1.0);
-    enemy_motion.set_base(MotionId::IdleCombat);
-    let enemy_entity = commands
-        .spawn((
-            BattleEnemy,
-            sprite,
-            BattleEnemyMotion {
-                origin: ENEMY_POS,
-                age: rng.range(0, 100) as f32 * 0.07,
-            },
-            enemy_motion,
-            Transform::from_translation(ENEMY_POS),
-            DespawnOnExit(AppState::Battle),
-        ))
-        .id();
-    if animated {
-        commands
-            .entity(enemy_entity)
-            .insert(enemy_animation::EnemyAtlas);
-    }
-
-    // Player sprite
-    lighting::spawn_light(
-        &mut commands,
-        &lights,
-        Vec3::new(HERO_POS.x, HERO_POS.y, 0.5),
-        300.0,
-        Color::srgba(1.0, 0.84, 0.44, 0.26),
-        AppState::Battle,
-    );
-    let hero = animation::spawn_animated_sprite(
-        &mut commands,
-        &anims,
-        AnimationClip::HeroIdle,
-        HERO_POS,
-        Vec2::splat(220.0),
-        AppState::Battle,
-    );
-    commands
-        .entity(hero)
-        .insert((BattleHero, MotionState2d::new(MotionId::IdleCombat, 1.0)));
-    let hero_ground_y = HERO_POS.y - 92.0;
-    let shadow = super::ui::contact_shadow(
-        &mut commands,
-        &asset_server,
-        Vec3::new(HERO_POS.x, hero_ground_y, 0.65),
-        104.0,
-        AppState::Battle,
-    );
-    commands
-        .entity(shadow)
-        .insert(super::ui::ShadowAnchor::grounded(
-            hero,
-            Vec2::new(0.0, -92.0),
-            hero_ground_y,
-        ));
-    let enemy_ground_y = ENEMY_POS.y - def.size * 0.40;
-    let enemy_shadow = super::ui::contact_shadow(
-        &mut commands,
-        &asset_server,
-        Vec3::new(ENEMY_POS.x, enemy_ground_y, 0.65),
-        def.size * 0.58,
-        AppState::Battle,
-    );
-    commands
-        .entity(enemy_shadow)
-        .insert(super::ui::ShadowAnchor::grounded(
-            enemy_entity,
-            Vec2::new(0.0, -def.size * 0.40),
-            enemy_ground_y,
-        ));
-
-    let party = run.party_companions();
-    if party.contains(&Companion::Linger) {
-        lighting::spawn_light(
-            &mut commands,
-            &lights,
-            Vec3::new(LINGER_POS.x, LINGER_POS.y, 0.5),
-            250.0,
-            Color::srgba(0.72, 0.92, 1.0, 0.24),
-            AppState::Battle,
-        );
-        let companion = spawn_battle_companion_sprite(
-            &mut commands,
-            &anims,
-            &asset_server,
-            Companion::Linger,
-            LINGER_POS,
-        );
-        commands.entity(companion).insert((
-            BattleCompanion {
-                kind: BattleCompanionKind::Linger,
-                origin: LINGER_POS,
-                age: 0.0,
-            },
-            MotionState2d::new(MotionId::IdleCombat, 1.0),
-        ));
-    }
-
-    if party.contains(&Companion::SwordSister) {
-        lighting::spawn_light(
-            &mut commands,
-            &lights,
-            Vec3::new(SWORD_SISTER_POS.x, SWORD_SISTER_POS.y, 0.5),
-            250.0,
-            Color::srgba(1.0, 0.58, 0.36, 0.24),
-            AppState::Battle,
-        );
-        let companion = spawn_battle_companion_sprite(
-            &mut commands,
-            &anims,
-            &asset_server,
-            Companion::SwordSister,
-            SWORD_SISTER_POS,
-        );
-        commands.entity(companion).insert((
-            BattleCompanion {
-                kind: BattleCompanionKind::SwordSister,
-                origin: SWORD_SISTER_POS,
-                age: 0.0,
-            },
-            MotionState2d::new(MotionId::IdleCombat, 1.0),
-        ));
-    }
-
-    if party.contains(&Companion::SpiritWitch) {
-        lighting::spawn_light(
-            &mut commands,
-            &lights,
-            Vec3::new(SPIRIT_WITCH_POS.x, SPIRIT_WITCH_POS.y, 0.5),
-            255.0,
-            Color::srgba(0.48, 1.0, 0.62, 0.23),
-            AppState::Battle,
-        );
-        let companion = spawn_battle_companion_sprite(
-            &mut commands,
-            &anims,
-            &asset_server,
-            Companion::SpiritWitch,
-            SPIRIT_WITCH_POS,
-        );
-        commands.entity(companion).insert((
-            BattleCompanion {
-                kind: BattleCompanionKind::SpiritWitch,
-                origin: SPIRIT_WITCH_POS,
-                age: 0.0,
-            },
-            MotionState2d::new(MotionId::IdleCombat, 1.0),
-        ));
-    }
-
     ui::spawn(&mut commands, &font, &asset_server);
 }
 
@@ -1136,108 +833,11 @@ fn encounter_pool(zone: EncounterZone) -> &'static [usize] {
     }
 }
 
-#[derive(Component)]
-struct BattleRainStreak {
-    speed: f32,
-}
-
-fn spawn_battle_backdrop(
-    commands: &mut Commands,
-    asset_server: &AssetServer,
-    lights: &LightingAssets,
-    zone: EncounterZone,
-    rainy_night: bool,
-) {
-    let backdrop = battle_backdrop(zone);
-    let tint = if rainy_night {
-        Color::srgb(0.42, 0.50, 0.70)
-    } else {
-        Color::WHITE
-    };
-    commands.spawn((
-        Sprite {
-            image: asset_server.load(battle_background_path(zone)),
-            color: tint,
-            custom_size: Some(Vec2::new(1280.0, 720.0)),
-            ..default()
-        },
-        Transform::from_xyz(0.0, 0.0, -3.0),
-        DespawnOnExit(AppState::Battle),
-    ));
-    lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(-100.0, 60.0, -1.8),
-        720.0,
-        if rainy_night {
-            Color::srgba(0.36, 0.56, 0.94, 0.24)
-        } else {
-            backdrop.light
-        },
-        AppState::Battle,
-    );
-    if rainy_night {
-        // Warm glow on the village roadside lantern & falling night rain streaks
-        lighting::spawn_light(
-            commands,
-            lights,
-            Vec3::new(560.0, 148.0, -1.6),
-            310.0,
-            Color::srgba(1.0, 0.68, 0.26, 0.34),
-            AppState::Battle,
-        );
-        let rain_img = asset_server.load("effects/rain-streak.png");
-        for i in 0..32 {
-            let x = -620.0 + (i as f32 * 137.0).rem_euclid(1240.0);
-            let y = -340.0 + (i as f32 * 89.0).rem_euclid(680.0);
-            commands.spawn((
-                BattleRainStreak {
-                    speed: 520.0 + (i % 5) as f32 * 48.0,
-                },
-                Sprite {
-                    image: rain_img.clone(),
-                    color: Color::srgba(0.76, 0.86, 1.0, 0.28 + (i % 3) as f32 * 0.06),
-                    custom_size: Some(Vec2::new(3.0, 44.0 + (i % 4) as f32 * 10.0)),
-                    ..default()
-                },
-                Transform::from_xyz(x, y, 3.2).with_rotation(Quat::from_rotation_z(-0.24)),
-                DespawnOnExit(AppState::Battle),
-            ));
-        }
-    }
-}
-
-fn animate_battle_rain(time: Res<Time>, mut rain: Query<(&BattleRainStreak, &mut Transform)>) {
-    let dt = time.delta_secs();
-    for (drop, mut tf) in &mut rain {
-        tf.translation.x -= drop.speed * 0.24 * dt;
-        tf.translation.y -= drop.speed * dt;
-        if tf.translation.y < -390.0 {
-            tf.translation.y += 780.0;
-        }
-        if tf.translation.x < -660.0 {
-            tf.translation.x += 1320.0;
-        }
-    }
-}
-
-fn battle_background_path(zone: EncounterZone) -> &'static str {
-    match zone {
-        EncounterZone::Village => "backgrounds/battle-village.png",
-        EncounterZone::Bamboo => "backgrounds/battle-bamboo.png",
-        EncounterZone::Cave => "backgrounds/battle-cave.png",
-        EncounterZone::RiverTown => "backgrounds/battle-river.png",
-        EncounterZone::PlagueVillage => "backgrounds/battle-plague.png",
-        EncounterZone::Capital => "backgrounds/battle-capital.png",
-        EncounterZone::SouthernRoad => "backgrounds/battle-southern.png",
-        EncounterZone::FinalSanctum => "backgrounds/battle-dream.png",
-    }
-}
-
 /// Shared encounter construction: renderer and simulations use identical scaling/affixes.
 fn scaled_enemy(def: &EnemyDef, mods: Option<&RunBattleMods>, rng: &mut Rng) -> EnemyInstance {
     let mut enemy = EnemyInstance {
         name: def.name.into(),
+        face: def.model,
         hp: def.max_hp,
         max_hp: def.max_hp,
         atk: def.atk,
@@ -1275,12 +875,10 @@ fn scaled_enemy(def: &EnemyDef, mods: Option<&RunBattleMods>, rng: &mut Rng) -> 
 }
 
 fn enemy_style(def: &EnemyDef) -> EnemyStyle {
-    match def.image {
-        "creatures/ai_stone_guardian.png" | "creatures/ai_moss_turtle.png" => EnemyStyle::Armored,
-        "creatures/ai_cave_bat.png" | "creatures/ai_shadow_swordsman.png" => EnemyStyle::Trickster,
-        "creatures/ai_fire_wisp.png"
-        | "creatures/ai_lotus_spirit.png"
-        | "creatures/ai_water_serpent.png" => EnemyStyle::Spirit,
+    match def.model {
+        "stone_guardian" | "moss_turtle" => EnemyStyle::Armored,
+        "cave_bat" | "shadow_swordsman" => EnemyStyle::Trickster,
+        "fire_wisp" | "lotus_spirit" | "water_serpent" => EnemyStyle::Spirit,
         _ => EnemyStyle::Assault,
     }
 }
@@ -1295,35 +893,6 @@ fn initial_intent(def: &EnemyDef, kind: EncounterKind) -> EnemyIntent {
 
 fn tactical_damage(state: &mut BattleState, damage: i32, kind: StrikeKind) -> i32 {
     state.tactics.hit(damage, kind, state.intent).damage
-}
-
-fn battle_backdrop(zone: EncounterZone) -> BattleBackdrop {
-    match zone {
-        EncounterZone::Village => BattleBackdrop {
-            light: Color::srgba(0.82, 0.96, 0.54, 0.20),
-        },
-        EncounterZone::Bamboo => BattleBackdrop {
-            light: Color::srgba(0.54, 1.0, 0.52, 0.22),
-        },
-        EncounterZone::Cave => BattleBackdrop {
-            light: Color::srgba(0.52, 0.72, 1.0, 0.28),
-        },
-        EncounterZone::RiverTown => BattleBackdrop {
-            light: Color::srgba(0.42, 0.82, 1.0, 0.26),
-        },
-        EncounterZone::PlagueVillage => BattleBackdrop {
-            light: Color::srgba(0.62, 0.96, 0.42, 0.22),
-        },
-        EncounterZone::Capital => BattleBackdrop {
-            light: Color::srgba(0.64, 0.72, 1.0, 0.24),
-        },
-        EncounterZone::SouthernRoad => BattleBackdrop {
-            light: Color::srgba(0.72, 1.0, 0.48, 0.24),
-        },
-        EncounterZone::FinalSanctum => BattleBackdrop {
-            light: Color::srgba(0.52, 0.68, 1.0, 0.32),
-        },
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -3162,8 +2731,6 @@ fn spawn_contact_impact_juice(
     mut commands: Commands,
     mut feel: ResMut<BattleFeel>,
     mut streak: ResMut<feel::BattleStreakState>,
-    enemy_q: Query<Entity, With<BattleEnemy>>,
-    hero_q: Query<Entity, With<BattleHero>>,
 ) {
     for impact in feel.take_fired_impacts() {
         let is_crit = impact.weight == feel::Weight::Crit;
@@ -3172,15 +2739,9 @@ fn spawn_contact_impact_juice(
             Target::Enemy => {
                 let (_hits, pitch_speed) = streak.register_hit();
                 feel::dispatch_contact_sfx(impact, pitch_speed);
-                if let Ok(enemy_entity) = enemy_q.single() {
-                    feel::queue_sprite_hit_flash(&mut commands, enemy_entity, is_crit);
-                }
             }
             Target::Hero => {
                 feel::dispatch_contact_sfx(impact, 1.0);
-                if let Ok(hero_entity) = hero_q.single() {
-                    feel::queue_sprite_hit_flash(&mut commands, hero_entity, is_crit);
-                }
             }
         }
         let (origin, feet, dir, facing, accent) = match impact.target {
@@ -3259,679 +2820,6 @@ fn spawn_contact_impact_juice(
         if impact.kill {
             motion::spawn_kill_finisher_ring(&mut commands, origin, accent, AppState::Battle);
         }
-    }
-}
-
-fn select_hero_motion(
-    state: &BattleState,
-    stats: &PlayerStats,
-    pose: feel::Pose,
-    hit_stopped: bool,
-    combo_step: u32,
-) -> MotionId {
-    if state.phase == Phase::Lost {
-        return MotionId::DefeatCollapse;
-    }
-    if state.phase == Phase::Won {
-        return MotionId::VictoryFlourish;
-    }
-    if pose.hurt > 0.0 {
-        if hit_stopped {
-            return MotionId::HitstopFreeze;
-        }
-        if state.guarding || state.tactics.riposte {
-            return MotionId::GuardImpact;
-        }
-        return if pose.recoil > 22.0 {
-            MotionId::HitstunHeavy
-        } else {
-            MotionId::HitstunFront
-        };
-    }
-    if state.phase == Phase::PlayerActing {
-        return match state.player_action {
-            Some(PlayerAction::Attack) => {
-                if state.tactics.last_hit.counter {
-                    MotionId::CounterRiposte
-                } else if state.tactics.last_hit.broke {
-                    MotionId::BreakerStrike
-                } else if state.tactics.last_hit.exposed {
-                    MotionId::PursuitFinisher
-                } else {
-                    match combo_step % 3 {
-                        0 => MotionId::SlashCombo1,
-                        1 => MotionId::SlashCombo2,
-                        _ => MotionId::SlashCombo3,
-                    }
-                }
-            }
-            Some(PlayerAction::Combo) => MotionId::DualCoopSlash,
-            Some(PlayerAction::Spell) => {
-                if state.spell_contact_secs <= 0.01 {
-                    MotionId::CastWardShield
-                } else {
-                    MotionId::CastBolt
-                }
-            }
-            Some(PlayerAction::Guard) => MotionId::GuardBrace,
-            Some(PlayerAction::Item) => MotionId::UsePotion,
-            Some(PlayerAction::Flee) => MotionId::FleeDash,
-            None => MotionId::IdleCombat,
-        };
-    }
-    if state.guarding {
-        MotionId::GuardBrace
-    } else if state.tactics.riposte {
-        MotionId::ParryReady
-    } else if stats.hp * 10 <= stats.max_hp.max(1) * 3 {
-        MotionId::IdleInjured
-    } else {
-        MotionId::IdleCombat
-    }
-}
-
-fn select_enemy_motion(
-    state: &BattleState,
-    pose: feel::Pose,
-    hit_stopped: bool,
-    phase2_just_shifted: bool,
-) -> MotionId {
-    if state.phase == Phase::Won || state.enemy.hp <= 0 {
-        return MotionId::EnemyDissolve;
-    }
-    if phase2_just_shifted {
-        return MotionId::BossPhaseShift;
-    }
-    if pose.hurt > 0.0 {
-        if hit_stopped {
-            return MotionId::HitstopFreeze;
-        }
-        if state.tactics.broken {
-            return MotionId::EnemyStaggerCollapse;
-        }
-        return if pose.recoil > 22.0 {
-            MotionId::HitstunHeavy
-        } else {
-            MotionId::HitstunFront
-        };
-    }
-    if state.phase == Phase::EnemyActing && state.enemy_attacked {
-        return match state.executing_intent {
-            EnemyIntent::Special => MotionId::EnemySpecialUnleash,
-            EnemyIntent::Heavy | EnemyIntent::Strike => MotionId::EnemyLungeBite,
-            EnemyIntent::Drain => MotionId::EnemyDrainHex,
-            EnemyIntent::Brace => MotionId::EnemyIronBrace,
-            EnemyIntent::Charge => MotionId::BossTelegraph,
-            EnemyIntent::Gather => MotionId::GatherQi,
-        };
-    }
-    if state.tactics.broken {
-        return MotionId::EnemyStaggerCollapse;
-    }
-    if state.statuses.frozen {
-        return MotionId::AilmentFrozen;
-    }
-    if state.statuses.stunned {
-        return MotionId::AilmentFeared;
-    }
-    if state.statuses.burn.turns > 0 {
-        return MotionId::AilmentBurning;
-    }
-    if state.statuses.poison.turns > 0 {
-        return MotionId::AilmentPoisoned;
-    }
-    if state.tactics.exposed {
-        return MotionId::AilmentVulnerable;
-    }
-    match state.intent {
-        EnemyIntent::Charge => {
-            if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
-                MotionId::BossTelegraph
-            } else {
-                MotionId::EnemyHeavyWindup
-            }
-        }
-        EnemyIntent::Special | EnemyIntent::Heavy => MotionId::EnemyHeavyWindup,
-        EnemyIntent::Brace => MotionId::EnemyIronBrace,
-        EnemyIntent::Gather => MotionId::GatherQi,
-        EnemyIntent::Drain => MotionId::ChannelSpell,
-        EnemyIntent::Strike => {
-            if state.boss_phase2 {
-                MotionId::EnemyEnragePulse
-            } else {
-                MotionId::IdleCombat
-            }
-        }
-    }
-}
-
-fn select_companion_motion(
-    kind: BattleCompanionKind,
-    phase: Phase,
-    action: Option<PlayerAction>,
-) -> MotionId {
-    match phase {
-        Phase::Won => MotionId::EmoteCheer,
-        Phase::EnemyActing => MotionId::EmoteGuardAlly,
-        Phase::PlayerActing => match (kind, action) {
-            (
-                BattleCompanionKind::Linger,
-                Some(PlayerAction::Combo | PlayerAction::Spell | PlayerAction::Item),
-            ) => MotionId::EmoteHealAssist,
-            (
-                BattleCompanionKind::SwordSister,
-                Some(PlayerAction::Attack | PlayerAction::Spell | PlayerAction::Combo),
-            ) => MotionId::EmoteFollowupReady,
-            (BattleCompanionKind::SpiritWitch, Some(PlayerAction::Spell | PlayerAction::Combo)) => {
-                MotionId::CastBuffAura
-            }
-            _ => MotionId::IdleCombat,
-        },
-        _ => MotionId::IdleCombat,
-    }
-}
-
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn update_battle_animations(
-    mut commands: Commands,
-    time: Res<Time>,
-    feel: Res<BattleFeel>,
-    state: Res<BattleState>,
-    stats: Res<PlayerStats>,
-    anims: Res<AnimationAssets>,
-    mut combo_step: Local<u32>,
-    mut last_phase: Local<Option<Phase>>,
-    mut seen_phase2: Local<bool>,
-    mut hero: Query<
-        (
-            &mut Sprite,
-            &mut SpriteAnimation,
-            &mut Transform,
-            Option<&mut MotionState2d>,
-        ),
-        (
-            With<BattleHero>,
-            Without<BattleCompanion>,
-            Without<BattleEnemy>,
-        ),
-    >,
-    mut companions: Query<
-        (
-            &mut BattleCompanion,
-            &mut Transform,
-            &mut Sprite,
-            &mut SpriteAnimation,
-            Option<&mut MotionState2d>,
-        ),
-        (
-            With<BattleCompanion>,
-            Without<BattleHero>,
-            Without<BattleEnemy>,
-        ),
-    >,
-    mut enemy: Query<
-        (
-            &mut Transform,
-            &mut BattleEnemyMotion,
-            &mut Sprite,
-            Option<&enemy_animation::EnemyAtlas>,
-            Option<&mut MotionState2d>,
-        ),
-        (
-            With<BattleEnemy>,
-            Without<BattleHero>,
-            Without<BattleCompanion>,
-        ),
-    >,
-) {
-    let real_dt = time.delta_secs().max(0.0);
-    let battle_dt = feel.dt();
-    let hit_stopped = feel.is_hit_stopped();
-    let phase_entered = *last_phase != Some(state.phase);
-    if phase_entered && state.phase == Phase::PlayerActing {
-        *combo_step = combo_step.wrapping_add(1);
-        if matches!(
-            state.player_action,
-            Some(PlayerAction::Attack | PlayerAction::Combo)
-        ) {
-            motion::spawn_dust_puffs(
-                &mut commands,
-                HERO_POS + Vec3::new(-18.0, -86.0, 0.0),
-                Vec2::X,
-                4,
-                Color::srgba(0.86, 0.82, 0.72, 0.52),
-                AppState::Battle,
-            );
-        }
-    }
-    *last_phase = Some(state.phase);
-
-    if !state.boss_phase2 {
-        *seen_phase2 = false;
-    }
-    let phase2_just_shifted = state.boss_phase2 && !*seen_phase2;
-    if phase2_just_shifted {
-        *seen_phase2 = true;
-    }
-
-    if let Ok((mut sprite, mut animation, mut transform, mut motion_state)) = hero.single_mut() {
-        // Anticipation coil, explosive eased dash to the contact frame, planted impact hold,
-        // and athletic backstep hop — with atlas keyframes locked 1:1 to `phase_progress` so
-        // the hero never slides backward in Idle pose or re-raises his sword after landing.
-        let acting = state.phase == Phase::PlayerActing;
-        let attacking = acting
-            && matches!(
-                state.player_action,
-                Some(PlayerAction::Attack | PlayerAction::Combo)
-            );
-        let p = phase_progress(state.timer, state.phase_duration.max(0.001));
-        if attacking {
-            animation::set_phase_frame(
-                &anims,
-                &mut sprite,
-                &mut animation,
-                AnimationClip::HeroAttack,
-                hero_attack_frame(p),
-            );
-        } else {
-            animation::set_clip(&anims, &mut sprite, &mut animation, AnimationClip::HeroIdle);
-        }
-        let step = if attacking { hero_attack_step(p) } else { 0.0 };
-        let hop_y = if attacking { hero_attack_hop_y(p) } else { 0.0 };
-        // Struck only on the enemy's contact frame, pushed away from it.
-        let pose = feel.pose(Target::Hero);
-        let m_pose = if let Some(ms) = motion_state.as_deref_mut() {
-            let desired = select_hero_motion(&state, &stats, pose, hit_stopped, *combo_step);
-            ms.set_base(MotionId::IdleCombat);
-            if desired == MotionId::HitstopFreeze || phase_entered || desired.meta().looping {
-                ms.force(desired);
-            } else {
-                ms.request(desired);
-            }
-            let dt = if desired == MotionId::HitstopFreeze {
-                real_dt
-            } else {
-                battle_dt
-            };
-            ms.advance(dt)
-        } else {
-            motion::Pose2d::IDENTITY
-        };
-        let scale_x = pose.squash.x * m_pose.scale.x;
-        let scale_y = pose.squash.y * m_pose.scale.y;
-        let foot_fix_y = (scale_y - 1.0) * 92.0;
-        transform.translation.x =
-            HERO_POS.x + step - pose.recoil * 0.8 + pose.tremor.x + m_pose.offset.x * 0.65;
-        transform.translation.y =
-            HERO_POS.y + hop_y + foot_fix_y + pose.tremor.y + m_pose.offset.y * 0.65;
-        transform.rotation = Quat::from_rotation_z(m_pose.rotation);
-        transform.scale = Vec3::new(scale_x, scale_y, 1.0);
-        let base_color = if pose.hurt > 0.0 && state.tactics.riposte {
-            Color::srgb(1.0, 0.94, 0.72)
-        } else {
-            hit_tint(pose, 1.0)
-        };
-        sprite.color = motion::blend_pose_tint(base_color, m_pose.tint_flash);
-    }
-
-    for (mut companion, mut transform, mut sprite, mut animation, mut motion_state) in
-        &mut companions
-    {
-        companion.age += battle_dt;
-        let visual_phase = if (state.phase == Phase::EnemyActing && !state.enemy_attacked)
-            || (state.phase == Phase::PlayerActing && state.tactics.last_hit.damage == 0)
-        {
-            Phase::Menu
-        } else {
-            state.phase
-        };
-        let phase_p = phase_progress(state.timer, state.phase_duration.max(0.001));
-        let motion_timer = state.timer / state.phase_duration.max(0.001)
-            * if visual_phase == Phase::EnemyActing {
-                0.9
-            } else {
-                0.8
-            };
-        let (offset, scale, tint) = companion_motion(
-            companion.kind,
-            visual_phase,
-            state.player_action,
-            motion_timer,
-            companion.age,
-        );
-        let desired_motion =
-            select_companion_motion(companion.kind, visual_phase, state.player_action);
-        let c_id = companion.kind.to_companion();
-        if visual_phase == Phase::PlayerActing && desired_motion != MotionId::IdleCombat {
-            animation::set_phase_frame(
-                &anims,
-                &mut sprite,
-                &mut animation,
-                AnimationClip::CompanionAction(c_id),
-                companion_action_frame(phase_p),
-            );
-        } else if visual_phase == Phase::EnemyActing {
-            // Hold defensive crouch-guard frame 0 instead of swinging offensively when attacked!
-            animation::set_phase_frame(
-                &anims,
-                &mut sprite,
-                &mut animation,
-                AnimationClip::CompanionAction(c_id),
-                0,
-            );
-        } else {
-            animation::set_clip(
-                &anims,
-                &mut sprite,
-                &mut animation,
-                AnimationClip::CompanionIdle(c_id),
-            );
-        }
-        let m_pose = if let Some(ms) = motion_state.as_deref_mut() {
-            ms.set_base(MotionId::IdleCombat);
-            if desired_motion.meta().looping {
-                ms.force(desired_motion);
-            } else {
-                ms.request(desired_motion);
-            }
-            ms.advance(battle_dt)
-        } else {
-            motion::Pose2d::IDENTITY
-        };
-
-        let scale_x = scale * m_pose.scale.x;
-        let scale_y = scale * m_pose.scale.y;
-        let foot_fix_y = (scale_y - 1.0) * 88.0;
-        transform.translation.x = companion.origin.x + offset.x + m_pose.offset.x * 0.55;
-        transform.translation.y =
-            companion.origin.y + offset.y + foot_fix_y + m_pose.offset.y * 0.55;
-        transform.rotation = Quat::from_rotation_z(m_pose.rotation * 0.75);
-        transform.scale = Vec3::new(scale_x, scale_y, 1.0);
-        sprite.color = motion::blend_pose_tint(tint, m_pose.tint_flash);
-    }
-
-    if let Ok((mut transform, mut motion_comp, mut sprite, atlas, mut motion_state)) =
-        enemy.single_mut()
-    {
-        motion_comp.age += battle_dt;
-        let breath = (motion_comp.age * 2.0).sin();
-        let non_attack_coil = state.phase == Phase::EnemyActing && !state.enemy_attacked;
-        let visual_phase = if non_attack_coil {
-            Phase::Menu
-        } else {
-            state.phase
-        };
-        let p = phase_progress(state.timer, state.phase_duration.max(0.001));
-        let (x, y, scale) = enemy_phase_motion(visual_phase, p);
-        let coil_pulse = if non_attack_coil {
-            (std::f32::consts::PI * p).sin()
-        } else {
-            0.0
-        };
-        // The hit reaction starts on the visible contact, never at the command.
-        let pose = feel.pose(Target::Enemy);
-        let m_pose = if let Some(ms) = motion_state.as_deref_mut() {
-            let desired = select_enemy_motion(&state, pose, hit_stopped, phase2_just_shifted);
-            ms.set_base(MotionId::IdleCombat);
-            if desired == MotionId::HitstopFreeze
-                || phase2_just_shifted
-                || desired == MotionId::EnemyDissolve
-                || desired.meta().looping
-            {
-                ms.force(desired);
-            } else {
-                ms.request(desired);
-            }
-            let dt = if desired == MotionId::HitstopFreeze {
-                real_dt
-            } else {
-                battle_dt
-            };
-            ms.advance(dt)
-        } else {
-            motion::Pose2d::IDENTITY
-        };
-        let scale_x = (scale + coil_pulse * 0.05) * pose.squash.x * m_pose.scale.x;
-        let scale_y = (scale + breath * 0.008 - coil_pulse * 0.06) * pose.squash.y * m_pose.scale.y;
-        let foot_fix_y = (scale_y - 1.0) * 90.0;
-        transform.translation.x =
-            motion_comp.origin.x + x + pose.recoil + pose.tremor.x + m_pose.offset.x * 0.75;
-        transform.translation.y = motion_comp.origin.y
-            + y
-            + foot_fix_y
-            + pose.recoil * 0.15
-            + pose.tremor.y
-            + m_pose.offset.y * 0.75;
-        transform.rotation = Quat::from_rotation_z(m_pose.rotation * 0.85);
-        transform.scale = Vec3::new(scale_x, scale_y, 1.0);
-        let base_color = enemy_primary_color(state.phase, pose);
-        sprite.color = motion::blend_pose_tint(base_color, m_pose.tint_flash);
-        if atlas.is_some() {
-            enemy_animation::update(
-                &mut sprite,
-                &state,
-                motion_comp.age,
-                feel.reaction_progress(Target::Enemy),
-            );
-        }
-    }
-}
-
-/// Hero sword step: anticipation coil, cubic ease-out dash to the contact frame,
-/// planted `弓步` impact hold, then smoothstep athletic backstep recovery.
-fn hero_attack_step(p: f32) -> f32 {
-    let reach = ENEMY_POS.x - HERO_POS.x - 120.0;
-    let contact = feel::ATTACK_CONTACT_FRACTION;
-    if p < 0.11 {
-        -16.0 * (std::f32::consts::FRAC_PI_2 * (p / 0.11)).sin()
-    } else if p < contact {
-        let t = (p - 0.11) / (contact - 0.11);
-        let ease = 1.0 - (1.0 - t).powi(3);
-        -16.0 + (reach + 16.0) * ease
-    } else if p < 0.62 {
-        reach
-    } else {
-        let t = ((p - 0.62) / 0.38).clamp(0.0, 1.0);
-        let smooth = t * t * (3.0 - 2.0 * t);
-        reach * (1.0 - smooth)
-    }
-}
-
-fn hero_attack_hop_y(p: f32) -> f32 {
-    let contact = feel::ATTACK_CONTACT_FRACTION;
-    if (0.11..contact).contains(&p) {
-        let t = (p - 0.11) / (contact - 0.11);
-        12.0 * (std::f32::consts::PI * t).sin()
-    } else if p >= 0.62 {
-        let t = ((p - 0.62) / 0.38).clamp(0.0, 1.0);
-        16.0 * (std::f32::consts::PI * t).sin()
-    } else {
-        0.0
-    }
-}
-
-fn hero_attack_frame(p: f32) -> usize {
-    if p < 0.05 {
-        0
-    } else if p < 0.12 {
-        1
-    } else if p < 0.23 {
-        2
-    } else if p < 0.35 {
-        3
-    } else if p < 0.54 {
-        4
-    } else if p < 0.66 {
-        5
-    } else if p < 0.85 {
-        6
-    } else {
-        7
-    }
-}
-
-fn companion_action_frame(p: f32) -> usize {
-    if p < 0.08 {
-        0
-    } else if p < 0.17 {
-        1
-    } else if p < 0.27 {
-        2
-    } else if p < 0.42 {
-        3
-    } else if p < 0.60 {
-        4
-    } else if p < 0.75 {
-        5
-    } else if p < 0.90 {
-        6
-    } else {
-        7
-    }
-}
-
-/// Brightness pop on the contact frame, then a red tint that fades with the
-/// recoil. Channels above 1.0 brighten the sprite's own texture.
-fn hit_tint(pose: feel::Pose, alpha: f32) -> Color {
-    let flash = pose.flash * 1.6;
-    let hurt = pose.hurt * (1.0 - pose.flash) * 0.38;
-    Color::srgba(1.0 + flash, 1.0 + flash - hurt, 1.0 + flash - hurt, alpha)
-}
-
-fn enemy_primary_image(def: &EnemyDef) -> &'static str {
-    def.image
-}
-
-fn enemy_primary_size(def: &EnemyDef) -> f32 {
-    def.size
-}
-
-/// Enemy body motion for its own turn: a coiled pull-back, an explosive pounce
-/// across the arena peaking on `ENEMY_CONTACT_FRACTION`, then an eased retreat.
-fn enemy_phase_motion(phase: Phase, p: f32) -> (f32, f32, f32) {
-    match phase {
-        Phase::EnemyActing => {
-            let contact = feel::ENEMY_CONTACT_FRACTION;
-            let lunge = if p < 0.20 {
-                -0.18 * (std::f32::consts::PI * p / 0.20).sin()
-            } else if p < contact {
-                1.0 - (1.0 - (p - 0.20) / (contact - 0.20)).powi(3)
-            } else {
-                let back = (p - contact) / (1.0 - contact);
-                1.0 - back * back * (3.0 - 2.0 * back)
-            };
-            let arc_y = if lunge > 0.0 {
-                (12.0 * (std::f32::consts::PI * lunge.clamp(0.0, 1.0)).sin()).max(0.0)
-            } else {
-                4.0 * lunge
-            };
-            (-165.0 * lunge, arc_y, 1.0 + 0.08 * lunge)
-        }
-        Phase::Won => (0.0, -10.0, 0.93),
-        Phase::Menu | Phase::PlayerActing | Phase::Lost | Phase::Fled => (0.0, 0.0, 1.0),
-    }
-}
-
-fn companion_motion(
-    kind: BattleCompanionKind,
-    phase: Phase,
-    action: Option<PlayerAction>,
-    timer: f32,
-    age: f32,
-) -> (Vec2, f32, Color) {
-    let idle = (age * 2.4 + companion_phase_offset(kind)).sin();
-    // Keep resting boots planted cleanly on the arena floor (no mid-air sine-wave levitation!).
-    let mut offset = Vec2::ZERO;
-    let mut scale = 1.0 + idle * 0.006;
-    let mut color = companion_tint(kind, 0.0);
-
-    match phase {
-        Phase::PlayerActing => {
-            let p = phase_progress(timer, 0.8);
-            let pulse = (std::f32::consts::PI * p).sin();
-            match (kind, action) {
-                (
-                    BattleCompanionKind::SwordSister,
-                    Some(PlayerAction::Attack | PlayerAction::Spell),
-                ) => {
-                    offset.x += 126.0 * pulse;
-                    offset.y += 16.0 * pulse;
-                    scale += 0.055 * pulse;
-                    color = companion_tint(kind, pulse);
-                }
-                (BattleCompanionKind::SwordSister, Some(PlayerAction::Combo)) => {
-                    offset.x += 138.0 * pulse;
-                    offset.y += 18.0 * pulse;
-                    scale += 0.062 * pulse;
-                    color = companion_tint(kind, pulse);
-                }
-                (BattleCompanionKind::Linger, Some(PlayerAction::Combo)) => {
-                    offset.x += 22.0 * pulse;
-                    offset.y += 24.0 * pulse;
-                    scale += 0.050 * pulse;
-                    color = companion_tint(kind, pulse);
-                }
-                (BattleCompanionKind::Linger, Some(PlayerAction::Spell | PlayerAction::Item)) => {
-                    offset.x += 14.0 * pulse;
-                    offset.y += 18.0 * pulse;
-                    scale += 0.040 * pulse;
-                    color = companion_tint(kind, pulse);
-                }
-                (
-                    BattleCompanionKind::SpiritWitch,
-                    Some(PlayerAction::Spell | PlayerAction::Combo),
-                ) => {
-                    offset.x += 48.0 * pulse;
-                    offset.y += 28.0 * pulse;
-                    scale += 0.048 * pulse;
-                    color = companion_tint(kind, pulse);
-                }
-                _ => {}
-            }
-        }
-        Phase::EnemyActing => {
-            let p = phase_progress(timer, 0.9);
-            let brace = (std::f32::consts::PI * p).sin();
-            offset.x -= 8.0 * brace;
-            offset.y -= 2.0 * brace;
-            scale -= 0.015 * brace;
-        }
-        Phase::Menu | Phase::Won | Phase::Lost | Phase::Fled => {}
-    }
-
-    (offset, scale.max(0.86), color)
-}
-
-fn companion_tint(kind: BattleCompanionKind, pulse: f32) -> Color {
-    match kind {
-        BattleCompanionKind::Linger => Color::srgba(1.0 - pulse * 0.10, 1.0, 1.0, 1.0),
-        BattleCompanionKind::SwordSister => {
-            Color::srgba(1.0, 1.0 - pulse * 0.08, 1.0 - pulse * 0.14, 1.0)
-        }
-        BattleCompanionKind::SpiritWitch => {
-            Color::srgba(1.0 - pulse * 0.18, 1.0, 1.0 - pulse * 0.10, 1.0)
-        }
-    }
-}
-
-fn companion_phase_offset(kind: BattleCompanionKind) -> f32 {
-    match kind {
-        BattleCompanionKind::Linger => 0.7,
-        BattleCompanionKind::SwordSister => 1.4,
-        BattleCompanionKind::SpiritWitch => 2.1,
-    }
-}
-
-fn phase_progress(timer: f32, duration: f32) -> f32 {
-    (1.0 - timer / duration).clamp(0.0, 1.0)
-}
-
-fn enemy_primary_color(phase: Phase, pose: feel::Pose) -> Color {
-    match phase {
-        Phase::Won => Color::srgba(0.70, 0.78, 0.92, 0.34),
-        _ if pose.flash > 0.0 || pose.hurt > 0.0 => hit_tint(pose, 0.98),
-        Phase::EnemyActing => Color::srgba(1.0, 0.96, 0.86, 1.0),
-        _ => Color::srgba(1.0, 1.0, 1.0, 0.98),
     }
 }
 
@@ -4258,6 +3146,7 @@ mod tests {
     pub(super) fn status_test_state(encounter_kind: EncounterKind) -> BattleState {
         BattleState {
             enemy: EnemyInstance {
+                face: "hero",
                 name: "试炼妖".into(),
                 hp: 100,
                 max_hp: 100,
@@ -4418,6 +3307,7 @@ mod tests {
 
     fn trial_enemy() -> EnemyInstance {
         EnemyInstance {
+            face: "hero",
             name: "试炼妖".into(),
             hp: 40,
             max_hp: 40,
@@ -4520,6 +3410,7 @@ mod tests {
         let mut run = RunState::new(&mut rng);
         run.record_chapter_vow(0, RunChapterVow::Heart);
         let mut enemy = EnemyInstance {
+            face: "hero",
             name: "赤鬼山妖".into(),
             hp: 100,
             max_hp: 100,
@@ -4543,6 +3434,7 @@ mod tests {
         run.next_chapter(&mut rng);
         run.record_chapter_vow(1, RunChapterVow::Resolve);
         let mut boss = EnemyInstance {
+            face: "hero",
             name: "月魄妖".into(),
             hp: 100,
             max_hp: 100,
@@ -4562,6 +3454,7 @@ mod tests {
         assert_eq!(boss.atk, 30);
 
         let mut random = EnemyInstance {
+            face: "hero",
             name: "路边妖".into(),
             hp: 100,
             max_hp: 100,
@@ -4593,6 +3486,7 @@ mod tests {
             ..Default::default()
         };
         let mut enemy = EnemyInstance {
+            face: "hero",
             name: "赤鬼山妖".into(),
             hp: 100,
             max_hp: 100,
@@ -4630,6 +3524,7 @@ mod tests {
             ..Default::default()
         };
         let mut enemy = EnemyInstance {
+            face: "hero",
             name: "赤鬼山妖".into(),
             hp: 100,
             max_hp: 100,
@@ -4656,6 +3551,7 @@ mod tests {
         assert!(message.contains("首领气血-4% 攻势-8%"));
 
         let mut random_enemy = EnemyInstance {
+            face: "hero",
             name: "路边妖".into(),
             hp: 100,
             max_hp: 100,
@@ -4692,63 +3588,6 @@ mod tests {
     }
 
     #[test]
-    fn chapter_bosses_use_distinct_generated_cutouts() {
-        let bosses = [
-            &MOUNTAIN_FIEND_BOSS,
-            &MOON_WRAITH_BOSS,
-            &RIVER_DEMON_BOSS,
-            &MIASMA_ROOT_BOSS,
-            &MIRROR_MINISTER_BOSS,
-            &THUNDER_QILIN_BOSS,
-            &DREAM_ECLIPSE_BOSS,
-        ];
-
-        for (index, boss) in bosses.iter().enumerate() {
-            assert!(boss.image.starts_with("creatures/boss_"));
-            for previous in &bosses[..index] {
-                assert_ne!(boss.image, previous.image);
-            }
-        }
-    }
-
-    #[test]
-    fn generated_enemy_cutouts_are_primary_battle_visuals() {
-        let enemy = &ENEMIES[0];
-        assert_eq!(enemy_primary_image(enemy), "creatures/ai_water_serpent.png");
-        assert_eq!(enemy_primary_size(enemy), enemy.size);
-        let primary_alpha = enemy_primary_color(Phase::Menu, feel::Pose::REST)
-            .to_srgba()
-            .alpha;
-        assert!(primary_alpha > 0.9);
-    }
-
-    #[test]
-    fn battle_environments_are_distinct_and_shipped_for_every_encounter_zone() {
-        let zones = [
-            EncounterZone::Village,
-            EncounterZone::Bamboo,
-            EncounterZone::Cave,
-            EncounterZone::RiverTown,
-            EncounterZone::PlagueVillage,
-            EncounterZone::Capital,
-            EncounterZone::SouthernRoad,
-            EncounterZone::FinalSanctum,
-        ];
-        let paths: std::collections::HashSet<_> =
-            zones.iter().map(|z| battle_background_path(*z)).collect();
-        assert_eq!(paths.len(), zones.len());
-        for path in paths {
-            assert!(
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("assets")
-                    .join(path)
-                    .exists(),
-                "missing battlefield {path}"
-            );
-        }
-    }
-
-    #[test]
     fn run_camp_tactics_adjust_next_battle_numbers() {
         assert_eq!(
             run_camp_damage_bonus(Some(RunCampTactic::SwordGuard), PlayerAction::Attack),
@@ -4779,6 +3618,7 @@ mod tests {
     fn enemy_turn_reports_damage_for_visual_feedback() {
         let mut state = BattleState {
             enemy: EnemyInstance {
+                face: "hero",
                 name: "碧水妖蛇".to_string(),
                 hp: 30,
                 max_hp: 60,
@@ -4829,6 +3669,7 @@ mod tests {
     fn advertised_boss_signature_uses_its_signature_move() {
         let mut state = BattleState {
             enemy: EnemyInstance {
+                face: "hero",
                 name: "月魄妖".to_string(),
                 hp: 128,
                 max_hp: 128,
@@ -4881,6 +3722,7 @@ mod tests {
     fn dream_eclipse_special_heals_boss() {
         let mut state = BattleState {
             enemy: EnemyInstance {
+                face: "hero",
                 name: "宿命水影".to_string(),
                 hp: 120,
                 max_hp: 288,
@@ -4926,97 +3768,6 @@ mod tests {
     }
 
     #[test]
-    fn sword_sister_motion_lunges_for_followup_window() {
-        let (offset, scale, color) = companion_motion(
-            BattleCompanionKind::SwordSister,
-            Phase::PlayerActing,
-            Some(PlayerAction::Attack),
-            0.4,
-            0.0,
-        );
-
-        assert!(offset.x > 30.0);
-        assert!(offset.y > 13.0);
-        assert!(scale > 1.04);
-        assert!(color.to_srgba().blue < 0.90);
-    }
-
-    #[test]
-    fn linger_motion_joins_combo_cast() {
-        let (offset, scale, color) = companion_motion(
-            BattleCompanionKind::Linger,
-            Phase::PlayerActing,
-            Some(PlayerAction::Combo),
-            0.4,
-            0.0,
-        );
-
-        assert!(offset.x > 17.0);
-        assert!(offset.y > 20.0);
-        assert!(scale > 1.04);
-        assert!(color.to_srgba().red < 0.92);
-    }
-
-    #[test]
-    fn spirit_witch_motion_joins_spell_and_combo_casts() {
-        let (offset, scale, color) = companion_motion(
-            BattleCompanionKind::SpiritWitch,
-            Phase::PlayerActing,
-            Some(PlayerAction::Combo),
-            0.4,
-            0.0,
-        );
-
-        assert!(offset.x > 11.0);
-        assert!(offset.y > 27.0);
-        assert!(scale > 1.04);
-        assert!(color.to_srgba().red < 0.86);
-    }
-
-    #[test]
-    fn hero_attack_step_and_frame_stay_phase_locked_across_contact_and_hop() {
-        let reach = ENEMY_POS.x - HERO_POS.x - 120.0;
-        assert!(hero_attack_step(0.08) < -8.0);
-        assert_eq!(hero_attack_frame(0.08), 1);
-        assert!((hero_attack_step(feel::ATTACK_CONTACT_FRACTION) - reach).abs() < 1.0);
-        assert_eq!(hero_attack_frame(feel::ATTACK_CONTACT_FRACTION), 3);
-        assert!((hero_attack_step(0.45) - reach).abs() < 1.0);
-        assert_eq!(hero_attack_frame(0.45), 4);
-        assert!(hero_attack_hop_y(0.80) > 10.0);
-        assert_eq!(hero_attack_frame(0.80), 6);
-    }
-
-    #[test]
-    fn companion_idle_stays_grounded_without_sine_levitation() {
-        for kind in [
-            BattleCompanionKind::Linger,
-            BattleCompanionKind::SwordSister,
-            BattleCompanionKind::SpiritWitch,
-        ] {
-            let (offset, scale, _) = companion_motion(kind, Phase::Menu, None, 0.8, 1.3);
-            assert_eq!(offset, Vec2::ZERO);
-            assert!((0.99..=1.01).contains(&scale));
-        }
-    }
-
-    #[test]
-    fn enemy_phase_motion_coils_before_full_arena_pounce() {
-        let (coil_x, _, _) = enemy_phase_motion(Phase::EnemyActing, 0.10);
-        let (strike_x, strike_y, strike_scale) =
-            enemy_phase_motion(Phase::EnemyActing, feel::ENEMY_CONTACT_FRACTION);
-        assert!(
-            coil_x > 15.0,
-            "enemy should pull back before pouncing: {coil_x}"
-        );
-        assert!(
-            strike_x < -150.0,
-            "enemy should lunge across arena: {strike_x}"
-        );
-        assert!(strike_y >= 0.0);
-        assert!(strike_scale > 1.05);
-    }
-
-    #[test]
     fn ballistic_crit_pop_overshoots_then_settles_with_late_snap_fade() {
         let start = float_text_scale(CRIT_POP, 0.0);
         let peak = float_text_scale(CRIT_POP, 0.045);
@@ -5035,34 +3786,5 @@ mod tests {
         let b = damage_fan_scatter(39, ENEMY_POS, true);
         assert!((-1.0..=1.0).contains(&a) && (-1.0..=1.0).contains(&b));
         assert_ne!(a, b);
-    }
-
-    #[test]
-    fn battle_motion_selection_covers_charge_stagger_and_ailments() {
-        let mut state = status_test_state(EncounterKind::Boss(BossKind::MoonWraith));
-        state.intent = EnemyIntent::Charge;
-        assert_eq!(
-            select_enemy_motion(&state, feel::Pose::REST, false, false),
-            MotionId::BossTelegraph
-        );
-        state.statuses.burn.turns = 2;
-        assert_eq!(
-            select_enemy_motion(&state, feel::Pose::REST, false, false),
-            MotionId::AilmentBurning
-        );
-        state.statuses.frozen = true;
-        assert_eq!(
-            select_enemy_motion(&state, feel::Pose::REST, false, false),
-            MotionId::AilmentFrozen
-        );
-        state.tactics.broken = true;
-        assert_eq!(
-            select_enemy_motion(&state, feel::Pose::REST, false, false),
-            MotionId::EnemyStaggerCollapse
-        );
-        assert_eq!(
-            select_enemy_motion(&state, feel::Pose::REST, false, true),
-            MotionId::BossPhaseShift
-        );
     }
 }

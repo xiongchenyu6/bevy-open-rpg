@@ -30,7 +30,6 @@ use love_rpg::{
     game::{
         battle::{EncounterKind, EncounterZone, PendingEncounter},
         journey::BossKind,
-        lighting,
         roguelike::{
             RunState,
             graph::NodeKind,
@@ -76,10 +75,6 @@ const PRESETS: &[(&str, &str)] = &[
     (
         "rogue-tactics",
         "boss windup, guard, riposte and break; writes tactics-trace.csv",
-    ),
-    (
-        "rogue-enemy-motion",
-        "water-serpent idle, bite and hit animation",
     ),
     (
         "rogue-cost-proof",
@@ -388,7 +383,7 @@ fn main() {
             stats.hp = stats.max_hp;
             stats.potions = 6;
         }
-        "rogue-tactics" | "rogue-enemy-motion" => {
+        "rogue-tactics" => {
             use love_rpg::game::roguelike::{FightRank, RunBattleMods, RunState};
             let mut run = {
                 let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
@@ -396,26 +391,17 @@ fn main() {
                 RunState::new(&mut rng)
             };
             run.card_shown = true;
-            let motion = preset == "rogue-enemy-motion";
-            let rank = if motion {
-                FightRank::Normal
-            } else {
-                FightRank::Boss
-            };
+            let rank = FightRank::Boss;
             run.current_fight = Some(rank);
             app.world_mut().insert_resource(run);
             app.world_mut().insert_resource(RunBattleMods {
-                hp_mul: if motion { 12.0 } else { 3.0 },
+                hp_mul: 3.0,
                 atk_mul: 0.8,
                 rank,
             });
             app.world_mut().insert_resource(PendingEncounter {
                 zone: EncounterZone::Village,
-                kind: if motion {
-                    EncounterKind::Random
-                } else {
-                    EncounterKind::Boss(BossKind::MountainFiend)
-                },
+                kind: EncounterKind::Boss(BossKind::MountainFiend),
                 foe: 0,
                 opening: default(),
             });
@@ -711,7 +697,6 @@ fn main() {
         }),
         render_target,
         IsDefaultUiCamera,
-        lighting::camera_config(),
     ));
 
     // Warm-up: let the scene spawn and the font load before capturing.
@@ -731,18 +716,8 @@ fn main() {
     let mut tactics_previous = String::new();
     let mut ui_checks = 0;
     let audit_ui = std::env::var_os("CAPTURE_UI_AUDIT").is_some();
-    let motion_image: Option<Handle<Image>> = (preset == "rogue-enemy-motion").then(|| {
-        app.world()
-            .resource::<AssetServer>()
-            .load("actors/water-serpent-motion.png")
-    });
-    let mut motion_trace = String::from("frame,atlas_index\n");
-    let mut motion_seen = std::collections::BTreeSet::new();
     for f in 0..frames {
         set_intent(&mut app, f);
-        if motion_image.is_some() && f < 45 {
-            clear_intent(&mut app);
-        }
         if preset == "rogue-polish-ending" {
             clear_intent(&mut app);
         }
@@ -769,20 +744,6 @@ fn main() {
             .spawn(Screenshot::image(handle.clone()))
             .observe(save_to_disk(path));
         app.update();
-        if let Some(image) = &motion_image {
-            let mut sprites = app.world_mut().query::<&Sprite>();
-            for sprite in sprites.iter(app.world()) {
-                if sprite.image == *image {
-                    let index = sprite
-                        .texture_atlas
-                        .as_ref()
-                        .expect("serpent motion atlas")
-                        .index;
-                    motion_seen.insert(index);
-                    motion_trace.push_str(&format!("{f},{index}\n"));
-                }
-            }
-        }
         if app.world().resource::<CaptureTacticsProof>().0 {
             let v = app
                 .world()
@@ -830,15 +791,6 @@ fn main() {
                 ui_checks += 1;
             }
         }
-    }
-    if motion_image.is_some() {
-        std::fs::write(format!("{out}/enemy-motion-trace.csv"), motion_trace)
-            .expect("write enemy motion trace");
-        assert_eq!(
-            motion_seen.len(),
-            24,
-            "motion proof must render all idle/bite/hit frames: {motion_seen:?}"
-        );
     }
     if app.world().resource::<CaptureTacticsProof>().0 {
         std::fs::write(format!("{out}/tactics-trace.csv"), &tactics_trace)

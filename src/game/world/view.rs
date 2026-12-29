@@ -18,6 +18,8 @@ pub struct PlaceCamera {
     pub cut: bool,
     /// Offset in picture metres, for impacts.
     pub shake: Vec2,
+    /// Below 1 is closer, at once: the punch of a blow.
+    pub punch: f32,
     at: Vec2,
     speed: Vec2,
     zoom_now: f32,
@@ -30,6 +32,7 @@ impl Default for PlaceCamera {
             zoom: 1.0,
             cut: true,
             shake: Vec2::ZERO,
+            punch: 1.0,
             at: Vec2::ZERO,
             speed: Vec2::ZERO,
             zoom_now: 1.0,
@@ -128,7 +131,7 @@ fn follow(
         transform.rotation = frame.rotation();
         if let Projection::Orthographic(p) = &mut *projection {
             p.scaling_mode = ScalingMode::FixedVertical {
-                viewport_height: height / c.zoom_now,
+                viewport_height: height / c.zoom_now * c.punch,
             };
         }
     }
