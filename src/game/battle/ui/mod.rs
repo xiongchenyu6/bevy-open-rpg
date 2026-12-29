@@ -1,4 +1,6 @@
 //! Battle presentation; combat rules and timing stay in the parent module.
+pub(in crate::game::battle) mod layout;
+
 use super::*;
 use crate::game::ui as theme;
 

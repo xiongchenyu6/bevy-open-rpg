@@ -1,8 +1,9 @@
 //! The fight on screen: the same people on the same ground as before it, seen from closer.
 //!
-//! The rules in [`super`] only change [`BattleState`]; this module acts it out. The flat camera above, which
-//! draws numbers and menus, is glued to the location so that [`HERO_POS`] and [`ENEMY_POS`] are always where
-//! the two stand; the sheet that effects are painted on hangs in the location itself.
+//! The rules in [`super`] only change [`BattleState`]; this module acts it out. Where everyone stands and how
+//! close the camera is comes from [`formation`]. The flat camera above is glued to the location so that
+//! [`HERO_POS`] is always the middle of the hero; the sheet that effects are painted on hangs in the location
+//! itself.
 
 use bevy::{
     camera::{ClearColorConfig, ScalingMode},
@@ -29,22 +30,16 @@ use super::super::{
 };
 use super::PendingEncounter;
 use super::{
-    BattleFeel, BattleState, ENEMY_POS, EncounterKind, EnemyIntent, HERO_POS, Phase, PlayerAction,
+    BattleFeel, BattleState, EncounterKind, EnemyIntent, HERO_POS, Phase, PlayerAction,
     feel::{self, FiredImpact, Target, Weight},
+    formation::{self, Formation},
 };
-use crate::game::{PlayerStats, roguelike::RunState, world::map_of};
+use crate::game::{PlayerStats, roguelike::RunState, ui, world::map_of};
 
 /// Flat-camera units per metre.
-pub(super) const PX: f32 = 720.0 / view::HEIGHT * ZOOM;
-const ZOOM: f32 = 1.85;
+pub(super) const PX: f32 = 720.0 / view::HEIGHT * 1.85;
 /// From the middle of the body, where effects aim, down to the feet.
 const FEET: f32 = 104.0;
-/// Where companions stand, in flat units from the hero.
-const ALLIES: [(Companion, Vec2); 3] = [
-    (Companion::Linger, Vec2::new(-150.0, 34.0)),
-    (Companion::SwordSister, Vec2::new(-62.0, -66.0)),
-    (Companion::SpiritWitch, Vec2::new(-232.0, -34.0)),
-];
 
 /// Everyone is in place.
 #[derive(Resource)]
@@ -53,15 +48,40 @@ pub(super) struct Arena {
     origin: Vec2,
     hero: Vec2,
     foe: Vec2,
+    formation: Formation,
 }
 
 impl Arena {
+    fn new(place: &Place, posts: &Posts, formation: Formation) -> Self {
+        Self {
+            origin: place.frame.plane(place.stand(posts.hero)) + Vec2::new(0.0, FEET / PX)
+                - HERO_POS.truncate() / PX,
+            hero: posts.hero,
+            foe: posts.foe,
+            formation,
+        }
+    }
+
+    /// From where effects expect the foe to where it stands on this screen.
+    fn moved(&self) -> Vec3 {
+        on_ground(self.formation.foe) - (Site::foe_feet() - Site::hero_feet())
+    }
+
+    fn aim(&self, place: &Place, camera: &mut PlaceCamera) {
+        let centre = picture_of(place, self.hero) + self.formation.centre() / PX;
+        camera.target = place.frame.at_height(centre, 0.0);
+        camera.zoom = self.formation.zoom();
+    }
+
     /// From stage space (see [`vfx::canvas`]) into the location. The ground may be higher at one of the
     /// two; the sheet turns a little so that both stand at the depth they are painted at.
     fn sheet(&self, place: &Place) -> Transform {
         let f = place.frame;
         let near = |p: Vec2| -(place.stand(p) - f.centre).dot(f.view) * PX;
-        let (hero, foe) = (seen(Site::hero_feet()), seen(Site::foe_feet()));
+        let (hero, foe) = (
+            seen(Site::hero_feet()),
+            seen(Site::foe_feet() + self.moved()),
+        );
         let slope = (near(self.foe) - near(self.hero) - (foe.z - hero.z)) / (foe.x - hero.x);
         let base = near(self.hero) - hero.z - slope * hero.x;
         let across = (f.right - f.view * slope).normalize();
@@ -72,6 +92,11 @@ impl Arena {
             scale: Vec3::splat(1.0 / PX),
         }
     }
+}
+
+/// Where someone's feet are in the picture, in metres.
+fn picture_of(place: &Place, at: Vec2) -> Vec2 {
+    place.frame.plane(place.stand(at))
 }
 
 /// Keeps the sheet that effects are painted on where the two stand, and tells it when one leaves their place.
@@ -89,9 +114,10 @@ pub(super) fn hold_sheet(
     for mut transform in &mut sheets {
         *transform = arena.sheet(place);
     }
+    strides.moved = arena.moved();
     for fighter in &fighters {
-        let on_picture = |p: Vec2| place.frame.plane(place.stand(p));
-        let gone = on_ground((on_picture(fighter.at) - on_picture(fighter.home)) * PX);
+        let gone = picture_of(place, fighter.at) - picture_of(place, fighter.home);
+        let gone = on_ground(gone * PX);
         match fighter.role {
             Role::Hero => strides.hero = gone,
             Role::Foe => strides.foe = gone,
@@ -441,7 +467,7 @@ pub(super) fn close(
 
 /// Ground point at a flat offset from another one.
 fn beside(place: &Place, from: Vec2, flat: Vec2) -> Vec2 {
-    let plane = place.frame.plane(place.stand(from)) + flat / PX;
+    let plane = picture_of(place, from) + flat / PX;
     let mut spot = from;
     for _ in 0..8 {
         spot = map_of(place.frame.at_height(plane, place.ground.height(spot)));
@@ -449,56 +475,69 @@ fn beside(place: &Place, from: Vec2, flat: Vec2) -> Vec2 {
     spot
 }
 
-/// Finds room for the fight near where the two met. Returns the hero's and the enemy's place.
+/// Where everyone stands in the location.
+#[derive(Debug)]
+struct Posts {
+    hero: Vec2,
+    foe: Vec2,
+    allies: Vec<(Companion, Vec2)>,
+}
+
+/// Finds room for the fight near where the two met: open ground, nothing painted in front of anyone, and
+/// everyone where the formation wants them on the screen.
 fn find_room(
     place: &Place,
     near: Vec2,
     girth: f32,
+    formation: &Formation,
     covered: impl Fn(Vec3) -> bool,
-) -> (Vec2, Vec2) {
-    let across = (ENEMY_POS - HERO_POS).truncate();
-    let half = place.frame.size / 2.0 - Vec2::new(5.6, 3.3);
-    let mut best = (f32::MAX, near, beside(place, near, across));
+) -> Posts {
+    let open = |p: Vec2, r: f32| place.ground.fits(p, r);
+    let hidden = |spot: Vec2| {
+        let mut hidden = 0;
+        for up in [0.3, 1.0, 1.6] {
+            // a lamp post is a hand's breadth wide and must not slip through
+            for side in -4..=4 {
+                let aside = place.frame.right * side as f32 * 0.1;
+                hidden += u32::from(covered(place.stand(spot) + Vec3::Y * up + aside));
+            }
+        }
+        hidden as f32
+    };
+    let room = view::room(place.frame.size, formation.half_view());
+    let mut best = (f32::MAX, near, beside(place, near, formation.foe));
     for ring in 0..26 {
         for step in 0..(1 + ring * 5) {
             let angle = step as f32 / (1 + ring * 5) as f32 * std::f32::consts::TAU;
             let hero = near + Vec2::from_angle(angle) * ring as f32 * 0.4;
-            let foe = beside(place, hero, across);
+            let foe = beside(place, hero, formation.foe);
             let mut cost = ring as f32 * 0.4;
-            let open = |p: Vec2, r: f32| place.ground.fits(p, r);
             if !open(hero, 0.3) || !open(foe, girth.min(0.7)) {
                 continue;
             }
+            // where the camera cannot follow, someone would stand behind the interface
+            let centre = picture_of(place, hero) + formation.centre() / PX;
+            cost += (centre.abs() - room).max(Vec2::ZERO).length() * 30.0;
+            cost += (place.ground.height(hero) - place.ground.height(foe)).abs() * 4.0;
             if !place.ground.clear_line(hero, foe, 0.2) {
                 cost += 6.0;
             }
-            for (_, offset) in ALLIES {
-                cost += if open(beside(place, hero, offset), 0.25) {
-                    0.0
-                } else {
-                    2.0
-                };
+            if cost >= best.0 {
+                continue;
             }
-            // nothing painted stands in front of the two, where they strike from, or between them
+            for (_, offset) in &formation.allies {
+                let spot = beside(place, hero, *offset);
+                cost += if open(spot, 0.25) { 0.0 } else { 2.0 } + hidden(spot) * 0.2;
+            }
+            // the two, where they strike from, and what is between them
             for i in 0..=8 {
                 let end = matches!(i, 0 | 2 | 6 | 8);
                 let spot = hero.lerp(foe, i as f32 / 8.0);
-                for up in [0.3, 1.0, 1.6] {
-                    // a lamp post is a hand's breadth wide and must not slip through
-                    for side in -4..=4 {
-                        let aside = place.frame.right * side as f32 * 0.1;
-                        if covered(place.stand(spot) + Vec3::Y * up + aside) {
-                            cost += if end { 0.5 } else { 0.06 };
-                        }
-                    }
-                }
+                cost += hidden(spot) * if end { 0.5 } else { 0.06 };
                 if !open(spot, 0.3) {
                     cost += 0.6;
                 }
             }
-            let middle = place.frame.plane(place.stand(hero.midpoint(foe)));
-            cost += (middle.abs() - half).max(Vec2::ZERO).length() * 2.0;
-            cost += (place.ground.height(hero) - place.ground.height(foe)).abs() * 4.0;
             if cost < best.0 {
                 best = (cost, hero, foe);
             }
@@ -507,7 +546,22 @@ fn find_room(
             break;
         }
     }
-    (best.1, best.2)
+    let (_, hero, foe) = best;
+    let beside_him = |(who, offset): &(Companion, Vec2)| {
+        let spot = beside(place, hero, *offset);
+        (*who, place.ground.nearest_open(spot, 0.25).unwrap_or(spot))
+    };
+    Posts {
+        hero,
+        foe,
+        allies: formation.allies.iter().map(beside_him).collect(),
+    }
+}
+
+/// Whether someone who stands here would be in front of someone there, or in their way.
+fn crowds(place: &Place, here: Vec2, there: Vec2) -> bool {
+    let apart = (picture_of(place, here) - picture_of(place, there)).abs();
+    apart.x < 0.9 && apart.y < 1.4
 }
 
 /// Sends everyone to their places once the location is known.
@@ -520,6 +574,7 @@ pub(super) fn line_up(
     scenery: Option<Res<Scenery>>,
     places: Res<Assets<Place>>,
     images: Res<Assets<Image>>,
+    screen: Res<ui::Canvas>,
     run: Res<RunState>,
     encounter: Option<Res<PendingEncounter>>,
     scene: Option<Res<RunSceneState>>,
@@ -552,10 +607,11 @@ pub(super) fn line_up(
                 .map(|a| a.at)
         })
         .unwrap_or_default();
-    let (hero_home, foe_home) = find_room(place, near, foe.girth, |p| {
+    let formation = formation::formation(&screen, run.party_companions(), foe.model);
+    let posts = find_room(place, near, foe.girth, &formation, |p| {
         scenery.covers(&images, place, p)
     });
-    let facing = (foe_home - hero_home).to_angle();
+    let facing = (posts.foe - posts.hero).to_angle();
     let back = Vec2::from_angle(facing);
 
     // whoever is already on the map walks over; the others step in from the side
@@ -603,36 +659,36 @@ pub(super) fn line_up(
         enlist(
             Role::Hero,
             Person::human("hero"),
-            hero_home,
+            posts.hero,
             cast.as_ref().map(|c| c.hero()),
         ),
         enlist(
             Role::Foe,
             foe,
-            foe_home,
+            posts.foe,
             cast.as_ref().zip(marker).and_then(|(c, (i, _))| c.actor(i)),
         ),
     ];
-    for (who, offset) in ALLIES {
-        if run.party_companions().contains(&who) {
-            let spot = beside(place, hero_home, offset);
-            let spot = place.ground.nearest_open(spot, 0.25).unwrap_or(spot);
-            let person = Person::human(cast::companion_model(who));
-            fighting.push(enlist(
-                Role::Ally(who),
-                person,
-                spot,
-                cast.as_ref().and_then(|c| c.companion(who)),
-            ));
-        }
+    for (who, spot) in &posts.allies {
+        fighting.push(enlist(
+            Role::Ally(*who),
+            Person::human(cast::companion_model(*who)),
+            *spot,
+            cast.as_ref().and_then(|c| c.companion(*who)),
+        ));
     }
     // bystanders make room
     for (entity, transform, _) in &bodies {
         let at = map_of(transform.translation);
-        let along = (at - hero_home)
+        let along = (at - posts.hero)
             .dot(back)
-            .clamp(-2.0, hero_home.distance(foe_home) + 1.0);
-        if !fighting.contains(&entity) && at.distance(hero_home + back * along) < 1.7 {
+            .clamp(-2.0, posts.hero.distance(posts.foe) + 1.0);
+        let near = at.distance(posts.hero + back * along) < 1.7
+            || posts
+                .allies
+                .iter()
+                .any(|(_, ally)| crowds(place, at, *ally));
+        if near && !fighting.contains(&entity) {
             commands.entity(entity).despawn();
         }
     }
@@ -648,19 +704,59 @@ pub(super) fn line_up(
             Transform::default(),
         ));
     }
-    let origin = place.frame.plane(place.stand(hero_home)) + Vec2::new(0.0, FEET / PX)
-        - HERO_POS.truncate() / PX;
+    let arena = Arena::new(place, &posts, formation);
     for mut camera in &mut cameras {
-        // the middle of the two, a little low: menus cover the bottom
-        camera.target = place.frame.at_height(origin + Vec2::new(0.0, -0.1), 0.0);
-        camera.zoom = ZOOM;
+        arena.aim(place, &mut camera);
         camera.cut = cast.is_none();
     }
-    commands.insert_resource(Arena {
-        origin,
-        hero: hero_home,
-        foe: foe_home,
+    commands.insert_resource(arena);
+}
+
+/// Another shape of the screen is another formation: everyone walks over.
+pub(super) fn regroup(
+    arena: Option<ResMut<Arena>>,
+    scenery: Option<Res<Scenery>>,
+    places: Res<Assets<Place>>,
+    images: Res<Assets<Image>>,
+    screen: Res<ui::Canvas>,
+    run: Res<RunState>,
+    mut fighters: Query<(&mut Fighter, &Person)>,
+    mut cameras: Query<&mut PlaceCamera>,
+) {
+    let (Some(mut arena), Some(scenery)) =
+        (arena.filter(|a| a.formation.canvas != *screen), scenery)
+    else {
+        return;
+    };
+    let Some(place) = places.get(&scenery.place) else {
+        return;
+    };
+    let Some(foe) = fighters
+        .iter()
+        .find(|(f, _)| f.role == Role::Foe)
+        .map(|(_, person)| *person)
+    else {
+        return;
+    };
+    let formation = formation::formation(&screen, run.party_companions(), foe.model);
+    let posts = find_room(place, arena.hero, foe.girth, &formation, |p| {
+        scenery.covers(&images, place, p)
     });
+    for (mut fighter, _) in &mut fighters {
+        fighter.home = match fighter.role {
+            Role::Hero => posts.hero,
+            Role::Foe => posts.foe,
+            Role::Ally(who) => posts
+                .allies
+                .iter()
+                .find(|(ally, _)| *ally == who)
+                .map_or(fighter.home, |(_, at)| *at),
+        };
+    }
+    *arena = Arena::new(place, &posts, formation);
+    for mut camera in &mut cameras {
+        arena.aim(place, &mut camera);
+    }
 }
 
 /// Keeps the flat layer on the ground of the location, through zoom and shake.
@@ -1034,7 +1130,9 @@ pub(super) fn perform(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::battle::{ENEMIES, boss_def, creature, tests::status_test_state};
+    use crate::game::battle::{
+        ENEMIES, boss_def, creature, tests::status_test_state, ui::layout::tests::canvases,
+    };
     use crate::game::journey::BossKind;
 
     const FAR: Vec2 = Vec2::new(5.0, 0.0);
@@ -1135,9 +1233,17 @@ mod tests {
     fn a_fight_at_the_waterside_moves_onto_dry_ground() {
         let dry = |p: Vec2| p.x < 12.0;
         let place = Place::sketch(&[], |p| !dry(p));
-        let (hero, foe) = find_room(&place, Vec2::new(11.5, 12.0), 0.5, |_| false);
-        assert!(dry(hero) && dry(foe), "{hero} {foe}");
-        let across = place.frame.plane(place.stand(foe)) - place.frame.plane(place.stand(hero));
-        assert!((across * PX - (ENEMY_POS - HERO_POS).truncate()).length() < 2.0);
+        for screen in canvases() {
+            let party = [Companion::Linger, Companion::SwordSister];
+            let formation = formation::formation(&screen, &party, "stone_guardian");
+            let posts = find_room(&place, Vec2::new(11.5, 12.0), 0.5, &formation, |_| false);
+            assert!(dry(posts.hero) && dry(posts.foe), "{posts:?}");
+            let across = picture_of(&place, posts.foe) - picture_of(&place, posts.hero);
+            assert!(
+                (across * PX - formation.foe).length() < 2.0,
+                "{:?}",
+                screen.0
+            );
+        }
     }
 }

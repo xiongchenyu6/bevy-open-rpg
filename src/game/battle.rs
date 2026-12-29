@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
 mod arena;
 mod feel;
+mod formation;
 mod impact_post;
 #[cfg(test)]
 mod sim_tests;
@@ -597,6 +598,7 @@ impl Plugin for BattlePlugin {
                     feel::observe,
                     arena::line_up,
                     ApplyDeferred,
+                    arena::regroup,
                     arena::perform,
                     spawn_contact_impact_juice,
                     sync_status_vfx_state,
@@ -2491,6 +2493,7 @@ fn spawn_contact_impact_juice(
     mut feel: ResMut<BattleFeel>,
     mut streak: ResMut<feel::BattleStreakState>,
     mut shock: ResMut<impact_post::Shock>,
+    strides: Res<vfx::Strides>,
     state: Res<BattleState>,
 ) {
     use vfx::skills::{BLOOD, GOLD, STEEL};
@@ -2509,7 +2512,10 @@ fn spawn_contact_impact_juice(
         };
         feel::dispatch_contact_sfx(impact, pitch);
         if heavy || impact.kill {
-            shock.strike(at, impact.kill || impact.weight == feel::Weight::Crit);
+            shock.strike(
+                strides.site(at),
+                impact.kill || impact.weight == feel::Weight::Crit,
+            );
         }
         // spells, the ultimate and afflictions leave marks of their own
         let sword = state.phase != Phase::EnemyActing
