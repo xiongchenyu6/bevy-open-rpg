@@ -32,6 +32,7 @@ impl Plugin for GamePlugin {
                 UiMaterialPlugin::<ui::vista::Vista>::default(),
             ))
             .init_resource::<ui::Canvas>()
+            .insert_resource(ClearColor(ui::INK))
             .add_systems(Update, (ui::scale_to_viewport, ui::show_tooltips));
 
         // Load the font here (AssetServer already exists, since DefaultPlugins

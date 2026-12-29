@@ -202,6 +202,28 @@ fn layout(canvas: &Canvas) -> Layout {
     }
 }
 
+/// Share of the screen that the words cover from below.
+pub(super) fn covered(canvas: &Canvas) -> f32 {
+    layout(canvas).written / canvas.0.y
+}
+
+/// The middle of what a conversation leaves free of the screen, in shares of it from the upper left corner.
+/// Answers that are still to come count, so that the people need not move again when they appear.
+pub(super) fn open_middle(canvas: &Canvas, dialogue: &RunDialogue) -> Vec2 {
+    let at = layout(canvas);
+    let answers = dialogue.choices.len() as f32;
+    let cards = dialogue.choices.iter().any(|c| c.card.is_some());
+    let mut open = canvas.0 - Vec2::new(0.0, at.band);
+    match (dialogue.choices.is_empty(), canvas.narrow()) {
+        (true, _) => {}
+        (_, true) if cards => {}
+        (_, true) => open.y -= answers * (ROW + GAP),
+        (_, false) if cards => open.x = at.words.0,
+        (_, false) => open.x -= ANSWERS + EDGE,
+    }
+    (open / 2.0 / canvas.0).max(Vec2::splat(0.18))
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update(
     mut commands: Commands,
@@ -524,8 +546,8 @@ fn answers_node(canvas: &Canvas, at: &Layout, cards: bool) -> Node {
         }
     } else {
         Node {
-            right: Val::Px(if canvas.narrow() { 14.0 } else { 56.0 }),
-            width: Val::Px(660.0),
+            right: Val::Px(if canvas.narrow() { 14.0 } else { EDGE }),
+            width: Val::Px(ANSWERS),
             max_width: Val::Percent(94.0),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(10.0),
@@ -534,6 +556,9 @@ fn answers_node(canvas: &Canvas, at: &Layout, cards: bool) -> Node {
     }
 }
 
+/// Width of the answers, and their distance from the edge of a wide screen.
+const ANSWERS: f32 = 660.0;
+const EDGE: f32 = 56.0;
 /// Width of the stroke that leaves a page of scrolls.
 const LEAVE: f32 = 168.0;
 /// Room between two answers, and what an answer without a scroll needs in height.
@@ -821,6 +846,30 @@ mod tests {
 
     fn confirmed(app: &App) -> bool {
         app.world().resource::<Intent>().confirm
+    }
+
+    #[test]
+    fn people_stand_beside_the_answers_or_above_them() {
+        let app = app(false);
+        let dialogue = app.world().resource::<RunDialogue>();
+        let count = dialogue.choices.len() as f32;
+        assert!(count >= 2.0);
+        for screen in [
+            (1280.0, 720.0),
+            (1920.0, 1080.0),
+            (844.0, 390.0),
+            (390.0, 844.0),
+        ] {
+            let canvas = Canvas::fit(Vec2::from(screen)).0;
+            let at = open_middle(&canvas, dialogue) * canvas.0;
+            let band = layout(&canvas).band;
+            if canvas.narrow() {
+                assert!(at.y + 100.0 < canvas.0.y - band - count * ROW, "{screen:?}");
+            } else {
+                assert!(at.x + 100.0 < canvas.0.x - EDGE - ANSWERS, "{screen:?}");
+                assert!(at.y + 100.0 < canvas.0.y - band, "{screen:?}");
+            }
+        }
     }
 
     #[test]
