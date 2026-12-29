@@ -1028,7 +1028,7 @@ fn write_farewell(
     kit: &mut Kit,
     at: &Quiet,
     run: &RunState,
-    gold: i32,
+    gold: u32,
     chosen: usize,
 ) {
     let ending = &content::ENDING_DEFEAT;
@@ -1112,7 +1112,7 @@ fn write_farewell(
 }
 
 /// What `RunState::rise` has left him.
-fn awake(gold: i32) -> &'static str {
+fn awake(gold: u32) -> &'static str {
     if gold > 0 {
         "气血灵力都已复原，只是文钱散了三成。"
     } else {
