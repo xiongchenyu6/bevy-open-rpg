@@ -539,3 +539,21 @@ fn nobody_can_walk_on_water() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[test]
+fn a_held_finger_leads_the_hero_and_a_tap_does_not() {
+    let start = Vec2::new(400.0, 300.0);
+    let mut lead = Lead::new(start, 10.0);
+    assert!(!lead.turns(start, 10.2, false), "still a tap");
+    assert!(lead.turns(start, 10.3, false));
+    assert!(!lead.turns(start, 10.35, false), "asked again too soon");
+    assert!(lead.turns(start, 10.45, false));
+}
+
+#[test]
+fn a_finger_on_somebody_keeps_the_errand_until_it_moves_away() {
+    let start = Vec2::new(400.0, 300.0);
+    let mut lead = Lead::new(start, 10.0);
+    assert!(!lead.turns(start + Vec2::splat(4.0), 11.0, true));
+    assert!(lead.turns(start + Vec2::X * 60.0, 11.0, true));
+}
