@@ -14,6 +14,7 @@ use bevy::{
     ecs::system::SystemParam,
     input::mouse::{MouseScrollUnit, MouseWheel},
     prelude::*,
+    ui::FocusPolicy,
     window::PrimaryWindow,
 };
 
@@ -24,7 +25,7 @@ use self::{
     plan::Plan,
 };
 pub use self::{
-    here::{grow, look},
+    here::{grow, look, write},
     journey::{draw, swell},
 };
 use super::{
@@ -511,6 +512,7 @@ pub fn show(
             },
             DespawnOnExit(AppState::RunScene),
             // what is below must not be pressed through it
+            FocusPolicy::Block,
             Interaction::default(),
             full.clone(),
             GlobalZIndex(85),

@@ -9,7 +9,8 @@
 //! The preset defaults to `rogue`. `PRESETS` describes them all; an unknown name
 //! panics with that list.
 //! Environment: CAPTURE_SIZE=960x540, CAPTURE_UI_AUDIT=1 checks visible button bounds,
-//! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip.
+//! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip, other words on the
+//! first whose tooltip has them.
 
 use bevy::{
     camera::RenderTarget,
@@ -731,15 +732,12 @@ fn main() {
             turn_wheel(&mut app, if f == 60 { 60.0 } else { -60.0 });
         }
         if preset == "rogue-atlas-here" {
-            // one thing here is settled already
-            if f == 20
-                && let Some(marker) = app
-                    .world_mut()
-                    .resource_mut::<love_rpg::game::roguelike::scene::RunSceneState>()
-                    .markers
-                    .first_mut()
-            {
-                marker.cleared = true;
+            // the first thing here is settled already, and every find has been made
+            if f == 20 {
+                let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+                for (i, marker) in scene.markers.iter_mut().enumerate() {
+                    marker.cleared |= i == 0 || marker.kind.optional();
+                }
             }
             let mut intent = app.world_mut().resource_mut::<Intent>();
             intent.confirm = f == 60;
@@ -1889,10 +1887,20 @@ fn settle_first_meeting(run: &mut love_rpg::game::roguelike::RunState) {
     );
 }
 
-/// CAPTURE_TOOLTIP=1: there is no pointer offscreen, so rest one on the first
-/// element that has a tooltip to prove the panel appears.
-fn hover_first_tooltip(mut targets: Query<&mut Interaction, With<love_rpg::game::ui::Tooltip>>) {
-    if let Some(mut interaction) = targets.iter_mut().next() {
+/// CAPTURE_TOOLTIP: there is no pointer offscreen, so rest one on the first visible element that has
+/// a tooltip (with these words, unless it is 1) to prove the slip of paper appears.
+fn hover_first_tooltip(
+    mut targets: Query<(
+        &mut Interaction,
+        &love_rpg::game::ui::Tooltip,
+        &InheritedVisibility,
+    )>,
+) {
+    let words = std::env::var("CAPTURE_TOOLTIP").unwrap_or_default();
+    let mut found = targets.iter_mut().filter(|(_, tooltip, visible)| {
+        visible.get() && (words == "1" || tooltip.0.contains(&words))
+    });
+    if let Some((mut interaction, ..)) = found.next() {
         *interaction = Interaction::Hovered;
     }
 }

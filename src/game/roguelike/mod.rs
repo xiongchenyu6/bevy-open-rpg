@@ -2177,6 +2177,7 @@ impl Plugin for RoguelikePlugin {
                         atlas::draw,
                         atlas::swell,
                         atlas::grow,
+                        atlas::write,
                         atlas::look,
                     )
                         .chain(),

@@ -8,6 +8,14 @@ use bevy::prelude::*;
 use super::super::CHAPTERS;
 use crate::game::ui::Canvas;
 
+/// A line of vertical writing is as high as this many letters.
+pub const LINE: f32 = 1.06;
+
+/// The room that `letters` below each other take around `middle`.
+pub fn column(middle: Vec2, size: f32, letters: usize) -> Rect {
+    Rect::from_center_size(middle, Vec2::new(size * 1.12, size * LINE * letters as f32))
+}
+
 /// Every stage of the journey in order: chapter and stage.
 pub fn stages() -> impl Iterator<Item = (usize, usize)> {
     CHAPTERS
@@ -42,7 +50,7 @@ pub struct Plan {
 impl Plan {
     pub fn new(canvas: Canvas) -> Self {
         let Vec2 { x: w, y: h } = canvas.0;
-        if canvas.narrow() {
+        if h > w {
             // the knobs of the rollers stand out on both sides
             let across = (w - 70.0).min(470.0).round();
             let silk = Rect::from_corners(
@@ -101,11 +109,11 @@ impl Plan {
             tail: 340.0,
             rows: [0.70, 0.28],
         };
-        if short {
+        if paper.height() < 430.0 {
             Self {
                 place: Vec2::new(118.0, 75.0),
                 here: Vec2::new(164.0, 104.0),
-                letters: [21.0, 28.0, 38.0],
+                letters: [21.0, 28.0, 35.0],
                 lead: 250.0,
                 head: 146.0,
                 step: 122.0,
@@ -213,9 +221,24 @@ impl Plan {
         }
     }
 
-    /// The middle of the room for a chapter's name.
-    pub fn heading(&self, chapter: usize) -> f32 {
-        self.begins(chapter) + self.head * 0.5
+    /// Room for a chapter's name, and for its seal.
+    pub fn title(&self, chapter: usize, letters: usize) -> (Rect, Rect) {
+        let size = self.letters[2];
+        let along = self.begins(chapter) + self.head * 0.5;
+        let middle = if self.upright {
+            Vec2::new(self.breadth() * 0.68, along - 12.0)
+        } else {
+            let high = size * LINE * letters as f32;
+            self.point(along, self.breadth() * 0.045 + high * 0.5)
+        };
+        let room = column(middle, size, letters);
+        let side = size * 1.18;
+        let middle = if self.upright {
+            Vec2::new(room.max.x + side * 0.66, room.max.y - side * 0.5)
+        } else {
+            Vec2::new(middle.x, room.max.y + side * 0.62)
+        };
+        (room, Rect::from_center_size(middle, Vec2::splat(side)))
     }
 
     pub fn along(&self, (chapter, stage): (usize, usize)) -> f32 {
@@ -239,6 +262,41 @@ impl Plan {
     /// The ring around the present place.
     pub fn ring(&self) -> Vec2 {
         self.here * Vec2::new(1.26, 1.40)
+    }
+
+    /// On which side of a place its name stands: where there is more paper.
+    fn side(&self, middle: Vec2) -> f32 {
+        if self.upright && middle.x < self.breadth() * 0.5 {
+            1.0
+        } else {
+            -1.0
+        }
+    }
+
+    /// Room for the name of a place, and the size of its letters.
+    pub fn name(&self, stage: (usize, usize), here: bool, letters: usize) -> (Rect, f32) {
+        let size = self.letters[usize::from(here)];
+        let middle = self.spot(stage, here);
+        let wide = if here { self.ring() } else { self.place }.x;
+        // on a hanging scroll the next piece of country comes close below
+        let lift = if self.upright && here { -12.0 } else { 0.0 };
+        let beside = self.side(middle) * (wide * 0.5 + size * 0.72);
+        (
+            column(middle + Vec2::new(beside, lift), size, letters),
+            size,
+        )
+    }
+
+    /// Where the hero's portrait is: at the foot of the ring, away from the name.
+    pub fn hero(&self, stage: (usize, usize)) -> Rect {
+        let face = 62.0_f32.min(self.here.y * 0.5);
+        let middle = self.spot(stage, true);
+        let mut at = middle + self.ring() * Vec2::new(self.side(middle) * -0.40, 0.36);
+        if self.upright {
+            let edge = face * 0.5 + 14.0;
+            at.x = at.x.clamp(edge, self.breadth() - edge);
+        }
+        Rect::from_center_size(at, Vec2::splat(face))
     }
 
     /// The way from one place to the next, as a curve.

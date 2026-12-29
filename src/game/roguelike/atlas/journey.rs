@@ -6,7 +6,7 @@ use super::super::{CHAPTER_CLEAR_REWARDS, CHAPTERS, JOURNEY_BEATS, RunState, sta
 use super::{
     Action, OnPaper, Roll, View, covering,
     paint::{Land, Trail, Vignette},
-    plan::{Plan, stages},
+    plan::{self, LINE, Plan, stages},
 };
 use crate::game::ui::{ON_PAPER, ON_PAPER_DIM, PAPER, Tooltip, VERMILION, ink::Kit};
 
@@ -51,36 +51,27 @@ pub struct Paints<'w> {
 pub const SHEET: Color = Color::srgb(0.898, 0.863, 0.753);
 
 /// The country along the way, painted by tools/atlas/scenes.py, and what is seen of it from afar.
-const BEYOND: &str = "beyond";
+pub const BEYOND: &str = "beyond";
 pub const COUNTRY: [&str; 8] = [
     "yuhang", "moon", "suzhou", "baihe", "capital", "south", "ruins", "abyss",
 ];
 
-/// Every letter below the last.
-fn downwards(text: &str) -> String {
-    let letters: Vec<String> = text.chars().map(String::from).collect();
-    letters.join("\n")
-}
-
-/// Letters below each other around `middle`; returns the room they take.
+/// Letters below each other, in the room that [`plan::column`] gives them.
 pub fn column(
     parent: &mut ChildSpawnerCommands,
     kit: &Kit,
     text: &str,
     size: f32,
     colour: Color,
-    middle: Vec2,
-) -> Rect {
-    const LINE: f32 = 1.06;
-    let count = text.chars().count() as f32;
-    let room = Rect::from_center_size(middle, Vec2::new(size * 1.12, size * LINE * count));
+    room: Rect,
+) {
+    let letters: Vec<String> = text.chars().map(String::from).collect();
     parent.spawn((
-        kit.title(downwards(text), size, colour),
+        kit.title(letters.join("\n"), size, colour),
         bevy::text::LineHeight::RelativeToFont(LINE),
         TextLayout::justify(Justify::Center).with_no_wrap(),
         covering(room, Vec2::ZERO),
     ));
-    room
 }
 
 /// Where the picture of the present place shows on the paper.
@@ -386,7 +377,8 @@ fn frontispiece(painting: &mut ChildSpawnerCommands, kit: &mut Kit, plan: &Plan)
     } else {
         let letters = plan.letters[2] * 1.3;
         let middle = plan.point(along, plan.breadth() * 0.47);
-        let room = column(painting, kit, TITLE, letters, ON_PAPER, middle);
+        let room = plan::column(middle, letters, TITLE.chars().count());
+        column(painting, kit, TITLE, letters, ON_PAPER, room);
         let side = letters * 0.84;
         (
             side,
@@ -418,14 +410,8 @@ fn heading(
         .split_once(" · ")
         .unwrap_or(("", CHAPTERS[chapter].title));
     let letters = plan.letters[2];
-    let along = plan.heading(chapter);
-    let high = letters * 1.06 * name.chars().count() as f32;
-    let middle = if plan.upright {
-        Vec2::new(plan.breadth() * 0.68, along - 12.0)
-    } else {
-        plan.point(along, plan.breadth() * 0.045 + high * 0.5)
-    };
-    let room = column(painting, kit, name, letters, colour, middle);
+    let (room, stamp) = plan.title(chapter, name.chars().count());
+    column(painting, kit, name, letters, colour, room);
     let small = letters * 0.40;
     column(
         painting,
@@ -433,16 +419,14 @@ fn heading(
         number,
         small,
         if ahead { colour } else { ON_PAPER_DIM },
-        Vec2::new(room.max.x + small * 0.9, room.min.y + small * 2.0),
+        plan::column(
+            Vec2::new(room.max.x + small * 0.9, room.min.y + small * 2.0),
+            small,
+            number.chars().count(),
+        ),
     );
     if run.chapter_seals.contains(&chapter) {
-        let side = letters * 1.18;
-        let middle = if plan.upright {
-            Vec2::new(room.max.x + side * 0.66, room.max.y - side * 0.5)
-        } else {
-            Vec2::new(middle.x, room.max.y + side * 0.62)
-        };
-        seal(painting, kit, chapter, side, middle);
+        seal(painting, kit, chapter, stamp.width(), stamp.center());
     }
 }
 
@@ -535,32 +519,21 @@ fn place(
     if here {
         place.insert((OnPaper, Action::Open(View::Here)));
     }
-    let letters = plan.letters[usize::from(here)];
-    let ring = plan.ring();
-    let reach = if here { ring.x * 0.5 } else { size.x * 0.5 } + letters * 0.72;
-    // beside the picture, on the side where there is more paper
-    let side = if plan.upright && middle.x < plan.breadth() * 0.5 {
-        reach
-    } else {
-        -reach
-    };
-    // on a hanging scroll the next piece of country comes close below
-    let lift = if plan.upright && here { -12.0 } else { 0.0 };
-    let middle_of_name = middle + Vec2::new(side, lift);
-    let high = letters * 1.06 * beat.title.chars().count() as f32;
-    let mist = Vec2::new(letters * 2.6, high + letters * 1.6);
+    let (name, letters) = plan.name(stage, here, beat.title.chars().count());
+    let mist = name.size() + Vec2::new(letters * 1.8, letters * 2.2);
     painting.spawn((
         MaterialNode(paints.vignettes.add(Vignette::mist(
             mist,
             seed + 0.5,
-            SHEET.with_alpha(0.74),
+            SHEET.with_alpha(0.80),
         ))),
-        covering(Rect::from_center_size(middle_of_name, mist), Vec2::ZERO),
+        covering(Rect::from_center_size(name.center(), mist), Vec2::ZERO),
     ));
-    column(painting, kit, beat.title, letters, ON_PAPER, middle_of_name);
+    column(painting, kit, beat.title, letters, ON_PAPER, name);
     if !here {
         return;
     }
+    let ring = plan.ring();
     let mut circle = Trail::around(ring, 4.6, 2.0, VERMILION).clear(SHEET.with_alpha(0.72));
     if fresh {
         circle.draw(0.0);
@@ -575,24 +548,22 @@ fn place(
             secs: 0.36,
         });
     }
-    // the hero stands at the foot of the ring, away from the name
-    let face = 62.0_f32.min(plan.here.y * 0.5);
-    let mut stand = middle + Vec2::new(-side.signum() * ring.x * 0.40, ring.y * 0.36);
-    if plan.upright {
-        let edge = face * 0.5 + 14.0;
-        stand.x = stand.x.clamp(edge, plan.breadth() - edge);
-    }
+    let face = plan.hero(stage);
     painting.spawn((
         ImageNode::new(kit.assets.load("faces/hero.webp")),
         Node {
             border_radius: BorderRadius::MAX,
-            ..covering(Rect::from_center_size(stand, Vec2::splat(face)), Vec2::ZERO)
+            ..covering(face, Vec2::ZERO)
         },
     ));
-    let edge = Vec2::splat(face + 14.0);
+    let edge = face.inflate(7.0);
     painting.spawn((
-        MaterialNode(paints.trails.add(Trail::around(edge, 3.0, 5.0, VERMILION))),
-        covering(Rect::from_center_size(stand, edge), Vec2::ZERO),
+        MaterialNode(
+            paints
+                .trails
+                .add(Trail::around(edge.size(), 3.0, 5.0, VERMILION)),
+        ),
+        covering(edge, Vec2::ZERO),
     ));
 }
 

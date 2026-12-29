@@ -1,6 +1,6 @@
 //! The map of the place where the party is: its painting, everyone who matters, and what they are.
 
-use bevy::prelude::*;
+use bevy::{prelude::*, ui::FocusPolicy};
 
 use super::super::{
     CHAPTERS, RunState,
@@ -13,7 +13,7 @@ use super::{
     Action, blank, covering,
     journey::{COUNTRY, Paints, SHEET, column},
     paint::{Land, Trail, Vignette},
-    plan::Plan,
+    plan::{self, LINE, Plan},
 };
 use crate::game::{
     ui::{
@@ -61,6 +61,24 @@ pub struct Written(usize, Color);
 /// Which line is looked at.
 #[derive(Resource, Default, Debug, PartialEq, Clone, Copy)]
 pub struct Looking(pub Option<usize>);
+
+/// Is written on the paper after so many seconds.
+#[derive(Component)]
+pub struct Later(f32);
+
+pub fn write(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut words: Query<(Entity, &mut Later, &mut Visibility)>,
+) {
+    for (entity, mut wait, mut visibility) in &mut words {
+        wait.0 -= time.delta_secs();
+        if wait.0 <= 0.0 {
+            *visibility = Visibility::Inherited;
+            commands.entity(entity).remove::<Later>();
+        }
+    }
+}
 
 /// One thing on the map.
 #[derive(Clone, Debug, PartialEq)]
@@ -122,6 +140,9 @@ pub fn things(scene: &RunSceneState) -> Vec<Thing> {
 /// No stage has more on it: three that have to be settled, a mechanism, three finds, the way out.
 pub const MOST: usize = 8;
 
+/// Width of the longest line of the list: an icon and five characters.
+pub const ENTRY: f32 = 12.0 + 26.0 + 8.0 + 19.0 * 5.0;
+
 /// Where everything lies on the paper.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Page {
@@ -168,32 +189,49 @@ impl Page {
         }
         let short = paper.y < 400.0;
         let edge = if short { 8.0 } else { 16.0 };
-        let (columns, row, letters) = if short {
-            (2, Vec2::new(150.0, 60.0), 32.0)
+        let (columns, row, letters, words) = if short {
+            (2, Vec2::new(150.0, 60.0), 32.0, 58.0)
         } else {
-            (1, Vec2::new(184.0, 44.0), 48.0)
+            (1, Vec2::new(184.0, 44.0), 48.0, 84.0)
         };
-        let beside = columns as f32 * row.x + letters * 1.25 + edge * 2.0;
-        let high = (paper.y - edge * 2.0).min((paper.x - beside - edge * 2.0) / SHAPE);
-        let map = Rect::from_center_size(
-            Vec2::new(edge + high * SHAPE * 0.5, paper.y * 0.5),
-            Vec2::new(high * SHAPE, high),
-        );
         let (top, bottom) = (edge * 1.2, paper.y - edge * 1.2);
         let name = Rect::new(paper.x - edge - letters * 1.25, top, paper.x - edge, bottom);
-        let words = (!short).then(|| {
-            Rect::new(
-                map.max.x + edge * 1.5,
-                bottom - 84.0,
-                paper.x - edge * 1.5,
-                bottom,
-            )
-        });
+        // the list stands beside the map, or below it where that leaves more room for the map
+        let beside =
+            (paper.y - edge * 2.0).min((name.min.x - columns as f32 * row.x - edge * 2.5) / SHAPE);
+        let across = (((name.min.x - edge) / ENTRY) as usize).clamp(1, 4);
+        let lines = MOST.div_ceil(across) as f32 * row.y;
+        let above = (paper.y - edge * 2.0 - lines).min((name.min.x - edge * 2.0) / SHAPE);
+        if above > beside {
+            let map = Rect::from_corners(
+                Vec2::splat(edge),
+                Vec2::new(edge + above * SHAPE, edge + above),
+            );
+            let list = Rect::new(edge, map.max.y + 4.0, name.min.x, paper.y - 4.0);
+            return Self {
+                map,
+                name: (name, letters),
+                list,
+                columns: across,
+                row: Vec2::new(list.width() / across as f32, row.y),
+                words: None,
+            };
+        }
+        let map = Rect::from_center_size(
+            Vec2::new(edge + beside * SHAPE * 0.5, paper.y * 0.5),
+            Vec2::new(beside * SHAPE, beside),
+        );
+        let words = Rect::new(
+            map.max.x + edge * 1.5,
+            bottom - words,
+            paper.x - edge * 1.5,
+            bottom,
+        );
         let list = Rect::new(
             name.min.x - edge * 0.5 - columns as f32 * row.x,
             top,
             name.min.x - edge * 0.5,
-            words.map_or(bottom, |words| words.min.y - 4.0),
+            words.min.y - 4.0,
         );
         Self {
             map,
@@ -201,7 +239,7 @@ impl Page {
             list,
             columns,
             row,
-            words,
+            words: Some(words),
         }
     }
 
@@ -217,7 +255,7 @@ impl Page {
         let edge = self.dot() * 0.75;
         let inside = |p: Vec2| p.clamp(Vec2::splat(edge), size - edge);
         let mut stands: Vec<Vec2> = uvs.iter().map(|uv| inside(*uv * size)).collect();
-        for _ in 0..32 {
+        for round in 0..48 {
             for b in 1..stands.len() {
                 for a in 0..b {
                     let way = stands[b] - stands[a];
@@ -225,7 +263,7 @@ impl Page {
                     if lacks > 0.0 {
                         let push = way
                             .try_normalize()
-                            .unwrap_or_else(|| Vec2::from_angle(b as f32 * 2.4))
+                            .unwrap_or_else(|| Vec2::from_angle((b + round) as f32 * 2.4))
                             * lacks;
                         let share = if a == 0 { 0.0 } else { 0.5 };
                         stands[a] = inside(stands[a] - push * share);
@@ -261,12 +299,20 @@ pub fn paint(
     silk.spawn((
         Leaf,
         // what is below rests meanwhile
+        FocusPolicy::Block,
         Interaction::default(),
         sheet,
         covering(plan.paper, plan.silk.min),
     ))
     .with_children(|leaf| {
-        backdrop(leaf, kit, paints, plan, run);
+        // while the paper is still clearing nothing is written on it
+        let wait = |line: usize| {
+            grow.map(|_| (Later(GROW * 0.5 + line as f32 * 0.03), Visibility::Hidden))
+        };
+        let mut hills = leaf.spawn(backdrop(kit, paints, plan, run));
+        if let Some(wait) = wait(0) {
+            hills.insert(wait);
+        }
         let painting = Vignette::painting(picture, page.map.size(), 8.0, 3.0);
         let mut map = leaf.spawn((
             Large,
@@ -296,32 +342,13 @@ pub fn paint(
                 }
             });
         }
-        let (room, letters) = page.name;
-        let title = run.journey_beat().title;
-        if plan.upright {
-            leaf.spawn(Node {
-                justify_content: JustifyContent::Center,
-                ..covering(room, Vec2::ZERO)
-            })
-            .with_child((kit.title(title, letters, ON_PAPER), TextLayout::no_wrap()));
-        } else {
-            let count = title.chars().count() as f32;
-            let high = letters * 1.06 * count;
-            column(
-                leaf,
-                kit,
-                title,
-                letters,
-                ON_PAPER,
-                Vec2::new(room.center().x, room.min.y + high * 0.5),
-            );
-        }
-        if let Some(room) = page.words {
-            leaf.spawn((
-                kit.words(run.journey_beat().objective, 19.0, ON_PAPER_DIM),
-                bevy::text::LineHeight::RelativeToFont(1.45),
-                covering(room, Vec2::ZERO),
-            ));
+        let mut words = leaf.spawn(covering(
+            Rect::from_corners(Vec2::ZERO, plan.paper.size()),
+            Vec2::ZERO,
+        ));
+        words.with_children(|leaf| heading(leaf, kit, plan, run, &page));
+        if let Some(wait) = wait(0) {
+            words.insert(wait);
         }
         // as many lines in every column
         let lines = things.len().min(page.holds()).div_ceil(page.columns);
@@ -337,20 +364,48 @@ pub fn paint(
         })
         .with_children(|list| {
             for (i, thing) in things.iter().enumerate().take(page.holds()) {
-                entry(list, kit, &page, i, thing);
+                let mut line = entry(list, kit, &page, i, thing);
+                if let Some(wait) = wait(i) {
+                    line.insert(wait);
+                }
             }
         });
     });
 }
 
-/// The hills of the chapter, like the faint print on writing paper.
-fn backdrop(
+/// What the place is called and what the party wants there.
+fn heading(
     leaf: &mut ChildSpawnerCommands,
-    kit: &Kit,
-    paints: &mut Paints,
+    kit: &mut Kit,
     plan: &Plan,
     run: &RunState,
+    page: &Page,
 ) {
+    let (room, letters) = page.name;
+    let title = run.journey_beat().title;
+    if plan.upright {
+        leaf.spawn(Node {
+            justify_content: JustifyContent::Center,
+            ..covering(room, Vec2::ZERO)
+        })
+        .with_child((kit.title(title, letters, ON_PAPER), TextLayout::no_wrap()));
+    } else {
+        let count = title.chars().count();
+        let middle = room.min.y + letters * LINE * count as f32 * 0.5;
+        let room = plan::column(Vec2::new(room.center().x, middle), letters, count);
+        column(leaf, kit, title, letters, ON_PAPER, room);
+    }
+    if let Some(room) = page.words {
+        leaf.spawn((
+            kit.words(run.journey_beat().objective, 19.0, ON_PAPER_DIM),
+            bevy::text::LineHeight::RelativeToFont(1.45),
+            covering(room, Vec2::ZERO),
+        ));
+    }
+}
+
+/// The hills of the chapter, like the faint print on writing paper.
+fn backdrop(kit: &Kit, paints: &mut Paints, plan: &Plan, run: &RunState) -> impl Bundle {
     let paper = plan.paper.size();
     let size = if plan.upright {
         Vec2::new(paper.x, 226.0)
@@ -374,10 +429,10 @@ fn backdrop(
         Vec2::NEG_X,
     );
     land.paint_to(-1.0, 0.1);
-    leaf.spawn((
+    (
         MaterialNode(paints.lands.add(land)),
         covering(rect, Vec2::ZERO),
-    ));
+    )
 }
 
 /// A round thing of `size` at a point of the map.
@@ -465,14 +520,20 @@ fn hero(
     ));
 }
 
-fn entry(list: &mut ChildSpawnerCommands, kit: &mut Kit, page: &Page, index: usize, thing: &Thing) {
+fn entry<'a>(
+    list: &'a mut ChildSpawnerCommands,
+    kit: &mut Kit,
+    page: &Page,
+    index: usize,
+    thing: &Thing,
+) -> EntityCommands<'a> {
     let ground = kit.paint(Brush::Dab, Color::NONE);
     let (words, tint) = if thing.done {
         (ON_PAPER_DIM, ON_PAPER_DIM)
     } else {
         (ON_PAPER, Ground::Paper.tint(thing.colour))
     };
-    list.spawn((
+    let mut line = list.spawn((
         Entry(index),
         Action::Go(index),
         Interaction::default(),
@@ -487,8 +548,8 @@ fn entry(list: &mut ChildSpawnerCommands, kit: &mut Kit, page: &Page, index: usi
             flex_shrink: 0.0,
             ..default()
         },
-    ))
-    .with_children(|row| {
+    ));
+    line.with_children(|row| {
         row.spawn(Node {
             width: Val::Px(26.0),
             height: Val::Px(26.0),
@@ -512,6 +573,7 @@ fn entry(list: &mut ChildSpawnerCommands, kit: &mut Kit, page: &Page, index: usi
             Tone(words),
         ));
     });
+    line
 }
 
 /// Brings the line that is looked at forward, and its spot on the map.
