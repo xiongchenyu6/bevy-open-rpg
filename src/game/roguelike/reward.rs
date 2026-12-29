@@ -643,6 +643,16 @@ fn paint(
                     .entity(shade)
                     .insert(Drawn::after(0.0, 0.35));
             }
+            // a broad stroke along the upper edge, for the heading
+            let band = kit.paint(Brush::Band, INK.with_alpha(0.80));
+            let above = Rect::new(
+                canvas.0.x * -0.02,
+                0.0,
+                canvas.0.x * 1.02,
+                at.head.max.y + 24.0,
+            );
+            let turned = UiTransform::from_rotation(Rot2::PI);
+            root.spawn((band, node(above), turned, Drawn::after(0.0, 0.32)));
             match clear {
                 Some(clear) => write_clear(root, &mut kit, &canvas, &at, clear),
                 None => write_head(root, &kit, &canvas, &at),
@@ -1164,9 +1174,7 @@ fn go_on(
 
 /// The hero's own seal on what he takes.
 fn press_seal(paper: &mut ChildSpawnerCommands, kit: &mut Kit, at: Rect) {
-    let splash = kit.paint(Brush::Splash, VERMILION);
-    let around = pieces::splashed(at);
-    paper.spawn((node(around), splash, Drawn::after(STAMPED, 0.10)));
+    pieces::splash(paper, kit, at, Drawn::after(STAMPED, 0.10));
     paper
         .spawn((
             Node {

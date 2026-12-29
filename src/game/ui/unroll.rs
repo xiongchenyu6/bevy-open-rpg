@@ -19,11 +19,10 @@ pub const SILK: Vec2 = Vec2::new(84.0, 163.0);
 const ROLLER: f32 = 39.0;
 
 /// A handscroll is the silk of the hanging one, side by side as often as it needs, between the wooden
-/// rollers of `ui/paper/handscroll.webp`.
-const CLOTH: Rect = Rect {
-    min: Vec2::new(SILK.x, 45.0),
-    max: Vec2::new(SCROLL.x - SILK.x, 981.0),
-};
+/// rollers of `ui/paper/handscroll.webp`. Here are the width of `ui/paper/cloth.webp` and its silk above
+/// and below the paper.
+const CLOTH: f32 = 242.0;
+const HEMS: (f32, f32) = (118.0, 120.0);
 const HAND: Vec2 = Vec2::new(1536.0, 751.0);
 /// Where its left roller stands, without the knob, and the rows of the caps.
 const WOOD: (f32, f32) = (52.0, 138.0);
@@ -102,9 +101,9 @@ pub fn paper(way: Way, size: Vec2) -> Rect {
             let (_, silk) = hand(size);
             Rect::new(
                 UNDER,
-                (SILK.y - CLOTH.min.y) * silk,
+                HEMS.0 * silk,
                 sheet.x - UNDER,
-                sheet.y - (SILK.y - (SCROLL.y - CLOTH.max.y)) * silk,
+                sheet.y - HEMS.1 * silk,
             )
         }
     }
@@ -112,22 +111,21 @@ pub fn paper(way: Way, size: Vec2) -> Rect {
 
 /// The silk with its paper, to be written on.
 pub fn sheet(kit: &Kit, way: Way, size: Vec2) -> impl Bundle + use<> {
-    let whole = Rect::from_corners(Vec2::ZERO, SCROLL);
-    let (rect, border, scale, sides) = match way {
+    let (image, border, scale, sides) = match way {
         Way::Down { silk } => (
-            whole,
+            "ui/paper/scroll.webp",
             BorderRect::axes(SILK.x, SILK.y),
             silk,
             SliceScaleMode::Stretch,
         ),
         Way::Apart => {
             let (_, silk) = hand(size);
-            let wide = parts(way, size, 1.0).sheet.width() / CLOTH.width();
+            let wide = parts(way, size, 1.0).sheet.width() / CLOTH;
             (
-                CLOTH,
+                "ui/paper/cloth.webp",
                 BorderRect {
-                    min_inset: Vec2::new(0.0, SILK.y - CLOTH.min.y),
-                    max_inset: Vec2::new(0.0, SILK.y - (SCROLL.y - CLOTH.max.y)),
+                    min_inset: Vec2::new(0.0, HEMS.0),
+                    max_inset: Vec2::new(0.0, HEMS.1),
                 },
                 silk,
                 SliceScaleMode::Tile {
@@ -137,8 +135,7 @@ pub fn sheet(kit: &Kit, way: Way, size: Vec2) -> impl Bundle + use<> {
         }
     };
     ImageNode {
-        image: kit.assets.load("ui/paper/scroll.webp"),
-        rect: Some(rect),
+        image: kit.assets.load(image),
         image_mode: NodeImageMode::Sliced(TextureSlicer {
             border,
             max_corner_scale: scale,

@@ -7,6 +7,7 @@ use bevy::{prelude::*, text::LineHeight};
 use super::{
     CORAL, GOLD, INK, JADE, ON_PAPER, ON_PAPER_DIM, PAPER, TEXT, Tooltip, VERMILION,
     ink::{Brush, Drawn, Kit, Tone},
+    unroll,
 };
 use crate::game::roguelike::{
     Grade, Relic,
@@ -166,7 +167,7 @@ pub fn stamp(
     let (size, wide) = (side * size, side * wide);
     parent
         .spawn((
-            ImageNode::new(kit.assets.load("ui/paper/seal.webp")),
+            ImageNode::new(kit.assets.load("ui/paper/seal.webp")).with_mode(NodeImageMode::Stretch),
             Node {
                 width: Val::Px(wide),
                 height: Val::Px(side),
@@ -203,10 +204,20 @@ pub fn pressing(secs: f32) -> UiTransform {
     }
 }
 
-/// Where a seal throws its drops when it is pressed: around its lower left corner.
-pub fn splashed(seal: Rect) -> Rect {
-    let up = Vec2::Y * seal.height() * 0.1;
-    Rect::from_center_size(seal.center() - up, seal.size() * 1.6)
+/// The drops that a seal throws from its lower left corner when it is pressed.
+pub fn splash(parent: &mut ChildSpawnerCommands, kit: &mut Kit, seal: Rect, marks: impl Bundle) {
+    let middle = seal.center() - Vec2::Y * seal.height() * 0.1;
+    let around = Rect::from_center_size(middle, seal.size() * 1.6);
+    // what flies past the opposite corner would lie there like dirt
+    let shown = Rect::from_corners(Vec2::new(around.min.x, seal.min.y), around.max);
+    let drops = Rect::from_corners(around.min - shown.min, around.max - shown.min);
+    let ink = kit.paint(Brush::Splash, VERMILION);
+    parent
+        .spawn(Node {
+            overflow: Overflow::clip(),
+            ..unroll::node(shown)
+        })
+        .with_child((ink, unroll::node(drops), marks));
 }
 
 /// Counts the seconds since its seal began to come down.
@@ -280,13 +291,12 @@ pub fn width(text: &str, size: f32) -> f32 {
     ems.sum::<f32>() * size
 }
 
-/// Places in a text where a row can end, and how bad that is: after a sentence, at a pause within it, or
-/// before a number. Closing marks stay with what they close.
+/// Places in a text where one can pause, and how bad it is to end a row there: after a sentence, or within
+/// it. Closing marks stay with what they close.
 fn pauses(text: &str) -> Vec<(usize, f32)> {
     let mut pauses = Vec::new();
     let mut before: Option<f32> = None;
-    let mut letters = text.char_indices().peekable();
-    while let Some((at, c)) = letters.next() {
+    for (at, c) in text.char_indices() {
         let closing = "」』”）》—".contains(c);
         if let (Some(bad), false) = (before, closing) {
             pauses.push((at, bad));
@@ -295,12 +305,43 @@ fn pauses(text: &str) -> Vec<(usize, f32)> {
             '。' | '？' | '！' | '：' | '；' | ';' => Some(0.0),
             '，' | ',' | '—' => Some(50.0),
             _ if closing => before,
-            ' ' if letters.peek().is_some_and(|(_, n)| n.is_ascii_digit()) => Some(400.0),
             _ => None,
         };
     }
     pauses.push((text.len(), 0.0));
     pauses
+}
+
+/// Places where a phrase parts if it is longer than a row: at a joint, or before a number, which stays with
+/// its measure word.
+fn joints(phrase: &str) -> impl Iterator<Item = (usize, f32)> {
+    let letters = phrase.char_indices();
+    letters
+        .zip(phrase.chars().skip(1))
+        .filter_map(|((at, c), next)| {
+            let bad = match c {
+                '的' | '时' => 200.0,
+                _ if "并与和或再".contains(next) => 200.0,
+                ' ' if next.is_ascii_digit() => 400.0,
+                _ => return None,
+            };
+            Some((at + c.len_utf8(), bad))
+        })
+}
+
+/// Where a row can end when it is `room` wide.
+fn breaks(text: &str, size: f32, room: f32) -> Vec<(usize, f32)> {
+    let mut breaks = Vec::new();
+    let mut from = 0;
+    for (end, bad) in pauses(text) {
+        let phrase = &text[from..end];
+        if width(phrase.trim_end(), size) > room {
+            breaks.extend(joints(phrase).map(|(at, bad)| (from + at, bad)));
+        }
+        breaks.push((end, bad));
+        from = end;
+    }
+    breaks
 }
 
 /// Rows of about the same length for a phrase that is longer than one, so that no letter is left alone.
@@ -332,11 +373,11 @@ fn shared(phrase: &str, size: f32, room: f32) -> Vec<&str> {
 /// A text in as few rows as fit, broken where one pauses instead of wherever the paper ends. The rows
 /// are about equally long.
 pub fn phrased(text: &str, size: f32, room: f32) -> String {
-    let pauses = pauses(text);
-    // for the text up to each pause: rows, how bad they are, and the pause before the last row
+    let breaks = breaks(text, size, room);
+    // for the text up to each break: rows, how bad they are, and the break before the last row
     let mut best = vec![(0, 0.0, 0)];
-    let begin = |n: usize| if n == 0 { 0 } else { pauses[n - 1].0 };
-    for (to, (end, bad)) in pauses.iter().enumerate() {
+    let begin = |n: usize| if n == 0 { 0 } else { breaks[n - 1].0 };
+    for (to, (end, bad)) in breaks.iter().enumerate() {
         let mut found = (usize::MAX, 0.0, to);
         for from in (0..=to).rev() {
             let long = width(text[begin(from)..*end].trim_end(), size);
@@ -353,7 +394,7 @@ pub fn phrased(text: &str, size: f32, room: f32) -> String {
         best.push(found);
     }
     let mut rows = Vec::new();
-    let mut to = pauses.len();
+    let mut to = breaks.len();
     while to > 0 {
         let from = best[to].2;
         rows.push(text[begin(from)..begin(to)].trim_end());
@@ -372,9 +413,9 @@ pub fn rows(text: &str, size: f32, room: f32) -> f32 {
 /// Whether a text can be written `room` wide without breaking within a phrase.
 pub fn is_phrased(text: &str, size: f32, room: f32) -> bool {
     let mut from = 0;
-    pauses(text).into_iter().all(|(end, bad)| {
+    pauses(text).into_iter().all(|(end, _)| {
         let long = width(text[from..end].trim_end(), size);
-        from = if bad < 100.0 { end } else { from };
+        from = end;
         long <= room
     })
 }
@@ -521,20 +562,33 @@ mod tests {
             phrased(text, 20.0, 490.0).lines().next(),
             Some("林月衡回白河护送药船，南瑶回南疆重修祭道。")
         );
+        let text = "林月衡带白河医札回乡复诊，南瑶返回南疆守鼓。你和灵儿把药船名册交给婶婶，补完这一夜救人的约定。";
+        assert_eq!(
+            phrased(text, 20.0, 484.0).lines().collect::<Vec<_>>(),
+            [
+                "林月衡带白河医札回乡复诊，南瑶返回南疆守鼓。",
+                "你和灵儿把药船名册交给婶婶，",
+                "补完这一夜救人的约定。"
+            ],
+            "a phrase that fits into a row is not parted"
+        );
     }
 
     #[test]
-    fn a_number_keeps_its_measure_word() {
-        assert_eq!(
-            phrased("御守时再多挡 8 点伤害", 20.0, 180.0),
-            "御守时再多挡\n8 点伤害"
-        );
+    fn a_long_phrase_parts_at_a_joint_and_a_number_keeps_its_measure_word() {
+        for (text, broken) in [
+            ("仙术多造成 6 点伤害", "仙术多造成\n6 点伤害"),
+            ("御守时再多挡 8 点伤害", "御守时\n再多挡 8 点伤害"),
+            ("9 点伤害并削去敌防 3 点;", "9 点伤害\n并削去敌防 3 点;"),
+        ] {
+            assert_eq!(phrased(text, 20.0, 180.0), broken);
+        }
     }
 
     #[test]
     fn a_long_phrase_without_a_pause_is_shared_among_its_rows() {
         for (text, broken) in [
-            ("得到法宝的机会减半", "得到法宝的\n机会减半"),
+            ("灵泉疗效只剩下一半", "灵泉疗效只\n剩下一半"),
             ("心渊里升起一轮月亮。", "心渊里升起\n一轮月亮。"),
         ] {
             assert_eq!(phrased(text, 20.0, 170.0), broken);

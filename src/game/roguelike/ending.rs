@@ -17,7 +17,7 @@ use crate::game::{
     ui::{
         Canvas, INK, NOT_YET, ON_PAPER, PAPER, TEXT, Tooltip, VERMILION,
         ink::{Brush, Drawn, Kit, Paint, Tone},
-        pieces::{self, Ground},
+        pieces::{self, Ground, STAMPED},
         unroll::{self, Unroll, Way},
         vista::{Canvases, Scene, Vista},
     },
@@ -517,6 +517,9 @@ struct Hand {
     title: f32,
     text: f32,
     gap: f32,
+    /// Width of the longest title, and what is left for the words of a decision.
+    titles: f32,
+    left: f32,
 }
 
 /// Line of a decision's words in sizes of its letters, and the gap below its title.
@@ -524,34 +527,42 @@ const DECISION: f32 = 1.25;
 const BELOW_TITLE: f32 = 3.0;
 
 impl Hand {
-    /// On a page of their own the decisions are written as large as everything fits.
+    /// Everything is written as large as it fits.
     fn of(at: &Layout, run: &RunState, decisions: &[&NarrativeRecord], echoes: &[&str]) -> Self {
-        if !at.below {
-            return Self {
-                title: 23.0,
-                text: 17.0,
-                gap: 9.0,
-            };
-        }
         let room = at.life.size();
+        let letters = decisions.iter().map(|r| r.title.chars().count());
+        let letters = letters.max().unwrap_or(0) as f32;
+        let hand = |text: f32| {
+            let (title, gap) = if at.below { (1.45, 0.8) } else { (1.35, 0.5) };
+            let titles = letters * text * title;
+            let beside = if at.below { 0.0 } else { titles + APART };
+            Self {
+                title: text * title,
+                text,
+                gap: text * gap,
+                titles,
+                left: room.x - text * ICON - APART - beside,
+            }
+        };
         let figures: f32 = figures(run)
             .iter()
-            .map(|(_, amount, _)| FIGURE * 1.3 + APART + pieces::width(amount, FIGURE) + 12.0)
+            .map(|(_, amount, _)| FIGURE * ICON + APART + pieces::width(amount, FIGURE) + 12.0)
             .sum();
         let figures = (figures / room.x).ceil() * FIGURE * 1.5;
         let echoed: f32 = echoes
             .iter()
             .map(|echo| pieces::rows(echo, ECHO, room.x) * ECHO * LINE)
             .sum();
-        let hand = |text: f32| Self {
-            title: text * 1.45,
-            text,
-            gap: text * 0.8,
-        };
         let fits = |hand: &Self| {
             let decided = decisions.iter().map(|record| {
-                let rows = pieces::rows(&record.choice, hand.text, room.x - hand.icon() - APART);
-                hand.title * 1.2 + BELOW_TITLE + rows * hand.text * DECISION
+                let title = hand.title * 1.2;
+                let words = pieces::rows(&record.choice, hand.text, hand.left);
+                let words = words * hand.text * DECISION;
+                if at.below {
+                    title + BELOW_TITLE + words
+                } else {
+                    title.max(words)
+                }
             });
             let gaps = (decisions.len() + echoes.len()) as f32 * hand.gap;
             figures + decided.sum::<f32>() + echoed + gaps <= room.y
@@ -559,11 +570,10 @@ impl Hand {
         let mut hands = [20.0, 19.0, 18.0, 17.0].into_iter().map(hand);
         hands.find(fits).unwrap_or(hand(17.0))
     }
-
-    fn icon(&self) -> f32 {
-        self.text * 1.3
-    }
 }
+
+/// Icons in sizes of the letters beside them.
+const ICON: f32 = 1.3;
 
 /// Figures, decisions and echoes.
 fn write_life(
@@ -600,10 +610,8 @@ fn write_life(
                     *now += 0.12;
                 }
             });
-        let letters = decisions.iter().map(|r| r.title.chars().count());
-        let letters = letters.max().unwrap_or(0) as f32;
         for record in decisions {
-            write_decision(column, kit, at, hand, record, letters, *now);
+            write_decision(column, kit, at.below, hand, record, *now);
             *now += 0.35;
         }
         write_echoes(column, kit, at.life.width(), echoes, now);
@@ -650,7 +658,7 @@ fn write_figure(
         },
     ))
     .with_children(|figure| {
-        figure.spawn((kit.icon(icon, FIGURE * 1.3, ON_PAPER), Told::at(at)));
+        figure.spawn((kit.icon(icon, FIGURE * ICON, ON_PAPER), Told::at(at)));
         figure.spawn((kit.words(amount, FIGURE, ON_PAPER), Told::at(at)));
     });
 }
@@ -688,20 +696,20 @@ fn turning_points(log: &[NarrativeRecord]) -> Vec<&NarrativeRecord> {
 /// Between the icon, the title and the words of a decision.
 const APART: f32 = 9.0;
 
-/// `letters` is the length of the longest title, so that the words begin at the same place.
+/// With its words `below` its title or beside it.
 fn write_decision(
     column: &mut ChildSpawnerCommands,
     kit: &Kit,
-    at: &Layout,
+    below: bool,
     hand: Hand,
     record: &NarrativeRecord,
-    letters: f32,
     now: f32,
 ) {
-    let Hand { title, text, .. } = hand;
-    let icon = hand.icon();
-    let titles = letters * title;
-    let left = at.life.width() - icon - APART - if at.below { 0.0 } else { titles + APART };
+    let align = if below {
+        AlignItems::Start
+    } else {
+        AlignItems::Center
+    };
     // which way the heart leaned
     let heart = |gain: &&Gain| matches!(gain, Gain::Resolve(_) | Gain::Bond(_));
     let leaning = record.gains.iter().find(heart);
@@ -709,27 +717,19 @@ fn write_decision(
     column
         .spawn(Node {
             column_gap: Val::Px(APART),
-            align_items: if at.below {
-                AlignItems::Start
-            } else {
-                AlignItems::Center
-            },
+            align_items: align,
             ..default()
         })
         .with_children(|row| {
-            let leaning = kit.icon(leaning, icon, Ground::Paper.tint(VERMILION));
-            row.spawn((leaning, Told::at(now)));
+            let ink = Ground::Paper.tint(VERMILION);
+            row.spawn((kit.icon(leaning, hand.text * ICON, ink), Told::at(now)));
             row.spawn(Node {
-                flex_direction: if at.below {
+                flex_direction: if below {
                     FlexDirection::Column
                 } else {
                     FlexDirection::Row
                 },
-                align_items: if at.below {
-                    AlignItems::Start
-                } else {
-                    AlignItems::Center
-                },
+                align_items: align,
                 column_gap: Val::Px(APART),
                 row_gap: Val::Px(BELOW_TITLE),
                 ..default()
@@ -737,17 +737,18 @@ fn write_decision(
             .with_children(|words| {
                 words
                     .spawn(Node {
-                        width: Val::Px(titles),
+                        width: Val::Px(hand.titles),
                         flex_shrink: 0.0,
                         ..default()
                     })
                     .with_child((
-                        kit.title(record.title.clone(), title, ON_PAPER),
+                        kit.title(record.title.clone(), hand.title, ON_PAPER),
                         TextLayout::no_wrap(),
                         Told::at(now),
                     ));
+                let text = pieces::phrased(&record.choice, hand.text, hand.left);
                 words.spawn((
-                    kit.words(pieces::phrased(&record.choice, text, left), text, ON_PAPER),
+                    kit.words(text, hand.text, ON_PAPER),
                     LineHeight::RelativeToFont(DECISION),
                     Told::at(now),
                 ));
@@ -766,15 +767,11 @@ fn write_seal(
     let side = (at.picture.height() * 0.30).clamp(64.0, 96.0);
     let middle = at.picture.max - Vec2::splat(side * 0.62);
     let area = Rect::from_center_size(middle, Vec2::splat(side));
-    let splash = kit.paint(Brush::Splash, VERMILION);
-    page.spawn((
-        splash,
-        unroll::node(pieces::splashed(area)),
-        Told {
-            at: now + 0.10,
-            secs: 0.10,
-        },
-    ));
+    let drops = Told {
+        at: now + STAMPED,
+        secs: 0.10,
+    };
+    pieces::splash(page, kit, area, drops);
     page.spawn(unroll::node(area)).with_children(|place| {
         pieces::stamp(place, kit, ending.seal, side, sealed_at(now));
     });

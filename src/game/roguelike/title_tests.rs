@@ -152,3 +152,22 @@ fn a_screen_of_another_shape_gets_its_own_picture() {
     assert_ne!(wide[0], tall[0]);
     assert_eq!(wide[1..], tall[1..]);
 }
+
+#[test]
+fn the_picture_gives_way_to_the_pointer_without_a_jump() {
+    let mut app = open_title(Some(JOURNEY));
+    let gaze = |app: &App| {
+        let vistas = app.world().resource::<Assets<Vista>>();
+        vistas.iter().map(|(_, vista)| vista.scene.gaze).next()
+    };
+    assert_eq!(gaze(&app), Some(Vec2::ZERO));
+    point(&mut app, |choice: &Choice| choice.0 == 1);
+    let first = gaze(&app).unwrap().length();
+    wait(&mut app, 3.0);
+    let last = gaze(&app).unwrap();
+    assert!(
+        first > 0.0 && first < last.length() * 0.2,
+        "{first} of {last}"
+    );
+    assert!(last.abs().max_element() <= GAZE);
+}
