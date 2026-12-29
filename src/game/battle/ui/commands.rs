@@ -11,7 +11,7 @@ use super::{
     },
     Bearing, Foresight, HAZE, Late, around, at, hollow,
     intent::range,
-    layout::{art_layout, layout},
+    layout::{MOST, art_layout, layout, page},
     nature,
     sides::tally,
 };
@@ -36,6 +36,8 @@ use crate::game::{
 pub(in crate::game::battle) enum Slot {
     Command(usize),
     Art(usize),
+    /// Turns to the arts that found no room.
+    More,
     /// Anywhere else while the arts are open.
     Elsewhere,
 }
@@ -81,7 +83,12 @@ pub(in crate::game::battle) fn point(
         return;
     }
     let open = state.skill_menu;
-    let count = if open { run.skills.len() } else { COMMANDS };
+    let arts = page(state.skill_cursor, run.skills.len());
+    let next = if arts.end < run.skills.len() {
+        arts.end
+    } else {
+        0
+    };
     let mut choose = |i: usize| {
         let chosen = if open {
             &mut state.skill_cursor
@@ -91,10 +98,22 @@ pub(in crate::game::battle) fn point(
         std::mem::replace(chosen, i) == i
     };
     let digit = keys.and_then(|keys| DIGITS.iter().position(|key| keys.just_pressed(*key)));
-    if let Some(digit) = digit.filter(|digit| *digit < count) {
-        choose(digit);
-        intent.confirm = true;
-        return;
+    match digit {
+        Some(digit) if !open && digit < COMMANDS => {
+            choose(digit);
+            intent.confirm = true;
+            return;
+        }
+        Some(digit) if open && digit < arts.len() => {
+            choose(arts.start + digit);
+            intent.confirm = true;
+            return;
+        }
+        Some(digit) if open && digit == MOST - 1 => {
+            choose(next);
+            return;
+        }
+        _ => {}
     }
     let hover = interactive.is_none_or(|hand| hand.pointer_active());
     for (slot, interaction) in &slots {
@@ -104,7 +123,13 @@ pub(in crate::game::battle) fn point(
         }
         let i = match slot {
             Slot::Command(i) if !open => *i,
-            Slot::Art(i) if open && *i < count => *i,
+            Slot::Art(i) if open && arts.contains(i) => *i,
+            Slot::More if open => {
+                if pressed {
+                    choose(next);
+                }
+                continue;
+            }
             Slot::Elsewhere if open => {
                 intent.cancel |= pressed;
                 continue;
@@ -123,7 +148,8 @@ pub(in crate::game::battle) fn point(
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tray {
     Commands,
-    Arts,
+    /// From this one on.
+    Arts(usize),
 }
 
 /// What a painted piece of a slot is, which decides its colour.
@@ -165,7 +191,7 @@ fn standing(slot: Slot, state: &BattleState, stats: &PlayerStats, run: &RunState
         chosen: match slot {
             Slot::Command(i) => !state.skill_menu && state.menu_index == i,
             Slot::Art(i) => state.skill_menu && state.skill_cursor == i,
-            Slot::Elsewhere => false,
+            Slot::More | Slot::Elsewhere => false,
         },
         usable,
         ready: usable && slot == Slot::Command(GREAT_ART),
@@ -211,8 +237,9 @@ pub(super) fn set_out(
     run: Res<RunState>,
     trays: Query<(Entity, &Tray), Without<Drying>>,
 ) {
+    let open = page(state.skill_cursor, run.skills.len());
     let wanted = (state.phase == Phase::Menu).then_some(if state.skill_menu {
-        Tray::Arts
+        Tray::Arts(open.start)
     } else {
         Tray::Commands
     });
@@ -244,19 +271,25 @@ pub(super) fn set_out(
                 command(parent, &mut kit, i, place, &state, &stats, &run);
             }
         }
-        Tray::Arts => {
+        Tray::Arts(first) => {
             let layout = art_layout(&canvas, run.skills.len());
             parent.spawn((Slot::Elsewhere, Interaction::default(), around(0.0)));
             way_back(parent, &mut kit, layout.back);
-            for (i, (id, place)) in run.skills.iter().zip(&layout.arts).enumerate() {
-                let cost = skill_cost(*id, &run);
+            for (nth, (i, place)) in open.clone().zip(&layout.arts).enumerate() {
+                let id = run.skills[i];
+                let cost = skill_cost(id, &run);
                 let art = Art {
-                    id: *id,
+                    id,
                     cost,
                     affordable: stats.mp >= cost,
-                    weak: state.enemy.weak.contains(&skill(*id).element),
+                    weak: state.enemy.weak.contains(&skill(id).element),
                 };
-                slip(parent, &mut kit, i, *place, art);
+                slip(parent, &mut kit, Slot::Art(i), nth, *place, art);
+            }
+            if open.len() < run.skills.len() {
+                let each = MOST - 1;
+                let pages = (first / each + 1, run.skills.len().div_ceil(each));
+                turn(parent, &mut kit, layout.arts[each], pages);
             }
         }
     });
@@ -322,16 +355,18 @@ fn command(
             slot.spawn((key(), kit.words((i + 1).to_string(), 17.0, Color::NONE)));
             if i == ELIXIR {
                 let left = stats.potions;
-                slot.spawn(Node {
-                    position_type: PositionType::Absolute,
-                    right: Val::Px(2.0),
-                    bottom: Val::Px(-4.0),
-                    ..default()
-                })
-                .with_children(|corner| {
-                    let colour = if left > 0 { TEXT } else { CORAL };
-                    pieces::edged(corner, kit, left.to_string(), 26.0, colour, ());
-                });
+                let colour = if left > 0 { TEXT } else { CORAL };
+                slot.spawn((
+                    kit.title(left.to_string(), 24.0, hollow(colour)),
+                    Tone(colour),
+                    After(wait + 0.06),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: Val::Px(6.0),
+                        bottom: Val::Px(1.0),
+                        ..default()
+                    },
+                ));
             }
         });
 }
@@ -363,9 +398,46 @@ struct Art {
     weak: bool,
 }
 
-/// An art as a painted slip with its element and what it costs.
-fn slip(parent: &mut ChildSpawnerCommands, kit: &mut Kit, i: usize, place: Rect, art: Art) {
-    let wait = 0.04 * i as f32;
+/// The slip that turns the page: which one lies open, and how many there are.
+fn turn(parent: &mut ChildSpawnerCommands, kit: &mut Kit, place: Rect, pages: (usize, usize)) {
+    let wait = 0.04 * MOST as f32;
+    let ground = kit.paint(Brush::Blot, INK.with_alpha(0.86));
+    let written = After(wait + 0.12);
+    parent
+        .spawn((
+            Button,
+            Slot::More,
+            Tooltip(format!("余下的仙术（{MOST}）").into()),
+            Bearing::from(0.92, -46.0),
+            UiTransform::default(),
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..at(place)
+            },
+        ))
+        .with_children(|slip| {
+            slip.spawn((ground, Drawn::after(wait, 0.2), around(0.0)));
+            let name = kit.title("翻页", place.height() * 0.29, hollow(PAPER));
+            slip.spawn((name, Tone(PAPER), written, TextLayout::no_wrap()));
+            let (now, all) = pages;
+            let number = kit.words(format!("{now}/{all}"), 18.0, hollow(PAPER_DIM));
+            slip.spawn((number, Tone(PAPER_DIM), written));
+            slip.spawn((key(), kit.words(MOST.to_string(), 17.0, Color::NONE)));
+        });
+}
+
+/// An art as a painted slip with its element and what it costs, the `nth` that lies open.
+fn slip(
+    parent: &mut ChildSpawnerCommands,
+    kit: &mut Kit,
+    slot: Slot,
+    nth: usize,
+    place: Rect,
+    art: Art,
+) {
+    let wait = 0.04 * nth as f32;
     let picture = kit.assets.load::<Image>(pieces::skill_picture(art.id));
     let picture = kit.picture(Brush::Blot, picture);
     let backing = kit.paint(Brush::Blot, INK);
@@ -375,7 +447,7 @@ fn slip(parent: &mut ChildSpawnerCommands, kit: &mut Kit, i: usize, place: Rect,
     parent
         .spawn((
             Button,
-            Slot::Art(i),
+            slot,
             Bearing::from(0.92, -46.0),
             UiTransform::default(),
             at(place),
@@ -395,6 +467,7 @@ fn slip(parent: &mut ChildSpawnerCommands, kit: &mut Kit, i: usize, place: Rect,
                 Drawn::after(wait + 0.04, 0.24),
                 around(0.0),
             ));
+            let written = After(wait + 0.16);
             let ground = kit.paint(Brush::Dab, INK.with_alpha(0.86));
             slip.spawn((
                 Node {
@@ -407,21 +480,25 @@ fn slip(parent: &mut ChildSpawnerCommands, kit: &mut Kit, i: usize, place: Rect,
                 ground,
                 Drawn::after(wait + 0.1, 0.15),
             ))
-            .with_child(kit.icon(
-                nature(element).0,
-                sign,
-                element.color().mix(&PAPER, 0.25),
-            ));
+            .with_children(|corner| {
+                let colour = element.color().mix(&PAPER, 0.25);
+                let icon = kit.icon(nature(element).0, sign, hollow(colour));
+                corner.spawn((icon, Tone(colour), written));
+            });
             if art.weak {
-                slip.spawn(Node {
-                    position_type: PositionType::Absolute,
-                    right: Val::Px(-5.0),
-                    top: Val::Px(-5.0),
-                    ..default()
-                })
+                slip.spawn((
+                    Late(wait + 0.2),
+                    Visibility::Hidden,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: Val::Px(-5.0),
+                        top: Val::Px(-5.0),
+                        ..default()
+                    },
+                ))
                 .with_children(|corner| stamp(corner, kit, "克", sign + 3.0));
             }
-            slip.spawn((key(), kit.words((i + 1).to_string(), 17.0, Color::NONE)));
+            slip.spawn((key(), kit.words((nth + 1).to_string(), 17.0, Color::NONE)));
             let ground = kit.paint(Brush::Dab, INK.with_alpha(0.86));
             slip.spawn((
                 Node {
@@ -438,9 +515,11 @@ fn slip(parent: &mut ChildSpawnerCommands, kit: &mut Kit, i: usize, place: Rect,
             ))
             .with_children(|cost| {
                 let colour = if art.affordable { SPIRIT } else { CORAL };
-                cost.spawn(kit.icon("spirit", digits - 1.0, colour));
+                let drop = kit.icon("spirit", digits - 1.0, hollow(colour));
+                cost.spawn((drop, Tone(colour), written));
                 let colour = if art.affordable { TEXT } else { CORAL };
-                cost.spawn(kit.words(art.cost.to_string(), digits, colour));
+                let number = kit.words(art.cost.to_string(), digits, hollow(colour));
+                cost.spawn((number, Tone(colour), written));
             });
         });
 }
@@ -515,7 +594,8 @@ pub(super) fn mark(
 /// The strip that says what would come of the chosen command.
 #[derive(Component, Clone, PartialEq)]
 pub(super) struct Strip {
-    tray: Tray,
+    /// Whether the arts are open.
+    arts: bool,
     says: Foresight,
 }
 
@@ -757,15 +837,18 @@ pub(super) fn foretell(
         }
         return;
     }
-    let (tray, place) = if state.skill_menu {
-        (Tray::Arts, art_layout(&canvas, run.skills.len()).outlook)
+    let place = if state.skill_menu {
+        art_layout(&canvas, run.skills.len()).outlook
     } else {
-        (Tray::Commands, layout(&canvas).outlook)
+        layout(&canvas).outlook
     };
-    let says = Strip { tray, says: *ahead };
+    let says = Strip {
+        arts: state.skill_menu,
+        says: *ahead,
+    };
     let mut there = None;
     for (entity, mut strip) in &mut strips {
-        if strip.tray != tray || canvas.is_changed() {
+        if strip.arts != says.arts || canvas.is_changed() {
             commands.entity(entity).despawn();
         } else if *strip == says {
             return;
@@ -1082,7 +1165,7 @@ mod tests {
         battle::{EncounterKind, EnemyIntent, tests::status_test_state},
         core::Rng,
         journey::BossKind,
-        roguelike::skill::Element,
+        roguelike::skill::{ALL_SKILLS, Element},
     };
 
     fn app(skills: &[SkillId]) -> App {
@@ -1149,6 +1232,18 @@ mod tests {
         assert!(!touch(&mut app, Slot::Art(2), Interaction::Pressed).confirm);
         assert_eq!(state(&app).skill_cursor, 2);
         assert!(touch(&mut app, Slot::Art(2), Interaction::Pressed).confirm);
+    }
+
+    #[test]
+    fn the_last_slip_turns_the_page_and_the_last_page_leads_to_the_first() {
+        let mut app = app(&ALL_SKILLS[..9]);
+        app.world_mut().resource_mut::<BattleState>().skill_menu = true;
+        assert!(!touch(&mut app, Slot::Art(8), Interaction::Pressed).confirm);
+        assert_eq!(state(&app).skill_cursor, 0, "it lies on the other page");
+        for cursor in [7, 0] {
+            assert!(!touch(&mut app, Slot::More, Interaction::Pressed).confirm);
+            assert_eq!(state(&app).skill_cursor, cursor);
+        }
     }
 
     #[test]

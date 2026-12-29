@@ -2,6 +2,8 @@
 //! upper left corner. The interface keeps to the edges; [`super::super::formation`] puts the people into the
 //! room that is left.
 
+use std::ops::Range;
+
 use bevy::prelude::*;
 
 use crate::game::ui::Canvas;
@@ -217,12 +219,23 @@ pub(in crate::game::battle) fn layout(canvas: &Canvas) -> Layout {
     }
 }
 
-/// How many arts a hero may know at once.
+/// How many slips lie open at once.
 pub(in crate::game::battle) const MOST: usize = 8;
+
+/// Those of `count` arts that lie open together with the one at `cursor`. Where he knows more than there is room
+/// for, the last slip turns the page.
+pub(in crate::game::battle) fn page(cursor: usize, count: usize) -> Range<usize> {
+    if count <= MOST {
+        return 0..count;
+    }
+    let each = MOST - 1;
+    let first = cursor / each * each;
+    first..(first + each).min(count)
+}
 
 pub(in crate::game::battle) fn art_layout(canvas: &Canvas, count: usize) -> ArtLayout {
     let Vec2 { x: w, y: h } = canvas.0;
-    let count = count.max(1);
+    let count = count.clamp(1, MOST);
     match Shape::of(canvas) {
         Shape::Wide => {
             let gap = 8.0;
@@ -239,7 +252,7 @@ pub(in crate::game::battle) fn art_layout(canvas: &Canvas, count: usize) -> ArtL
         Shape::Low => {
             let (size, gap) = (Vec2::new(62.0, 78.0), 6.0);
             let long = |n: usize| n as f32 * (size.x + gap) - gap;
-            let middle = w - 14.0 - long(count.min(MOST)) * 0.5;
+            let middle = w - 14.0 - long(count) * 0.5;
             let arts = slips(middle, h - 12.0, size, gap, count, MOST);
             ArtLayout {
                 outlook: rect(82.0, h - 84.0, w - 14.0 - long(MOST) - 92.0, 72.0),
@@ -311,7 +324,7 @@ pub(in crate::game::battle) mod tests {
         for canvas in canvases() {
             let screen = Rect::from_corners(Vec2::ZERO, canvas.0);
             let at = layout(&canvas);
-            for arts in [None, Some(1), Some(4), Some(5), Some(8)] {
+            for arts in [None, Some(1), Some(4), Some(5), Some(8), Some(20)] {
                 let parts = match arts.map(|count| art_layout(&canvas, count)) {
                     None => at.parts(),
                     Some(open) => [at.hero, at.foe, at.news]
@@ -335,6 +348,21 @@ pub(in crate::game::battle) mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_art_lies_on_one_page() {
+        for count in [1, 8, 9, 14, 15, 20] {
+            let mut open = Vec::new();
+            while open.len() < count {
+                let page = page(open.len(), count);
+                assert_eq!(page.start, open.len());
+                assert!(page.len() + usize::from(count > MOST) <= MOST);
+                assert!(page.clone().all(|art| super::page(art, count) == page));
+                open.extend(page);
+            }
+            assert_eq!(open.len(), count);
         }
     }
 
