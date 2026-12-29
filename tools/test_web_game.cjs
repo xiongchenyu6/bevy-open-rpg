@@ -1,71 +1,203 @@
 #!/usr/bin/env node
-// Exercise the actual compiled WebGPU game, not a substitute engine.
-const {chromium}=require('playwright');
-const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http'),os=require('node:os');
-const assert=require('node:assert/strict');
-const root=path.resolve(__dirname,'../web'),out=path.resolve(process.env.OUTPUT||'target/web-game-proof');
-async function finishDialogue(page) {
- for(let i=0;i<32;i++) {
-  if(!await page.evaluate(()=>window.loveDialogue)) { await page.waitForTimeout(3000);if(!await page.evaluate(()=>window.loveDialogue))return; }
-  // Same persistent edge input used by touch controls; wait for the real Rust frame to consume it.
-  await page.evaluate(()=>window.loveInput.confirm=true);
-  await page.waitForFunction(()=>window.loveInput.confirm===false,null,{timeout:30000});
-  await page.waitForTimeout(1000);
- }
- throw Error('Dialogue did not finish through the input adapter');
+// Plays the real, compiled game on the real page, with what a player has: a pointer, keys and a finger.
+//   bash scripts/build_web.sh && node tools/test_web_game.cjs     what has just been built into web/
+//   GAME_URL=https://... EXPECT_REVISION=... node tools/test_web_game.cjs     what is published
+// Pictures, a film of the phone and result.json go to $OUTPUT; HEADED=1 shows the window. The processor draws the
+// game here, which takes its time: so the waits are long, and a press lasts until a slow frame has seen it.
+const assert = require('node:assert/strict'), fs = require('node:fs/promises'), http = require('node:http'), os = require('node:os'), path = require('node:path');
+const {chromium} = require('playwright-core');
+
+const ROOT = path.resolve(__dirname, '..'), OUT = path.resolve(process.env.OUTPUT || 'target/web-game-proof');
+const PATIENCE = {timeout: 180_000}, HOLD_MS = 300;
+const DESK = {width: 1280, height: 720}, LYING = {width: 844, height: 390}, UPRIGHT = {width: 390, height: 844};
+const TYPES = {html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', webmanifest: 'application/manifest+json'};
+const DRAWS = [
+  '--no-sandbox', '--ozone-platform=x11', '--disable-gpu-watchdog', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+  '--disable-background-timer-throttling', '--enable-unsafe-webgpu', '--use-angle=vulkan', '--use-vulkan=swiftshader', '--enable-features=Vulkan',
+  '--disable-vulkan-surface',
+];
+
+const asked = []; // {name, status} of everything that has come from the host
+const faults = [];
+
+/** Serves web/ as it was built. */
+async function serve() {
+  const server = http.createServer(async (request, response) => {
+    const name = decodeURIComponent(new URL(request.url, 'http://host').pathname.slice(1)) || 'index.html';
+    const content = await fs.readFile(path.join(ROOT, 'web', name)).catch(() => null);
+    asked.push({name, status: content ? 200 : 404});
+    response.writeHead(content ? 200 : 404, {'Content-Type': TYPES[name.split('.').pop()] ?? 'application/octet-stream'}).end(content);
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  return {url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close()};
 }
 
-(async()=>{
- await fs.mkdir(out,{recursive:true});
- const requests=[],errors=[];
- const remote=process.env.GAME_URL;
- const manifest=remote?await (await fetch(new URL('asset-manifest.json',remote))).json():JSON.parse(await fs.readFile(path.join(root,'asset-manifest.json'),'utf8'));
- const build=remote?await (await fetch(new URL('build.json',remote))).json():JSON.parse(await fs.readFile(path.join(root,'build.json'),'utf8'));
- if(process.env.EXPECT_REVISION)assert(manifest.revision.startsWith(process.env.EXPECT_REVISION),'Hosted source revision differs');
- const paths=new Map(manifest.files.map(f=>['/'+f.url,f.path]));
- const server=http.createServer(async(req,res)=>{let p=new URL(req.url,'http://local').pathname;requests.push(paths.get(p)||p);if(p==='/')p='/index.html';try{const data=await fs.readFile(path.join(root,p));res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.wasm')?'application/wasm':p.endsWith('.html')?'text/html':p.endsWith('.css')?'text/css':'application/octet-stream');res.end(data)}catch{res.writeHead(404).end()}});
- await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=remote||'http://127.0.0.1:'+server.address().port;
- const profile=await fs.mkdtemp(path.join(os.tmpdir(),'rpg-real-'));
- const launch=(mobile=false)=>chromium.launchPersistentContext(profile,{headless:process.env.HEADED!=='1',hasTouch:mobile,isMobile:mobile,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,viewport:mobile?{width:844,height:390}:{width:1280,height:720},recordVideo:mobile?{dir:path.join(out,'video'),size:{width:844,height:390}}:undefined,args:['--no-sandbox','--ozone-platform=x11','--disable-gpu-watchdog','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--disable-background-timer-throttling','--enable-unsafe-webgpu','--use-angle=vulkan','--use-vulkan=swiftshader','--enable-features=Vulkan','--disable-vulkan-surface']});
- let context;
- try{
- context=await launch();let page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));if(remote)page.on('request',r=>{const p=new URL(r.url()).pathname.replace(new URL(base).pathname,'');requests.push(paths.get('/'+p)||p);});page.on('console',m=>{console.log('BROWSER',m.text().slice(0,600))});
- await page.goto(base);await page.locator('[data-language="en"]').click();assert.equal(await page.locator('#start').textContent(),'Start game');await page.screenshot({timeout:90000,path:path.join(out,'desktop-launcher.png')});
- await page.locator('[data-language="zh-CN"]').click();await page.locator('#start').click();
- await page.waitForFunction(()=>window.loveUiReady===true,null,{timeout:180000});
- await page.waitForFunction(()=>document.body.classList.contains('playing'));
- await page.waitForTimeout(5000);console.log('STATE',await page.evaluate(()=>({state:window.loveState,ready:window.loveUiReady,menu:window.loveMenuOpen,download:window.loveDownloadsOpen,canvas:[document.querySelector('canvas').width,document.querySelector('canvas').height],focus:document.activeElement.id})));await page.screenshot({timeout:90000,path:path.join(out,'desktop-title.png')});
- const shown=(await fs.readFile(path.join(__dirname,'title_assets.txt'),'utf8')).split(/\s+/).filter(Boolean).map(p=>'assets/'+p);
- const early=requests.filter(p=>p.startsWith('assets/')&&!p.startsWith('assets/sound/')&&!shown.some(s=>p===s||p.startsWith(s+'/')));
- assert.deepEqual(early,[],'the title loads what it does not show');
- assert(requests.includes('assets/ui/title/wide.webp')&&!requests.includes('assets/ui/title/tall.webp'),'the title loads one painting, for the shape of the screen');
- console.log('PASS actual title loads only what it shows');
- await page.keyboard.down('Enter');await page.waitForTimeout(250);await page.keyboard.up('Enter');await page.locator('#downloads-dialog').waitFor({state:'visible'});await page.screenshot({timeout:90000,path:path.join(out,'chapter-download.png')});
- await page.locator('#downloads-confirm').click();await page.waitForFunction(()=>window.loveState==='RunScene',null,{timeout:180000});
- await page.waitForTimeout(6000);await page.screenshot({timeout:90000,path:path.join(out,'desktop-chapter.png')});
- assert(!requests.some(p=>/assets\/ui\/(?:anim\/)?chapter[1-7]_/.test(p)),'first chapter must not download later/unused cinematic packs');
- console.log('PASS actual first chapter downloads shared world only');
- await finishDialogue(page);
- await page.screenshot({timeout:90000,path:path.join(out,'desktop-map.png')});
- await page.setViewportSize({width:844,height:390});await page.waitForTimeout(1000);await page.screenshot({timeout:90000,path:path.join(out,'mobile-map.png')});
- await page.setViewportSize({width:390,height:844});await page.waitForTimeout(1000);await page.screenshot({timeout:90000,path:path.join(out,'portrait-map.png')});
- await fs.writeFile(path.join(out,'requests.json'),JSON.stringify(requests,null,2));
- await context.close();context=await launch(true);await context.setOffline(true);page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));await page.goto(base);await page.locator('#start').click();await page.waitForFunction(()=>document.body.classList.contains('playing'),null,{timeout:180000});await page.keyboard.down('Enter');await page.waitForTimeout(800);await page.keyboard.up('Enter');await page.waitForFunction(()=>window.loveState==='RunScene',null,{timeout:180000});await page.waitForTimeout(2000);await page.screenshot({timeout:90000,path:path.join(out,'cold-offline-chapter.png')});console.log('PASS fresh browser process runs installed chapter completely offline');
- await finishDialogue(page);
- await page.locator('#touch-controls').waitFor({state:'visible'});
- const box=await page.locator('#move-zone').boundingBox(), before=await page.locator('canvas').boundingBox();
- await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+45,box.y+box.height/2);
- assert.equal(await page.evaluate(()=>window.loveInput.dx),1);await page.waitForTimeout(900);await page.screenshot({timeout:90000,path:path.join(out,'mobile-moving.png')});await page.mouse.up();assert.equal(await page.evaluate(()=>window.loveInput.dx),0);assert.deepEqual(await page.locator('canvas').boundingBox(),before);
- console.log('PASS mobile movement releases cleanly and does not resize the canvas');
- await page.locator('#inventory').click();await page.waitForFunction(()=>window.loveInventory===true);await page.waitForTimeout(500);await page.screenshot({timeout:90000,path:path.join(out,'mobile-inventory.png')});
- assert.equal(await page.locator('#interact').isVisible(),false);assert.equal(await page.locator('#move-zone').isVisible(),false);
- const cdp=await context.newCDPSession(page);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:650,y:260,id:1}]});await page.waitForTimeout(300);await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:650,y:95,id:1}]});await page.waitForTimeout(800);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await page.waitForTimeout(500);await page.screenshot({timeout:90000,path:path.join(out,'mobile-inventory-scrolled.png')});
- await page.locator('#inventory').click();await page.waitForFunction(()=>!window.loveInventory);await page.setViewportSize({width:390,height:844});await page.waitForTimeout(1000);await page.screenshot({timeout:90000,path:path.join(out,'mobile-portrait-map.png')});await page.locator('#inventory').click();await page.waitForFunction(()=>window.loveInventory);await page.waitForTimeout(500);await page.screenshot({timeout:90000,path:path.join(out,'mobile-portrait-inventory.png')});await page.locator('#inventory').click();await page.waitForFunction(()=>!window.loveInventory);await page.setViewportSize({width:844,height:390});await page.waitForTimeout(500);
- console.log('PASS inventory reserves touch controls and supports portrait plus finger scrolling');
- for(const key of ['ArrowRight','ArrowDown','ArrowLeft','ArrowUp']){await page.keyboard.down(key);await page.waitForTimeout(3800);await page.keyboard.up(key)}
- await page.screenshot({timeout:90000,path:path.join(out,'mobile-offline-map.png')});
- const video=page.video();await context.close();context=null;await fs.writeFile(path.join(out,'video-path.txt'),await video.path());
+const is = (page, name, value) => page.waitForFunction(([name, value]) => Boolean(window[name]) === value, [name, value], PATIENCE);
+const press = (page, key, ms = HOLD_MS) => page.keyboard.press(key, {delay: ms});
+const picture = async (page, name) => {
+  await page.waitForTimeout(1500);
+  await page.screenshot({path: path.join(OUT, name + '.png'), timeout: 90_000});
+};
+const passed = what => console.log('PASS', what);
 
- assert.equal(errors.length,0,errors.join('\n'));await fs.writeFile(path.join(out,'result.json'),JSON.stringify({passed:true,revision:manifest.revision,manifestVersion:manifest.version,engineInputsSha256:build.engine_inputs_sha256,errors},null,2));
- }finally{await context?.close();server.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+/** One finger on the glass; `to` is where it has gone when it leaves. */
+async function touch(page, from, to = from, ms = HOLD_MS) {
+  const session = await page.context().newCDPSession(page), send = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', {type, touchPoints});
+  await send('touchStart', {...from, id: 1});
+  await page.waitForTimeout(ms / 2);
+  await send('touchMove', {...to, id: 1});
+  await page.waitForTimeout(ms / 2);
+  await send('touchEnd');
+  await session.detach();
+}
+
+/** The game measures its interface in units that never get too small on a phone (src/game/ui/mod.rs, `Canvas::fit`). */
+const unit = ({width, height}) => Math.max(Math.min(width / DESK.width, height / DESK.height), Math.min(width, height, 480) / 480);
+/** Where the bag hangs, in the lower right corner (src/game/roguelike/hud.rs, `stand`). */
+const bag = size => ({x: size.width - 50 * unit(size), y: size.height - 48 * unit(size)});
+
+/** From the page to the title of the game. */
+async function enter(page, pressBegin) {
+  await page.waitForSelector('#begin.told');
+  await pressBegin();
+  await page.waitForSelector('body.playing', PATIENCE);
+  await page.waitForSelector('#cover', {state: 'detached'});
+}
+
+/** Reads or taps on until nobody speaks any more. */
+async function hear(page, goOn) {
+  for (let i = 0; i < 40; i++) {
+    if (!await page.evaluate(() => window.loveDialogue)) {
+      await page.waitForTimeout(3000); // the next one may be about to speak
+      if (!await page.evaluate(() => window.loveDialogue)) return;
+    }
+    await goOn(i);
+    await page.waitForTimeout(1000);
+  }
+  throw Error('the conversation does not end');
+}
+
+const journeyBegins = page => page.waitForFunction(() => window.loveState === 'RunScene' && window.loveChapterDownload?.status === 'ready', null, PATIENCE);
+
+/** The first visit, on a desk. */
+async function firstVisit(page, site) {
+  await page.goto(site.url);
+  await page.waitForSelector('#begin.told');
+  assert.equal(asked.some(({name}) => /\.wasm/.test(name)), false, 'the game is not loaded before anybody wants it');
+  await picture(page, 'desk-first');
+  await page.click('#language');
+  assert.match(await page.locator('#begin').innerText(), /Begin/);
+  await page.click('#language');
+  assert.match(await page.locator('#begin').innerText(), /入画/);
+  await enter(page, () => page.click('#begin'));
+  await picture(page, 'desk-title');
+  passed('one press leads to the title of the game');
+
+  await press(page, 'Enter');
+  await page.waitForTimeout(1000);
+  if (await page.locator('#chapter').isVisible()) await picture(page, 'desk-chapter-comes');
+  await journeyBegins(page);
+  await picture(page, 'desk-arrival');
+  assert.equal(await page.evaluate(() => window.loveUiError), undefined);
+  passed('the next one leads into the first chapter');
+
+  await hear(page, () => press(page, 'Space'));
+  await picture(page, 'desk-place');
+  for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) await press(page, key, 2000);
+  await hear(page, () => press(page, 'Space'));
+  await picture(page, 'desk-walked');
+  passed('keys lead through a conversation and through the place');
+
+  await press(page, 'Escape');
+  await is(page, 'loveReading', true);
+  await picture(page, 'desk-bag');
+  assert.equal(await page.locator('#open-settings').isVisible(), false);
+  await press(page, 'Escape');
+  await is(page, 'loveReading', false);
+  await page.click('#open-settings');
+  await is(page, 'loveMenuOpen', true);
+  await picture(page, 'desk-settings');
+  // The next visit is without a connection, and this page has fetched the first chapter already.
+  await page.waitForFunction(async () => (await (await import('./store.js')).look(['common', 'chapter1'])).ready, null, PATIENCE);
+  await page.keyboard.press('Escape');
+  await is(page, 'loveMenuOpen', false);
+  passed('the bag and the settings open and close');
+
+  for (const [name, size] of [['lying', LYING], ['upright', UPRIGHT]]) {
+    await page.setViewportSize(size);
+    await picture(page, 'desk-window-' + name);
+  }
+}
+
+/** The next one, on a phone without a connection. The browser has been closed in between. */
+async function nextVisit(page, site) {
+  await page.goto(site.url);
+  await page.waitForSelector('#begin.told');
+  const {x, y, width, height} = await page.locator('#begin').boundingBox();
+  await enter(page, () => page.tap('#begin'));
+  await picture(page, 'phone-title');
+  // The stroke that goes on with the saved journey stands above the one that begins anew, which is where the page had its own.
+  await touch(page, {x: x + width / 3, y: y + height / 2 - 86 * unit(LYING)});
+  await journeyBegins(page);
+  await picture(page, 'phone-arrival');
+  passed('a saved journey goes on without a connection');
+
+  const middle = {x: LYING.width / 2, y: LYING.height / 2};
+  await hear(page, i => touch(page, i % 3 ? middle : {x: LYING.width * 0.7, y: LYING.height * 0.3})); // the second is an answer, where there is a choice
+  await touch(page, {x: middle.x + 160, y: middle.y + 40});
+  await page.waitForTimeout(2500);
+  await touch(page, middle, {x: middle.x - 200, y: middle.y}, 3000);
+  await hear(page, () => touch(page, middle));
+  await picture(page, 'phone-walked');
+  passed('a finger leads through the place');
+
+  for (const [name, size] of [['lying', LYING], ['upright', UPRIGHT]]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(1500);
+    await touch(page, bag(size));
+    await is(page, 'loveReading', true);
+    await picture(page, 'phone-bag-' + name);
+    await touch(page, {x: 3, y: 3}); // beside the book
+    await is(page, 'loveReading', false);
+  }
+  passed('a finger opens the bag and puts it away');
+}
+
+async function main() {
+  await fs.mkdir(OUT, {recursive: true});
+  const site = process.env.GAME_URL ? {url: process.env.GAME_URL, close() {}} : await serve();
+  const read = async name => (await fetch(new URL(name, site.url))).json();
+  const manifest = await read('asset-manifest.json'), build = await read('build.json');
+  if (process.env.EXPECT_REVISION) assert(manifest.revision.startsWith(process.env.EXPECT_REVISION), `the host has ${manifest.revision}`);
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'love-game-'));
+
+  async function visit(phone, story) {
+    const size = phone ? LYING : DESK;
+    const context = await chromium.launchPersistentContext(profile, {
+      executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, headless: process.env.HEADED !== '1', args: DRAWS, locale: 'zh-CN',
+      viewport: size, hasTouch: phone, isMobile: phone, recordVideo: phone ? {dir: path.join(OUT, 'film'), size} : undefined,
+    });
+    try {
+      await context.setOffline(phone);
+      const page = await context.newPage();
+      page.on('pageerror', error => { if (!/Using exceptions for control flow/.test(error.message)) faults.push(error.message); });
+      page.on('console', message => console.log('BROWSER', message.text().slice(0, 600)));
+      if (process.env.GAME_URL) page.on('response', response => asked.push({name: response.url(), status: response.status()}));
+      await story(page, site);
+    } finally { await context.close(); }
+  }
+  try {
+    await visit(false, firstVisit);
+    await visit(true, nextVisit);
+  } finally { site.close(); }
+
+  const names = new Map(manifest.files.map(({url, path: name}) => [url, name]));
+  await fs.writeFile(path.join(OUT, 'requests.json'), JSON.stringify(asked.map(({name, status}) => `${status} ${names.get(name) ?? name}`), null, 2));
+  assert.deepEqual(faults, []);
+  assert.deepEqual(asked.filter(({status}) => status >= 400), []);
+  await fs.writeFile(path.join(OUT, 'result.json'), JSON.stringify({
+    passed: true, revision: manifest.revision, manifestVersion: manifest.version, engineInputsSha256: build.engine_inputs_sha256, errors: faults,
+  }, null, 2));
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,70 +1,178 @@
-import {setCacheLanguage,prepareGameCache,markGameStarted,consumeCacheResume} from './game-cache.js';
-import {setInstallLanguage} from './pwa.js';
+// The way into the game: brings what starts it, opens it behind the title painting, and steps aside.
+import {fetchAhead} from './chapters.js';
+import {compileEngine, startEngine} from './engine.js';
 import {createSound} from './sound.js';
+import {fetchGroups, look, onUpdate, update} from './store.js';
+import {write} from './stroke.js';
+import {megabytes, name, onLanguage, say, size, text} from './texts.js';
+import './install.js';
+import './settings.js';
+
+const WRITING_MS = 900, GAME_OPENS_MS = 350; // how long the name is written here, and how long the game draws its own title
+const PATIENCE_MS = 2500; // for the pictures of the title; without them it is still a page with a button
 const $ = id => document.getElementById(id);
-const copy = {
- 'zh-CN': {title:'御剑行 · 轮回',tagline:'一局一世 · 随机路途 · 剧情织缘',start:'开始游戏',loading:'准备游戏资源…',ready:'点击开始；已下载的资源会保留，下次无需重复下载。',engine:'正在初始化画面…',error:'加载未完成，请检查网络后重试。',gpu:'当前浏览器未提供 WebGPU。请使用支持 WebGPU 的新版浏览器。',settings:'设置',volume:'总音量',music:'音乐',effects:'音效与环境',mute:'静音',downloads:'下载与离线游玩',back:'返回',gameLanguage:'游戏剧情与战斗界面目前使用简体中文。',rotate:'横屏游玩可以获得更大的地图和更清晰的选项。'},
- en:{title:'Love RPG · Rebirth',tagline:'One life · An unknown path · Stories that endure',start:'Start game',loading:'Preparing game resources…',ready:'Start when ready. Downloaded resources are kept for your next visit.',engine:'Preparing the first scene…',error:'Loading incomplete. Check your connection and retry.',gpu:'WebGPU is unavailable in this browser. Use an up-to-date browser with WebGPU support.',settings:'Settings',volume:'Volume',music:'Music',effects:'Effects & ambience',mute:'Mute',downloads:'Downloads & offline play',back:'Back',gameLanguage:'Story and in-game controls are currently in Simplified Chinese.',rotate:'Turn your phone sideways for a larger map and readable choices.'}
-};
-let language = new URL(location.href).searchParams.get('lang');
-try { language ||= localStorage.getItem('love-rpg-language'); } catch {}
-language = language === 'en' ? 'en' : 'zh-CN';
-let phase='ready', busy=false, running=false, engineStarted=false;
-function render() {
- const t=copy[language]; document.documentElement.lang=language; document.title=t.title;
- $('game-title').textContent=t.title; $('tagline').textContent=t.tagline; $('status').textContent=t[phase];
- $('start').textContent=busy?t.loading:t.start;
- for(const node of document.querySelectorAll('[data-copy]')) node.textContent=t[node.dataset.copy];
- for(const node of document.querySelectorAll('[data-language]')) node.setAttribute('aria-pressed',String(node.dataset.language===language));
- $('settings-entry').title=t.settings; $('settings-entry').setAttribute('aria-label',t.settings);
- setCacheLanguage(language); setInstallLanguage(language);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const cover = $('cover'), begin = $('begin'), notice = $('notice');
+const touch = matchMedia('(pointer: coarse)').matches;
+
+window.loveSound = createSound();
+
+let state = 'rest'; // fetching, starting, updating, notUpdated, interrupted, or a dead end: outdated, incomplete, broken, noGraphics, noDevice
+let got = 0, all = 0; // bytes of what starts the game
+let engine = null;
+
+// --- what the stroke says ---------------------------------------------------------------------------------------
+
+function show() {
+  const amount = text('amount', megabytes(got), megabytes(all)), level = all && got / all;
+  write(begin, ...{
+    rest: [name('begin'), text('begin'), all > got ? text('first', size(all - got)) : ''],
+    notUpdated: [name('begin'), text('begin')],
+    fetching: [name('fetching'), amount, '', level],
+    updating: [name('updating'), amount, '', level],
+    starting: [name('starting'), text('soon')],
+    interrupted: [name('again'), text('goOn'), amount, level],
+    noGraphics: [name('copy')],
+  }[state] ?? [name('reopen')]);
+  notice.hidden = ['rest', 'fetching', 'starting', 'updating'].includes(state);
+  if (!notice.hidden) say(notice, state === 'noGraphics' ? text(state)[device()] : text(state));
+  // Another browser would not help where the system is too old.
+  begin.hidden = state === 'noGraphics' && ['ios', 'ipad'].includes(device());
 }
-for(const button of document.querySelectorAll('[data-language]')) button.onclick=()=>{ language=button.dataset.language;try{localStorage.setItem('love-rpg-language',language)}catch{}render(); };
-window.loveInput={dx:0,dy:0,confirm:false,cancel:false};
-window.loveMenuOpen=false;
-window.loveSound=createSound();
-$('settings-entry').onclick=()=>{window.loveMenuOpen=true;$('settings-dialog').showModal()};
-$('settings-close').onclick=()=>$('settings-dialog').close();
-$('settings-dialog').onclose=()=>{window.loveMenuOpen=false};
-$('manage-downloads').onclick=()=>window.loveOpenDownloads();
-$('interact').onclick=()=>{window.loveInput.confirm=true};
-$('inventory').onclick=()=>{window.loveInput.cancel=true};
-const zone=$('move-zone'),stick=$('stick');let pointer,origin;
-function release(){pointer=undefined;window.loveInput.dx=window.loveInput.dy=0;stick.hidden=true;}
-zone.onpointerdown=e=>{if(pointer!==undefined)return;zone.dataset.used='true';e.preventDefault();pointer=e.pointerId;zone.setPointerCapture(pointer);origin={x:e.clientX,y:e.clientY};const r=zone.getBoundingClientRect();stick.style.left=(e.clientX-r.left)+'px';stick.style.top=(e.clientY-r.top)+'px';stick.hidden=false;};
-zone.onpointermove=e=>{if(e.pointerId!==pointer)return;e.preventDefault();const dx=e.clientX-origin.x,dy=e.clientY-origin.y;const mag=Math.hypot(dx,dy),scale=Math.min(1,30/Math.max(1,mag));stick.firstElementChild.style.transform=`translate(${dx*scale}px,${dy*scale}px)`;window.loveInput.dx=mag>10?Math.round(dx/mag):0;window.loveInput.dy=mag>10?Math.round(dy/mag):0;};
-zone.onpointerup=zone.onpointercancel=zone.onlostpointercapture=release;
-window.addEventListener('blur',release);document.addEventListener('visibilitychange',release);
-const mobile=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
-window.loveMobile=mobile;
-setInterval(()=>{
- const map=window.loveState==='RunScene'&&!window.loveDialogue&&!window.loveMenuOpen&&!window.loveDownloadsOpen;
- $('touch-controls').hidden=!running||!mobile||!map;
- if(!map)release();
- zone.hidden=!!window.loveInventory;$('interact').hidden=!!window.loveInventory;
- $('inventory').textContent=window.loveInventory?'返回':'行囊';
- if(window.loveInventory)release();
-},100);
-$('start').onclick=async()=>{
- if(busy)return;if(engineStarted){location.reload();return;}busy=true;$('start').disabled=true;phase='loading';render();
- try {
-  const adapter=navigator.gpu&&await navigator.gpu.requestAdapter();
-  if(!adapter){phase='gpu';return;}
-  window.loveSound.overture();
-  if(mobile){try{await document.documentElement.requestFullscreen?.();await screen.orientation?.lock?.('landscape')}catch{}}
-  await prepareGameCache();
-  const {default:init}=await import('./pkg/love_rpg.js');
-  let bytes;
-  if(typeof DecompressionStream==='function'){
-   const response=await fetch('./pkg/love_rpg_bg.wasm.gz');if(!response.ok)throw Error('Engine download failed');
-   bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  }
-  phase='engine';render();
-  engineStarted=true;
-  try { await init(bytes?{module_or_path:bytes}:{module_or_path:'./pkg/love_rpg_bg.wasm'}); }
-  catch(error){if(!String(error).includes('Using exceptions for control flow'))throw error;}
-  await new Promise((resolve,reject)=>{const timer=setInterval(()=>{if(window.loveUiError){clearInterval(timer);reject(Error(window.loveUiError))}else if(window.loveUiReady){clearInterval(timer);resolve()}},80)});
-  markGameStarted();running=true;document.body.classList.add('playing');$('loading').classList.add('hidden');$('settings-entry').hidden=false;$('bevy-canvas').focus();
- }catch(error){console.error(error);phase='error';}finally{busy=false;$('start').disabled=false;render();}
+onLanguage(show);
+
+function enter(next) {
+  state = begin.dataset.state = next;
+  $('update').hidden = true;
+  show();
+}
+
+function progress(bytes, total) {
+  [got, all] = [bytes, total];
+  show();
+}
+
+/** What to say where the game cannot be drawn depends on the device. */
+function device() {
+  const agent = navigator.userAgent;
+  if (/MicroMessenger/.test(agent)) return 'wechat';
+  if (/iPhone/.test(agent)) return 'ios';
+  if (/iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return 'ipad';
+  return /Android/.test(agent) ? 'android' : 'other';
+}
+
+// --- from the painting into the game ----------------------------------------------------------------------------
+
+begin.onclick = async () => {
+  if (['rest', 'notUpdated', 'interrupted'].includes(state)) {
+    window.loveSound.overture();
+    if (touch) document.documentElement.requestFullscreen?.({navigationUI: 'hide'}).catch(() => {});
+    await go();
+  } else if (state === 'noGraphics') {
+    await navigator.clipboard.writeText(location.href);
+    write(begin, name('copied'));
+  } else if (!['fetching', 'starting', 'updating'].includes(state)) location.reload();
 };
-render();if(consumeCacheResume())$('start').click();
+
+async function go() {
+  enter('fetching');
+  if (all > got) $('said').textContent = text('fetching', size(all - got));
+  try {
+    // Where nothing can be saved, the engine comes from the network now, and that takes just as long.
+    const saved = await fetchGroups(['core'], progress);
+    engine ??= compileEngine(saved ? null : progress);
+    if (!saved) await engine;
+  } catch (error) {
+    console.warn(error);
+    engine = null;
+    return enter(error.reason === 'gone' ? 'outdated' : 'interrupted');
+  }
+  enter('starting');
+  $('said').textContent = text('starting');
+  fetchAhead();
+  try { await startEngine(await engine); }
+  catch (error) {
+    console.error(error);
+    return enter(error.reason === 'incomplete' ? 'incomplete' : 'broken');
+  }
+  await wait(GAME_OPENS_MS);
+  stepAside();
+}
+
+function stepAside() {
+  document.body.classList.add('playing');
+  cover.inert = true;
+  $('said').textContent = text('playing');
+  $('bevy-canvas').focus();
+  cover.addEventListener('transitionend', event => { if (event.target === cover) cover.remove(); });
+}
+
+// Whoever had lost the connection does not have to press again when it is back.
+addEventListener('online', () => { if (state === 'interrupted') void go(); });
+// Before anything has been chosen, the keyboard means the one large button.
+addEventListener('keydown', event => {
+  if (event.key === 'Enter' && document.activeElement === document.body && !event.repeat) begin.click();
+});
+
+// --- before the first press -------------------------------------------------------------------------------------
+
+const pictures = (...names) => Promise.allSettled(names.map(name => Object.assign(new Image(), {src: `assets/ui/${name}.webp`}).decode()));
+
+async function openTheTitle() {
+  const page = document.documentElement.classList, ink = document.querySelector('#writing feColorMatrix');
+  const values = ink.getAttribute('values').trim().split(/\s+/);
+  await Promise.race([Promise.all([pictures('ink/name', 'ink/stroke', 'ink/dab', 'paper/seal'), document.fonts.ready]), wait(PATIENCE_MS)]);
+  page.remove('unwritten');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  page.add('writing');
+  const start = performance.now();
+  for (let part = 0; part < 1;) {
+    part = Math.min(1, (await new Promise(requestAnimationFrame) - start) / WRITING_MS);
+    ink.setAttribute('values', [...values.slice(0, -1), part * 10].join(' '));
+  }
+  page.remove('writing');
+}
+
+async function checkGraphics() {
+  if (!navigator.gpu) enter('noGraphics');
+  else if (!await navigator.gpu.requestAdapter()) enter('noDevice');
+}
+
+async function checkSaved() {
+  const core = await look(['core']);
+  if (core && state === 'rest') progress(core.totalBytes - core.downloadBytes, core.totalBytes);
+  begin.classList.add('told');
+  if (core?.ready && navigator.gpu) compileAhead();
+}
+
+/** Saves most of what is left to wait for. Should it fail, it is done again after the press, which then tells why. */
+function compileAhead() {
+  engine ??= compileEngine();
+  engine.catch(() => { engine = null; });
+}
+
+// What the sheets show comes after the title, and before anybody opens one. With the game it comes anyway.
+void openTheTitle().then(() => {
+  if (state === 'rest') void pictures('paper/sheet', 'ink/line', 'icons/close', 'icons/confirm', 'icons/map', 'icons/sound');
+});
+void checkGraphics();
+void checkSaved();
+void onUpdate(bytes => {
+  if (state !== 'rest') return;
+  onLanguage(() => {
+    write($('update'), name('update'), bytes ? size(bytes) : '');
+    $('update').title = text('update');
+  });
+  $('update').hidden = false;
+});
+$('update').onclick = async () => {
+  enter('updating');
+  try { await update(progress); }
+  catch (error) {
+    console.warn(error);
+    // What is saved can still be played.
+    [got, all] = [0, 0];
+    enter('notUpdated');
+    $('update').hidden = false;
+  }
+};

@@ -5,7 +5,7 @@
 [![御剑行实机演示：地图探索、剧情抉择与读招战斗](docs/showcase.gif)](https://xiongchenyu6.github.io/bevy-open-rpg/)
 
 **▶ 点击上方实机画面，或直接[在浏览器游玩](https://xiongchenyu6.github.io/bevy-open-rpg/)**
-(需要 WebGPU:最新 Chrome / Edge,或 Firefox 开启 `dom.webgpu.enabled`)
+(需要支持 WebGPU 的浏览器:新版 Chrome / Edge,或 iOS / iPadOS / macOS 26 起的 Safari。玩过一次就能离线玩,也可以添加到主屏幕)
 
 ## 玩法
 

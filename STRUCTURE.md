@@ -492,9 +492,9 @@ cleanly into terrain (`Village` uses Jiangnan bluestone cobblestones and mossy
 slate borders), miasma hazard cells layer a dark pool + pulsing rune ring + `瘴`
 glyph for readability, and rainy stages (`余杭夜雨`, `白河疫雨`, `梦里客栈`) render
 slanted rain streaks, puddle ripples, and opening-stage wet muddy footprints.
-On `wasm32` landscape viewports, `HudPanel::Chapter` reserves right margin for
-`#settings-entry` at all widths, while portrait viewports dock `#settings-entry`
-at bottom-center.
+In a browser the page keeps one small button of its own on the screen, for sound,
+language and saved chapters. `web/styles.css` puts it where each scene leaves
+room (`#open-settings`, by `body[data-scene]`).
 
 Occluding architecture temporarily fades while the hero is behind its overhang,
 keeping the player visible without changing collision/depth. Persistent native
@@ -502,47 +502,67 @@ input uses `tools/native_wayland_keyboard.sh` and `native_wayland_pointer.sh`;
 `native_play_input.py` wraps the fixed-US keyboard, replacing the unreliable
 one-key wtype mapping strategy. These tools never inspect/mutate game state.
 
-## Browser content, install, and mobile contract
+## The page around the game
 
-- `web/launcher.js` owns the pre-engine Chinese/English shell, WebGPU capability
-  feedback, explicit Start, settings, and contextual movement/interact/inventory
-  controls. Shell language changes before loading; the authored game stays Chinese.
-  Pointer cancellation, focus loss and dialogue transitions clear movement input.
-- `web/pwa.js` and `manifest.webmanifest` offer native install where supported and
-  platform-specific instructions otherwise. Installation never bypasses WebGPU support.
-- `web/game-cache.js`, `downloads.js`, `tools/sw-template.js` implement SHA256
-  immutable-resource storage, explicit updates, old-session pinning, resumable
-  preparation, offline management and fail-closed integrity checks. The generated
-  `web/sw.js` embeds the sealed manifest; it is not a source file.
-- `src/game/web_runtime.rs` installs a web-only real AssetReader gate before
-  DefaultPlugins. Fonts/title can load immediately; shared-world reads wait for
-  explicit chapter preparation. `NodeMap` advances in Update after the requested
-  group is ready, before charging tolls/RNG or changing the stage. Native behavior
-  does not depend on browser globals. The launcher waits for loaded title/font
-  handles; failed loads report an error. There is no timer that hides loading.
-- Groups follow actual loading: core (engine/font/title/shell), common (maps,
-  actors, effects, portraits and other shared world resources), chapter2–chapter7
-  (individual chapter still + animation sheets), optional (license/support files). Chapter 1
-  uses the common village background.
+The page is plain HTML, CSS and ES modules in `web/`, without a build step. It opens as the title screen of
+the game and turns into the running game without a cut.
+
+- `index.html`, `styles.css` — the title painting over the whole window. Painting, name, seal and stroke stand
+  exactly where `shaders/vista.wgsl` and `roguelike/title.rs` put them, so change both sides together. Tiny copies
+  of the paintings are in the stylesheet and are seen, blurred, until the real ones have arrived:
+  `tools/page/standins.py` puts them there again when a painting has changed.
+- `launcher.js` — the one stroke that begins the game, tells how much has arrived and says what to do when
+  something fails. `engine.js` compiles the engine while it arrives and waits for `loveUiReady`; no timer hides
+  the loading.
+- `chapters.js` — brings the files of a chapter when the game asks for it, with a sheet of paper if that takes
+  longer than a moment; asks first where data costs money; fetches the next chapter ahead without a word, and
+  drops that at once when the player wants something else.
+- `settings.js` (sound, language, full screen), `saved.js` (which chapters are saved, saving them all, making
+  room), `install.js` (home screen), `stroke.js` (words on a brush stroke).
+- `texts.js` and `names.js` — every word of the page in Chinese and English; what is written with the brush is in
+  `names.js`. The game itself is told in Chinese. `web/fonts/` holds just the letters of these two files, so run
+  `tools/ui/fonts.py` after a new word.
+- `store.js` and `tools/sw-template.js` — the saved copy. The service worker keeps files by their SHA-256, opens a
+  saved release without a connection, takes a newer one only when the player wants it, and leaves an open tab with
+  the release it began with. `web/sw.js` is generated with the list of files in it.
+- `tools/page/icons.py` draws the app icons, `tools/page/signs.py` the icons that only the page shows.
+
+Page and game speak through `window` (`src/game/web_runtime.rs`):
+
+| set by the page | |
+|---|---|
+| `loveMenuOpen`, `loveDownloadsOpen` | a sheet of the page is open: the game rests and hears no key |
+| `loveChapterDownload` | `{stage, status}` with `downloading`, `ready` or `cancelled` |
+| `lovePrepareChapter(stage, between)` | the game asks for the files of a chapter; `between` two chapters there is no way back, only a pause |
+| `loveReleaseChapter()` | the journey is over, its files may go |
+
+| set by the game | |
+|---|---|
+| `loveUiReady`, `loveUiError` | the title is drawn and listens; a file of the title has not come |
+| `loveState`, `loveDialogue`, `loveReading` | what is on the screen, for the place of the settings button |
+
+- `web_runtime.rs` installs a web-only AssetReader gate before DefaultPlugins: what `tools/title_assets.txt` lists
+  is read at once, everything else waits until a chapter is prepared. Native behaviour does not depend on the browser.
+- Groups of files (`tools/generate_web_manifest.py`): `core` (page, engine, title), `common` (what several chapters
+  show), `chapter1`–`chapter7` (`tools/chapter_files.txt`, written by a test of `roguelike/web_files.rs`), `sound`,
+  which never holds anything up, and `optional` (licences and lists).
 - `scripts/build_web.sh` fingerprints Rust/Cargo/vendor/build inputs. With
   `WASM_REUSE_BASE_URL`, an exact verified published engine is reused for shell/art
   updates; changed compiled inputs rebuild normally. `tools/retain_web_releases.py`
   retains two previous immutable releases before the existing release→Pages flow.
-- `web/sound.js` (`window.loveSound`) opens WebAudio with the first real key press, click or
-  tap, plays the theme while the engine is loading, then loads `assets/sound` in the order it
-  is needed and never blocks: a missing file costs one console warning. Music on the road
-  rests for half a minute after every second round, so that the place is heard. Volumes and mute
-  live in the settings dialog and `love-rpg-sound` in localStorage. The download group `sound`
-  belongs to "download all", not to any chapter.
-- Mobile cards keep logical 44px targets and scroll when tall; short landscape
-  map cameras show a closer view. Existing native dialogue/battle/reward buttons
-  remain the decision controls. `ui_scroll.rs` handles touch dragging as well as
-  desktop wheels/page keys. No parallel map-entry toolbar is added.
-- Verification: `python3 -m unittest discover -s tools -p 'test_*.py'`,
-  `tools/test_pwa_cache.cjs` (real Chromium worker/update/offline tests),
-  `tools/test_sound.cjs` (loop seams, timing, keys, missing files, settings, measured on the
-  player's output; `TEST_BROWSER=firefox` or `webkit` tests it there), and
-  `tools/test_web_game.cjs` (actual compiled WebGPU title/chapter/offline screenshots).
-  Use `NODE_PATH` for Playwright and `CHROMIUM_EXECUTABLE_PATH` on Nix.
-- The open book has the whole screen, its bookmarks and its seal lie at the edges: `window.loveInventory` tells the
+- `web/sound.js` (`window.loveSound`) opens WebAudio with the first real key press, click or tap, plays the theme while
+  the engine is loading, then loads `assets/sound` in the order it is needed and never blocks: a missing file costs one
+  console warning. Music on the road rests for half a minute after every second round, so that the place is heard.
+  Volumes and mute are the fields with `data-sound` in the settings, kept under `love-rpg-sound` in localStorage. The
+  group `sound` comes with "save all", not with any chapter; what has been heard once is kept anyway.
+- Checks: `python3 -m unittest discover -s tools -p 'test_*.py'`, and in a real Chromium with a stand-in for the
+  engine (`tools/page/`): `node --test tools/test_page.cjs` (what a player meets) and `tools/test_saved_copy.cjs`
+  (what the service worker promises). `tools/test_sound.cjs` measures the player's output: loop seams, timing, keys, missing
+  files, settings; `TEST_BROWSER=firefox` or `webkit` does it there. `tools/test_web_game.cjs` plays the compiled game.
+  `tools/page/photos.cjs` takes pictures and films of every state of the page. All need `playwright-core` in
+  `NODE_PATH` and a browser in `CHROMIUM_EXECUTABLE_PATH`.
+- Mobile cards keep logical 44px targets and scroll when tall; short landscape map cameras show a closer view.
+  Existing native dialogue/battle/reward buttons remain the decision controls. `ui_scroll.rs` handles touch dragging
+  as well as desktop wheels/page keys.
+- The open book has the whole screen, its bookmarks and its seal lie at the edges: `window.loveReading` tells the
   page to keep its own buttons away from there. The seal, Esc and a tap beside the book put it away.

@@ -181,7 +181,8 @@ mod browser {
         assets: Res<AssetServer>,
         gate: Res<DemandGate>,
         dialogue: Option<Res<super::super::roguelike::event::RunDialogue>>,
-        inventory: Option<Res<super::super::roguelike::book::InventoryOpen>>,
+        book: Option<Res<super::super::roguelike::book::InventoryOpen>>,
+        atlas: Option<Res<super::super::roguelike::atlas::Atlas>>,
         mut intent: Option<ResMut<super::super::Intent>>,
         mut clock: ResMut<Time<Virtual>>,
         mut previous: Local<Option<super::super::AppState>>,
@@ -198,7 +199,8 @@ mod browser {
             *previous = Some(*state.get());
         }
         set("loveDialogue", dialogue.is_some_and(|d| d.active));
-        set("loveInventory", inventory.is_some_and(|i| i.0));
+        let reading = book.is_some_and(|book| book.0) || atlas.is_some_and(|a| a.is_open());
+        set("loveReading", reading);
         if let (Some(font), Some(first)) = (font, first) {
             for file in font.files().chain(first.files()) {
                 if let Some(bevy::asset::LoadState::Failed(error)) = assets.get_load_state(file) {
@@ -229,18 +231,6 @@ mod browser {
             return;
         }
         clock.unpause();
-        let input = value("loveInput");
-        let field = |k: &str| js_sys::Reflect::get(&input, &k.into()).ok();
-        let x = field("dx").and_then(|v| v.as_f64()).unwrap_or(0.).round() as i32;
-        let y = field("dy").and_then(|v| v.as_f64()).unwrap_or(0.).round() as i32;
-        if x != 0 || y != 0 {
-            intent.move_dir = Some(IVec2::new(x, y));
-        }
-        intent.confirm |= field("confirm").and_then(|v| v.as_bool()).unwrap_or(false);
-        intent.cancel |= field("cancel").and_then(|v| v.as_bool()).unwrap_or(false);
-        for key in ["confirm", "cancel"] {
-            let _ = js_sys::Reflect::set(&input, &key.into(), &false.into());
-        }
     }
 }
 #[cfg(target_arch = "wasm32")]

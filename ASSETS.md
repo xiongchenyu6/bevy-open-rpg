@@ -36,6 +36,8 @@ rejects them.
 - `tools/atlas/scenes.py paint assets/ui/atlas` (numpy, OpenCV) paints the landscapes of the atlas.
 - `scripts/cutout_harness.sh INPUT OUTPUT [SIZE]` cuts a figure out of its background and checks size
   and coverage.
+- `tools/page/signs.py` draws the icons that only the web page shows (`ui/icons/{settings,close,install,share}.webp`),
+  `tools/page/icons.py` the icons of the installed app (`web/icons/`).
 
 ## Font
 

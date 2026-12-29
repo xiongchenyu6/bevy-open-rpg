@@ -74,12 +74,12 @@ jobs:
       - name: Validate resource manifest tooling
         run: python3 -m unittest discover -s tools -p 'test_*.py'
 
-      - name: Verify canceled download ownership and the sound player
+      - name: Check the page, the saved copy and the sound player in a browser
         run: |
           npm install --prefix target/browser-check --no-save --package-lock=false playwright-core@1.66.1
           export NODE_PATH="$PWD/target/browser-check/node_modules"
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium)"
-          node tools/test_download_retry.cjs
+          node --test tools/test_page.cjs tools/test_saved_copy.cjs
           node tools/test_sound.cjs
 
       - name: Build web artifacts

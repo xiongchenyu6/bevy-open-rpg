@@ -2,29 +2,123 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<title>御剑行</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#120d1f">
+<meta name="description" content="御剑行：一部在浏览器里就能玩的水墨仙侠。A painted tale of swords, love and rebirth, played in the browser.">
+<meta name="theme-color" content="#111719">
+<meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="御剑行">
-<title>御剑行 · 轮回</title>
-<link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="game-cache.css"><link rel="stylesheet" href="pwa.css">
+<script>
+// Before anything is painted: the language of the page, and that its name is still to be written.
+{
+  let language = new URL(location).searchParams.get('lang');
+  try { language ??= localStorage.getItem('love-rpg-language'); } catch { /* nothing is kept here */ }
+  document.documentElement.lang = (language ?? navigator.language).startsWith('zh') ? 'zh-CN' : 'en';
+  document.documentElement.classList.add('unwritten');
+}
+</script>
+<link rel="stylesheet" href="styles.css">
+<link rel="preload" href="assets/ui/ink/stroke.webp" as="image" crossorigin>
+<link rel="preload" href="assets/ui/paper/seal.webp" as="image">
+<link rel="preload" href="fonts/brush.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/words.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script type="module" src="launcher.js"></script>
+<!-- What launcher.js imports, so that it does not come one after the other. -->
+<link rel="modulepreload" href="chapters.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="install.js">
+<link rel="modulepreload" href="names.js"><link rel="modulepreload" href="saved.js"><link rel="modulepreload" href="settings.js">
+<link rel="modulepreload" href="sound.js"><link rel="modulepreload" href="store.js"><link rel="modulepreload" href="stroke.js"><link rel="modulepreload" href="texts.js">
 </head>
 <body>
-<canvas id="bevy-canvas" tabindex="0"></canvas>
-<main id="loading">
-<nav id="language-switch" aria-label="语言"><button data-language="zh-CN">简中</button><button data-language="en">EN</button></nav>
-<div class="mark" aria-hidden="true">◇</div><h1 id="game-title">御剑行 · 轮回</h1>
-<p id="tagline"></p><p id="status" role="status"></p>
-<button id="start" type="button"></button>
-<section id="cache-card"><p id="cache-status" role="status"></p><progress id="cache-progress" hidden></progress><div id="cache-actions"><button id="cache-update" hidden></button><button id="cache-later" hidden></button></div></section>
-<section id="install-card" hidden><p id="install-summary"></p><button id="install-button"><span id="install-label"></span></button></section>
+<canvas id="bevy-canvas" tabindex="-1" aria-label="御剑行"></canvas>
+
+<main id="cover">
+  <div id="painting">
+    <picture>
+      <source media="(orientation: portrait)" srcset="assets/ui/title/tall.webp">
+      <img src="assets/ui/title/wide.webp" alt="" fetchpriority="high" onload="this.classList.add('here')">
+    </picture>
+    <div id="mist"><i></i></div>
+    <div id="lanterns">
+      <i style="--x: .08; --near: .42; --rises: .66; --secs: 74s; --late: -12s"></i>
+      <i style="--x: .21; --near: .36; --rises: .64; --secs: 88s; --late: -61s"></i>
+      <i style="--x: .33; --near: .74; --rises: .66; --secs: 57s; --late: -31s"></i>
+      <i style="--x: .44; --near: .38; --rises: .62; --secs: 81s; --late: -8s"></i>
+      <i style="--x: .52; --near: .55; --rises: .66; --secs: 66s; --late: -47s"></i>
+      <i style="--x: .93; --near: .40; --rises: .60; --secs: 78s; --late: -36s"></i>
+    </div>
+  </div>
+  <h1 id="name"><img src="assets/ui/ink/name.webp" alt="御剑行"></h1>
+  <p id="seal" data-name="seal">轮回</p>
+  <div id="way-in">
+    <button id="begin" type="button" class="stroke long"><i class="gauge"><i></i></i><strong>入画</strong><span class="lines"><span></span><small></small></span></button>
+    <div id="above">
+      <button id="update" type="button" class="stroke plain" hidden><strong></strong><span class="lines"><span></span><small></small></span></button>
+      <p id="notice" class="notice" role="alert" hidden></p>
+    </div>
+    <noscript>
+      <style>#begin, #corner { display: none; } #painting img { opacity: 1; }</style>
+      <p class="notice">请允许这个页面运行脚本，再重新打开。<br>Please allow this page to run scripts, then open it again.</p>
+    </noscript>
+  </div>
 </main>
-<dialog id="install-dialog"><h2 id="install-title"></h2><ol id="install-steps"></ol><p id="install-note"></p><button id="install-close"></button></dialog>
-<button id="settings-entry" title="设置" aria-label="设置" hidden>⚙</button>
-<dialog id="settings-dialog"><h2 data-copy="settings"></h2><p data-copy="gameLanguage"></p><div id="sound-settings"><label><span data-copy="volume"></span><input type="range" data-sound="master" min="0" max="100"></label><label><span data-copy="music"></span><input type="range" data-sound="music" min="0" max="100"></label><label><span data-copy="effects"></span><input type="range" data-sound="effects" min="0" max="100"></label><label><span data-copy="mute"></span><input type="checkbox" data-sound="muted"></label></div><button id="manage-downloads" data-copy="downloads"></button><button id="settings-close" data-copy="back"></button></dialog>
-<div id="touch-controls" hidden><div id="move-zone" aria-label="移动"><div id="stick" hidden><i></i></div></div><div id="touch-actions"><button id="interact" title="交互" aria-label="交互">交互</button><button id="inventory" title="行囊" aria-label="行囊">行囊</button></div></div>
-<script type="module" src="launcher.js"></script>
-</body></html>
+
+<nav id="corner">
+  <button id="open-settings" type="button" class="quiet" data-label="settings"><i class="icon settings"></i></button>
+  <button id="language" type="button" class="quiet"></button>
+  <button id="install" type="button" class="quiet" data-label="installApp" hidden><i class="icon install"></i></button>
+</nav>
+
+<dialog id="settings" class="sheet" aria-labelledby="settings-title">
+  <button type="button" class="close" data-label="close"><i class="icon close"></i></button>
+  <section>
+    <h2 id="settings-title" data-name="settings"></h2>
+    <label class="row"><span data-text="master"></span><span class="slider"><input type="range" data-sound="master" min="0" max="100"></span></label>
+    <label class="row"><span data-text="music"></span><span class="slider"><input type="range" data-sound="music" min="0" max="100"></span></label>
+    <label class="row"><span data-text="effects"></span><span class="slider"><input type="range" data-sound="effects" min="0" max="100"></span></label>
+    <div class="row">
+      <label class="choice"><input type="checkbox" class="mark" data-sound="muted"><span data-text="muted"></span></label>
+      <label id="widen" class="choice" hidden><input type="checkbox" class="mark"><span data-text="widen"></span></label>
+    </div>
+    <div id="languages" class="row"><span data-text="language"></span><button type="button" value="zh-CN" lang="zh-CN" data-text="chinese"></button><button type="button" value="en" lang="en" data-text="english"></button></div>
+  </section>
+  <section id="saved">
+    <h2 data-name="saved"></h2>
+    <p id="saved-text" class="quiet-words" role="status"></p>
+    <ul id="saved-list"></ul>
+    <div class="actions">
+      <button id="save-all" type="button" class="stroke"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
+      <button id="free" type="button" class="stroke plain"><strong></strong><span class="lines"><span></span><small></small></span></button>
+    </div>
+  </section>
+</dialog>
+
+<dialog id="chapter" class="sheet small" aria-labelledby="chapter-name">
+  <button type="button" class="close" data-label="close"><i class="icon close"></i></button>
+  <p id="chapter-volume" class="quiet-words"></p>
+  <h2 id="chapter-name"></h2>
+  <p id="chapter-text" role="status"></p>
+  <button id="chapter-stroke" type="button" class="stroke long"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
+</dialog>
+
+<dialog id="install-steps" class="sheet small" aria-labelledby="install-title">
+  <button type="button" class="close" data-label="close"><i class="icon close"></i></button>
+  <h2 id="install-title" data-name="install"></h2>
+  <ol></ol>
+</dialog>
+
+<p id="said" class="unseen" role="status"></p>
+<svg width="0" height="0" aria-hidden="true">
+  <!-- The red of the name's picture tells when the brush reaches each spot; launcher.js moves the last number. -->
+  <filter id="writing" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+    <feColorMatrix values="0 0 0 0 .918  0 0 0 0 .875  0 0 0 0 .776  -9 0 0 0 0"/>
+    <feComposite in2="SourceAlpha" operator="in"/>
+  </filter>
+</svg>
+</body>
+</html>

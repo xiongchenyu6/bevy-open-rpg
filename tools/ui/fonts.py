@@ -1,10 +1,12 @@
-"""Cut the two fonts of the game down to the characters that its texts use.  fonts.py <dir with the full fonts>
+"""Cut the two fonts down to the characters that the texts use.  fonts.py <dir with the full fonts>
 
-body.ttf   Noto Serif SC at weight 600                 <dir>/NotoSerifSC.ttf (the variable font)
-brush.ttf  Ma Shan Zheng, for names and headings       <dir>/MaShanZheng.ttf; what it lacks is taken from the body font
-Both are under the SIL Open Font License (assets/fonts/OFL.txt). Run it again after adding texts: the test
-`every_character_can_be_drawn` fails while one is missing."""
-import glob, os, sys
+Noto Serif SC at weight 600                 <dir>/NotoSerifSC.ttf (the variable font)
+Ma Shan Zheng, for names and headings       <dir>/MaShanZheng.ttf; what it lacks is taken from the first
+  the game   assets/fonts/{body,brush}.ttf   the texts in src/
+  the page   web/fonts/{words,brush}.woff2   the texts in web/; the brush only for web/names.js
+Both are under the SIL Open Font License (assets/fonts/OFL.txt, web/fonts/OFL.txt). Run it again after adding texts:
+the tests `every_character_can_be_drawn` and tools/test_page.cjs fail while one is missing."""
+import copy, glob, os, sys
 from fontTools import subset
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -16,12 +18,24 @@ text = "".join(line.split("//")[0] for path in glob.glob(f"{ROOT}/src/**/*.rs", 
 chars = {c for c in text if ord(c) > 126} | {chr(c) for c in range(32, 127)} | set("·—…「」『』《》，。、；：？！（）×↑↓←→％＋－")
 
 
-def cut(font, wanted):
-    options = subset.Options(); options.layout_features = []; options.hinting = False; options.notdef_outline = True; options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
+def cut(font, wanted, features=()):
+    options = subset.Options(); options.layout_features = list(features); options.hinting = False; options.notdef_outline = True; options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
     s = subset.Subsetter(options); s.populate(unicodes=[ord(c) for c in wanted]); s.subset(font); return font
 
 
+def page_font(full, name, wanted):
+    lacking = {c for c in wanted if ord(c) not in full.getBestCmap()}
+    if lacking: print(f"not in the page's {name} font:", "".join(sorted(lacking)))
+    font = cut(full, wanted - lacking, ["kern"]); font.flavor = "woff2"; path = f"{ROOT}/web/fonts/{name}.woff2"; font.save(path)
+    print("page", name, round(os.path.getsize(path) / 1024, 1), "KB", len(wanted), "characters")
+
+
 body = instancer.instantiateVariableFont(TTFont(f"{FULL}/NotoSerifSC.ttf"), {"wght": 600}, inplace=True)
+
+page = "".join(open(path, encoding="utf-8").read() for path in glob.glob(f"{ROOT}/web/*.js") + [f"{ROOT}/web/index.html"])
+page_font(copy.deepcopy(body), "words", {c for c in page if ord(c) > 126} | {chr(c) for c in range(32, 127)})
+page_font(TTFont(f"{FULL}/MaShanZheng.ttf"), "brush", {c for c in open(f"{ROOT}/web/names.js", encoding="utf-8").read() if c.isalnum() or c in "’ "})
+
 missing = {c for c in chars if ord(c) not in body.getBestCmap()}
 if missing: print("not in the body font, will not be drawn:", "".join(sorted(missing)))
 chars -= missing; body = cut(body, chars); body.save(f"{ROOT}/assets/fonts/body.ttf")
