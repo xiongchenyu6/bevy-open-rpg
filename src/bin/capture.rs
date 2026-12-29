@@ -133,11 +133,11 @@ struct CaptureBattleDriver {
     frame: u32,
 }
 
-/// 二十式仙术取证:战斗中按固定序列轮放全部独立演出。
+/// 二十式仙术取证：战斗中按固定序列轮放全部独立演出。
 #[derive(Resource, Default)]
 struct CaptureSkillProof(bool);
 
-/// 状态取证:从正常战斗菜单施放技能并等待真实回合结算。
+/// 状态取证：从正常战斗菜单施放技能并等待真实回合结算。
 #[derive(Resource, Default)]
 struct CaptureStatusProof {
     enabled: bool,

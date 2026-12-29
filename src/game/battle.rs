@@ -362,7 +362,7 @@ enum PlayerAction {
     Flee,
 }
 
-/// 敌人下一手的预告(杀戮尖塔式意图):回合开始就亮出来,
+/// 敌人下一手的预告(杀戮尖塔式意图):回合开始就亮出来，
 /// 玩家据此决定是抢输出还是御守卸力。
 /// One-time contextual battle reminders, preserved throughout the run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -382,9 +382,9 @@ enum EnemyIntent {
     Strike,
     /// 蓄力重击(约 1.8×)——御守的最佳时机。
     Heavy,
-    /// 凝气:不攻击,回血并提升防御——抢输出的最佳时机。
+    /// 凝气：不攻击，回血并提升防御——抢输出的最佳时机。
     Gather,
-    /// 摄灵:较轻的一击,但吸走灵力。
+    /// 摄灵：较轻的一击，但吸走灵力。
     Drain,
 }
 
@@ -394,15 +394,15 @@ impl EnemyIntent {
             EnemyIntent::Charge => "蓄力 · 下手强袭；现在施压可打断",
             EnemyIntent::Brace => "架甲反击 · 普攻减半；仙术可穿透",
             EnemyIntent::Special => "秘法将至 · 御守反击 / 破势打断",
-            EnemyIntent::Strike => "意图:张爪欲击",
+            EnemyIntent::Strike => "意图：张爪欲击",
             EnemyIntent::Heavy => "重击将至 · 御守反击或击破架势",
             EnemyIntent::Gather => "凝气回息 · 恢复气血，这回合不攻击",
-            EnemyIntent::Drain => "意图:虚影缠绕,欲摄灵力",
+            EnemyIntent::Drain => "意图：虚影缠绕，欲摄灵力",
         }
     }
 }
 
-/// 气势上限:攻击/仙术各叠 1 层,满层可施展绝技·剑气爆发。
+/// 气势上限：攻击/仙术各叠 1 层，满层可施展绝技·剑气爆发。
 const MOMENTUM_MAX: u32 = 3;
 /// An announced blow taken without a guard is what loses fights.
 const HEAVY_FORCE: f32 = 2.8;
@@ -444,18 +444,18 @@ struct BattleState {
     /// Damage a guard takes away on top of its share.
     guard_block: i32,
     momentum: u32,
-    /// Boss 半血后的真身阶段:变身宣言 + 专属强化机制。
+    /// Boss 半血后的真身阶段：变身宣言 + 专属强化机制。
     boss_phase2: bool,
     /// Finite shared pool for Gather, phase regeneration, and signature healing.
     boss_heal_remaining: i32,
-    /// 终章水影的分歧:true = 以情乱心(情缘压道心的一世)。
+    /// 终章水影的分歧：true = 以情乱心(情缘压道心的一世)。
     eclipse_heart: bool,
-    /// 雷引纹:本战的玩家首次攻击已经打出。
+    /// 雷引纹：本战的玩家首次攻击已经打出。
     hex_first_hit_used: bool,
-    /// 二十式仙术秘卷子菜单:打开状态与光标(页由光标推出)。
+    /// 二十式仙术秘卷子菜单：打开状态与光标(页由光标推出)。
     skill_menu: bool,
     skill_cursor: usize,
-    /// 「护」形态结成的护罩,先于气血抵伤。
+    /// 「护」形态结成的护罩，先于气血抵伤。
     player_shield: i32,
     /// 中毒/灼烧/冰冻/震慑的统一状态结算。
     statuses: EnemyStatuses,
@@ -687,32 +687,32 @@ fn spawn_battle(
     if strike > 0 {
         enemy.hp = (enemy.hp - strike).max(1);
         message.push_str(&format!(
-            "\n【雷泽鼓】开战惊雷落下,敌人受了 {strike} 点伤！"
+            "\n【雷泽鼓】开战惊雷落下，敌人受了 {strike} 点伤！"
         ));
     }
     let debuff = run.enemy_atk_debuff();
     if debuff > 0 {
         enemy.atk = (enemy.atk - debuff).max(1);
-        message.push_str(&format!("\n【阴阳镜】镜光一晃,敌人攻势弱了 {debuff} 分。"));
+        message.push_str(&format!("\n【阴阳镜】镜光一晃，敌人攻势弱了 {debuff} 分。"));
     }
     let start_heal = run.battle_start_heal();
     if start_heal > 0 && stats.hp < stats.max_hp {
         let healed = start_heal.min(stats.max_hp - stats.hp);
         stats.hp += healed;
-        message.push_str(&format!("\n【息壤袋】土息养身,回复 {healed} 点气血。"));
+        message.push_str(&format!("\n【息壤袋】土息养身，回复 {healed} 点气血。"));
     }
     let shield = run.bond_shield();
     if shield > 0 && stats.hp < stats.max_hp {
         let healed = shield.min(stats.max_hp - stats.hp);
         stats.hp += healed;
         message.push_str(&format!(
-            "\n【情缘·灵息罩】灵儿抢先布下灵息,回复 {healed} 点气血。"
+            "\n【情缘·灵息罩】灵儿抢先布下灵息，回复 {healed} 点气血。"
         ));
     }
     let tithe_mp = run.hex_battle_start_mp_loss();
     if tithe_mp > 0 {
         stats.mp = (stats.mp - tithe_mp).max(0);
-        message.push_str(&format!("\n【血偿纹】妖血索价,先失 {tithe_mp} 点灵力。"));
+        message.push_str(&format!("\n【血偿纹】妖血索价，先失 {tithe_mp} 点灵力。"));
     }
     if let Some(tactic) = run_camp_tactic {
         message.push_str(&format!(
@@ -721,10 +721,10 @@ fn spawn_battle(
             tactic.battle_line()
         ));
         if let Some(healed) = apply_run_camp_start_heal(tactic, &mut stats) {
-            message.push_str(&format!("\n【营策】火边余息护身,回复 {healed} 点气血。"));
+            message.push_str(&format!("\n【营策】火边余息护身，回复 {healed} 点气血。"));
         }
         if let Some(restored) = apply_run_camp_start_mana(tactic, &mut stats) {
-            message.push_str(&format!("\n【营策】灵纹回稳,回复 {restored} 点灵力。"));
+            message.push_str(&format!("\n【营策】灵纹回稳，回复 {restored} 点灵力。"));
         }
     }
 
@@ -951,7 +951,7 @@ fn battle_input(
         return;
     }
 
-    // 二十式仙术秘卷子菜单:2列×3行空间导航(↑↓按列走,←→跨列切)且保持全槽可达。
+    // 二十式仙术秘卷子菜单：2列×3行空间导航(↑↓按列走，←→跨列切)且保持全槽可达。
     if state.skill_menu {
         let skills = &run.skills;
         let total = skills.len() + 1; // 末位是「返回」
@@ -1008,7 +1008,7 @@ fn battle_input(
             &mut rng,
             id,
         );
-        // 灵力不足也退回主菜单,不困在技谱里。
+        // 灵力不足也退回主菜单，不困在技谱里。
         state.skill_menu = false;
         if cast {
             start_player_acting(&mut state, PlayerAction::Spell);
@@ -1023,7 +1023,7 @@ fn battle_input(
     let hunter_mul = run.hunter_multiplier(run.current_fight.unwrap_or(FightRank::Normal));
     let run_camp_tactic = state.run_camp_tactic;
 
-    // 2×3 列优先网格(左列 0/1/2,右列 3/4/5):←→横向切对列,↑↓沿列上下走并顺滑衔接全部6格。
+    // 2×3 列优先网格(左列 0/1/2,右列 3/4/5):←→横向切对列，↑↓沿列上下走并顺滑衔接全部6格。
     if intent.left || intent.right {
         state.menu_index = (state.menu_index + 3) % MENU.len();
     }
@@ -1061,12 +1061,12 @@ fn battle_input(
                 state.enemy.name, dmg
             );
             if first_mul > 1.0 {
-                state.message.push_str("\n【雷引纹】首击引雷,伤害加半!");
+                state.message.push_str("\n【雷引纹】首击引雷，伤害加半！");
             }
             if relic_attack > 0 {
                 state
                     .message
-                    .push_str(&format!("\n【青锋剑穗】剑势更利,伤害 +{relic_attack}。"));
+                    .push_str(&format!("\n【青锋剑穗】剑势更利，伤害 +{relic_attack}。"));
             }
             append_run_camp_damage_line(&mut state.message, run_camp_tactic, run_camp_damage);
             if let Some(line) = mirror_backlash(&state, &mut stats, dmg) {
@@ -1107,7 +1107,7 @@ fn battle_input(
             start_player_acting(&mut state, PlayerAction::Attack);
         }
         1 => {
-            // 御守:本回合卸去大半来势,顺势回灵。
+            // 御守：本回合卸去大半来势，顺势回灵。
             state.guarding = true;
             state.guard_block = run.hex_guard_block();
             let restore = run.guard_mp_restore();
@@ -1120,7 +1120,8 @@ fn battle_input(
             if run.hex_guard_momentum() {
                 state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
             }
-            state.message = format!("李逍遥 剑交左手,凝神御守——气随息回,恢复 {restored} 点灵力。");
+            state.message =
+                format!("李逍遥 剑交左手，凝神御守——气随息回，恢复 {restored} 点灵力。");
             if restore > GUARD_MP_RESTORE {
                 state
                     .message
@@ -1137,16 +1138,16 @@ fn battle_input(
             spawn_guard_halo(&mut commands, &lights);
         }
         2 => {
-            // 仙术:展开已习得的秘卷。
+            // 仙术：展开已习得的秘卷。
             state.skill_menu = true;
             state.skill_cursor = 0;
         }
         3 => {
-            // 绝技·剑气爆发:气势够层时的一锤定音(妖契纹只需 2 层)。
+            // 绝技·剑气爆发：气势够层时的一锤定音(妖契纹只需 2 层)。
             let burst_need = run.hex_burst_cost();
             if state.momentum < burst_need {
                 state.message = format!(
-                    "气势未足({}/{burst_need})——连续攻击或施术蓄满气势,方可施展绝技。",
+                    "气势未足({}/{burst_need})——连续攻击或施术蓄满气势，方可施展绝技。",
                     state.momentum
                 );
             } else {
@@ -1160,10 +1161,11 @@ fn battle_input(
                 let dmg = tactical_damage(&mut state, dmg, StrikeKind::Burst, None);
                 state.enemy.hp -= dmg;
                 state.momentum = 0;
-                state.message =
-                    format!("李逍遥 气势鼎盛,施展绝技·剑气爆发!剑光如潮水倾泻,造成 {dmg} 点伤害!");
+                state.message = format!(
+                    "李逍遥 气势鼎盛，施展绝技·剑气爆发！剑光如潮水倾泻，造成 {dmg} 点伤害！"
+                );
                 if burst_mul > 1.0 {
-                    state.message.push_str("\n【道心·剑意如磐】绝技威力更盛!");
+                    state.message.push_str("\n【道心·剑意如磐】绝技威力更盛！");
                 }
                 append_run_camp_damage_line(&mut state.message, run_camp_tactic, run_camp_damage);
                 let self_hurt = run.hex_burst_self_hurt();
@@ -1171,7 +1173,7 @@ fn battle_input(
                     stats.hp = (stats.hp - self_hurt).max(1);
                     state
                         .message
-                        .push_str(&format!("\n【妖契纹】剑气反啮,自伤 {self_hurt} 点。"));
+                        .push_str(&format!("\n【妖契纹】剑气反啮，自伤 {self_hurt} 点。"));
                 }
                 if let Some(line) = mirror_backlash(&state, &mut stats, dmg) {
                     state.message.push_str(&line);
@@ -1695,14 +1697,14 @@ fn battle_tick(
                     stats.hp += healed;
                     state
                         .message
-                        .push_str(&format!("\n【血偿纹】饮下妖血,回复 {healed} 点气血。"));
+                        .push_str(&format!("\n【血偿纹】饮下妖血，回复 {healed} 点气血。"));
                 }
                 let burn = run.hex_battle_end_hp_loss();
                 if burn > 0 {
                     stats.hp = (stats.hp - burn).max(1);
                     state
                         .message
-                        .push_str(&format!("\n【燃魂纹】魂火灼身,失去 {burn} 点气血。"));
+                        .push_str(&format!("\n【燃魂纹】魂火灼身，失去 {burn} 点气血。"));
                 }
                 let heal = run.on_kill_heal();
                 if heal > 0 && stats.hp < stats.max_hp {
@@ -1723,13 +1725,13 @@ fn battle_tick(
                 state.phase = Phase::Won;
                 state.timer = 1.2;
             } else {
-                // Boss 半血:先声夺人的变身回合(不出手),再入真身机制。
+                // Boss 半血：先声夺人的变身回合(不出手),再入真身机制。
                 if let EncounterKind::Boss(boss) = state.encounter_kind
                     && !state.boss_phase2
                     && state.enemy.hp * 2 <= state.enemy.max_hp
                 {
                     state.boss_phase2 = true;
-                    // 终章水影读你这一世的道心与情缘,决定用哪种方式压垮你。
+                    // 终章水影读你这一世的道心与情缘，决定用哪种方式压垮你。
                     state.eclipse_heart = run.qingyuan > run.daoxin;
                     let heart = state.eclipse_heart;
                     state.message = boss_phase2_transform(boss, &mut state.enemy, heart);
@@ -1775,11 +1777,11 @@ fn battle_tick(
                 return;
             }
             if stats.hp <= 0 {
-                // 檀木符:一次原地复活。
+                // 檀木符：一次原地复活。
                 if run.try_revive() {
                     stats.hp = stats.max_hp / 2;
                     state.message =
-                        "【檀木符】符纸燃尽,一缕暖意把你从鬼门关拽了回来!\n你的回合，请选择行动。"
+                        "【檀木符】符纸燃尽，一缕暖意把你从鬼门关拽了回来！\n你的回合，请选择行动。"
                             .into();
                     state.phase = Phase::Menu;
                     state.player_action = None;
@@ -2067,7 +2069,7 @@ fn apply_skill_status(state: &mut BattleState, status: SkillStatus, rng: &mut Rn
             poison.stacks = (poison.stacks + 1).min(3);
             poison.turns = turns.max(poison.turns);
             format!(
-                "\n【中毒】毒息缠身:每层 {} 点,当前 {} 层,持续 {} 回合。",
+                "\n【中毒】毒息缠身：每层 {} 点，当前 {} 层，持续 {} 回合。",
                 poison.damage, poison.stacks, poison.turns
             )
         }
@@ -2082,7 +2084,7 @@ fn apply_skill_status(state: &mut BattleState, status: SkillStatus, rng: &mut Rn
                 burn.stacks = 1;
             }
             format!(
-                "\n【灼烧】妖火附体:行动后 {} 点,持续 {} 回合。",
+                "\n【灼烧】妖火附体：行动后 {} 点，持续 {} 回合。",
                 burn.damage, burn.turns
             )
         }
@@ -2090,24 +2092,24 @@ fn apply_skill_status(state: &mut BattleState, status: SkillStatus, rng: &mut Rn
             if state.statuses.control_immunity > 0
                 && matches!(state.encounter_kind, EncounterKind::Boss(_))
             {
-                "\n【抗冻】首领震碎寒意,本回合不会再次被冻结。".to_string()
+                "\n【抗冻】首领震碎寒意，本回合不会再次被冻结。".to_string()
             } else if rng.chance(chance) {
                 state.statuses.frozen = true;
-                "\n【冰冻】寒晶封住妖物,下一次行动将被跳过。".to_string()
+                "\n【冰冻】寒晶封住妖物，下一次行动将被跳过。".to_string()
             } else {
-                "\n寒晶掠过,妖物没有被完全冻住。".to_string()
+                "\n寒晶掠过，妖物没有被完全冻住。".to_string()
             }
         }
         SkillStatus::Stun { chance } => {
             if state.statuses.control_immunity > 0
                 && matches!(state.encounter_kind, EncounterKind::Boss(_))
             {
-                "\n【抗震】首领已有防备,本回合不会再次被震慑。".to_string()
+                "\n【抗震】首领已有防备，本回合不会再次被震慑。".to_string()
             } else if rng.chance(chance) {
                 state.statuses.stunned = true;
-                "\n【震慑】雷意锁住妖物,下一次行动将被跳过。".to_string()
+                "\n【震慑】雷意锁住妖物，下一次行动将被跳过。".to_string()
             } else {
-                "\n雷光散去,妖物勉强稳住了身形。".to_string()
+                "\n雷光散去，妖物勉强稳住了身形。".to_string()
             }
         }
     }
@@ -2130,13 +2132,13 @@ fn begin_enemy_turn(
     state.guarding = false;
     state.guarded = guarding;
 
-    // 中毒先于敌方行动结算,因此致死时可以直接阻止这一手。
+    // 中毒先于敌方行动结算，因此致死时可以直接阻止这一手。
     let poison_damage = tick_poison(state);
     let poison_note = (poison_damage > 0)
-        .then(|| format!("【中毒】毒息在行动前发作,造成 {poison_damage} 点伤害。"));
+        .then(|| format!("【中毒】毒息在行动前发作，造成 {poison_damage} 点伤害。"));
     if state.enemy.hp <= 0 {
         state.message = format!(
-            "{}\n{} 毒发倒下,未能出手。",
+            "{}\n{} 毒发倒下，未能出手。",
             poison_note.as_deref().unwrap_or("【中毒】"),
             state.enemy.name
         );
@@ -2152,7 +2154,7 @@ fn begin_enemy_turn(
         };
     }
 
-    // 冰冻与震慑都跳过行动;灼烧仍在这个回合结束时结算。
+    // 冰冻与震慑都跳过行动；灼烧仍在这个回合结束时结算。
     let control = if state.statuses.frozen {
         state.statuses.frozen = false;
         if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
@@ -2179,7 +2181,7 @@ fn begin_enemy_turn(
             state.message.push('\n');
         }
         state.message.push_str(&format!(
-            "{} 被{label}困住,这一回合动弹不得!",
+            "{} 被{label}困住，这一回合动弹不得！",
             state.enemy.name
         ));
         let burn_damage = tick_burn(state);
@@ -2269,7 +2271,7 @@ fn begin_enemy_turn(
         let requested = (state.enemy.max_hp / 12).max(3);
         let heal = heal_enemy(state, requested);
         state.message = format!(
-            "{} 凝气回息,恢复 {heal} 点气血,重新稳住了呼吸。",
+            "{} 凝气回息，恢复 {heal} 点气血，重新稳住了呼吸。",
             state.enemy.name
         );
         if guarding {
@@ -2302,7 +2304,7 @@ fn begin_enemy_turn(
         if guarding {
             let absorbed = dmg - (dmg * guard_keep / 100 - state.guard_block).max(0);
             dmg -= absorbed;
-            guard_note = format!("\n李逍遥 御守卸力,挡下 {absorbed} 点伤害!");
+            guard_note = format!("\n李逍遥 御守卸力，挡下 {absorbed} 点伤害！");
         }
         if guarding && strong {
             state.tactics.successful_guard(intent);
@@ -2315,14 +2317,14 @@ fn begin_enemy_turn(
                 state.enemy.name
             ),
             EnemyIntent::Heavy => format!(
-                "{} 蓄力已足,一记重击轰然落下!造成 {dmg} 点伤害!",
+                "{} 蓄力已足，一记重击轰然落下！造成 {dmg} 点伤害！",
                 state.enemy.name
             ),
             EnemyIntent::Drain => {
                 let drained = 3.min(stats.mp);
                 stats.mp -= drained;
                 format!(
-                    "{} 虚影缠身,造成 {dmg} 点伤害,并摄走 {drained} 点灵力!",
+                    "{} 虚影缠身，造成 {dmg} 点伤害，并摄走 {drained} 点灵力！",
                     state.enemy.name
                 )
             }
@@ -2345,7 +2347,7 @@ fn begin_enemy_turn(
                 if heal > 0 {
                     state
                         .message
-                        .push_str(&format!("\n根须自大地汲取生机,回复 {heal} 点气血。"));
+                        .push_str(&format!("\n根须自大地汲取生机，回复 {heal} 点气血。"));
                 }
             }
             EncounterKind::Boss(BossKind::DreamEclipse) if state.eclipse_heart => {
@@ -2353,7 +2355,7 @@ fn begin_enemy_turn(
                 if heal > 0 {
                     state
                         .message
-                        .push_str(&format!("\n旧梦潮水抚过伤口,水影回复 {heal} 点气血。"));
+                        .push_str(&format!("\n旧梦潮水抚过伤口，水影回复 {heal} 点气血。"));
                 }
             }
             EncounterKind::Boss(BossKind::MoonWraith) if dmg > 0 => {
@@ -2362,7 +2364,7 @@ fn begin_enemy_turn(
                     stats.mp -= drained;
                     state
                         .message
-                        .push_str(&format!("\n月魄真形拂过,又摄走 {drained} 点灵力。"));
+                        .push_str(&format!("\n月魄真形拂过，又摄走 {drained} 点灵力。"));
                 }
             }
             _ => {}
@@ -2415,7 +2417,7 @@ fn tick_burn(state: &mut BattleState) -> i32 {
     state.enemy.hp -= damage;
     burn.turns -= 1;
     state.message.push_str(&format!(
-        "\n【灼烧】妖火在行动后爆燃,造成 {damage} 点伤害。"
+        "\n【灼烧】妖火在行动后爆燃，造成 {damage} 点伤害。"
     ));
     if burn.turns == 0 {
         *burn = TimedDamageStatus::default();
@@ -2452,7 +2454,7 @@ fn heal_enemy(state: &mut BattleState, requested: i32) -> i32 {
     heal
 }
 
-/// 「护」形态的护罩:先于气血抵挡伤害,返回剩余伤害。
+/// 「护」形态的护罩：先于气血抵挡伤害，返回剩余伤害。
 fn absorb_with_shield(state: &mut BattleState, dmg: i32) -> i32 {
     if state.player_shield <= 0 || dmg <= 0 {
         return dmg;
@@ -2465,7 +2467,7 @@ fn absorb_with_shield(state: &mut BattleState, dmg: i32) -> i32 {
     dmg - absorbed
 }
 
-/// 掷下一回合的意图;首领每逢秘法回合提前亮出重击预警,
+/// 掷下一回合的意图；首领每逢秘法回合提前亮出重击预警，
 /// 二阶段真身还会扭曲意图池(雷麟连环蓄力、月魄嗜灵)。
 fn next_intent(state: &BattleState, _rng: &mut Rng) -> EnemyIntent {
     if state.intent == EnemyIntent::Charge {
@@ -2490,7 +2492,7 @@ fn next_intent(state: &BattleState, _rng: &mut Rng) -> EnemyIntent {
     state.tactics.style.intent(state.enemy_turns)
 }
 
-/// 首领秘法节奏:默认每三回合;宿命水影二阶段加速到每两回合。
+/// 首领秘法节奏：默认每三回合；宿命水影二阶段加速到每两回合。
 fn boss_special_cadence(boss: BossKind, phase2: bool) -> u32 {
     if phase2 && matches!(boss, BossKind::DreamEclipse | BossKind::ThunderQilin) {
         2
@@ -2522,7 +2524,7 @@ fn begin_boss_special_turn(
     if guarding {
         let absorbed = dmg - (dmg * guard_keep / 100 - state.guard_block).max(0);
         dmg -= absorbed;
-        guard_note = format!("\n李逍遥 御守卸力,挡下 {absorbed} 点伤害!");
+        guard_note = format!("\n李逍遥 御守卸力，挡下 {absorbed} 点伤害！");
     }
     state.message = message.to_string();
     let dmg = absorb_with_shield(state, dmg);
@@ -2563,7 +2565,7 @@ fn begin_boss_special_turn(
     })
 }
 
-/// 照影国师二阶段:玩家武力攻击被镜界照回两成。
+/// 照影国师二阶段：玩家武力攻击被镜界照回两成。
 fn mirror_backlash(state: &BattleState, stats: &mut PlayerStats, dmg: i32) -> Option<String> {
     if dmg <= 0 {
         return None;
@@ -2577,25 +2579,25 @@ fn mirror_backlash(state: &BattleState, stats: &mut PlayerStats, dmg: i32) -> Op
     let backlash = (dmg / 5).max(1);
     stats.hp = (stats.hp - backlash).max(1);
     Some(format!(
-        "\n【镜界】剑影被铜镜照回,你受到 {backlash} 点反噬。"
+        "\n【镜界】剑影被铜镜照回，你受到 {backlash} 点反噬。"
     ))
 }
 
-/// Boss 二阶段变身:属性调整 + 宣言文案。每个 boss 的真身机制不同,
+/// Boss 二阶段变身：属性调整 + 宣言文案。每个 boss 的真身机制不同，
 /// 与 `next_intent` / `mirror_backlash` / 秘术节奏配合。
 fn boss_phase2_transform(boss: BossKind, enemy: &mut EnemyInstance, eclipse_heart: bool) -> String {
     match boss {
         BossKind::MountainFiend => {
             enemy.atk += 3;
             format!(
-                "{} 扯断身上赤绳,山火般的妖气沿石阶炸开!\n(攻击提升,秘法回合会重踏地脉)",
+                "{} 扯断身上赤绳，山火般的妖气沿石阶炸开！\n(攻击提升，秘法回合会重踏地脉)",
                 enemy.name
             )
         }
         BossKind::MoonWraith => {
             enemy.atk += 2;
             format!(
-                "{} 仰首长啸,月轮倒悬——妖身化作半透明的月魄真形!\n(攻击提升,此后招招摄取灵力)",
+                "{} 仰首长啸，月轮倒悬——妖身化作半透明的月魄真形！\n(攻击提升，此后招招摄取灵力)",
                 enemy.name
             )
         }
@@ -2603,35 +2605,35 @@ fn boss_phase2_transform(boss: BossKind, enemy: &mut EnemyInstance, eclipse_hear
             enemy.atk += 6;
             enemy.def = (enemy.def - 2).max(0);
             format!(
-                "{} 怒啸破浪,鳞甲尽张——狂化之下攻势滔天,破绽亦现!\n(攻击大幅提升,防御下降)",
+                "{} 怒啸破浪，鳞甲尽张——狂化之下攻势滔天，破绽亦现！\n(攻击大幅提升，防御下降)",
                 enemy.name
             )
         }
         BossKind::MiasmaRoot => format!(
-            "{} 的根须疯长,扎入大地深处汲取生机!\n(地脉回复总量有限；耗尽后根须失去再生之力)",
+            "{} 的根须疯长，扎入大地深处汲取生机！\n(地脉回复总量有限；耗尽后根须失去再生之力)",
             enemy.name
         ),
         BossKind::MirrorMinister => format!(
-            "{} 袖中铜镜升空,镜界铺展——你的剑影会被照回来!\n(攻击将遭镜光反噬)",
+            "{} 袖中铜镜升空，镜界铺展——你的剑影会被照回来！\n(攻击将遭镜光反噬)",
             enemy.name
         ),
         BossKind::ThunderQilin => {
             enemy.atk += 3;
             format!(
-                "{} 踏出雷劫连环的第一步,周身电弧不熄!\n(蓄力重击将接连不断——看准御守!)",
+                "{} 踏出雷劫连环的第一步，周身电弧不熄！\n(蓄力重击将接连不断——看准御守！)",
                 enemy.name
             )
         }
         BossKind::DreamEclipse => {
             if eclipse_heart {
                 format!(
-                    "{} 水面一晃,竟化作灵儿的眉眼:「逍遥哥哥,别打了……」\n(以情乱心:招招摄灵,水影以有限余力自愈——稳住心神,耗尽它的旧梦)",
+                    "{} 水面一晃，竟化作灵儿的眉眼：「逍遥哥哥，别打了……」\n(以情乱心：招招摄灵，水影以有限余力自愈——稳住心神，耗尽它的旧梦)",
                     enemy.name
                 )
             } else {
                 enemy.atk += 2;
                 format!(
-                    "{} 举起一柄与你一模一样的剑,剑势如渊:「你的道,不过如此。」\n(以剑势压人:蓄力重击连绵不绝,秘法更密)",
+                    "{} 举起一柄与你一模一样的剑，剑势如渊：「你的道，不过如此。」\n(以剑势压人：蓄力重击连绵不绝，秘法更密)",
                     enemy.name
                 )
             }
@@ -2992,7 +2994,7 @@ fn sync_status_vfx_state(state: Res<BattleState>, mut vfx: ResMut<StatusVfxState
 }
 
 // ---------------------------------------------------------------------------
-// 二十式仙术秘卷:逐招结算与独立特效
+// 二十式仙术秘卷：逐招结算与独立特效
 // ---------------------------------------------------------------------------
 
 use super::roguelike::skill::{self, SkillKind, SkillStatus};
@@ -3036,7 +3038,7 @@ fn spawn_skill_damage_text(
     );
 }
 
-/// 施放一式技能:扣灵、结算、叠气势。返回 false 表示灵力不足未施放。
+/// 施放一式技能：扣灵、结算、叠气势。返回 false 表示灵力不足未施放。
 #[allow(clippy::too_many_arguments)]
 fn cast_skill(
     commands: &mut Commands,
@@ -3053,7 +3055,7 @@ fn cast_skill(
     let def = skill::skill(id);
     let cost = skill_cost(id, run);
     if stats.mp < cost {
-        state.message = format!("灵力不足,施展不出「{}」(需 {cost} 灵)。", def.name());
+        state.message = format!("灵力不足，施展不出「{}」(需 {cost} 灵)。", def.name());
         return false;
     }
     stats.mp -= cost;
@@ -3075,14 +3077,14 @@ fn cast_skill(
             let dmg = (base - state.enemy.def / 2).max(2);
             let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
-            state.message = format!("「{name}」剑气迸发,造成 {dmg} 点元素伤害!");
+            state.message = format!("「{name}」剑气迸发，造成 {dmg} 点元素伤害！");
             spawn_skill_damage_text(commands, font, state, dmg);
         }
         SkillKind::Corrode => {
             let dmg = (base - state.enemy.def / 3).max(2);
             let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
-            state.message = format!("「{name}」蚀入妖躯,造成 {dmg} 点伤害!");
+            state.message = format!("「{name}」蚀入妖躯，造成 {dmg} 点伤害！");
             spawn_skill_damage_text(commands, font, state, dmg);
         }
         SkillKind::Bind => {
@@ -3090,7 +3092,7 @@ fn cast_skill(
             let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
             state.enemy.def = (state.enemy.def - 3).max(0);
-            state.message = format!("「{name}」缠住妖物,造成 {dmg} 点伤害并削去 3 点防御!");
+            state.message = format!("「{name}」缠住妖物，造成 {dmg} 点伤害并削去 3 点防御！");
             spawn_skill_damage_text(commands, font, state, dmg);
         }
         SkillKind::Drain => {
@@ -3099,7 +3101,7 @@ fn cast_skill(
             state.enemy.hp -= dmg;
             let heal = (dmg / 2).min(stats.max_hp - stats.hp).max(0);
             stats.hp += heal;
-            state.message = format!("「{name}」摄取精魄,造成 {dmg} 点伤害,吸回 {heal} 点气血!");
+            state.message = format!("「{name}」摄取精魄，造成 {dmg} 点伤害，吸回 {heal} 点气血！");
             spawn_skill_damage_text(commands, font, state, dmg);
             if heal > 0 {
                 spawn_heal_text(commands, font, HERO_POS + Vec3::new(10.0, 100.0, 0.0), heal);
@@ -3113,19 +3115,19 @@ fn cast_skill(
             }
             let total = skill_hit_damage(state, run, total, strike_kind, def.element);
             state.enemy.hp -= total;
-            state.message = format!("「{name}」连绵 {hits} 段,共造成 {total} 点伤害!");
+            state.message = format!("「{name}」连绵 {hits} 段，共造成 {total} 点伤害！");
             spawn_skill_damage_text(commands, font, state, total);
         }
         SkillKind::Ward => {
             state.tactics.wait();
             state.player_shield = state.player_shield.max(base);
-            state.message = format!("「{name}」结成 {base} 点灵光护罩,先于气血抵伤。");
+            state.message = format!("「{name}」结成 {base} 点灵光护罩，先于气血抵伤。");
         }
         SkillKind::Mend => {
             state.tactics.wait();
             let heal = base.min(stats.max_hp - stats.hp).max(0);
             stats.hp += heal;
-            state.message = format!("「{name}」灵息回环,恢复 {heal} 点气血。");
+            state.message = format!("「{name}」灵息回环，恢复 {heal} 点气血。");
             if heal > 0 {
                 spawn_heal_text(commands, font, HERO_POS + Vec3::new(10.0, 100.0, 0.0), heal);
             }
@@ -3134,7 +3136,7 @@ fn cast_skill(
             let dmg = (base - state.enemy.def / 3).max(2);
             let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
-            state.message = format!("「{name}」轰然震荡,造成 {dmg} 点伤害!");
+            state.message = format!("「{name}」轰然震荡，造成 {dmg} 点伤害！");
             spawn_skill_damage_text(commands, font, state, dmg);
         }
         SkillKind::Execute => {
@@ -3146,9 +3148,9 @@ fn cast_skill(
             let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
             state.enemy.hp -= dmg;
             state.message = if low {
-                format!("「{name}」诛机已现——{dmg} 点致命一击!")
+                format!("「{name}」诛机已现——{dmg} 点致命一击！")
             } else {
-                format!("「{name}」落下,造成 {dmg} 点伤害。")
+                format!("「{name}」落下，造成 {dmg} 点伤害。")
             };
             spawn_skill_damage_text(commands, font, state, dmg);
         }

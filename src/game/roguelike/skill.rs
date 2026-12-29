@@ -1,7 +1,7 @@
 //! 二十式仙术谱。
 //!
-//! 旧版用十种颜色乘十种形态凑出一百个技能,名字和画面都高度重复。
-//! 现在只保留二十个手工编排的技能:结算规则仍然数据驱动,但每一式
+//! 旧版用十种颜色乘十种形态凑出一百个技能，名字和画面都高度重复。
+//! 现在只保留二十个手工编排的技能：结算规则仍然数据驱动，但每一式
 //! 都有独立名称、数值、状态与 [`VfxStyle`]。
 
 use super::super::core::Rng;
@@ -400,18 +400,18 @@ impl SkillDef {
             SkillKind::Corrode => format!("{} 点伤害并留下持续侵蚀", self.power),
             SkillKind::Bind => format!("{} 点伤害并削去敌防 3 点", self.power),
             SkillKind::Drain => format!("{} 点伤害并吸取等量五成气血", self.power),
-            SkillKind::Flurry => format!("连击 2~3 段,每段 {} 点", self.power),
-            SkillKind::Ward => format!("结 {} 点护罩,先于气血抵伤", self.power),
+            SkillKind::Flurry => format!("连击 2~3 段，每段 {} 点", self.power),
+            SkillKind::Ward => format!("结 {} 点护罩，先于气血抵伤", self.power),
             SkillKind::Mend => format!("回复 {} 点气血", self.power),
             SkillKind::Stun => format!("{} 点伤害并尝试控制敌人", self.power),
-            SkillKind::Execute => format!("{} 点伤害,敌血三成以下翻倍", self.power),
+            SkillKind::Execute => format!("{} 点伤害，敌血三成以下翻倍", self.power),
         };
         match self.status {
             Some(SkillStatus::Burn { damage, turns }) => {
                 format!("{base};灼烧 {damage}×{turns}回合")
             }
             Some(SkillStatus::Poison { damage, turns }) => {
-                format!("{base};中毒 {damage}×{turns}回合,最多3层")
+                format!("{base};中毒 {damage}×{turns}回合，最多3层")
             }
             Some(SkillStatus::Freeze { chance }) => {
                 format!("{base};{}%冰冻", (chance * 100.0).round() as i32)
@@ -446,7 +446,7 @@ pub fn roll_skill(known: &[SkillId], rng: &mut Rng) -> Option<SkillId> {
     pool.last().copied()
 }
 
-/// 开局技能:御剑·流光保底输出,再随机拓一式(每局起手不同)。
+/// 开局技能：御剑·流光保底输出，再随机拓一式(每局起手不同)。
 pub fn starting_skills(rng: &mut Rng) -> Vec<SkillId> {
     let mut skills = vec![SkillId::SwordGleam];
     skills.extend(roll_skill(&skills, rng));

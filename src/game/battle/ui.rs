@@ -73,7 +73,12 @@ pub(super) enum BattleLabel {
     Command(usize),
 }
 
-pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServer, weak: [Element; 2]) {
+pub(super) fn spawn(
+    commands: &mut Commands,
+    font: &GameFont,
+    assets: &AssetServer,
+    weak: [Element; 2],
+) {
     commands.insert_resource(SkillPage::default());
     let scope = || DespawnOnExit(AppState::Battle);
     commands.spawn(theme::vignette(assets, AppState::Battle));
@@ -1548,7 +1553,7 @@ pub(super) fn format_hit_streak_badge(
     if streak_hits >= 20 {
         (
             if zh {
-                format!("连击 x{streak_hits} · 狂潮!")
+                format!("连击 x{streak_hits} · 狂潮！")
             } else {
                 format!("STREAK x{streak_hits} · UNSTOPPABLE!")
             },
@@ -1558,7 +1563,7 @@ pub(super) fn format_hit_streak_badge(
     } else if streak_hits >= 10 {
         (
             if zh {
-                format!("连击 x{streak_hits} · 狂热!")
+                format!("连击 x{streak_hits} · 狂热！")
             } else {
                 format!("STREAK x{streak_hits} · FRENZY!")
             },

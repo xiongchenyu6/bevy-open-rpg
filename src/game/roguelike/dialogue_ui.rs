@@ -1445,7 +1445,7 @@ mod tests {
 
     #[test]
     fn split_option_extracts_title_and_effect_badge_cleanly() {
-        let (title, badge) = split_option_display("调息守夜(回复气血/灵力,备调息)");
+        let (title, badge) = split_option_display("调息守夜(回复气血/灵力，备调息)");
         assert_eq!(title, "调息守夜");
         assert_eq!(badge.as_deref(), Some("回复气血/灵力 · 备调息"));
     }

@@ -20,21 +20,23 @@ pub fn route_contact_name(map: MapKind) -> &'static str {
 
 fn route_contact_clue(map: MapKind) -> &'static str {
     match map {
-        MapKind::Village => "村里夜路不是没人走,只是人人都绕着湿脚印走。",
-        MapKind::Bamboo => "十里坡风向变了,竹叶倒伏的地方多半藏着妖踪。",
-        MapKind::Cave | MapKind::MoonEchoCorridor => "洞天灵阵听脚步声认人,别让妖气先替你报到。",
+        MapKind::Village => "村里夜路不是没人走，只是人人都绕着湿脚印走。",
+        MapKind::Bamboo => "十里坡风向变了，竹叶倒伏的地方多半藏着妖踪。",
+        MapKind::Cave | MapKind::MoonEchoCorridor => "洞天灵阵听脚步声认人，别让妖气先替你报到。",
         MapKind::RiverTown | MapKind::RiverReedBed => {
-            "江灯若逆水走,说明水底有人牵线,先看灯影再看路。"
+            "江灯若逆水走，说明水底有人牵线，先看灯影再看路。"
         }
-        MapKind::PlagueVillage => "病屋灯火忽明忽暗,药路和水脉要一起查。",
-        MapKind::PlagueShrinePath => "荒寺铃声若停,瘴火便会贴着石阶往上爬。",
-        MapKind::Capital | MapKind::CapitalMansion => "京城明处问不到实话,府门影子比正门更会说话。",
-        MapKind::MansionMirrorGallery => "镜廊里别只信眼睛,脚下没有回声的倒影才是假路。",
+        MapKind::PlagueVillage => "病屋灯火忽明忽暗，药路和水脉要一起查。",
+        MapKind::PlagueShrinePath => "荒寺铃声若停，瘴火便会贴着石阶往上爬。",
+        MapKind::Capital | MapKind::CapitalMansion => {
+            "京城明处问不到实话，府门影子比正门更会说话。"
+        }
+        MapKind::MansionMirrorGallery => "镜廊里别只信眼睛，脚下没有回声的倒影才是假路。",
         MapKind::SouthernRoad | MapKind::ThunderDrumPath => {
-            "南疆雷鼓分风、云、誓三声,抢在鼓前走的人都会迷路。"
+            "南疆雷鼓分风、云、誓三声，抢在鼓前走的人都会迷路。"
         }
         MapKind::FinalSanctum | MapKind::DreamWaterway => {
-            "旧梦不会拦人,只会把最舍不得的那一刻放在路中间。"
+            "旧梦不会拦人，只会把最舍不得的那一刻放在路中间。"
         }
     }
 }
@@ -92,7 +94,7 @@ pub fn route_contact_dialogue(
     let name = route_contact_name(map);
     let title = format!("路人委托 · {name}");
     let mut lines = vec![
-        format!("{name}在「{}」附近拦住你,递来一条地方线索。", beat.place),
+        format!("{name}在「{}」附近拦住你，递来一条地方线索。", beat.place),
         format!("「{}」", route_contact_clue(map)),
         format!(
             "【乡人托付】{}（{}）",
@@ -107,7 +109,7 @@ pub fn route_contact_dialogue(
             route_commission_reason(target)
         ));
     } else {
-        lines.push("【委托目标】这一路能托付的事已经差不多了,只剩一句地方提醒。".to_string());
+        lines.push("【委托目标】这一路能托付的事已经差不多了，只剩一句地方提醒。".to_string());
     }
     lines.push(format!(
         "【约定酬谢】{}。办妥后发放；委托不挡主线界门。",
@@ -139,29 +141,29 @@ fn grant_route_commission_reward(
             let before = stats.hp;
             stats.hp = (stats.hp + heal).min(stats.max_hp);
             let healed = stats.hp - before;
-            format!("【路人委托回执】{target} 已处理,对方替你包扎伤处,实际恢复 {healed} 点气血。")
+            format!("【路人委托回执】{target} 已处理，对方替你包扎伤处，实际恢复 {healed} 点气血。")
         }
         MapKind::RiverTown | MapKind::RiverReedBed => {
             stats.gold += 25;
-            format!("【路人委托回执】{target} 已处理,对方塞来一把船钱,钱财 +25。")
+            format!("【路人委托回执】{target} 已处理，对方塞来一把船钱，钱财 +25。")
         }
         MapKind::PlagueVillage | MapKind::PlagueShrinePath => {
             stats.potions += 1;
             format!(
-                "【路人委托回执】{target} 已处理,对方分出一瓶应急药水。药水 x{}",
+                "【路人委托回执】{target} 已处理，对方分出一瓶应急药水。药水 x{}",
                 stats.potions
             )
         }
         MapKind::Capital | MapKind::CapitalMansion | MapKind::MansionMirrorGallery => {
             stats.gold += 35;
-            format!("【路人委托回执】{target} 已处理,线人留下封口银,钱财 +35。")
+            format!("【路人委托回执】{target} 已处理，线人留下封口银，钱财 +35。")
         }
         MapKind::SouthernRoad | MapKind::ThunderDrumPath => {
             let gain = 8;
             let before = stats.mp;
             stats.mp = (stats.mp + gain).min(stats.max_mp);
             let restored = stats.mp - before;
-            format!("【路人委托回执】{target} 已处理,鼓使替你稳住灵息,实际回复灵力 {restored}。")
+            format!("【路人委托回执】{target} 已处理，鼓使替你稳住灵息，实际回复灵力 {restored}。")
         }
         MapKind::FinalSanctum | MapKind::DreamWaterway => {
             let heal = (stats.max_hp * 8 / 100).max(1);
@@ -173,7 +175,7 @@ fn grant_route_commission_reward(
             let healed = stats.hp - before_hp;
             let restored = stats.mp - before_mp;
             format!(
-                "【路人委托回执】{target} 已处理,旧梦微光护住心神,实际回复气血 {healed},灵力 {restored}。"
+                "【路人委托回执】{target} 已处理，旧梦微光护住心神，实际回复气血 {healed},灵力 {restored}。"
             )
         }
     }

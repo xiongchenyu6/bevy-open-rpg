@@ -567,7 +567,7 @@ fn roll_relic_option(
     if pool.is_empty() {
         return None;
     }
-    // 按品级权重抽取:凡品常见,仙品一局难遇。
+    // 按品级权重抽取：凡品常见，仙品一局难遇。
     let total: u32 = pool.iter().map(|r| r.grade().weight()).sum();
     let mut roll = rng.range(0, total as i32 - 1) as u32;
     for r in &pool {
@@ -605,13 +605,13 @@ fn roll_rewards(run: &RunState, rng: &mut Rng) -> Vec<RewardOption> {
             options.push(option);
         }
     }
-    // 妖纹槽:约三成战利里混入一枚有代价的随机词条(海克斯)。
+    // 妖纹槽：约三成战利里混入一枚有代价的随机词条(海克斯)。
     if options.len() < 3 && rng.chance(0.35) {
         if let Some(h) = super::hex::roll_hex(&run.hexes, rng) {
             options.push(RewardOption::Hex(h));
         }
     }
-    // 技能槽:约四成战利里可拓一式仙术秘卷。
+    // 技能槽：约四成战利里可拓一式仙术秘卷。
     if options.len() < 3 && rng.chance(0.40) {
         if let Some(id) = super::skill::roll_skill(&run.skills, rng) {
             options.push(RewardOption::Skill(id));

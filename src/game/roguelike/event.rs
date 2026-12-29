@@ -452,7 +452,7 @@ pub(crate) fn resolve_choice(
                     }
                     let amount = stats.max_hp * 30 * mult / 100;
                     stats.hp = (stats.hp + amount).min(stats.max_hp);
-                    "灵儿讲起小时候偷摘桃子被追着跑的糗事,火堆边的夜忽然就不冷了。".to_string()
+                    "灵儿讲起小时候偷摘桃子被追着跑的糗事，火堆边的夜忽然就不冷了。".to_string()
                 }
                 RunCampTactic::SpiritFocus => {
                     if first_visit {
@@ -460,7 +460,7 @@ pub(crate) fn resolve_choice(
                     }
                     let mana = (stats.max_mp * 60 / 100).max(1);
                     stats.mp = (stats.mp + mana).min(stats.max_mp);
-                    "南瑶以铜铃压住杂乱灵纹,队伍心口都清明了一线。".to_string()
+                    "南瑶以铜铃压住杂乱灵纹，队伍心口都清明了一线。".to_string()
                 }
             };
             result_line.push_str(&format!(
@@ -477,7 +477,7 @@ pub(crate) fn resolve_choice(
                     run.camp_scenes_seen.len()
                 ));
             } else {
-                result_line.push_str("\n【营火照应】这处营地已记录过,本次只更新下一战营策。");
+                result_line.push_str("\n【营火照应】这处营地已记录过，本次只更新下一战营策。");
             }
             result_line.push_str(&format!(
                 "\n【营策已备】{}:{}",

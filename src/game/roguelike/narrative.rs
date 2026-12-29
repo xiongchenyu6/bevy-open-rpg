@@ -308,7 +308,7 @@ pub fn grant_random_relic(stats: &mut PlayerStats, run: &mut RunState, rng: &mut
         .collect();
     if unowned.is_empty() {
         stats.gold += 50;
-        return "法宝已集齐,化作 50 文钱财。".to_string();
+        return "法宝已集齐，化作 50 文钱财。".to_string();
     }
     let relic = unowned[rng.range(0, unowned.len() as i32 - 1) as usize];
     grant_relic(relic, stats, run)
@@ -343,5 +343,5 @@ pub fn grant_relic(relic: super::Relic, stats: &mut PlayerStats, run: &mut RunSt
         }
         _ => {}
     }
-    format!("获得法宝【{}】:{}", relic.name(), relic.desc())
+    format!("获得法宝【{}】：{}", relic.name(), relic.desc())
 }

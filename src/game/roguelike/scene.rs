@@ -355,7 +355,7 @@ pub fn advance_stage(
     if !crate::game::web_runtime::chapter_ready(run.chapter, true) {
         return;
     }
-    // 贪泉纹的代价:每程入图先失血。
+    // 贪泉纹的代价：每程入图先失血。
     let toll = run.hex_stage_hp_loss();
     if toll > 0 {
         stats.hp = (stats.hp - toll).max(1);
