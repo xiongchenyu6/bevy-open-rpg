@@ -172,13 +172,17 @@ let running = null; // one download at a time, for all tabs together
 const waiting = new Set(); // who has asked while it runs
 const calledOff = new Map(); // how often each tab has called its downloads off
 
-/** Brings what is missing, or as much of it as arrives in one turn. */
-async function prepare(release, groups, turnMs, tab, port) {
-  const before = calledOff.get(tab);
+function callOff(tab) {
+  calledOff.set(tab, (calledOff.get(tab) ?? 0) + 1);
+  if (running?.tab === tab) running.stop.abort(failure('cancelled', 'called off'));
+}
+
+/** Brings what is missing, or as much of it as arrives in one turn. `times` counts how often the tab had called off before. */
+async function prepare(release, groups, turnMs, {tab, port, times}) {
   waiting.add(port);
   while (running) await running.done.catch(() => {});
   waiting.delete(port);
-  if (calledOff.get(tab) !== before) throw failure('cancelled', 'called off');
+  if (calledOff.get(tab) !== times) throw failure('cancelled', 'called off');
   const stop = new AbortController();
   running = {tab, stop, done: load(release, groups, Date.now() + turnMs, stop, port)};
   try { await running.done; } finally { running = null; }
@@ -220,6 +224,9 @@ async function takeOver(groups) {
 self.addEventListener('message', event => {
   const [port] = event.ports, tab = event.source?.id, {type, target, groups: wished, turnMs = Infinity} = event.data;
   if (!port) return;
+  // Counted at once, in the order in which the page speaks: what it asks for afterwards must not be called off as well.
+  if (type === 'CANCEL') callOff(tab);
+  const times = calledOff.get(tab);
   event.waitUntil((async () => {
     try {
       const release = target === 'latest' ? RELEASE : await releaseOf(tab) ?? RELEASE;
@@ -228,12 +235,8 @@ self.addEventListener('message', event => {
       let answer = {};
       if (type === 'STATUS') answer = await status(release, groups);
       else if (type === 'PREPARE') {
-        await prepare(release, groups, turnMs, tab, port);
+        await prepare(release, groups, turnMs, {tab, port, times});
         await releaseOf(tab); // from now on the tab belongs to what it has fetched
-      }
-      else if (type === 'CANCEL') {
-        calledOff.set(tab, (calledOff.get(tab) ?? 0) + 1);
-        if (running?.tab === tab) running.stop.abort(failure('cancelled', 'called off'));
       } else if (type === 'PIN_GROUPS') {
         await bind(tab, release, wished);
         await tidy();
@@ -306,7 +309,9 @@ self.addEventListener('fetch', event => {
 });
 
 async function answer(event, path, opening) {
-  const release = opening ? await savedRelease() : await releaseOf(event.clientId);
+  // The first press begins the music before anything is saved. Without this the next visit would be silent offline.
+  const early = path.startsWith('assets/sound/') ? RELEASE : null;
+  const release = opening ? await savedRelease() : await releaseOf(event.clientId) ?? early;
   const file = release?.files.find(file => file.path === path);
   if (!file) return fetch(event.request);
   if (opening) await bind(event.resultingClientId, release);

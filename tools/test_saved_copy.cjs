@@ -94,6 +94,13 @@ promise('what the page has loaded by itself is not loaded a second time', async 
   assert.deepEqual(site.take().filter(name => shown.includes(name)), []);
 });
 
+promise('the music that begins with the first press is kept, though nothing else is saved yet', async (site, context, page) => {
+  assert.match(await asset(page, 'sound/music/title.mp3'), /title/);
+  await tenMinutesLater(context, page);
+  site.fault = () => 'gone';
+  await page.waitForFunction(() => fetch('assets/sound/music/title.mp3').then(answer => answer.ok, () => false));
+});
+
 promise('the engine is kept packed only', async (site, context, page) => {
   site.take();
   await save(page, ['all']);
@@ -171,6 +178,21 @@ promise('calling a download off loses nothing but the file on its way', {weights
   const before = site.take();
   await save(page, ['chapter1']);
   assert.deepEqual(site.take().filter(name => before.includes(name)), [files[1]]);
+});
+
+promise('calling off means what was asked for before it, and nothing that is asked for after it', async (site, context, page) => {
+  await save(page, ['core']);
+  // In one breath: the worker hears all three before it has looked at a single file.
+  const [before, , after] = await page.evaluate(async () => {
+    const {active} = await navigator.serviceWorker.getRegistration('./');
+    return Promise.all([['PREPARE', ['chapter3']], ['CANCEL'], ['PREPARE', ['chapter5']]].map(([type, groups]) => new Promise(resolve => {
+      const {port1, port2} = new MessageChannel();
+      port1.onmessage = ({data}) => { if (['DONE', 'ERROR'].includes(data.type)) resolve(data); };
+      active.postMessage({type, groups}, [port2]);
+    })));
+  });
+  assert.equal(before.reason, 'cancelled');
+  assert.equal(after.type, 'DONE', after.message);
 });
 
 promise('two tabs do not fetch the same file twice', async (site, context, page) => {
