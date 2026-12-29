@@ -2286,17 +2286,6 @@ fn hover_first_tooltip(
     }
 }
 
-fn turn_wheel(app: &mut App, lines: f32) {
-    app.world_mut()
-        .write_message(bevy::input::mouse::MouseWheel {
-            unit: bevy::input::mouse::MouseScrollUnit::Line,
-            x: 0.0,
-            y: lines,
-            window: Entity::PLACEHOLDER,
-            phase: bevy::input::touch::TouchPhase::Moved,
-        });
-}
-
 /// A run in its sixth chapter: twelve treasures, eight arts, four marks, everybody along, and
 /// twenty decisions.
 fn live_long(app: &mut App) {

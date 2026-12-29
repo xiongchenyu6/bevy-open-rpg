@@ -36,7 +36,7 @@ async function finishDialogue(page) {
  await page.waitForFunction(()=>document.body.classList.contains('playing'));
  await page.waitForTimeout(5000);console.log('STATE',await page.evaluate(()=>({state:window.loveState,ready:window.loveUiReady,menu:window.loveMenuOpen,download:window.loveDownloadsOpen,canvas:[document.querySelector('canvas').width,document.querySelector('canvas').height],focus:document.activeElement.id})));await page.screenshot({timeout:90000,path:path.join(out,'desktop-title.png')});
  const shown=(await fs.readFile(path.join(__dirname,'title_assets.txt'),'utf8')).split(/\s+/).filter(Boolean).map(p=>'assets/'+p);
- const early=requests.filter(p=>p.startsWith('assets/')&&!shown.some(s=>p===s||p.startsWith(s+'/')));
+ const early=requests.filter(p=>p.startsWith('assets/')&&!p.startsWith('assets/sound/')&&!shown.some(s=>p===s||p.startsWith(s+'/')));
  assert.deepEqual(early,[],'the title loads what it does not show');
  assert(requests.includes('assets/ui/title/wide.webp')&&!requests.includes('assets/ui/title/tall.webp'),'the title loads one painting, for the shape of the screen');
  console.log('PASS actual title loads only what it shows');

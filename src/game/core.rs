@@ -8,9 +8,9 @@ use bevy::{asset::UntypedAssetId, prelude::*};
 #[derive(Resource, Clone, Default)]
 pub struct GameFont {
     /// For reading.
-    body: Handle<Font>,
+    pub(super) body: Handle<Font>,
     /// For names and headings.
-    brush: Handle<Font>,
+    pub(super) brush: Handle<Font>,
 }
 
 impl GameFont {
