@@ -1216,6 +1216,7 @@ fn open_told(app: &mut App, what: &str) {
     let (chapter, stage) = place_in_journey(asked_stage().unwrap_or(usual));
     let mut run = open_stage(app, 0x701D, chapter, stage, &[]);
     run.card_shown = what != "card";
+    run.boss = run.chapter_def().bosses[0];
     let mut markers = stage_markers(&mut run, stage_at(chapter, stage), &mut Rng(7));
     markers.retain(|marker| marker.kind == kind);
     for marker in &mut markers {
