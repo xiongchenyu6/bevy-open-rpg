@@ -26,6 +26,7 @@ VIEW = Vector((-math.cos(ELEV) * R2, math.cos(ELEV) * R2, -math.sin(ELEV)))
 CELL = 0.125          # walk grid resolution in metres
 RADIUS = 0.28         # agent radius
 KNEE, HEAD = 0.30, 1.65
+PUDDLE = 0.05         # deeper water than this is not walked through
 
 
 def camera(size, centre, scale):
@@ -148,17 +149,19 @@ def dilate(mask, r):
     return out
 
 
-def walk_grid(out, place):
-    """Ground height and walkable cells, flood-filled from the spawn so nothing unreachable stays open."""
-    scene = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    ground = triangles([o for o in scene if o["walk"]])
-    normal = np.cross(ground[:, 1] - ground[:, 0], ground[:, 2] - ground[:, 0]); normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
-    ground = ground[normal[:, 2] > 0.6]
-    lo = np.floor(ground[..., :2].min((0, 1))) - 1; hi = np.ceil(ground[..., :2].max((0, 1))) + 1
-    w, h = (np.ceil((hi - lo) / CELL).astype(int))
-    height = np.full((h, w), -99.0, np.float32)
-    for t in ground:  # exact raster: highest walkable surface at every cell centre
-        x0, y0 = np.maximum(((t[:, :2].min(0) - lo) / CELL - 0.5).astype(int), 0); x1, y1 = ((t[:, :2].max(0) - lo) / CELL + 1.5).astype(int)
+def level(tris):
+    """The triangles that face up."""
+    normal = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]); normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+    return tris[normal[:, 2] > 0.6]
+
+
+def surface(tris, lo, shape):
+    """Height of the highest triangle at every cell centre, -99 where there is none."""
+    height = np.full(shape, -99.0, np.float32)
+    for t in tris:
+        x0, y0 = np.maximum(((t[:, :2].min(0) - lo) / CELL - 0.5).astype(int), 0); x1, y1 = np.minimum(((t[:, :2].max(0) - lo) / CELL + 1.5).astype(int), (shape[1], shape[0]))
+        if x1 <= x0 or y1 <= y0:
+            continue
         px, py = np.meshgrid(lo[0] + (np.arange(x0, x1) + 0.5) * CELL, lo[1] + (np.arange(y0, y1) + 0.5) * CELL)
         (ax, ay, az), (bx, by, bz), (cx, cy, cz) = t
         det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
@@ -166,15 +169,25 @@ def walk_grid(out, place):
             continue
         u = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / det; v = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / det
         inside = (u >= -1e-4) & (v >= -1e-4) & (u + v <= 1.0001); view = height[y0:y1, x0:x1]
-        inside, u, v = (m[:view.shape[0], :view.shape[1]] for m in (inside, u, v))
         view[inside] = np.maximum(view, u * az + v * bz + (1 - u - v) * cz)[inside]
+    return height
+
+
+def walk_grid(out, place):
+    """Ground height and walkable cells, flood-filled from the spawn so nothing unreachable stays open."""
+    scene = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    ground = level(triangles([o for o in scene if o["walk"]]))
+    lo = np.floor(ground[..., :2].min((0, 1))) - 1; hi = np.ceil(ground[..., :2].max((0, 1))) + 1
+    w, h = (np.ceil((hi - lo) / CELL).astype(int))
+    height = surface(ground, lo, (h, w))
+    water = surface(level(triangles([o for o in scene if o.name.startswith("water") and not o.get("ghost")])), lo, (h, w))
     obst = triangles([o for o in scene if o["block"]])
     obst = obst[(obst[..., 2].min(1) < 9)]
     p = sample(obst, CELL * 0.6)
     ix, iy = ((p[:, 0] - lo[0]) / CELL).astype(int), ((p[:, 1] - lo[1]) / CELL).astype(int)
     ok = (ix >= 0) & (iy >= 0) & (ix < w) & (iy < h); p, ix, iy = p[ok], ix[ok], iy[ok]
     g = height[iy, ix]; hit = (p[:, 2] > g + KNEE) & (p[:, 2] < g + HEAD)
-    blocked = height < -50
+    blocked = (height < -50) | (water > height + PUDDLE)
     blocked[iy[hit], ix[hit]] = True
     # a ledge taller than a step is a wall
     for axis in (0, 1):

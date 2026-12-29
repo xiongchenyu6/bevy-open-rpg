@@ -194,6 +194,14 @@ pub fn load(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
     }
 }
 
+/// Metres above the zero level that a pixel of `height.webp` stands for.
+///
+/// Split over red and green, as in place.wgsl: numbers, not colours.
+pub fn picture_height(c: Color) -> f32 {
+    let c = c.to_linear();
+    (c.red * 65280.0 + c.green * 255.0) * 0.01 - 8.0
+}
+
 /// The location without its pictures, for runs that nobody watches.
 pub fn load_ground(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
     Scenery::bare(
@@ -213,11 +221,9 @@ impl Scenery {
         let at = (place.frame.uv(p) * size.as_vec2())
             .clamp(Vec2::ZERO, size.as_vec2() - 1.0)
             .as_uvec2();
-        image.get_color_at(at.x, at.y).is_ok_and(|c| {
-            // the height is split over red and green, as in place.wgsl: numbers, not colours
-            let c = c.to_linear();
-            (c.red * 65280.0 + c.green * 255.0) * 0.01 - 8.0 > p.y + 0.14
-        })
+        image
+            .get_color_at(at.x, at.y)
+            .is_ok_and(|c| picture_height(c) > p.y + 0.14)
     }
 
     pub fn bare(name: &str, mood: Mood, place: Handle<Place>) -> Self {

@@ -2,11 +2,21 @@
 
 use std::time::Duration;
 
-use bevy::state::app::StatesPlugin;
+use bevy::{
+    asset::RenderAssetUsages,
+    image::{CompressedImageFormats, ImageSampler, ImageType},
+    state::app::StatesPlugin,
+};
 
 use super::super::{atlas_ui::AtlasOpen, event, save, stages::STAGES};
 use super::*;
-use crate::game::{core::GameFont, world::painting::Scenery};
+use crate::game::{
+    core::GameFont,
+    world::{
+        painting::{self, Scenery},
+        place::world,
+    },
+};
 
 const SPAWN: Vec2 = Vec2::new(4.0, 12.0);
 const SPOT: Vec2 = Vec2::new(4.0, 15.0);
@@ -464,6 +474,67 @@ fn every_spot_of_every_location_can_be_reached() {
                     wrong.push(format!("stage {chapter}-{index} {}: {spot}", stage.place));
                 }
             }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The shipped locations: wherever somebody can stand, the picture shows ground or at most a puddle.
+#[test]
+fn nobody_can_walk_on_water() {
+    const PUDDLE: f32 = 0.08;
+    /// A gap between two stepping stones is crossed without wet feet.
+    const STRIDE: f32 = 0.4;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+    let mut wrong = Vec::new();
+    for dir in std::fs::read_dir(root).expect("locations") {
+        let dir = dir.expect("a location").path();
+        let read = |file: &str| {
+            std::fs::read(dir.join(file))
+                .unwrap_or_else(|error| panic!("{}/{file}: {error}", dir.display()))
+        };
+        let place = Place::from_bytes(&read("ground.place")).expect("the ground");
+        let picture = Image::from_buffer(
+            &read("height.webp"),
+            ImageType::Extension("webp"),
+            CompressedImageFormats::NONE,
+            false,
+            ImageSampler::default(),
+            RenderAssetUsages::default(),
+        )
+        .expect("the height picture");
+        // what is drawn where this point would be: whether it is firm, and how high it is
+        let drawn = |p: Vec2, height: f32| {
+            let at = place.frame.uv(world(p, height)) * picture.size().as_vec2();
+            let c = picture.get_color_at(at.x as u32, at.y as u32).ok()?;
+            Some((c.to_linear().blue < 0.25, painting::picture_height(c)))
+        };
+        let under_water = |p: Vec2| {
+            const NEAR: f32 = 0.03;
+            let ground = place.ground.height(p) + PUDDLE + NEAR;
+            (0..50).map(|i| ground + i as f32 * 0.05).any(|height| {
+                drawn(p, height).is_some_and(|(firm, seen)| !firm && (seen - height).abs() < NEAR)
+            })
+        };
+        let firm = |p: Vec2| {
+            let ground = place.ground.height(p);
+            drawn(p, ground).is_none_or(|(firm, seen)| firm || seen > ground - PUDDLE)
+        };
+        let over_water = |p: Vec2| {
+            let turns = (0..8).map(|i| Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4));
+            !firm(p) && !turns.into_iter().any(|turn| firm(p + turn * STRIDE))
+        };
+        let step = 0.2;
+        let wet: Vec<Vec2> = (-200..200)
+            .flat_map(|x| (-200..200).map(move |y| Vec2::new(x as f32, y as f32) * step))
+            .filter(|p| place.ground.fits(*p, BODY) && (under_water(*p) || over_water(*p)))
+            .collect();
+        if let Some(first) = wet.first() {
+            wrong.push(format!(
+                "{}: {} spots, one at {first}",
+                dir.file_name().unwrap_or_default().display(),
+                wet.len()
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
