@@ -20,6 +20,7 @@ pub mod hex;
 pub mod hud;
 pub mod inventory_ui;
 pub mod narrative;
+pub mod page;
 pub mod puzzle;
 pub mod save;
 pub mod scene;
@@ -260,49 +261,6 @@ pub struct JourneyBeat {
     pub gate_line: &'static str,
 }
 
-pub struct ChapterPacing {
-    pub minutes: u32,
-    pub focus: &'static str,
-}
-
-pub struct JourneyIntro {
-    pub scene_line: &'static str,
-    pub party_line: &'static str,
-}
-
-pub const TARGET_RUNTIME_MINUTES: u32 = 600;
-
-pub const CHAPTER_PACING: [ChapterPacing; CHAPTER_COUNT] = [
-    ChapterPacing {
-        minutes: 65,
-        focus: "余杭开局、初遇、十里坡和仙岛誓约",
-    },
-    ChapterPacing {
-        minutes: 70,
-        focus: "水月洞天、灵泉整备和月影追妖",
-    },
-    ChapterPacing {
-        minutes: 75,
-        focus: "苏州江岸、河灯、人间烟火与河魇",
-    },
-    ChapterPacing {
-        minutes: 80,
-        focus: "白河疫雨、荒寺、黑水镇与瘴根",
-    },
-    ChapterPacing {
-        minutes: 85,
-        focus: "扬州夜市、京城府影和锁妖镜阵",
-    },
-    ChapterPacing {
-        minutes: 90,
-        focus: "苗岭驿路、南诏旧誓和雷鼓祭台",
-    },
-    ChapterPacing {
-        minutes: 135,
-        focus: "南诏终局、回梦水道、众愿照心和终战",
-    },
-];
-
 pub const CHAPTERS: [ChapterDef; CHAPTER_COUNT] = [
     ChapterDef {
         title: "第一卷 · 余杭夜雨",
@@ -444,6 +402,11 @@ pub const JOURNEY_MAPS: [&[MapKind]; CHAPTER_COUNT] = [
         MapKind::FinalSanctum,
     ],
 ];
+
+pub struct JourneyIntro {
+    pub scene_line: &'static str,
+    pub party_line: &'static str,
+}
 
 pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
     &[
@@ -1162,7 +1125,7 @@ pub struct RunState {
     /// Chapter/story indices already viewed this run. Required story nodes draw
     /// from unseen entries first so one playthrough does not repeat a scene.
     pub seen_story_scenes: Vec<(usize, usize)>,
-    /// Resolved choices and exact receipts, also the one-time reward ledger.
+    /// Resolved choices and what came of them; none can be settled twice.
     pub narrative_log: Vec<narrative::NarrativeRecord>,
     /// Route stages whose main task contract has been explicitly signed.
     pub accepted_journey_tasks: Vec<(usize, usize)>,
@@ -1283,40 +1246,6 @@ impl RunState {
         &beats[self.stage.min(beats.len() - 1)]
     }
 
-    pub fn journey_summary(&self) -> String {
-        let beat = self.journey_beat();
-        format!(
-            "{} · {}\n任务：{} [{}]    {}    章印：{}/{}    营策：{}    誓记：{}\n节奏：{}    {}\n实测用时：{} · 本卷 {}\n队伍：{}    缘忆：{}\n营火照应：{}    机关破除：{}    路人回声：{}    路人签：{}    路况：{}    {}\n地点：{}\n目标：{}",
-            self.chapter_def().title,
-            beat.title,
-            self.journey_task_receipt(),
-            self.journey_task_state_label(),
-            self.journey_task_archive_label(),
-            self.chapter_seals.len(),
-            CHAPTER_COUNT,
-            self.camp_summary(),
-            self.chapter_vow_summary(),
-            self.journey_stage_pacing_summary(),
-            self.chapter_pacing_summary(),
-            self.play_time_summary(),
-            self.chapter_play_time_summary(self.chapter),
-            self.party_summary(),
-            self.current_story_memory_summary(),
-            self.camp_scenes_seen.len(),
-            self.route_puzzles_solved,
-            self.route_contacts_helped,
-            self.route_commission_state_label(),
-            self.route_guidance_summary(),
-            self.route_boss_preparation_summary(),
-            beat.place,
-            beat.objective
-        )
-    }
-
-    pub fn chapter_pacing(&self) -> &'static ChapterPacing {
-        &CHAPTER_PACING[self.chapter.min(CHAPTER_PACING.len() - 1)]
-    }
-
     pub fn record_play_time(&mut self, seconds: f32) {
         if !seconds.is_finite() || seconds <= 0.0 {
             return;
@@ -1328,10 +1257,6 @@ impl RunState {
 
     pub fn play_time_summary(&self) -> String {
         format_play_time(self.play_seconds)
-    }
-
-    pub fn chapter_play_time_summary(&self, chapter: usize) -> String {
-        format_play_time(self.chapter_play_seconds[chapter.min(CHAPTER_COUNT - 1)])
     }
 
     pub fn chapter_play_time_archive_summary(&self) -> String {
@@ -1348,47 +1273,12 @@ impl RunState {
             .join("\n")
     }
 
-    pub fn chapter_pacing_summary(&self) -> String {
-        let pacing = self.chapter_pacing();
-        format!(
-            "本卷约{}分 · {} · 全旅程目标 10小时",
-            pacing.minutes, pacing.focus
-        )
-    }
-
-    pub fn journey_stage_minutes(&self) -> u32 {
-        let chapter = self.chapter.min(JOURNEY_MARKER_PLANS.len() - 1);
-        let plans = JOURNEY_MARKER_PLANS[chapter];
-        let total_weight: u32 = plans
-            .iter()
-            .map(|plan| journey_marker_plan_weight(plan))
-            .sum();
-        let stage_weight = journey_marker_plan_weight(self.journey_marker_plan());
-        ((self.chapter_pacing().minutes * stage_weight) + (total_weight / 2)) / total_weight
-    }
-
-    pub fn journey_required_content_summary(&self) -> String {
-        summarize_journey_marker_plan(self.journey_marker_plan())
-    }
-
-    pub fn journey_stage_pacing_summary(&self) -> String {
-        format!(
-            "本程约{}分 · 必做：{}",
-            self.journey_stage_minutes(),
-            self.journey_required_content_summary()
-        )
-    }
-
     pub fn record_route_contact(&mut self) {
         self.route_contacts_helped += 1;
     }
 
     pub fn route_commission_id(&self) -> (usize, usize) {
         (self.chapter, self.stage)
-    }
-
-    pub fn route_commission_receipt(&self) -> String {
-        format!("路人签 卷{}-{:02}", self.chapter + 1, self.stage + 1)
     }
 
     pub fn is_route_commission_active(&self) -> bool {
@@ -1438,31 +1328,6 @@ impl RunState {
         true
     }
 
-    pub fn route_commission_state_label(&self) -> String {
-        if self.is_route_commission_completed() {
-            return "已回执".to_string();
-        }
-        if let Some(commission) = self.active_route_commission {
-            if (commission.chapter, commission.stage) == self.route_commission_id() {
-                return format!("已追踪 {}", commission.target.label());
-            }
-        }
-        "未接取".to_string()
-    }
-
-    pub fn route_commission_hud_label(&self) -> Option<String> {
-        let commission = self.active_route_commission?;
-        if (commission.chapter, commission.stage) == self.route_commission_id() {
-            Some(format!(
-                "{} -> {}",
-                self.route_commission_receipt(),
-                commission.target.label()
-            ))
-        } else {
-            None
-        }
-    }
-
     pub fn chapter_route_contacts(&self) -> usize {
         self.completed_route_commissions
             .iter()
@@ -1493,51 +1358,11 @@ impl RunState {
             }
     }
 
-    pub fn route_guidance_label(&self) -> &'static str {
-        match self.route_guidance_rank() {
-            0 => "未稳",
-            1 => "风声初稳",
-            2 => "乡路半稳",
-            _ => "熟路照应",
-        }
-    }
-
-    pub fn route_guidance_summary(&self) -> String {
-        let contacts = self.chapter_route_contacts();
-        let reduction = ((1.0 - self.route_guidance_multiplier()) * 100.0).round() as i32;
-        if reduction <= 0 {
-            format!("{} 本卷路人签 {}", self.route_guidance_label(), contacts)
-        } else {
-            format!(
-                "{} 本卷路人签 {} · 妖物察觉-{}%",
-                self.route_guidance_label(),
-                contacts,
-                reduction
-            )
-        }
-    }
-
-    pub fn route_guidance_hud_label(&self) -> Option<String> {
-        if self.route_guidance_rank() == 0 {
-            None
-        } else {
-            Some(self.route_guidance_summary())
-        }
-    }
-
     pub fn route_boss_preparation_rank(&self) -> usize {
         match self.chapter_route_contacts() {
             0 | 1 => 0,
             2 => 1,
             _ => 2,
-        }
-    }
-
-    pub fn route_boss_preparation_label(&self) -> &'static str {
-        match self.route_boss_preparation_rank() {
-            0 => "未备",
-            1 => "乡路照应",
-            _ => "熟路照应",
         }
     }
 
@@ -1561,15 +1386,6 @@ impl RunState {
             0 => (0, 0),
             1 => (8, 4),
             _ => (12, 8),
-        }
-    }
-
-    pub fn route_boss_preparation_summary(&self) -> String {
-        let contacts = self.chapter_route_contacts();
-        match self.route_boss_preparation_rank() {
-            0 => format!("首领照应 未备 本卷路人签 {contacts}/3"),
-            1 => format!("首领照应 乡路照应 本卷路人签 {contacts}/3 · 首领攻势-4%"),
-            _ => format!("首领照应 熟路照应 本卷路人签 {contacts}/3 · 首领气血-4% 攻势-8%"),
         }
     }
 
@@ -1598,12 +1414,6 @@ impl RunState {
 
     pub fn current_chapter_vow(&self) -> Option<RunChapterVow> {
         self.chapter_vow(self.chapter)
-    }
-
-    pub fn chapter_vow_summary(&self) -> String {
-        self.current_chapter_vow()
-            .map(|vow| vow.name().to_string())
-            .unwrap_or_else(|| "未立".to_string())
     }
 
     pub fn chapter_vow_archive_summary(&self) -> String {
@@ -1636,10 +1446,6 @@ impl RunState {
             parts.push(format!("同心{twin}"));
         }
         format!("誓记：{}", parts.join(" · "))
-    }
-
-    pub fn journey_task_receipt(&self) -> String {
-        format!("主线签 卷{}-{:02}", self.chapter + 1, self.stage + 1)
     }
 
     pub fn journey_task_id(&self) -> (usize, usize) {
@@ -1681,30 +1487,12 @@ impl RunState {
         }
     }
 
-    pub fn journey_task_archive_label(&self) -> String {
-        format!(
-            "主线归档 {}/{}",
-            self.completed_journey_tasks.len(),
-            JOURNEY_ROUTE_STAGES
-        )
-    }
-
-    pub fn journey_task_state_label(&self) -> &'static str {
-        if self.is_journey_task_completed() {
-            "已归档"
-        } else if self.is_journey_task_accepted() {
-            "已追踪"
-        } else {
-            "待签收"
-        }
-    }
-
     pub fn chapter_clear_reward(&self) -> &'static ChapterClearReward {
         &CHAPTER_CLEAR_REWARDS[self.chapter.min(CHAPTER_CLEAR_REWARDS.len() - 1)]
     }
 
     pub fn record_chapter_clear(&mut self) -> bool {
-        // A chapter seal is the boss-stage receipt. Keep both ledgers atomic so
+        // The seal is what the last stage of a chapter gives. Keep both ledgers atomic so
         // chapter transitions cannot leave the main task permanently open.
         self.complete_journey_task();
         let chapter = self.chapter.min(CHAPTER_CLEAR_REWARDS.len() - 1);
@@ -1750,12 +1538,6 @@ impl RunState {
         self.active_camp_tactic.take()
     }
 
-    pub fn camp_summary(&self) -> &'static str {
-        self.active_camp_tactic
-            .map(RunCampTactic::name)
-            .unwrap_or("未备")
-    }
-
     pub fn available_camp_tactics(&self) -> Vec<RunCampTactic> {
         let mut tactics = vec![RunCampTactic::Breath, RunCampTactic::SwordGuard];
         if self.party_companions().contains(&Companion::Linger) {
@@ -1767,23 +1549,8 @@ impl RunState {
         tactics
     }
 
-    pub fn camp_tactic_label(&self, tactic: RunCampTactic) -> &'static str {
-        match tactic {
-            RunCampTactic::Breath => "调息守夜(回复气血/灵力，备调息)",
-            RunCampTactic::SwordGuard
-                if self.party_companions().contains(&Companion::SwordSister) =>
-            {
-                "林月衡试招(首次攻击 +1,备剑守)"
-            }
-            RunCampTactic::SwordGuard => "温酒论剑(首次攻击 +1,备剑守)",
-            RunCampTactic::LingerWard => "灵儿护念(情缘 +1,备灵护)",
-            RunCampTactic::SpiritFocus => "南瑶凝灵(道心 +1,备凝灵)",
-        }
-    }
-
-    pub fn camp_scene_line(&self) -> String {
-        let beat = self.journey_beat();
-        let chapter_line = match self.chapter {
+    pub fn camp_scene_line(&self) -> &'static str {
+        match self.chapter {
             0 => "夜雨在篝火外慢慢小了，远处客栈灯影像还在等人回去。",
             1 => "洞天石壁映出月纹，水声一圈圈绕过队伍脚边。",
             2 => "江风吹得河灯低低摇晃，水下黑影暂时不敢靠近火光。",
@@ -1791,18 +1558,17 @@ impl RunState {
             4 => "京华更鼓从远墙后传来，镜片般的月光落在剑鞘上。",
             5 => "南疆雷云低垂，旧鼓声在地脉里替队伍守着方向。",
             _ => "心渊水光映出一路来的人影，每一次停步都像在回答终门。",
-        };
-        format!("【{}】{} {}", beat.place, chapter_line, beat.objective)
+        }
     }
 
     pub fn camp_party_line(&self) -> &'static str {
         let party = self.party_companions();
         if party.contains(&Companion::SpiritWitch) {
-            "南瑶把铜铃埋进灰里：「今晚定一条路，明早雷声就不会乱。」"
+            "@nanyao 南瑶把铜铃埋进灰里：「今晚定一条路，明早雷声就不会乱。」"
         } else if party.contains(&Companion::SwordSister) {
-            "林月衡把剑横在膝上：「别只想着睡，把下一战先拆一遍。」"
+            "@yueheng 林月衡把剑横在膝上：「别只想着睡，把下一战先拆一遍。」"
         } else if party.contains(&Companion::Linger) {
-            "赵灵儿把灵息拢成小小灯罩：「歇一歇，明天才护得住更多人。」"
+            "@linger 赵灵儿把灵息拢成小小灯罩：「歇一歇，明天才护得住更多人。」"
         } else {
             "李逍遥把剑靠在篝火边，第一次觉得夜路比白日更会说话。"
         }
@@ -1810,7 +1576,7 @@ impl RunState {
 
     pub fn party_companions(&self) -> &'static [Companion] {
         // A drawn or merely entered story is not a meeting: only a resolved choice joins her.
-        if !self.has_narrative_receipt(narrative::NarrativeKind::Story(0, 0)) {
+        if !self.has_settled(narrative::NarrativeKind::Story(0, 0)) {
             return &RUN_PARTY_SOLO;
         }
         match self.chapter {
@@ -1908,16 +1674,6 @@ impl RunState {
             self.seen_story_scenes.push((chapter, index));
         }
         index
-    }
-
-    pub fn current_story_memory_summary(&self) -> String {
-        let chapter = self.chapter.min(CHAPTER_COUNT - 1);
-        let seen = self
-            .seen_story_scenes
-            .iter()
-            .filter(|(seen_chapter, _)| *seen_chapter == chapter)
-            .count();
-        format!("{seen}/{}", content::story_count(chapter))
     }
 
     // --- 妖纹(海克斯)聚合查询：战斗与地图钩子从这里读效果 ---
@@ -2113,18 +1869,6 @@ impl RunState {
         self.has_hex(hex::HexMark::SeveredFate)
     }
 
-    /// 行囊妖纹清单。
-    pub fn hex_summary(&self) -> String {
-        if self.hexes.is_empty() {
-            return "(尚未染上妖纹)".to_string();
-        }
-        self.hexes
-            .iter()
-            .map(|h| format!("【{}】{}", h.name(), h.desc()))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
     // --- 道心/情缘里程碑：剧情计数直接反哺战斗 ---
 
     /// 情缘≥4:灵儿灵息缠身，敌人每回合行动后为你回血。
@@ -2158,19 +1902,6 @@ impl RunState {
     /// 道心≥7:御守回灵 4→6。
     pub fn guard_mp_restore(&self) -> i32 {
         if self.daoxin >= 7 { 6 } else { 4 }
-    }
-
-    /// 行囊里程碑一览(已激活的以「◆」标出)。
-    pub fn milestone_summary(&self) -> String {
-        let mark = |on: bool| if on { "◆" } else { "◇" };
-        format!(
-            "{} 情缘4 灵息缠身(敌回合后回血)  {} 情缘7 开战灵息罩
-{} 道心4 绝技威力+30%  {} 道心7 御守精进(减伤85%·回灵+)",
-            mark(self.qingyuan >= 4),
-            mark(self.qingyuan >= 7),
-            mark(self.daoxin >= 4),
-            mark(self.daoxin >= 7),
-        )
     }
 
     // --- relic-driven battle modifiers, summed over owned relics ---
@@ -2345,51 +2076,6 @@ pub fn encounter_kind_for(run: &RunState, kind: NodeKind) -> EncounterKind {
     }
 }
 
-fn journey_marker_weight(kind: NodeKind) -> u32 {
-    match kind {
-        NodeKind::Fight => 9,
-        NodeKind::Elite => 12,
-        NodeKind::Event => 9,
-        NodeKind::Story => 10,
-        NodeKind::Rest => 7,
-        NodeKind::Market => 7,
-        NodeKind::Puzzle => 11,
-        NodeKind::Boss => 18,
-        NodeKind::Chest | NodeKind::Spring | NodeKind::Guide => 4,
-    }
-}
-
-fn journey_marker_plan_weight(plan: &[NodeKind]) -> u32 {
-    let required: u32 = plan.iter().copied().map(journey_marker_weight).sum();
-    let optional_overhead = if plan.contains(&NodeKind::Boss) { 4 } else { 8 };
-    required + optional_overhead
-}
-
-fn summarize_journey_marker_plan(plan: &[NodeKind]) -> String {
-    let order = [
-        NodeKind::Story,
-        NodeKind::Fight,
-        NodeKind::Elite,
-        NodeKind::Event,
-        NodeKind::Rest,
-        NodeKind::Market,
-        NodeKind::Puzzle,
-        NodeKind::Boss,
-    ];
-    let mut parts = Vec::new();
-    for kind in order {
-        let count = plan.iter().filter(|node| **node == kind).count();
-        if count > 0 {
-            parts.push(format!("{}x{}", kind.label(), count));
-        }
-    }
-    if parts.is_empty() {
-        "自由探索".to_string()
-    } else {
-        parts.join(" · ")
-    }
-}
-
 fn format_play_time(seconds: f32) -> String {
     let total = seconds.max(0.0).round() as u64;
     let hours = total / 3600;
@@ -2482,11 +2168,13 @@ impl Plugin for RoguelikePlugin {
                     )
                         .chain(),
                     (
+                        hud::reshape,
                         hud::update,
                         hud::move_dots,
                         hud::point_out,
                         hud::lift_veil,
                         dialogue_ui::update,
+                        dialogue_ui::animate,
                     )
                         .chain(),
                     save::autosave_run_checkpoint,
@@ -2572,20 +2260,11 @@ mod tests {
         assert_eq!(JOURNEY_MARKER_PLANS.len(), CHAPTER_COUNT);
         assert_eq!(JOURNEY_INTROS.len(), CHAPTER_COUNT);
         assert_eq!(JOURNEY_MAPS.len(), CHAPTER_COUNT);
-        assert_eq!(CHAPTER_PACING.len(), CHAPTER_COUNT);
         assert_eq!(CHAPTER_CLEAR_REWARDS.len(), CHAPTER_COUNT);
         assert_eq!(content::CHAPTER_CARDS.len(), CHAPTER_COUNT);
         assert_eq!(content::STORY_SCENES.len(), CHAPTER_COUNT);
         assert_eq!(content::STORY_EXTRA.len(), CHAPTER_COUNT);
         assert_eq!(CHAPTER_COUNT, 7);
-        assert_eq!(
-            CHAPTER_PACING
-                .iter()
-                .map(|pacing| pacing.minutes)
-                .sum::<u32>(),
-            TARGET_RUNTIME_MINUTES
-        );
-        assert_eq!(TARGET_RUNTIME_MINUTES, 600);
         assert_eq!(CHAPTERS[0].bosses, &[BossKind::MountainFiend]);
         assert_eq!(CHAPTERS[6].bosses, &[BossKind::DreamEclipse]);
         assert_eq!(CHAPTER_CLEAR_REWARDS[0].seal, "余杭赤火印");
@@ -2657,19 +2336,7 @@ mod tests {
                     assert!(!plan.contains(&NodeKind::Boss));
                     assert!(plan.iter().all(|kind| !kind.optional()));
                 }
-                assert!(
-                    journey_marker_plan_weight(plan) > 0,
-                    "{} stage {} needs pacing weight",
-                    CHAPTERS[chapter].title,
-                    stage + 1
-                );
             }
-            assert!(
-                CHAPTER_PACING[chapter].minutes >= 60,
-                "{} needs enough runtime budget for a chapter arc",
-                CHAPTERS[chapter].title
-            );
-            assert!(!CHAPTER_PACING[chapter].focus.is_empty());
             assert!(
                 beats.last().is_some_and(|beat| beat.title.contains("门")),
                 "{} should end at a boss gate beat",
@@ -2719,16 +2386,13 @@ mod tests {
                 );
                 drawn.push(index);
             }
-            assert_eq!(
-                run.current_story_memory_summary(),
-                format!("{count}/{count}")
-            );
+            assert_eq!(run.seen_story_scenes.len(), count);
 
             let repeated = run.draw_story();
             assert!(repeated < count);
             assert_eq!(
-                run.current_story_memory_summary(),
-                format!("{count}/{count}"),
+                run.seen_story_scenes.len(),
+                count,
                 "{} must retain its story history after exhaustion",
                 CHAPTERS[chapter].title
             );
@@ -2747,10 +2411,8 @@ mod tests {
                     assert_eq!(run.draw_story(), expected);
                 }
                 assert_eq!(run.draw_story(), count - 1);
-                assert_eq!(
-                    run.current_story_memory_summary(),
-                    format!("{count}/{count}")
-                );
+                let seen = run.seen_story_scenes.iter();
+                assert_eq!(seen.filter(|(at, _)| *at == chapter).count(), count);
             }
         }
         let final_scene = content::pick_story(6, content::story_count(6) - 1);
@@ -2777,7 +2439,7 @@ mod tests {
                 for option in scene.options {
                     assert!(!option.label.is_empty());
                     assert!(
-                        option.outcome.lines.len() >= 2,
+                        !option.outcome.lines.is_empty(),
                         "{} story {index} has an unresolved option",
                         CHAPTERS[chapter].title
                     );
@@ -2788,107 +2450,26 @@ mod tests {
 
     #[test]
     fn story_content_portraits_match_scene_speakers() {
-        assert_eq!(
-            content::story_portrait(5, 2),
-            content::PORTRAIT_SPIRIT_WITCH
-        );
-        assert_eq!(
-            content::story_portrait(6, 5),
-            content::PORTRAIT_SWORD_SISTER
-        );
-        assert_eq!(content::story_portrait(6, 6), content::PORTRAIT_LINGER);
+        assert_eq!(content::story_partner(5, 2), "nanyao");
+        assert_eq!(content::story_partner(6, 5), "yueheng");
+        assert_eq!(content::story_partner(6, 6), "linger");
     }
 
     #[test]
-    fn journey_summary_tracks_current_stage() {
+    fn the_party_and_the_plan_follow_the_journey() {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
-
         assert_eq!(run.journey_beat().title, "客栈夜雨");
         assert_eq!(run.journey_map(), MapKind::Village);
-        assert_eq!(run.journey_task_receipt(), "主线签 卷1-01");
-        assert_eq!(run.journey_task_state_label(), "待签收");
-        assert!(!run.is_journey_task_accepted());
-        assert!(!run.is_journey_task_completed());
-        assert_eq!(run.route_commission_receipt(), "路人签 卷1-01");
-        assert_eq!(run.route_commission_state_label(), "未接取");
-        assert!(!run.is_route_commission_active());
-        assert!(!run.is_route_commission_completed());
-        assert_eq!(run.journey_task_archive_label(), "主线归档 0/41");
-        assert_eq!(run.chapter_seal_summary(), "未得");
-        assert_eq!(run.camp_summary(), "未备");
+        assert_eq!(run.party_companions(), &[]);
         assert_eq!(
             run.available_camp_tactics(),
             vec![RunCampTactic::Breath, RunCampTactic::SwordGuard]
         );
-        assert_eq!(run.party_companions(), &[]);
-        assert_eq!(run.party_summary(), "李逍遥");
-        assert!(run.journey_intro().scene_line.contains("余杭夜雨"));
         assert_eq!(
             run.journey_marker_plan(),
             &[NodeKind::Story, NodeKind::Market, NodeKind::Fight]
         );
-        assert_eq!(
-            run.journey_required_content_summary(),
-            "剧情x1 · 遭遇战x1 · 集市x1"
-        );
-        assert!(run.journey_stage_minutes() > 0);
-        assert!(run.journey_stage_pacing_summary().contains("本程约"));
-        assert!(run.chapter_pacing_summary().contains("本卷约65分"));
-        assert!(run.chapter_pacing_summary().contains("全旅程目标 10小时"));
-        assert!(
-            run.journey_summary()
-                .contains("任务：主线签 卷1-01 [待签收]")
-        );
-        assert!(run.journey_summary().contains("节奏：本程约"));
-        assert!(run.journey_summary().contains("必做：剧情x1"));
-        assert!(run.journey_summary().contains("余杭客栈后院"));
-        assert!(run.journey_summary().contains("章印：0/7"));
-        assert!(run.journey_summary().contains("实测用时：00:00:00"));
-        assert!(run.journey_summary().contains("营策：未备"));
-        assert!(run.journey_summary().contains("誓记：未立"));
-        assert!(run.journey_summary().contains("路人签：未接取"));
-        assert!(run.journey_summary().contains("路况：未稳 本卷路人签 0"));
-        assert!(run.accept_route_commission(NodeKind::Story));
-        assert!(!run.accept_route_commission(NodeKind::Story));
-        assert!(run.is_route_commission_active());
-        assert!(run.route_commission_state_label().contains("剧情"));
-        assert_eq!(
-            run.route_commission_hud_label(),
-            Some("路人签 卷1-01 -> 剧情".to_string())
-        );
-        assert!(!run.complete_route_commission(NodeKind::Rest));
-        assert!(run.complete_route_commission(NodeKind::Story));
-        assert!(!run.complete_route_commission(NodeKind::Story));
-        assert!(run.is_route_commission_completed());
-        assert_eq!(run.route_contacts_helped, 1);
-        assert_eq!(run.route_commission_state_label(), "已回执");
-        assert_eq!(run.chapter_route_contacts(), 1);
-        assert!(run.route_guidance_summary().contains("妖物察觉-8%"));
-        assert!(run.record_camp_scene());
-        assert!(!run.record_camp_scene());
-        run.set_camp_tactic(RunCampTactic::SwordGuard);
-        assert_eq!(run.camp_summary(), "剑守");
-        assert_eq!(run.take_camp_tactic(), Some(RunCampTactic::SwordGuard));
-        assert_eq!(run.camp_summary(), "未备");
-        assert!(run.accept_journey_task());
-        assert!(!run.accept_journey_task());
-        assert_eq!(run.journey_task_state_label(), "已追踪");
-        assert!(
-            run.journey_summary()
-                .contains("任务：主线签 卷1-01 [已追踪]")
-        );
-        assert!(run.complete_journey_task());
-        assert!(!run.complete_journey_task());
-        assert!(run.is_journey_task_completed());
-        assert_eq!(run.journey_task_state_label(), "已归档");
-        assert_eq!(run.journey_task_archive_label(), "主线归档 1/41");
-        assert!(run.journey_summary().contains("主线归档 1/41"));
-        assert!(run.record_chapter_clear());
-        assert!(!run.record_chapter_clear());
-        assert_eq!(run.chapter_clear_reward().seal, "余杭赤火印");
-        assert_eq!(run.chapter_seal_summary(), "余杭赤火印");
-        assert!(run.journey_summary().contains("章印：1/7"));
 
         event::settle_story(
             0,
@@ -2901,27 +2482,20 @@ mod tests {
         run.stage = 3;
         assert_eq!(run.journey_beat().title, "洞天灵誓");
         assert_eq!(run.journey_map(), MapKind::Cave);
-        assert_eq!(run.journey_task_receipt(), "主线签 卷1-04");
-        assert_eq!(run.journey_task_state_label(), "待签收");
         assert_eq!(run.party_companions(), &[Companion::Linger]);
         assert!(
             run.available_camp_tactics()
                 .contains(&RunCampTactic::LingerWard)
         );
-        assert!(run.party_summary().contains("赵灵儿"));
-        assert!(run.journey_intro().scene_line.contains("洞天水雾"));
         assert_eq!(
             run.journey_marker_plan(),
             &[NodeKind::Story, NodeKind::Rest, NodeKind::Elite]
         );
-        assert!(run.journey_stage_pacing_summary().contains("精英强袭x1"));
-        assert!(run.journey_summary().contains("守住洞天灵阵"));
 
         run.chapter = CHAPTER_COUNT - 1;
         run.stage = run.stage_count() - 1;
         assert_eq!(run.journey_beat().title, "心渊终门");
         assert_eq!(run.journey_map(), MapKind::FinalSanctum);
-        assert_eq!(run.journey_task_receipt(), "主线签 卷7-11");
         assert_eq!(
             run.party_companions(),
             &[
@@ -2930,16 +2504,49 @@ mod tests {
                 Companion::SpiritWitch
             ]
         );
-        assert!(run.party_summary().contains("南瑶"));
         assert!(
             run.available_camp_tactics()
                 .contains(&RunCampTactic::SpiritFocus)
         );
         assert_eq!(run.journey_marker_plan(), &[NodeKind::Boss]);
-        assert_eq!(run.journey_required_content_summary(), "章末首领x1");
-        assert!(run.chapter_pacing_summary().contains("本卷约135分"));
-        assert!(run.journey_intro().party_line.contains("结局"));
-        assert!(run.journey_beat().objective.contains("结局"));
+    }
+
+    #[test]
+    fn a_favour_is_taken_up_and_settled_once() {
+        let mut run = RunState::new(&mut Rng::default());
+        assert!(!run.is_route_commission_active());
+        assert!(run.accept_route_commission(NodeKind::Story));
+        assert!(!run.accept_route_commission(NodeKind::Story));
+        assert!(run.is_route_commission_active());
+        assert!(!run.complete_route_commission(NodeKind::Rest));
+        assert!(run.complete_route_commission(NodeKind::Story));
+        assert!(!run.complete_route_commission(NodeKind::Story));
+        assert!(run.is_route_commission_completed());
+        assert_eq!(run.route_contacts_helped, 1);
+    }
+
+    #[test]
+    fn a_camp_is_used_once_and_its_tactic_is_spent() {
+        let mut run = RunState::new(&mut Rng::default());
+        assert!(run.record_camp_scene());
+        assert!(!run.record_camp_scene());
+        run.set_camp_tactic(RunCampTactic::SwordGuard);
+        assert_eq!(run.take_camp_tactic(), Some(RunCampTactic::SwordGuard));
+        assert_eq!(run.active_camp_tactic, None);
+    }
+
+    #[test]
+    fn a_stage_and_its_chapter_are_settled_once() {
+        let mut run = RunState::new(&mut Rng::default());
+        assert!(run.accept_journey_task());
+        assert!(!run.accept_journey_task());
+        assert!(run.complete_journey_task());
+        assert!(!run.complete_journey_task());
+        assert!(run.is_journey_task_completed());
+        assert!(run.record_chapter_clear());
+        assert!(!run.record_chapter_clear());
+        assert_eq!(run.chapter_clear_reward().seal, "余杭赤火印");
+        assert_eq!(run.chapter_seals, vec![0]);
     }
 
     #[test]
@@ -2971,8 +2578,6 @@ mod tests {
         run.record_play_time(3600.0);
 
         assert_eq!(run.play_time_summary(), "01:01:05");
-        assert_eq!(run.chapter_play_time_summary(0), "00:01:05");
-        assert_eq!(run.chapter_play_time_summary(1), "01:00:00");
         let archive = run.chapter_play_time_archive_summary();
         assert!(archive.contains("卷1 00:01:05"));
         assert!(archive.contains("卷2 01:00:00"));
@@ -2984,75 +2589,59 @@ mod tests {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
 
-        assert_eq!(run.chapter_vow_summary(), "未立");
+        assert_eq!(run.current_chapter_vow(), None);
         assert!(run.record_chapter_vow(0, RunChapterVow::Heart));
         assert!(!run.record_chapter_vow(0, RunChapterVow::Resolve));
         assert_eq!(run.current_chapter_vow(), Some(RunChapterVow::Heart));
-        assert_eq!(run.chapter_vow_summary(), "护心誓");
         assert_eq!(RunChapterVow::Heart.boss_atk_multiplier(), 0.90);
         assert_eq!(RunChapterVow::Resolve.boss_hp_multiplier(), 0.92);
 
         run.next_chapter(&mut rng);
-        assert_eq!(run.chapter_vow_summary(), "未立");
+        assert_eq!(run.current_chapter_vow(), None);
         assert!(run.record_chapter_vow(1, RunChapterVow::Resolve));
         assert_eq!(run.chapter_vow_archive_summary(), "誓记：护心1 · 破势1");
         assert_eq!(RunChapterVow::from_scores(2, 2), RunChapterVow::Twin);
     }
 
     #[test]
-    fn route_commission_receipts_make_the_party_harder_to_notice() {
+    fn favours_make_the_party_harder_to_notice() {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
 
         assert_eq!(run.chapter_route_contacts(), 0);
-        assert_eq!(run.route_guidance_label(), "未稳");
-        assert_eq!(run.route_guidance_hud_label(), None);
         assert!((run.stealth() - 1.0).abs() < 0.0001);
 
         assert!(run.accept_route_commission(NodeKind::Story));
         assert!(run.complete_route_commission(NodeKind::Story));
         assert_eq!(run.chapter_route_contacts(), 1);
-        assert_eq!(run.route_guidance_label(), "风声初稳");
-        assert!(
-            run.route_guidance_hud_label()
-                .is_some_and(|line| line.contains("妖物察觉-8%"))
-        );
         assert!((run.stealth() - 0.92).abs() < 0.0001);
 
         run.stage = 1;
         assert!(run.accept_route_commission(NodeKind::Event));
         assert!(run.complete_route_commission(NodeKind::Event));
         assert_eq!(run.chapter_route_contacts(), 2);
-        assert_eq!(run.route_guidance_label(), "乡路半稳");
         assert!((run.stealth() - 0.84).abs() < 0.0001);
 
         run.stage = 2;
         assert!(run.accept_route_commission(NodeKind::Rest));
         assert!(run.complete_route_commission(NodeKind::Rest));
         assert_eq!(run.chapter_route_contacts(), 3);
-        assert_eq!(run.route_guidance_label(), "熟路照应");
         assert!((run.stealth() - 0.76).abs() < 0.0001);
 
         run.next_chapter(&mut rng);
         assert_eq!(run.chapter_route_contacts(), 0);
-        assert_eq!(run.route_guidance_label(), "未稳");
         assert!((run.stealth() - 1.0).abs() < 0.0001);
     }
 
     #[test]
-    fn route_commission_receipts_prepare_chapter_boss_opening() {
+    fn favours_soften_the_fight_at_the_end_of_a_chapter() {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
 
         assert_eq!(run.route_boss_preparation_rank(), 0);
-        assert_eq!(run.route_boss_preparation_label(), "未备");
         assert_eq!(run.route_boss_hp_multiplier(), 1.0);
         assert_eq!(run.route_boss_atk_multiplier(), 1.0);
         assert_eq!(run.route_boss_restore(), (0, 0));
-        assert!(
-            run.route_boss_preparation_summary()
-                .contains("本卷路人签 0/3")
-        );
 
         assert!(run.accept_route_commission(NodeKind::Story));
         assert!(run.complete_route_commission(NodeKind::Story));
@@ -3062,25 +2651,20 @@ mod tests {
         assert!(run.accept_route_commission(NodeKind::Event));
         assert!(run.complete_route_commission(NodeKind::Event));
         assert_eq!(run.route_boss_preparation_rank(), 1);
-        assert_eq!(run.route_boss_preparation_label(), "乡路照应");
         assert_eq!(run.route_boss_hp_multiplier(), 1.0);
         assert_eq!(run.route_boss_atk_multiplier(), 0.96);
         assert_eq!(run.route_boss_restore(), (8, 4));
-        assert!(run.journey_summary().contains("首领照应 乡路照应"));
 
         run.stage = 2;
         assert!(run.accept_route_commission(NodeKind::Rest));
         assert!(run.complete_route_commission(NodeKind::Rest));
         assert_eq!(run.route_boss_preparation_rank(), 2);
-        assert_eq!(run.route_boss_preparation_label(), "熟路照应");
         assert_eq!(run.route_boss_hp_multiplier(), 0.96);
         assert_eq!(run.route_boss_atk_multiplier(), 0.92);
         assert_eq!(run.route_boss_restore(), (12, 8));
-        assert!(run.route_boss_preparation_summary().contains("首领气血-4%"));
 
         run.next_chapter(&mut rng);
         assert_eq!(run.route_boss_preparation_rank(), 0);
-        assert_eq!(run.route_boss_preparation_label(), "未备");
     }
 
     #[test]

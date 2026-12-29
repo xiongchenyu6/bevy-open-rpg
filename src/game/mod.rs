@@ -30,6 +30,8 @@ impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(world::WorldPlugin)
             .add_plugins(ui_scroll::UiScrollPlugin)
+            .add_plugins(ui::ink::InkPlugin)
+            .init_resource::<ui::Canvas>()
             .add_systems(Update, (ui::scale_to_viewport, ui::show_tooltips))
             .add_systems(
                 PostUpdate,
@@ -40,13 +42,13 @@ impl Plugin for GamePlugin {
         // is added first) so `GameFont` is present before the initial
         // OnEnter(Title) runs — a Startup system would apply too late.
         let assets = app.world().resource::<AssetServer>().clone();
-        let font = assets.load("fonts/NotoSansCJKsc-Regular.otf");
+        let font = GameFont::load(&assets);
         let lighting_assets = LightingAssets::load(&assets);
         let animation_assets = {
             let mut layouts = app.world_mut().resource_mut::<Assets<TextureAtlasLayout>>();
             animation::AnimationAssets::load(&assets, &mut layouts)
         };
-        app.insert_resource(GameFont(font))
+        app.insert_resource(font)
             .insert_resource(lighting_assets)
             .insert_resource(animation_assets)
             .init_state::<AppState>()

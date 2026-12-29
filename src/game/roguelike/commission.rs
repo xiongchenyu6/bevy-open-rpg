@@ -1,46 +1,48 @@
-//! Errands for the locals a stage's guide speaks for: offer, target, thanks.
+//! Errands for the locals who stand by the road: what they know, what they ask, how they thank.
 
-use super::{RunState, event::RunDialogue, graph::NodeKind, scene::RunSceneState};
-use crate::game::{core::PlayerStats, journey::MapKind};
+use super::{
+    RunState,
+    content::Effect,
+    graph::NodeKind,
+    narrative::{self, Gain},
+    page::Page,
+    scene::RunSceneState,
+    stages::guide_actor,
+};
+use crate::game::{
+    core::{PlayerStats, Rng},
+    journey::MapKind,
+};
 
-pub fn route_contact_name(map: MapKind) -> &'static str {
+/// What this local knows about the way ahead.
+fn clue(map: MapKind) -> &'static str {
     match map {
-        MapKind::Village => "采药婶",
-        MapKind::Bamboo => "竹林斥候",
-        MapKind::Cave | MapKind::MoonEchoCorridor => "洞天守阵人",
-        MapKind::RiverTown | MapKind::RiverReedBed => "夜渡货郎",
-        MapKind::PlagueVillage => "疫村长者",
-        MapKind::PlagueShrinePath => "荒寺守铃人",
-        MapKind::Capital | MapKind::CapitalMansion => "京城暗使",
-        MapKind::MansionMirrorGallery => "府中线人",
-        MapKind::SouthernRoad | MapKind::ThunderDrumPath => "南疆鼓使",
-        MapKind::FinalSanctum | MapKind::DreamWaterway => "旧梦引路人",
-    }
-}
-
-fn route_contact_clue(map: MapKind) -> &'static str {
-    match map {
-        MapKind::Village => "村里夜路不是没人走，只是人人都绕着湿脚印走。",
-        MapKind::Bamboo => "十里坡风向变了，竹叶倒伏的地方多半藏着妖踪。",
-        MapKind::Cave | MapKind::MoonEchoCorridor => "洞天灵阵听脚步声认人，别让妖气先替你报到。",
+        MapKind::Village => {
+            "「村里夜路不是没人走，只是人人都绕着湿脚印走。你们跟着干的地方下脚。」"
+        }
+        MapKind::Bamboo => "「风向变了。竹叶倒伏的地方多半藏着东西，你们看叶子，别看路。」",
+        MapKind::Cave | MapKind::MoonEchoCorridor => {
+            "「这里的灵阵听脚步认人。走稳些，别让妖气先替你们报了名。」"
+        }
         MapKind::RiverTown | MapKind::RiverReedBed => {
-            "江灯若逆水走，说明水底有人牵线，先看灯影再看路。"
+            "「江灯要是逆水走，就是水底有人牵着线。先看灯影，再看路。」"
         }
-        MapKind::PlagueVillage => "病屋灯火忽明忽暗，药路和水脉要一起查。",
-        MapKind::PlagueShrinePath => "荒寺铃声若停，瘴火便会贴着石阶往上爬。",
+        MapKind::PlagueVillage => "「哪家的灯忽明忽暗，哪家的水就碰不得。药路跟水脉，要一起查。」",
+        MapKind::PlagueShrinePath => "「听着铃。铃声一停，瘴火就会贴着石阶往上爬。」",
         MapKind::Capital | MapKind::CapitalMansion => {
-            "京城明处问不到实话，府门影子比正门更会说话。"
+            "「京城的明处问不到实话。府门的影子，比正门更会说话。」"
         }
-        MapKind::MansionMirrorGallery => "镜廊里别只信眼睛，脚下没有回声的倒影才是假路。",
+        MapKind::MansionMirrorGallery => "「镜廊里别只信眼睛。脚下没有回声的那一条，才是假路。」",
         MapKind::SouthernRoad | MapKind::ThunderDrumPath => {
-            "南疆雷鼓分风、云、誓三声，抢在鼓前走的人都会迷路。"
+            "「风、云、誓，雷鼓有三声。抢在鼓前头走的人，没有一个不迷路。」"
         }
         MapKind::FinalSanctum | MapKind::DreamWaterway => {
-            "旧梦不会拦人，只会把最舍不得的那一刻放在路中间。"
+            "「旧梦不会拦人。它只把你最舍不得的那一刻，放在路中间。」"
         }
     }
 }
 
+/// The most pressing thing left to do here.
 pub fn route_commission_target(scene: &RunSceneState) -> Option<NodeKind> {
     const PRIORITY: [NodeKind; 5] = [
         NodeKind::Puzzle,
@@ -57,182 +59,99 @@ pub fn route_commission_target(scene: &RunSceneState) -> Option<NodeKind> {
     })
 }
 
-fn route_commission_reward_preview(map: MapKind) -> &'static str {
-    match map {
-        MapKind::Village | MapKind::Bamboo | MapKind::Cave | MapKind::MoonEchoCorridor => {
-            "包扎伤处，回复气血上限的12%（不超过缺损气血）"
-        }
-        MapKind::RiverTown | MapKind::RiverReedBed => "渡船盘缠25文",
-        MapKind::PlagueVillage | MapKind::PlagueShrinePath => "应急药水1瓶",
-        MapKind::Capital | MapKind::CapitalMansion | MapKind::MansionMirrorGallery => {
-            "线索酬银35文"
-        }
-        MapKind::SouthernRoad | MapKind::ThunderDrumPath => "调息回复8点灵力（不超过缺损灵力）",
-        MapKind::FinalSanctum | MapKind::DreamWaterway => {
-            "回复气血上限的8%及6点灵力（不超过各自缺损）"
-        }
-    }
+fn says(map: MapKind, text: &str) -> Page {
+    Page::new(format!("@{} {text}", guide_actor(map)))
 }
 
-fn route_commission_reason(target: NodeKind) -> &'static str {
-    match target {
-        NodeKind::Puzzle => "解开路上的机关，让后来的人也能安全通过",
-        NodeKind::Story => "听完当地人的心事，并作出你的回应",
-        NodeKind::Event => "查明路上的异事，并作出你的选择",
-        NodeKind::Rest => "在营地安顿队伍，选好下一战的营策",
-        NodeKind::Market => "拜访集市了解补给，再向摊主告辞；不强求购买",
-        _ => "查明前路情况",
-    }
+/// The local knows something and asks for something.
+pub fn request(map: MapKind, target: NodeKind) -> Vec<Page> {
+    let ask = match target {
+        NodeKind::Puzzle => {
+            "「前头那处老机关，没有人敢动。你若能解开，后来的人就能平平安安地过去。」"
+        }
+        NodeKind::Story => "「前面有个人心里压着事，没人肯听他说完。你去陪他坐一坐，可好？」",
+        NodeKind::Event => "「路上出了件怪事，我走不开。劳你去看一眼，是真是假，总要有个人知道。」",
+        NodeKind::Rest => "「看你们也累了。前头有处避风的火堆，替我添把柴，也歇一歇脚。」",
+        _ => "「前头摆摊的是我老相识，好些天没他的信了。替我去看看，买不买东西都随你。」",
+    };
+    vec![says(map, clue(map)), says(map, ask)]
 }
 
-pub fn route_contact_dialogue(
-    run: &RunState,
-    map: MapKind,
-    target: Option<NodeKind>,
-) -> (String, Vec<String>, &'static str) {
-    let beat = run.journey_beat();
-    let name = route_contact_name(map);
-    let title = format!("路人委托 · {name}");
-    let mut lines = vec![
-        format!("{name}在「{}」附近拦住你，递来一条地方线索。", beat.place),
-        format!("「{}」", route_contact_clue(map)),
-        format!(
-            "【乡人托付】{}（{}）",
-            beat.title,
-            run.route_commission_receipt(),
-        ),
-    ];
-    if let Some(target) = target {
-        lines.push(format!(
-            "【委托目标】{}：{}。",
-            target.label(),
-            route_commission_reason(target)
-        ));
-    } else {
-        lines.push("【委托目标】这一路能托付的事已经差不多了，只剩一句地方提醒。".to_string());
-    }
-    lines.push(format!(
-        "【约定酬谢】{}。办妥后发放；委托不挡主线界门。",
-        route_commission_reward_preview(map)
-    ));
-    lines.push("【路况照应】每份回执还会改善本卷路况，并助你准备章末首领战。".into());
-    if run.is_route_commission_completed() {
-        lines.push("【已回执】这份委托已经办妥，酬谢已交付，不会再次发放。".into());
+/// What the local says when there is nothing to ask for, or no need to ask again.
+pub fn small_talk(run: &RunState, map: MapKind) -> Vec<Page> {
+    let then = if run.is_route_commission_completed() {
+        "「多亏了你们。往后这一路，乡亲们都会替你们留心。」"
     } else if run.is_route_commission_active() {
-        lines.push(format!(
-            "【已接取】{}；办妥后自动回执。",
-            run.route_commission_state_label()
-        ));
+        "「那件事，还要劳你费心。」"
     } else {
-        lines.push("暂不接取也无妨；之后回到此处仍可领取。".into());
-    }
-    (title, lines, route_contact_asset(map))
+        "「能托的事都托过了。路上当心。」"
+    };
+    vec![says(map, clue(map)), says(map, then)]
 }
 
-fn grant_route_commission_reward(
-    stats: &mut PlayerStats,
-    map: MapKind,
-    target: NodeKind,
-) -> String {
-    let target = target.label();
+pub fn parting(map: MapKind, accepted: bool) -> Page {
+    says(
+        map,
+        if accepted {
+            "「那就拜托了。办妥了不必回来找我，消息传得比脚快，谢礼也不会短了你的。」"
+        } else {
+            "「不碍事，路就在那头。哪天改了主意，再来找我。」"
+        },
+    )
+}
+
+pub fn reward(map: MapKind) -> Effect {
     match map {
         MapKind::Village | MapKind::Bamboo | MapKind::Cave | MapKind::MoonEchoCorridor => {
-            let heal = (stats.max_hp * 12 / 100).max(1);
-            let before = stats.hp;
-            stats.hp = (stats.hp + heal).min(stats.max_hp);
-            let healed = stats.hp - before;
-            format!("【路人委托回执】{target} 已处理，对方替你包扎伤处，实际恢复 {healed} 点气血。")
+            Effect::HealPct(12)
+        }
+        MapKind::RiverTown | MapKind::RiverReedBed => Effect::GainGold(25),
+        MapKind::PlagueVillage | MapKind::PlagueShrinePath => Effect::GainPotions(1),
+        MapKind::Capital | MapKind::CapitalMansion | MapKind::MansionMirrorGallery => {
+            Effect::GainGold(35)
+        }
+        MapKind::SouthernRoad | MapKind::ThunderDrumPath => Effect::RestoreMpPct(25),
+        MapKind::FinalSanctum | MapKind::DreamWaterway => {
+            Effect::Bundle(&[Effect::HealPct(8), Effect::RestoreMpPct(20)])
+        }
+    }
+}
+
+fn thanks_line(map: MapKind) -> &'static str {
+    match map {
+        MapKind::Village | MapKind::Bamboo | MapKind::Cave | MapKind::MoonEchoCorridor => {
+            "「事情我都听说了。别动，我替你把伤口重新包一包。」"
         }
         MapKind::RiverTown | MapKind::RiverReedBed => {
-            stats.gold += 25;
-            format!("【路人委托回执】{target} 已处理，对方塞来一把船钱，钱财 +25。")
+            "「办得漂亮！这几个船钱你拿着，过江的时候别走空路。」"
         }
         MapKind::PlagueVillage | MapKind::PlagueShrinePath => {
-            stats.potions += 1;
-            format!(
-                "【路人委托回执】{target} 已处理，对方分出一瓶应急药水。药水 x{}",
-                stats.potions
-            )
+            "「村里能拿得出手的，只剩这瓶药了。你收着，别推。」"
         }
         MapKind::Capital | MapKind::CapitalMansion | MapKind::MansionMirrorGallery => {
-            stats.gold += 35;
-            format!("【路人委托回执】{target} 已处理，线人留下封口银，钱财 +35。")
+            "「我没见过你，你也没见过我。这点银子，算是你捡的。」"
         }
         MapKind::SouthernRoad | MapKind::ThunderDrumPath => {
-            let gain = 8;
-            let before = stats.mp;
-            stats.mp = (stats.mp + gain).min(stats.max_mp);
-            let restored = stats.mp - before;
-            format!("【路人委托回执】{target} 已处理，鼓使替你稳住灵息，实际回复灵力 {restored}。")
+            "「山听见了。站定，我替你把乱掉的灵息敲回鼓点上。」"
         }
         MapKind::FinalSanctum | MapKind::DreamWaterway => {
-            let heal = (stats.max_hp * 8 / 100).max(1);
-            let mp = 6;
-            let before_hp = stats.hp;
-            let before_mp = stats.mp;
-            stats.hp = (stats.hp + heal).min(stats.max_hp);
-            stats.mp = (stats.mp + mp).min(stats.max_mp);
-            let healed = stats.hp - before_hp;
-            let restored = stats.mp - before_mp;
-            format!(
-                "【路人委托回执】{target} 已处理，旧梦微光护住心神，实际回复气血 {healed},灵力 {restored}。"
-            )
+            "「梦里也有人记着你的好。带上这一点光，前面更暗。」"
         }
     }
 }
 
-fn route_commission_completion_line(
+/// Settles the errand if this was what it asked for. An errand is rewarded once.
+pub fn thanks(
     stats: &mut PlayerStats,
     run: &mut RunState,
     map: MapKind,
     kind: NodeKind,
-) -> Option<String> {
-    if run.complete_route_commission(kind) {
-        Some(grant_route_commission_reward(stats, map, kind))
-    } else {
-        None
+) -> Option<Page> {
+    if !run.complete_route_commission(kind) {
+        return None;
     }
-}
-
-fn push_route_commission_completion_feedback(
-    lines: &mut Vec<String>,
-    stats: &mut PlayerStats,
-    run: &mut RunState,
-    map: MapKind,
-    kind: NodeKind,
-) {
-    if let Some(line) = route_commission_completion_line(stats, run, map, kind) {
-        lines.push(line);
-        lines.push(format!("【路况照应】{}", run.route_guidance_summary()));
-        lines.push(format!(
-            "【乡路回音】已助乡人 {} 处（路人回声 {}）",
-            run.route_contacts_helped, run.route_contacts_helped
-        ));
-    }
-}
-
-/// Taking the pending receipt makes repeated settlement harmless.
-pub fn settle_route_commission(
-    dialogue: &mut RunDialogue,
-    stats: &mut PlayerStats,
-    run: &mut RunState,
-) {
-    if let Some((map, kind)) = dialogue.pending_commission.take() {
-        push_route_commission_completion_feedback(&mut dialogue.lines, stats, run, map, kind);
-    }
-}
-
-fn route_contact_asset(map: MapKind) -> &'static str {
-    match map {
-        MapKind::Village => "npcs/ai_herb_healer.png",
-        MapKind::Bamboo => "npcs/ai_bamboo_scout.png",
-        MapKind::Cave | MapKind::MoonEchoCorridor => "npcs/ai_cave_priestess.png",
-        MapKind::RiverTown | MapKind::RiverReedBed => "npcs/ai_wandering_merchant.png",
-        MapKind::PlagueVillage => "npcs/ai_plague_elder.png",
-        MapKind::PlagueShrinePath => "npcs/ai_shrine_keeper.png",
-        MapKind::Capital | MapKind::CapitalMansion => "npcs/ai_capital_envoy.png",
-        MapKind::MansionMirrorGallery => "npcs/ai_mansion_spy.png",
-        MapKind::SouthernRoad | MapKind::ThunderDrumPath => "npcs/ai_tribal_chief.png",
-        MapKind::FinalSanctum | MapKind::DreamWaterway => "npcs/ai_final_oracle.png",
-    }
+    // nothing an errand gives is left to chance
+    let mut gains = narrative::apply_effect(reward(map), stats, run, &mut Rng::default());
+    gains.push(Gain::Favour(1));
+    Some(says(map, thanks_line(map)).with(gains))
 }

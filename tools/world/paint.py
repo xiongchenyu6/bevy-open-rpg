@@ -4,7 +4,8 @@ paint.py <place> <mood> <rawdir> <workdir> [--draft] [--seed 1] [--out assets/pl
 
 The whole view is repainted once, pulled back onto the layout, enlarged, then repainted again in sixteen
 overlapping parts for brushwork at full size. Every part keeps the light of the whole picture and is
-joined along the seam where neighbours agree best.
+joined along the seam where neighbours agree best. The painter moves everything by a few pixels, so it
+always gets a margin around the picture that is cut off after pulling back.
 
 PAINTER   command: <out.png> <WxH> <seed> <prompt> -r <reference.png>   (sd.cpp with FLUX.2 klein 4B)
 ENLARGER  command: <in.png> <out.png>                                   (RealESRGAN x4plus)
@@ -31,6 +32,7 @@ REFINE = ("Refine this crop of a hand-painted game environment into a high-resol
           "all colours and all light exactly as they are. Add fine hand-painted detail: {detail}, crisp ink linework with varied weight, subtle paper-grain watercolour texture.")
 DETAIL = ("chipped edges and hairline cracks in the paving stones, moss and tiny weeds in the joints, wood grain, nail heads, individual roof tiles with worn rims")
 WIDTH, PART = 4608, (1280, 1024)
+MARGIN = 48   # of 2048 pixels, and of WIDTH
 
 
 def run(command, *args):
@@ -114,18 +116,19 @@ def main():
     mood = json.load(open(f"{HERE}/places/{a.place}.json"))[a.mood]; beauty = f"{a.raw}/beauty.{a.mood}.png"; seed = a.seed or mood.get("seed", 1)
     painter = os.environ["PAINTER"]; enlarger = os.environ["ENLARGER"]
     # work is kept per layout, wording and seed, so an interrupted run continues and a changed one starts again
-    mark = hashlib.md5(open(beauty, "rb").read() + json.dumps([STYLE, END, REFINE, mood, seed]).encode()).hexdigest()[:8]
+    mark = hashlib.md5(open(beauty, "rb").read() + json.dumps([STYLE, END, REFINE, MARGIN, mood, seed]).encode()).hexdigest()[:8]
     work = f"{a.work}/{a.mood}-{mark}"; os.makedirs(work, exist_ok=True); w = lambda n: f"{work}/{n}.png"
-    layout = cv2.imread(beauty); h, wd = layout.shape[:2]
+    layout = cv2.imread(beauty); h, wd = layout.shape[:2]; mx, my = MARGIN * wd // 2048, MARGIN * h // 2048
     if not os.path.exists(w("base")):
-        run(painter, w("raw"), f"{wd}x{h}", seed, " ".join([STYLE.format(materials=mood.get("materials", MATERIALS)), mood["look"], END]), "-r", beauty)
+        layout = cv2.copyMakeBorder(cv2.resize(layout, (wd - 2 * mx, h - 2 * my), interpolation=cv2.INTER_AREA), my, my, mx, mx, cv2.BORDER_REFLECT_101); cv2.imwrite(w("layout"), layout)
+        run(painter, w("raw"), f"{wd}x{h}", seed, " ".join([STYLE.format(materials=mood.get("materials", MATERIALS)), mood["look"], END]), "-r", w("layout"))
         base, moved = pull_back(layout, cv2.imread(w("raw")), [(192, 24), (96, 12)]); print("layout drift median/p90 px:", moved, flush=True)
         cv2.imwrite(w("base"), base)
     if not os.path.exists(w("large")):
-        run(enlarger, w("base"), w("x4")); big = cv2.imread(w("x4")); cv2.imwrite(w("large"), cv2.resize(big, (WIDTH, WIDTH * h // wd), interpolation=cv2.INTER_AREA)); os.remove(w("x4"))
+        run(enlarger, w("base"), w("x4")); big = cv2.imread(w("x4"))[4 * my:4 * (h - my), 4 * mx:4 * (wd - mx)]; cv2.imwrite(w("large"), cv2.resize(big, (WIDTH, WIDTH * h // wd), interpolation=cv2.INTER_AREA)); os.remove(w("x4"))
     large = cv2.imread(w("large")); final = w("large")
     if not a.draft:
-        H, W = large.shape[:2]; pw, ph = PART; nx, ny = 4, 4; xs = [round(i * (W - pw) / (nx - 1)) for i in range(nx)]; ys = [round(i * (H - ph) / (ny - 1)) for i in range(ny)]
+        large = cv2.copyMakeBorder(large, *[MARGIN] * 4, cv2.BORDER_REFLECT_101); H, W = large.shape[:2]; pw, ph = PART; nx, ny = 4, 4; xs = [round(i * (W - pw) / (nx - 1)) for i in range(nx)]; ys = [round(i * (H - ph) / (ny - 1)) for i in range(ny)]
         text = REFINE.format(detail=mood.get("detail", DETAIL))
 
         def part(i):
@@ -143,7 +146,7 @@ def main():
             rows.append(row.transpose(1, 0, 2))
         img = rows[0]
         for r in range(1, ny): img = join(img, rows[r], ys[r - 1] + ph - ys[r])
-        final = w("final"); cv2.imwrite(final, np.clip(img.transpose(1, 0, 2), 0, 255).astype(np.uint8))
+        final = w("final"); cv2.imwrite(final, np.clip(img.transpose(1, 0, 2)[MARGIN:-MARGIN, MARGIN:-MARGIN], 0, 255).astype(np.uint8))
     final = stains(cv2.imread(final), a.raw, w("stained"))
     run(sys.executable, f"{HERE}/export.py", "picture", final, a.raw, a.out or f"{HERE}/../../assets/places/{a.place}/{a.mood}.webp")
     print("painted", a.place, a.mood)

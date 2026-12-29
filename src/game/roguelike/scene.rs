@@ -14,14 +14,14 @@ use super::super::{
     world::{Place, map_of, painting::Scenery},
 };
 use super::{
-    FightRank, RunState, battle_mods_for,
-    commission::{route_commission_target, route_contact_dialogue, settle_route_commission},
-    content, encounter_kind_for,
-    event::RunDialogue,
+    FightRank, RunState, battle_mods_for, commission, content, encounter_kind_for,
+    event::{self, RunDialogue},
     graph::NodeKind,
     inventory_ui::InventoryOpen,
-    narrative, puzzle,
-    stages::{Stage, map_zone, pick_event, stage_at},
+    narrative,
+    page::{self, Page},
+    puzzle,
+    stages::{Stage, guide_actor, map_zone, pick_event, stage_at},
 };
 
 /// Room the hero needs, in metres.
@@ -33,6 +33,8 @@ const CHASE: f32 = 3.5;
 const PATROL: f32 = 0.9;
 /// An enemy goes home this far from its post.
 const LEASH: f32 = 8.0;
+/// Shown while a mechanism is read.
+const MECHANISM: &str = "ui/cards/mechanism.webp";
 
 /// An objective or find of the stage.
 #[derive(Clone, Debug, PartialEq)]
@@ -382,21 +384,9 @@ pub fn open_journey_intro(
     scene.intro_shown = true;
     let beat = run.journey_beat();
     let intro = run.journey_intro();
-    let portrait = [
-        ("赵灵儿", content::PORTRAIT_LINGER),
-        ("林月衡", content::PORTRAIT_SWORD_SISTER),
-        ("南瑶", content::PORTRAIT_SPIRIT_WITCH),
-    ]
-    .into_iter()
-    .find_map(|(name, portrait)| intro.party_line.starts_with(name).then_some(portrait));
-    dialogue.open_plain_owned_with_portrait(
-        beat.title,
-        vec![
-            format!("{}\n\n此行：{}", intro.scene_line, beat.objective),
-            intro.party_line.into(),
-        ],
-        portrait,
-    );
+    let said = Page::script(intro.party_line);
+    let partner = said.who.as_ref().map(|(face, _)| event::portrait(face));
+    dialogue.tell(beat.title, vec![Page::new(intro.scene_line), said], partner);
 }
 
 /// The location under the hero's feet.
@@ -625,7 +615,10 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
         NodeKind::Boss => {
             let Some(run) = &journey.run else { return };
             let (title, lines) = content::boss_taunt(run.boss, run.qingyuan > run.daoxin);
-            journey.dialogue.open_plain(title, lines);
+            let face = battle::boss_face(run.boss);
+            journey
+                .dialogue
+                .tell(title, page::pages(lines), Some(event::portrait(face)));
             journey.dialogue.boss_battle_after = true;
             return;
         }
@@ -653,9 +646,14 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
     match kind {
         NodeKind::Event => {
             run.see_event(marker.content);
-            dialogue.open_event(marker.content);
+            dialogue.open_event(marker.content, run);
         }
-        NodeKind::Story => dialogue.open_story(run.chapter, marker.content),
+        NodeKind::Story => {
+            dialogue.open_story(run.chapter, marker.content);
+            if let Some(teller) = stage_at(run.chapter, run.stage).teller {
+                dialogue.scene = Some(event::portrait(teller));
+            }
+        }
         NodeKind::Rest => dialogue.open_rest(run),
         NodeKind::Market => dialogue.open_market(),
         NodeKind::Guide => talk_to_guide(scene, run, dialogue),
@@ -685,35 +683,34 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
 
 fn open_chest(roll: f32, journey: &mut Journey) {
     let Some(run) = &mut journey.run else { return };
-    let line = if roll < 0.35 {
-        format!(
-            "箱盖开处灵光扑面——\n{}",
-            narrative::grant_random_relic(&mut journey.stats, run, &mut journey.rng)
-        )
+    let (line, effect) = if roll < 0.35 {
+        ("箱盖一开，灵光扑面而来。", content::Effect::RandomRelic)
     } else if roll < 0.60 {
-        journey.stats.potions += 1;
-        "箱中静静躺着一瓶药水。药水 +1。".to_string()
+        ("箱中静静躺着一瓶灵药。", content::Effect::GainPotions(1))
     } else {
         let gold = journey.rng.range(30, 80) as u32;
-        journey.stats.gold += gold;
-        format!("箱底散着碎银铜钱，共 {gold} 文。")
+        ("箱底散着些碎银铜钱。", content::Effect::GainGold(gold))
     };
-    journey.dialogue.open_plain_owned("宝箱", vec![line]);
+    let gains = narrative::apply_effect(effect, &mut journey.stats, run, &mut journey.rng);
+    journey.dialogue.tell(
+        "宝箱",
+        vec![Page::new(line).with(gains)],
+        Some("events/chest.webp".into()),
+    );
 }
 
 fn talk_to_guide(scene: &RunSceneState, run: &RunState, dialogue: &mut RunDialogue) {
-    let active = run
-        .active_route_commission
-        .filter(|_| run.is_route_commission_active());
-    let target = active
-        .map(|c| c.target)
-        .or_else(|| route_commission_target(scene));
-    let (title, lines, portrait) = route_contact_dialogue(run, scene.map, target);
-    match target {
-        Some(target) if active.is_none() && !run.is_route_commission_completed() => {
-            dialogue.open_route_commission(&title, lines, target, Some(portrait));
+    let free = !run.is_route_commission_active() && !run.is_route_commission_completed();
+    match commission::route_commission_target(scene).filter(|_| free) {
+        Some(target) => dialogue.open_errand(scene.map, target),
+        None => {
+            let face = guide_actor(scene.map);
+            dialogue.tell(
+                page::name_of(face),
+                commission::small_talk(run, scene.map),
+                Some(event::portrait(face)),
+            );
         }
-        _ => dialogue.open_plain_owned_with_portrait(&title, lines, Some(portrait)),
     }
 }
 
@@ -723,10 +720,11 @@ fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &m
     // reading the clues comes first
     if scene.markers[marker].content == 0 {
         scene.markers[marker].content = 1;
-        let lines = riddle.clues.iter().map(|c| c.to_string()).collect();
-        journey
-            .dialogue
-            .open_plain_owned(&format!("机关 · {}", riddle.title), lines);
+        journey.dialogue.tell(
+            riddle.title,
+            riddle.clues.iter().map(Page::new).collect(),
+            Some(MECHANISM.into()),
+        );
         return;
     }
     let at = scene.parts[part];
@@ -752,14 +750,13 @@ fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &m
             scene.markers[marker].cleared = true;
             journey.happenings.write(Happening::Touched(part));
             journey.happenings.write(Happening::Solved);
-            let reward = puzzle::grant_reward(&mut journey.stats, run, scene.map);
-            let dialogue = &mut journey.dialogue;
-            dialogue.open_plain_owned(
-                &format!("机关 · {}", riddle.title),
-                vec![riddle.solved.into(), reward],
-            );
-            dialogue.pending_commission = Some((scene.map, NodeKind::Puzzle));
-            settle_route_commission(dialogue, &mut journey.stats, run);
+            let stats = &mut journey.stats;
+            let gains = puzzle::grant_reward(stats, run, &mut journey.rng, scene.map);
+            let mut told = vec![Page::new(riddle.solved).with(gains)];
+            told.extend(commission::thanks(stats, run, scene.map, NodeKind::Puzzle));
+            journey
+                .dialogue
+                .tell(riddle.title, told, Some(MECHANISM.into()));
         }
     }
 }
@@ -878,10 +875,15 @@ pub fn point(
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
     atlas: Res<super::atlas_ui::AtlasOpen>,
+    prompts: Query<&Interaction, (With<super::hud::Prompt>, Changed<Interaction>)>,
+    mut intent: ResMut<Intent>,
 ) {
     let (Some(mut scene), Some(place)) = (scene, footing.place()) else {
         return;
     };
+    if prompts.iter().any(|i| *i == Interaction::Pressed) {
+        intent.confirm = true;
+    }
     if dialogue.active || inventory.0 || atlas.0 || buttons.iter().any(|i| *i != Interaction::None)
     {
         return;

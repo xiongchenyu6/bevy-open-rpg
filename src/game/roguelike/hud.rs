@@ -5,9 +5,13 @@ use bevy::{prelude::*, ui::UiSystems};
 
 use super::super::{
     InteractiveInputState,
-    core::{GameFont, PlayerStats},
+    core::{Intent, PlayerStats},
     state::AppState,
-    ui as theme,
+    ui::{
+        CORAL, Canvas, GOLD, HEALTH, INK, JADE, MUTED, PAPER, SPIRIT, TEXT, Tooltip, VERMILION,
+        VIOLET,
+        ink::{Brush, Drawn, Kit, Level, Paint, Tone},
+    },
     world::{PlaceCamera, painting::Scenery, view},
 };
 use super::{
@@ -23,8 +27,11 @@ use super::{
     stages::event_actor,
 };
 
+/// Everything that makes room for a conversation, and the shape it was laid out for.
 #[derive(Component)]
-pub(super) struct HudRoot;
+pub(super) struct HudRoot {
+    narrow: bool,
+}
 
 #[derive(Component, Clone, Copy)]
 pub(super) enum Gauge {
@@ -41,6 +48,17 @@ pub(super) enum Line {
     Task,
 }
 
+/// The ring around the hero's face; it reddens when he is badly hurt.
+#[derive(Component)]
+pub(super) struct Ring;
+
+/// The mark for having done all there was of one kind.
+#[derive(Component)]
+pub(super) struct Done(NodeKind);
+
+#[derive(Component)]
+pub(super) struct Errand;
+
 /// Follows a point of the location.
 #[derive(Component)]
 pub(super) struct Pinned {
@@ -52,11 +70,15 @@ pub(super) struct Pinned {
 #[derive(Component)]
 pub(super) struct Badge(usize);
 
+/// What the hero can do right now. Pressing it does it.
 #[derive(Component)]
-pub(super) struct Prompt;
+pub struct Prompt;
 
 #[derive(Component)]
 pub(super) struct PromptText;
+
+#[derive(Component)]
+pub(super) struct PromptKey;
 
 #[derive(Component)]
 pub(super) struct Rising {
@@ -64,11 +86,18 @@ pub(super) struct Rising {
     life: f32,
 }
 
+/// Ink over the screen with the location's name. It draws back to a patch behind the words when
+/// the location is there, and is gone once they could be read.
 #[derive(Component)]
 pub(super) struct Veil {
     age: f32,
-    lifting: f32,
+    open: f32,
 }
+
+const DRAW_BACK: f32 = 0.9;
+const READ: f32 = 2.5;
+const LEAVE: f32 = 0.6;
+const PATCH: f32 = 0.5;
 
 /// A picture of the location with a dot for everyone who matters.
 #[derive(Component)]
@@ -87,38 +116,40 @@ pub fn location_map(parent: &mut ChildSpawnerCommands, picture: Handle<Image>, d
                 ..default()
             },
         ))
-        .with_children(|map| {
-            for i in 0..DOTS {
-                map.spawn((
-                    MapDot(i),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Px(dot),
-                        height: Val::Px(dot),
-                        margin: UiRect {
-                            left: Val::Px(-dot / 2.0),
-                            top: Val::Px(-dot / 2.0),
-                            ..default()
-                        },
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(dot)),
-                        display: Display::None,
-                        ..default()
-                    },
-                    BackgroundColor(theme::GOLD),
-                    BorderColor::all(Color::srgba(0.02, 0.03, 0.05, 0.9)),
-                ));
-            }
-        });
+        .with_children(|map| map_dots(map, dot));
+}
+
+fn map_dots(map: &mut ChildSpawnerCommands, dot: f32) {
+    for i in 0..DOTS {
+        map.spawn((
+            MapDot(i),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Px(dot),
+                height: Val::Px(dot),
+                margin: UiRect {
+                    left: Val::Px(-dot / 2.0),
+                    top: Val::Px(-dot / 2.0),
+                    ..default()
+                },
+                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::all(Val::Px(dot)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(GOLD),
+            BorderColor::all(INK),
+        ));
+    }
 }
 
 pub fn marker_colour(kind: NodeKind) -> Color {
     match kind {
-        NodeKind::Fight | NodeKind::Elite | NodeKind::Boss => theme::CORAL,
-        NodeKind::Rest | NodeKind::Spring => theme::JADE,
-        NodeKind::Puzzle => theme::VIOLET,
-        NodeKind::Market | NodeKind::Chest => theme::GOLD_BRIGHT,
-        _ => Color::srgb(0.98, 0.72, 0.42),
+        NodeKind::Fight | NodeKind::Elite | NodeKind::Boss => CORAL,
+        NodeKind::Rest | NodeKind::Spring => JADE,
+        NodeKind::Puzzle => VIOLET,
+        NodeKind::Market | NodeKind::Chest => GOLD,
+        _ => PAPER,
     }
 }
 
@@ -133,16 +164,9 @@ pub(super) fn move_dots(
     for (dot, mut node, mut colour) in &mut dots {
         let shown = match dot.0 {
             0 => scene.at.map(|at| (at, Color::WHITE)),
-            1 => scene.exit.map(|(at, _)| {
-                (
-                    at,
-                    if scene.gate_open() {
-                        theme::JADE
-                    } else {
-                        theme::MUTED
-                    },
-                )
-            }),
+            1 => scene
+                .exit
+                .map(|(at, _)| (at, if scene.gate_open() { JADE } else { MUTED })),
             i => scene
                 .markers
                 .get(i - 2)
@@ -167,16 +191,26 @@ fn seen(scene: &RunSceneState, at: Vec2) -> bool {
     scene.at.is_some_and(|hero| hero.distance(at) < 8.0)
 }
 
-fn badge_icon(kind: NodeKind) -> Option<&'static str> {
-    Some(match kind {
-        NodeKind::Event => "ui/icons/event.png",
-        NodeKind::Story => "ui/icons/story.png",
-        NodeKind::Rest => "ui/icons/camp.png",
-        NodeKind::Market => "ui/icons/market.png",
-        NodeKind::Puzzle => "ui/icons/elem_light.png",
-        NodeKind::Elite | NodeKind::Boss => "ui/icons/attack.png",
-        NodeKind::Fight | NodeKind::Chest | NodeKind::Spring | NodeKind::Guide => return None,
-    })
+/// The picture of what waits there.
+pub fn marker_icon(kind: NodeKind) -> &'static str {
+    match kind {
+        NodeKind::Fight => "fight",
+        NodeKind::Elite => "elite",
+        NodeKind::Event => "event",
+        NodeKind::Story => "story",
+        NodeKind::Rest => "camp",
+        NodeKind::Market => "market",
+        NodeKind::Puzzle => "puzzle",
+        NodeKind::Boss => "boss",
+        NodeKind::Chest => "chest",
+        NodeKind::Spring => "spring",
+        NodeKind::Guide => "guide",
+    }
+}
+
+/// People and finds speak for themselves; the rest is pointed out from afar.
+fn has_badge(kind: NodeKind) -> bool {
+    !kind.optional() && kind != NodeKind::Fight
 }
 
 /// What using a marker is called: verb and name.
@@ -213,48 +247,38 @@ fn invitation(run: &RunState, scene: &RunSceneState, target: Target) -> String {
         NodeKind::Market => "看看货物".into(),
         NodeKind::Chest => "打开宝箱".into(),
         NodeKind::Spring => "饮一口灵泉".into(),
-        NodeKind::Guide => format!("与{}交谈", super::commission::route_contact_name(scene.map)),
+        NodeKind::Guide => format!(
+            "与{}交谈",
+            super::page::name_of(super::stages::guide_actor(scene.map))
+        ),
         NodeKind::Puzzle => "查看机关".into(),
     }
 }
 
-/// One line: what is left to do here.
-pub fn task_line(run: &RunState, scene: &RunSceneState) -> String {
-    let mut lines = vec![];
-    if run.is_boss_stage() {
-        lines.push(run.journey_beat().objective.to_string());
-    } else if scene.gate_open() {
-        lines.push("此地事了，沿路离开".to_string());
-    } else {
-        let mut left: Vec<&str> = scene
-            .markers
-            .iter()
-            .filter(|m| !m.cleared && !m.kind.optional())
-            .map(|m| m.kind.label())
-            .collect();
-        left.dedup();
-        lines.push(format!("还需：{}", left.join("、")));
-    }
-    if let Some(errand) = run
-        .active_route_commission
-        .filter(|_| run.is_route_commission_active())
-    {
-        lines.push(format!("受托：{}", errand.target.label()));
-    }
-    lines.join("\n")
+fn scope() -> impl Bundle {
+    DespawnOnExit(AppState::RunScene)
 }
 
-fn shadowed() -> TextShadow {
-    TextShadow {
-        offset: Vec2::splat(1.5),
-        color: Color::srgba(0.0, 0.0, 0.0, 0.85),
+fn at_corner(left: Val, right: Val, top: Val, bottom: Val) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left,
+        right,
+        top,
+        bottom,
+        ..default()
     }
+}
+
+/// Dark enough behind the words to read them on a sunlit courtyard.
+fn wash() -> Color {
+    INK.with_alpha(0.78)
 }
 
 pub(super) fn spawn(
     mut commands: Commands,
-    assets: Res<AssetServer>,
-    font: Res<GameFont>,
+    mut kit: Kit,
+    canvas: Res<Canvas>,
     run: Option<Res<RunState>>,
     scene: Option<Res<RunSceneState>>,
     scenery: Option<Res<Scenery>>,
@@ -263,268 +287,406 @@ pub(super) fn spawn(
     let (Some(run), Some(scene), None) = (run, scene, unseen) else {
         return;
     };
-    let scope = || DespawnOnExit(AppState::RunScene);
-    let text = |size: f32, colour: Color| (font.text_font(size), TextColor(colour), shadowed());
+    let picture = scenery.map(|s| s.picture.clone()).unwrap_or_default();
+    stand(&mut commands, &mut kit, &canvas, &run, &scene, picture);
+    for (i, marker) in scene.markers.iter().enumerate() {
+        if !has_badge(marker.kind) {
+            continue;
+        }
+        let ground = kit.paint(Brush::Blot, INK.with_alpha(0.84));
+        commands
+            .spawn((
+                Badge(i),
+                Pinned {
+                    at: Vec3::ZERO,
+                    lift: 0.0,
+                },
+                scope(),
+                ground,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Px(46.0),
+                    height: Val::Px(46.0),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    display: Display::None,
+                    ..default()
+                },
+                GlobalZIndex(4),
+            ))
+            .with_child(kit.icon(marker_icon(marker.kind), 28.0, marker_colour(marker.kind)));
+    }
+    let ground = kit.paint(Brush::Stroke, INK.with_alpha(0.90));
+    let key = kit.paint(Brush::Dab, PAPER);
     commands
         .spawn((
-            HudRoot,
+            Prompt,
+            Button,
+            Pinned {
+                at: Vec3::ZERO,
+                lift: 0.0,
+            },
             scope(),
+            ground,
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(26.0),
-                top: Val::Px(20.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(7.0),
+                padding: UiRect::axes(Val::Px(24.0), Val::Px(10.0)),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(10.0),
+                display: Display::None,
                 ..default()
+            },
+            GlobalZIndex(6),
+        ))
+        .with_children(|prompt| {
+            prompt
+                .spawn((
+                    PromptKey,
+                    key,
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(2.0)),
+                        ..default()
+                    },
+                ))
+                .with_child(kit.words("空格", 16.0, INK));
+            prompt.spawn((PromptText, kit.words("", 21.0, TEXT)));
+        });
+    dialogue_ui::spawn(&mut commands, scope());
+    // back from a fight the place is still open; a new one gets its title
+    if !scene.intro_shown {
+        title(&mut commands, &mut kit, &canvas, &run);
+    }
+}
+
+/// Vitals, map and buttons, for a wide or a narrow screen.
+fn stand(
+    commands: &mut Commands,
+    kit: &mut Kit,
+    canvas: &Canvas,
+    run: &RunState,
+    scene: &RunSceneState,
+    picture: Handle<Image>,
+) {
+    let narrow = canvas.narrow();
+    vitals(commands, kit, narrow);
+    whereabouts(commands, kit, narrow, run, scene, picture);
+    for (i, (icon, tip)) in [("bag", "行囊（Esc）"), ("map", "舆图（M）")]
+        .into_iter()
+        .enumerate()
+    {
+        let ground = kit.paint(Brush::Blot, INK.with_alpha(0.80));
+        let mut button = commands.spawn((
+            HudRoot { narrow },
+            scope(),
+            Button,
+            Tooltip(tip.into()),
+            ground,
+            Node {
+                width: Val::Px(68.0),
+                height: Val::Px(68.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..at_corner(
+                    Val::Auto,
+                    Val::Px(16.0 + 74.0 * i as f32),
+                    Val::Auto,
+                    Val::Px(14.0),
+                )
+            },
+        ));
+        button.with_child(kit.icon(icon, 38.0, PAPER));
+        if i == 0 {
+            button.insert(HudBagButton);
+        } else {
+            button.insert(HudMinimapButton);
+        }
+    }
+}
+
+fn vitals(commands: &mut Commands, kit: &mut Kit, narrow: bool) {
+    let inset = if narrow { 10.0 } else { 122.0 };
+    let ground = kit.paint(Brush::Stroke, wash());
+    commands
+        .spawn((
+            HudRoot { narrow },
+            scope(),
+            Node {
+                height: Val::Px(116.0),
+                padding: UiRect {
+                    left: Val::Px(inset),
+                    right: Val::Px(34.0),
+                    top: Val::Px(15.0),
+                    bottom: Val::ZERO,
+                },
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(5.0),
+                ..at_corner(Val::Px(12.0), Val::Auto, Val::Px(10.0), Val::Auto)
             },
         ))
         .with_children(|hud| {
-            for (gauge, line, colour, width) in [
-                (Gauge::Hp, Line::Hp, theme::HEALTH, 218.0),
-                (Gauge::Mp, Line::Mp, theme::SPIRIT, 176.0),
+            hud.spawn((
+                ground,
+                at_corner(
+                    Val::Px(inset - 74.0),
+                    Val::Px(-26.0),
+                    Val::Px(0.0),
+                    Val::Px(2.0),
+                ),
+            ));
+            if !narrow {
+                let side = |inset: f32, size: f32| Node {
+                    width: Val::Px(size),
+                    height: Val::Px(size),
+                    ..at_corner(Val::Px(inset), Val::Auto, Val::Px(inset), Val::Auto)
+                };
+                let face = ImageNode::new(kit.assets.load("faces/hero.webp"));
+                hud.spawn((
+                    face,
+                    Node {
+                        // its edge lies under the ring
+                        border_radius: BorderRadius::MAX,
+                        ..side(10.0, 96.0)
+                    },
+                ));
+                let ring = kit.paint(Brush::Enso, PAPER);
+                hud.spawn((Ring, side(0.0, 116.0), ring, Tone(PAPER)));
+            }
+            let long = if narrow { 156.0 } else { 208.0 };
+            for (gauge, line, colour, width, height, size) in [
+                (Gauge::Hp, Line::Hp, HEALTH, long, 19.0, 19.0),
+                (Gauge::Mp, Line::Mp, SPIRIT, long * 0.8, 16.0, 17.0),
             ] {
+                let bar = kit.gauge(colour, 1.0);
                 hud.spawn(Node {
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(9.0),
+                    column_gap: Val::Px(10.0),
                     ..default()
                 })
                 .with_children(|row| {
                     row.spawn((
+                        gauge,
+                        bar,
                         Node {
                             width: Val::Px(width),
-                            height: Val::Px(11.0),
-                            padding: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            height: Val::Px(height),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.01, 0.02, 0.03, 0.72)),
-                    ))
-                    .with_child((
-                        gauge,
-                        Node {
-                            width: Val::Percent(100.0),
-                            height: Val::Percent(100.0),
-                            border_radius: BorderRadius::all(Val::Px(5.0)),
-                            ..default()
-                        },
-                        BackgroundColor(colour),
                     ));
-                    row.spawn((line, Text::new(""), text(13.5, theme::TEXT)));
+                    row.spawn((line, kit.words("", size, TEXT)));
                 });
             }
             hud.spawn(Node {
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(6.0),
-                margin: UiRect::top(Val::Px(2.0)),
+                column_gap: Val::Px(20.0),
                 ..default()
             })
             .with_children(|row| {
-                for (icon, line) in [
-                    ("ui/icons/coin.png", Line::Gold),
-                    ("ui/icons/item.png", Line::Potions),
+                for (icon, colour, line, tip) in [
+                    ("coin", GOLD, Line::Gold, "钱财，集市上用得着"),
+                    ("item", JADE, Line::Potions, "灵药，战斗中能救急"),
                 ] {
                     row.spawn((
-                        ImageNode::new(assets.load(icon)),
+                        Interaction::default(),
+                        Tooltip(tip.into()),
                         Node {
-                            width: Val::Px(20.0),
-                            height: Val::Px(20.0),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(6.0),
                             ..default()
                         },
-                    ));
-                    row.spawn((
-                        line,
-                        Text::new(""),
-                        text(14.0, theme::TEXT),
-                        Node {
-                            margin: UiRect::right(Val::Px(10.0)),
-                            ..default()
-                        },
-                    ));
+                    ))
+                    .with_children(|purse| {
+                        purse.spawn(kit.icon(icon, 25.0, colour));
+                        purse.spawn((line, kit.words("", 19.0, TEXT)));
+                    });
                 }
             });
         });
+}
+
+/// The small map, the place's name and what is left to do in it.
+fn whereabouts(
+    commands: &mut Commands,
+    kit: &mut Kit,
+    narrow: bool,
+    run: &RunState,
+    scene: &RunSceneState,
+    picture: Handle<Image>,
+) {
+    let size = if narrow {
+        Vec2::new(168.0, 106.0)
+    } else {
+        Vec2::new(236.0, 150.0)
+    };
+    let map = kit.picture(Brush::Blot, picture);
+    let ground = kit.paint(Brush::Stroke, wash());
+    let mut goals: Vec<NodeKind> = Vec::new();
+    for marker in &scene.markers {
+        if !marker.kind.optional() && !goals.contains(&marker.kind) {
+            goals.push(marker.kind);
+        }
+    }
     commands
         .spawn((
-            HudRoot,
+            HudRoot { narrow },
             scope(),
             Node {
-                position_type: PositionType::Absolute,
-                right: Val::Px(24.0),
-                top: Val::Px(20.0),
-                width: Val::Px(208.0),
+                width: Val::Px(size.x),
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::FlexEnd,
-                row_gap: Val::Px(8.0),
-                ..default()
+                align_items: AlignItems::Center,
+                ..at_corner(Val::Auto, Val::Px(14.0), Val::Px(10.0), Val::Auto)
             },
         ))
         .with_children(|hud| {
             hud.spawn((
                 Button,
                 HudMinimapButton,
+                Tooltip("舆图（M）".into()),
+                map,
                 Node {
-                    width: Val::Px(208.0),
-                    height: Val::Px(130.0),
-                    border: UiRect::all(Val::Px(1.5)),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
-                    overflow: Overflow::clip(),
+                    width: Val::Px(size.x),
+                    height: Val::Px(size.y),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.01, 0.02, 0.03, 0.6)),
-                BorderColor::all(theme::EDGE),
             ))
-            .with_children(|frame| {
-                location_map(
-                    frame,
-                    scenery.map(|s| s.picture.clone()).unwrap_or_default(),
-                    9.0,
-                );
-            });
-            hud.spawn((
-                Text::new(run.journey_beat().title),
-                text(19.0, theme::GOLD_BRIGHT),
-            ));
-            hud.spawn((
-                Line::Task,
-                Text::new(""),
-                text(14.0, theme::TEXT),
-                TextLayout::justify(Justify::Right),
-            ));
-        });
-    commands
-        .spawn((
-            HudRoot,
-            scope(),
-            Button,
-            HudBagButton,
-            Node {
-                position_type: PositionType::Absolute,
-                right: Val::Px(24.0),
-                bottom: Val::Px(20.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+            .with_children(|map| map_dots(map, 12.0));
+            hud.spawn(Node {
+                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
-                border_radius: BorderRadius::all(Val::Px(18.0)),
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
+                row_gap: Val::Px(3.0),
+                margin: UiRect::top(Val::Px(-10.0)),
                 ..default()
-            },
-            BackgroundColor(Color::srgba(0.01, 0.02, 0.03, 0.55)),
-        ))
-        .with_children(|bag| {
-            bag.spawn((
-                ImageNode::new(assets.load("ui/icons/bag.png")),
-                Node {
-                    width: Val::Px(24.0),
-                    height: Val::Px(24.0),
-                    ..default()
-                },
-            ));
-            bag.spawn((Text::new("行囊 Esc"), text(14.0, theme::TEXT)));
-        });
-    for (i, marker) in scene.markers.iter().enumerate() {
-        let Some(icon) = badge_icon(marker.kind) else {
-            continue;
-        };
-        commands.spawn((
-            Badge(i),
-            Pinned {
-                at: Vec3::ZERO,
-                lift: 0.0,
-            },
-            scope(),
-            ImageNode::new(assets.load(icon)),
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Px(30.0),
-                height: Val::Px(30.0),
-                display: Display::None,
-                ..default()
-            },
-            GlobalZIndex(4),
-        ));
-    }
-    commands
-        .spawn((
-            Prompt,
-            Pinned {
-                at: Vec3::ZERO,
-                lift: 0.0,
-            },
-            scope(),
-            Node {
-                position_type: PositionType::Absolute,
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
-                border_radius: BorderRadius::all(Val::Px(16.0)),
-                display: Display::None,
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.82)),
-            GlobalZIndex(6),
-        ))
-        .with_children(|prompt| {
-            prompt
-                .spawn((
+            })
+            .with_children(|below| {
+                below.spawn((
+                    ground,
+                    at_corner(Val::Px(-22.0), Val::Px(-22.0), Val::ZERO, Val::ZERO),
+                ));
+                below.spawn((
+                    kit.title(
+                        run.journey_beat().title,
+                        if narrow { 23.0 } else { 28.0 },
+                        TEXT,
+                    ),
+                    TextLayout::no_wrap(),
+                ));
+                below
+                    .spawn(Node {
+                        column_gap: Val::Px(12.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for kind in goals {
+                            goal(row, kit, kind);
+                        }
+                        row.spawn((
+                            Errand,
+                            Interaction::default(),
+                            Tooltip(String::new().into()),
+                            Node {
+                                display: Display::None,
+                                ..default()
+                            },
+                        ))
+                        .with_child(kit.icon("guide", 28.0, JADE));
+                    });
+                below.spawn((
+                    Line::Task,
+                    kit.words("", 17.0, JADE),
+                    TextLayout::no_wrap(),
                     Node {
-                        padding: UiRect::axes(Val::Px(7.0), Val::Px(1.0)),
-                        border: UiRect::all(Val::Px(1.0)),
-                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        display: Display::None,
                         ..default()
                     },
-                    BorderColor::all(theme::GOLD),
-                ))
-                .with_child((
-                    Text::new("空格"),
-                    font.text_font(12.0),
-                    TextColor(theme::GOLD_BRIGHT),
                 ));
-            prompt.spawn((
-                PromptText,
-                Text::new(""),
-                font.text_font(16.0),
-                TextColor(theme::TEXT),
-            ));
+            });
         });
-    dialogue_ui::spawn(&mut commands, &assets, &font, scope());
-    // back from a fight the place is still open; a new one gets its title
-    if !scene.intro_shown {
-        let beat = run.journey_beat();
-        commands
-            .spawn((
-                Veil {
-                    age: 0.0,
-                    lifting: 0.0,
-                },
-                scope(),
+}
+
+fn goal(row: &mut ChildSpawnerCommands, kit: &Kit, kind: NodeKind) {
+    row.spawn((
+        Interaction::default(),
+        Tooltip(kind.label().into()),
+        Node {
+            width: Val::Px(28.0),
+            height: Val::Px(28.0),
+            ..default()
+        },
+    ))
+    .with_children(|goal| {
+        goal.spawn(kit.icon(marker_icon(kind), 28.0, marker_colour(kind)));
+        goal.spawn((
+            Done(kind),
+            ImageNode::new(kit.assets.load("ui/icons/confirm.webp")).with_color(VERMILION),
+            Visibility::Hidden,
+            Node {
+                width: Val::Px(30.0),
+                height: Val::Px(30.0),
+                ..at_corner(Val::Px(4.0), Val::Auto, Val::Px(2.0), Val::Auto)
+            },
+        ));
+    });
+}
+
+fn title(commands: &mut Commands, kit: &mut Kit, canvas: &Canvas, run: &RunState) {
+    let beat = run.journey_beat();
+    let ground = kit.flood(INK, 1.0);
+    let ring = kit.paint(Brush::Enso, VERMILION.with_alpha(0.75));
+    let letters = beat.title.chars().count() as f32;
+    let size = (canvas.0.x * 0.86 / letters).min(104.0);
+    let round = (canvas.0.y * 0.62).min(420.0);
+    commands
+        .spawn((
+            Veil {
+                age: 0.0,
+                open: 0.0,
+            },
+            scope(),
+            ground,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: Val::Px(10.0),
+                ..default()
+            },
+            GlobalZIndex(60),
+        ))
+        .with_children(|veil| {
+            veil.spawn((
+                ring,
+                Drawn::after(0.15, 1.5),
                 Node {
                     position_type: PositionType::Absolute,
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    row_gap: Val::Px(12.0),
+                    width: Val::Px(round),
+                    height: Val::Px(round),
                     ..default()
                 },
-                BackgroundColor(Color::srgb(0.012, 0.018, 0.026)),
-                GlobalZIndex(60),
-            ))
-            .with_children(|veil| {
-                for (line, size, colour) in [
-                    (run.chapter_def().title, 18.0, theme::GOLD),
-                    (beat.title, 50.0, theme::TEXT),
-                    (beat.place, 18.0, theme::MUTED),
-                ] {
-                    veil.spawn((Text::new(line), font.text_font(size), TextColor(colour)));
-                }
-            });
-    }
+            ));
+            veil.spawn(kit.words(run.chapter_def().title, 22.0, GOLD));
+            veil.spawn((kit.title(beat.title, size, TEXT), TextLayout::no_wrap()));
+            veil.spawn((
+                kit.words(beat.objective, 21.0, TEXT),
+                TextLayout::justify(Justify::Center),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px((canvas.0.y + round) * 0.5 + 6.0),
+                    max_width: Val::Px((canvas.0.x * 0.8).min(560.0)),
+                    ..default()
+                },
+            ));
+        });
 }
 
 /// Lifts the title once the location is there, and never before it could be read.
+#[allow(clippy::type_complexity)]
 pub(super) fn lift_veil(
     time: Res<Time>,
     mut commands: Commands,
+    intent: Res<Intent>,
     scenery: Option<Res<Scenery>>,
     undressed: Query<
         (),
@@ -533,32 +695,64 @@ pub(super) fn lift_veil(
             Without<super::super::world::Bones>,
         ),
     >,
-    mut veils: Query<(Entity, &mut Veil, &mut BackgroundColor, &Children)>,
-    mut texts: Query<&mut TextColor>,
+    mut paints: ResMut<Assets<Paint>>,
+    mut veils: Query<(Entity, &mut Veil, &MaterialNode<Paint>, &Children)>,
 ) {
     let there = scenery.is_some_and(|s| s.ready);
-    for (entity, mut veil, mut colour, children) in &mut veils {
-        veil.age += time.delta_secs().min(0.05);
+    let dt = time.delta_secs().min(0.05);
+    for (entity, mut veil, node, children) in &mut veils {
+        veil.age += dt;
         // a model that fails to load must not keep the curtain down
         let whole = there && (undressed.is_empty() || veil.age > 6.0);
-        if veil.lifting == 0.0 && (!whole || veil.age < 1.3) {
+        if veil.open == 0.0 && (!whole || veil.age < 0.8) {
             continue;
         }
-        veil.lifting += time.delta_secs().min(0.05) / 0.8;
-        let left = (1.0 - veil.lifting).max(0.0).powi(2);
-        if left == 0.0 {
+        let before = veil.open;
+        veil.open += dt;
+        if (intent.confirm || intent.cancel) && veil.open < READ {
+            veil.open = READ;
+        }
+        if veil.open >= READ && before < READ {
+            for child in children.iter() {
+                commands.entity(child).insert(Tone(Color::NONE));
+            }
+        }
+        if veil.open >= READ + LEAVE {
             commands.entity(entity).despawn();
             continue;
         }
-        colour.0 = colour.0.with_alpha(left);
-        for child in children.iter() {
-            if let Ok(mut text) = texts.get_mut(child) {
-                text.0 = text.0.with_alpha(left);
-            }
+        let back = EaseFunction::CubicInOut.sample_clamped(veil.open / DRAW_BACK);
+        let leave = ((veil.open - READ) / LEAVE).clamp(0.0, 1.0);
+        if let Some(mut paint) = paints.get_mut(&node.0) {
+            paint.spread((1.0 - (1.0 - PATCH) * back) * (1.0 - leave * leave));
         }
     }
 }
 
+/// Another way of holding the screen needs another layout.
+pub(super) fn reshape(
+    mut commands: Commands,
+    mut kit: Kit,
+    canvas: Res<Canvas>,
+    run: Option<Res<RunState>>,
+    scene: Option<Res<RunSceneState>>,
+    scenery: Option<Res<Scenery>>,
+    roots: Query<(Entity, &HudRoot)>,
+) {
+    let (Some(run), Some(scene)) = (run, scene) else {
+        return;
+    };
+    if roots.iter().all(|(_, root)| root.narrow == canvas.narrow()) {
+        return;
+    }
+    for (entity, _) in &roots {
+        commands.entity(entity).despawn();
+    }
+    let picture = scenery.map(|s| s.picture.clone()).unwrap_or_default();
+    stand(&mut commands, &mut kit, &canvas, &run, &scene, picture);
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn update(
     stats: Res<PlayerStats>,
     run: Option<Res<RunState>>,
@@ -566,9 +760,12 @@ pub(super) fn update(
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
     atlas: Res<AtlasOpen>,
-    mut roots: Query<&mut Visibility, With<HudRoot>>,
-    mut gauges: Query<(&Gauge, &mut Node)>,
-    mut lines: Query<(&Line, &mut Text)>,
+    mut roots: Query<&mut Visibility, (With<HudRoot>, Without<Done>)>,
+    mut gauges: Query<(&Gauge, &mut Level)>,
+    mut lines: Query<(&Line, &mut Text, &mut Node), Without<Errand>>,
+    mut rings: Query<&mut Tone, With<Ring>>,
+    mut ticks: Query<(&Done, &mut Visibility), Without<HudRoot>>,
+    mut errands: Query<(&mut Node, &mut Tooltip), With<Errand>>,
 ) {
     let (Some(run), Some(scene)) = (run, scene) else {
         return;
@@ -581,75 +778,115 @@ pub(super) fn update(
             Visibility::Inherited
         });
     }
-    for (gauge, mut node) in &mut gauges {
-        let (now, max) = match gauge {
-            Gauge::Hp => (stats.hp, stats.max_hp),
-            Gauge::Mp => (stats.mp, stats.max_mp),
-        };
-        node.width = Val::Percent((now as f32 / max.max(1) as f32 * 100.0).clamp(0.0, 100.0));
+    let part = |now: i32, max: i32| (now as f32 / max.max(1) as f32).clamp(0.0, 1.0);
+    for (gauge, mut level) in &mut gauges {
+        level.set_if_neq(Level(match gauge {
+            Gauge::Hp => part(stats.hp, stats.max_hp),
+            Gauge::Mp => part(stats.mp, stats.max_mp),
+        }));
     }
-    for (line, mut text) in &mut lines {
+    for mut tone in &mut rings {
+        tone.set_if_neq(Tone(if part(stats.hp, stats.max_hp) < 0.3 {
+            VERMILION
+        } else {
+            PAPER
+        }));
+    }
+    for (line, mut text, mut node) in &mut lines {
         let now = match line {
             Line::Hp => format!("{}/{}", stats.hp, stats.max_hp),
             Line::Mp => format!("{}/{}", stats.mp, stats.max_mp),
             Line::Gold => stats.gold.to_string(),
             Line::Potions => stats.potions.to_string(),
-            Line::Task => task_line(&run, &scene),
+            Line::Task if scene.gate_open() => "此地事了，沿路离开".into(),
+            Line::Task => String::new(),
         };
         if text.0 != now {
+            node.display = if now.is_empty() {
+                Display::None
+            } else {
+                Display::Flex
+            };
             text.0 = now;
+        }
+    }
+    for (done, mut visibility) in &mut ticks {
+        let all = scene
+            .markers
+            .iter()
+            .filter(|m| m.kind == done.0)
+            .all(|m| m.cleared);
+        visibility.set_if_neq(if all {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    let errand = run
+        .active_route_commission
+        .filter(|_| run.is_route_commission_active());
+    for (mut node, mut tooltip) in &mut errands {
+        let shown = if errand.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != shown {
+            node.display = shown;
+            if let Some(errand) = errand {
+                tooltip.0 = format!("受人之托：{}", errand.target.label()).into();
+            }
         }
     }
 }
 
 /// Badges over objectives, the hint for what can be used, and passing notices.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn point_out(
     time: Res<Time>,
     mut commands: Commands,
-    font: Res<GameFont>,
+    mut kit: Kit,
     run: Option<Res<RunState>>,
     scene: Option<Res<RunSceneState>>,
     footing: Footing,
+    player: Option<Res<InteractiveInputState>>,
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
     atlas: Res<AtlasOpen>,
     mut notices: MessageReader<Notice>,
     mut badges: Query<
-        (&Badge, &mut Pinned, &mut Node, &mut ImageNode),
+        (&Badge, &mut Pinned, &mut Node, &mut UiTransform),
         (Without<Prompt>, Without<Rising>),
     >,
     mut prompts: Query<(&mut Pinned, &mut Node), (With<Prompt>, Without<Rising>)>,
+    mut keys: Query<&mut Node, (With<PromptKey>, Without<Pinned>)>,
     mut words: Query<&mut Text, With<PromptText>>,
-    mut rising: Query<(Entity, &mut Rising, &mut Pinned, &mut TextColor), Without<Prompt>>,
+    mut rising: Query<(Entity, &mut Rising, &mut Pinned, &Children), Without<Prompt>>,
 ) {
     let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
         return;
     };
     let quiet = dialogue.active || inventory.0 || atlas.0 || !scene.placed;
     let above = |at: Vec2, height: f32| place.stand(at) + Vec3::Y * height;
+    let shown = |yes: bool| if yes { Display::Flex } else { Display::None };
     let target = scene.target().filter(|_| !quiet);
     let bob = (time.elapsed_secs() * 2.4).sin() * 3.0;
-    for (badge, mut pinned, mut node, mut image) in &mut badges {
+    for (badge, mut pinned, mut node, mut form) in &mut badges {
         let Some(marker) = scene.markers.get(badge.0) else {
             continue;
         };
         let aimed = matches!(target, Some(Target::Marker(i) | Target::Part(i, _)) if i == badge.0);
-        let shown = !quiet && !marker.cleared && !aimed;
-        node.display = if shown { Display::Flex } else { Display::None };
+        node.display = shown(!quiet && !marker.cleared && !aimed);
         pinned.at = above(marker.at, 2.15);
         pinned.lift = bob;
         // far ones stay in the background
         let near = scene
             .at
-            .map_or(0.0, |at| 1.0 - (at.distance(marker.at) - 4.0) / 6.0);
-        image.color = Color::WHITE.with_alpha(near.clamp(0.45, 1.0));
+            .map_or(0.0, |at| 1.0 - (at.distance(marker.at) - 4.0) / 8.0);
+        form.scale = Vec2::splat(near.clamp(0.72, 1.0));
     }
     for (mut pinned, mut node) in &mut prompts {
-        node.display = if target.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        node.display = shown(target.is_some());
         let Some(target) = target else { continue };
         pinned.at = above(scene.position_of(target), 2.1);
         for mut text in &mut words {
@@ -659,34 +896,45 @@ pub(super) fn point_out(
             }
         }
     }
+    // the key means nothing to a finger
+    let by_hand = player.is_some_and(|p| p.pointer_active());
+    for mut node in &mut keys {
+        node.display = shown(!by_hand);
+    }
     for notice in notices.read() {
         let life = 1.6 + notice.text.chars().count() as f32 * 0.06;
-        commands.spawn((
-            Rising { age: 0.0, life },
-            Pinned {
-                at: above(notice.at, 2.0),
-                lift: 0.0,
-            },
-            DespawnOnExit(AppState::RunScene),
-            Text::new(notice.text.clone()),
-            font.text_font(19.0),
-            TextColor(notice.colour),
-            shadowed(),
-            Node {
-                position_type: PositionType::Absolute,
-                ..default()
-            },
-            GlobalZIndex(8),
-        ));
+        let ground = kit.paint(Brush::Stroke, INK.with_alpha(0.86));
+        commands
+            .spawn((
+                Rising { age: 0.0, life },
+                Pinned {
+                    at: above(notice.at, 2.0),
+                    lift: 0.0,
+                },
+                scope(),
+                ground,
+                Drawn::after(0.0, 0.18),
+                Node {
+                    position_type: PositionType::Absolute,
+                    padding: UiRect::axes(Val::Px(30.0), Val::Px(8.0)),
+                    ..default()
+                },
+                GlobalZIndex(8),
+            ))
+            .with_child(kit.words(notice.text.clone(), 21.0, notice.colour));
     }
-    for (entity, mut note, mut pinned, mut colour) in &mut rising {
+    for (entity, mut note, mut pinned, children) in &mut rising {
+        let before = note.age;
         note.age += time.delta_secs();
+        pinned.lift = 34.0 * (1.0 - (-note.age * 3.0).exp());
         if note.age >= note.life {
             commands.entity(entity).despawn();
-            continue;
+        } else if before < note.life - 0.4 && note.age >= note.life - 0.4 {
+            commands.entity(entity).insert(Tone(Color::NONE));
+            for child in children.iter() {
+                commands.entity(child).insert(Tone(Color::NONE));
+            }
         }
-        pinned.lift = 34.0 * (1.0 - (-note.age * 3.0).exp());
-        colour.0 = colour.0.with_alpha(((note.life - note.age) / 0.5).min(1.0));
     }
 }
 

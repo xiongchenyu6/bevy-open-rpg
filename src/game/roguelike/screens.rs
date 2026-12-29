@@ -1065,13 +1065,7 @@ fn ending_choice_recap(run: &RunState) -> Vec<String> {
         .rev()
         .take(3)
         .map(|record| {
-            let consequence = record
-                .receipt
-                .lines()
-                .filter(|line| line.starts_with("【实得回礼】"))
-                .map(|line| line.trim_start_matches("【实得回礼】"))
-                .collect::<Vec<_>>()
-                .join("；");
+            let consequence = narrative::in_words(&record.gains);
             format!(
                 "{}：{}
 这次选择带来：{}",
@@ -1423,7 +1417,7 @@ mod ui_tests {
     }
     #[test]
     fn ending_recap_uses_only_actual_records_and_keeps_three() {
-        use super::super::narrative::{NarrativeKind, NarrativeRecord};
+        use super::super::narrative::{Gain, NarrativeKind, NarrativeRecord};
         let mut run = RunState::new(&mut Rng::default());
         assert!(ending_choice_recap(&run).is_empty());
         for index in 0..5 {
@@ -1432,7 +1426,7 @@ mod ui_tests {
                 chapter: 0,
                 title: format!("事件{index}"),
                 choice: format!("选择{index}"),
-                receipt: format!("【已付代价】钱财 -10 文\n【实得回礼】灵力 +{index}"),
+                gains: vec![Gain::Gold(-10), Gain::Mp(index as i32)],
             });
         }
         let recaps = ending_choice_recap(&run);

@@ -18,7 +18,7 @@ use super::super::journey::{BossKind, MapKind};
 use super::event::RunDialogue;
 use super::graph::NodeKind;
 use super::hex::ALL_HEXES;
-use super::narrative::{NarrativeKind, NarrativeRecord};
+use super::narrative::{Gain, NarrativeKind, NarrativeRecord};
 use super::scene::{RunSceneState, SceneMarker};
 use super::skill::{ALL_SKILLS, SkillId};
 use super::{
@@ -146,6 +146,62 @@ fn vow_to_id(vow: RunChapterVow) -> usize {
 
 fn id_to_vow(id: usize) -> Option<RunChapterVow> {
     ALL_VOWS.get(id).copied()
+}
+
+/// Every kind of gain by its name in a save. The number is an amount or an index.
+fn gain_of(name: &str, n: i32) -> Option<Gain> {
+    let at = n as usize;
+    Some(match name {
+        "hp" => Gain::Hp(n),
+        "hp%" => Gain::HpPct(n),
+        "maxhp" => Gain::MaxHp(n),
+        "mp" => Gain::Mp(n),
+        "mp%" => Gain::MpPct(n),
+        "maxmp" => Gain::MaxMp(n),
+        "atk" => Gain::Atk(n),
+        "def" => Gain::Def(n),
+        "gold" => Gain::Gold(n),
+        "potions" => Gain::Potions(n),
+        "resolve" => Gain::Resolve(n),
+        "bond" => Gain::Bond(n),
+        "favour" => Gain::Favour(n),
+        "skill" => Gain::Skill(*ALL_SKILLS.get(at)?),
+        "relic" => Gain::Relic(*ALL_RELICS.get(at)?),
+        "anyrelic" => Gain::AnyRelic,
+        "vow" => Gain::Vow(id_to_vow(at)?),
+        "tactic" => Gain::Tactic(id_to_tactic(at)?),
+        _ => return None,
+    })
+}
+
+fn write_gain(gain: Gain) -> String {
+    let index = |at: Option<usize>| at.unwrap_or(0) as i32;
+    let (name, n) = match gain {
+        Gain::Hp(n) => ("hp", n),
+        Gain::HpPct(n) => ("hp%", n),
+        Gain::MaxHp(n) => ("maxhp", n),
+        Gain::Mp(n) => ("mp", n),
+        Gain::MpPct(n) => ("mp%", n),
+        Gain::MaxMp(n) => ("maxmp", n),
+        Gain::Atk(n) => ("atk", n),
+        Gain::Def(n) => ("def", n),
+        Gain::Gold(n) => ("gold", n),
+        Gain::Potions(n) => ("potions", n),
+        Gain::Resolve(n) => ("resolve", n),
+        Gain::Bond(n) => ("bond", n),
+        Gain::Favour(n) => ("favour", n),
+        Gain::Skill(id) => ("skill", index(ALL_SKILLS.iter().position(|s| *s == id))),
+        Gain::Relic(relic) => ("relic", index(ALL_RELICS.iter().position(|r| *r == relic))),
+        Gain::AnyRelic => ("anyrelic", 0),
+        Gain::Vow(vow) => ("vow", vow_to_id(vow) as i32),
+        Gain::Tactic(tactic) => ("tactic", tactic_to_id(tactic) as i32),
+    };
+    format!("{name}:{n}")
+}
+
+fn read_gain(text: &str) -> Option<Gain> {
+    let (name, n) = text.split_once(':')?;
+    gain_of(name, n.parse().ok()?)
 }
 
 const ALL_LESSONS: [BattleLesson; 4] = [
@@ -360,7 +416,11 @@ pub fn serialize_run(
             rec.chapter,
             escape_field(&rec.title),
             escape_field(&rec.choice),
-            escape_field(&rec.receipt)
+            rec.gains
+                .iter()
+                .map(|gain| write_gain(*gain))
+                .collect::<Vec<_>>()
+                .join(",")
         ));
     }
 
@@ -549,7 +609,7 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
                         chapter: cols[1].parse().unwrap_or(0),
                         title: unescape_field(cols[2]),
                         choice: unescape_field(cols[3]),
-                        receipt: unescape_field(cols[4]),
+                        gains: cols[4].split(',').filter_map(read_gain).collect(),
                     });
                 }
             }
@@ -792,6 +852,29 @@ mod tests {
     use super::super::hex::HexMark;
     use super::*;
 
+    fn every_gain() -> Vec<Gain> {
+        vec![
+            Gain::Hp(-7),
+            Gain::HpPct(25),
+            Gain::MaxHp(8),
+            Gain::Mp(4),
+            Gain::MpPct(30),
+            Gain::MaxMp(4),
+            Gain::Atk(1),
+            Gain::Def(2),
+            Gain::Gold(-40),
+            Gain::Potions(1),
+            Gain::Resolve(1),
+            Gain::Bond(2),
+            Gain::Favour(1),
+            Gain::Skill(SkillId::GlacierCrown),
+            Gain::Relic(Relic::PeachHairpin),
+            Gain::AnyRelic,
+            Gain::Vow(RunChapterVow::Twin),
+            Gain::Tactic(RunCampTactic::SpiritFocus),
+        ]
+    }
+
     #[test]
     fn round_trip_preserves_run_stats_and_scene_state() {
         let mut rng = Rng(0x1234_5678_9ABC_DEF0);
@@ -820,7 +903,7 @@ mod tests {
             chapter: 0,
             title: "雨夜相逢".into(),
             choice: "撑伞相护".into(),
-            receipt: "情缘 +2\n已结伴同行".into(),
+            gains: every_gain(),
         });
         run.active_route_commission = Some(RunRouteCommission {
             chapter: 1,
@@ -856,7 +939,7 @@ mod tests {
         assert_eq!(restored.run.hexes, run.hexes);
         assert_eq!(restored.run.skills, run.skills);
         assert_eq!(restored.run.narrative_log.len(), 1);
-        assert!(restored.run.narrative_log[0].receipt.contains("已结伴同行"));
+        assert_eq!(restored.run.narrative_log[0].gains, every_gain());
         assert!(restored.run.is_route_commission_active());
         assert_eq!(
             restored.run.active_camp_tactic,

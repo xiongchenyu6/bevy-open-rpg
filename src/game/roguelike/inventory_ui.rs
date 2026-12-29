@@ -3,7 +3,6 @@ use super::{
     CHAPTER_COUNT, Grade, Relic, RunState,
     event::RunDialogue,
     hex::HexMark,
-    hud::task_line,
     scene::RunSceneState,
     skill::{self, SkillId},
 };
@@ -717,7 +716,7 @@ pub fn toggle(
         return;
     }
     intent.cancel = false;
-    let (Some(run), Some(scene)) = (run, scene) else {
+    let (Some(run), Some(_)) = (run, scene) else {
         return;
     };
     inventory.0 = !inventory.0;
@@ -728,7 +727,7 @@ pub fn toggle(
             &font,
             &stats,
             &run,
-            task_line(&run, &scene),
+            run.journey_beat().objective.to_string(),
             tab.0,
         );
     } else {
@@ -2089,10 +2088,7 @@ pub fn spawn_codex(
                                 });
                             } else {
                                 for rec in run.narrative_log.iter().rev() {
-                                    let clean_receipt = rec
-                                        .receipt
-                                        .replace("【实得回礼】", "回礼：")
-                                        .replace("【已付代价】", "代价：");
+                                    let clean_receipt = super::narrative::in_words(&rec.gains);
                                     sec.spawn(theme::card_frame(
                                         assets,
                                         Node {

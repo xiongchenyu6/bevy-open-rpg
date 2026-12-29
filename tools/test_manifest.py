@@ -6,7 +6,7 @@ from generate_web_manifest import generate, resource_group
 
 class ManifestTest(unittest.TestCase):
     def test_actual_runtime_chapter_partition(self):
-        self.assertEqual(resource_group('assets/fonts/NotoSansCJKsc-Regular.otf'), 'core')
+        self.assertEqual(resource_group('assets/fonts/body.ttf'), 'core')
         self.assertEqual(resource_group('assets/ui/title_bg.png'), 'core')
         self.assertEqual(resource_group('assets/actors/hero.png'), 'common')
         for chapter in range(2, 8):

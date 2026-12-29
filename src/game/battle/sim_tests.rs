@@ -109,7 +109,7 @@ fn simulation(def: &EnemyDef, kind: EncounterKind, chapter: usize, seed: u64) ->
             foe: 0,
             opening: Opening::Even,
         })
-        .insert_resource(GameFont(Handle::default()))
+        .insert_resource(GameFont::default())
         .insert_resource(AnimationAssets::simulation())
         .insert_resource(SkillVfxAssets::simulation())
         .insert_resource(LightingAssets {
@@ -811,7 +811,7 @@ fn narrative_simulation(
             &mut rng,
         );
         assert!(
-            dialogue.choice_error.is_none(),
+            dialogue.refusal.is_none(),
             "story choice must actually resolve"
         );
     }
@@ -1047,10 +1047,10 @@ fn side_reward_simulation(
     for (event_chapter, event, pick) in events {
         run.chapter = event_chapter;
         let mut dialogue = RunDialogue::default();
-        dialogue.open_event(event);
+        dialogue.open_event(event, &run);
         resolve_choice(&mut dialogue, pick, &mut stats, &mut run, &mut rng);
         assert!(
-            dialogue.choice_error.is_none(),
+            dialogue.refusal.is_none(),
             "actual side-story reward choice must resolve"
         );
     }

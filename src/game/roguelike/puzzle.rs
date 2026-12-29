@@ -2,9 +2,16 @@
 //!
 //! Part n stands at the location's anchor `puzzle<n+1>`.
 
-use crate::game::{PlayerStats, journey::MapKind};
+use crate::game::{
+    core::{PlayerStats, Rng},
+    journey::MapKind,
+};
 
-use super::RunState;
+use super::{
+    RunState,
+    content::{Effect, Outcome},
+    narrative::{self, Gain},
+};
 
 pub const PARTS: [&str; 3] = ["puzzle1", "puzzle2", "puzzle3"];
 
@@ -73,7 +80,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             title: "照影镜轴",
             clues: &[
                 "三面镜子前各点着一支蜡烛，左右两面的火焰随你呼吸摇动。",
-                "正中的火焰一动不动。林月衡说：「镜子照的该是眼前之物，不是藏起来的画。」",
+                "@yueheng 正中的火焰一动不动。林月衡说：「镜子照的该是眼前之物，不是藏起来的画。」",
             ],
             parts: ["左镜", "正中的镜子", "右镜"],
             verb: "转动",
@@ -85,7 +92,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             title: "风云誓鼓",
             clues: &[
                 "三面石鼓分别刻着风纹、云纹与掌印。",
-                "南瑶按住鼓槌：「风起云聚，云聚雷生，雷过誓成。誓言不能抢在雷声前面。」",
+                "@nanyao 南瑶按住鼓槌：「风起云聚，云聚雷生，雷过誓成。誓言不能抢在雷声前面。」",
             ],
             parts: ["风鼓", "云鼓", "誓鼓"],
             verb: "击响",
@@ -97,7 +104,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             title: "旧梦魂灯",
             clues: &[
                 "一盏灯映着流水的渡口，一盏映着翻动的书页，还有一盏映着没有呼吸的你。",
-                "灵儿说：「回忆会变，只有水影想把人永远留在原处。」",
+                "@linger 灵儿说：「回忆会变，只有水影想把人永远留在原处。」",
             ],
             parts: ["渡口的灯", "书页的灯", "倒影的灯"],
             verb: "熄灭",
@@ -122,40 +129,32 @@ pub fn touch(riddle: &Riddle, touched: &mut Vec<usize>, part: usize) -> Step {
     }
 }
 
-pub fn grant_reward(stats: &mut PlayerStats, run: &mut RunState, map: MapKind) -> String {
-    run.record_route_puzzle();
-    match map {
-        MapKind::MoonEchoCorridor => {
-            stats.max_mp += 3;
-            stats.mp += 3;
-            "【机关回响】月华入脉，灵力上限 +3。".to_string()
-        }
-        MapKind::RiverReedBed => {
-            stats.gold += 18;
-            "【机关回响】河灯带来渡钱，钱财 +18。".to_string()
-        }
-        MapKind::PlagueVillage | MapKind::PlagueShrinePath => {
-            stats.potions += 1;
-            format!("【机关回响】铃心落下一瓶清瘴药。药水 x{}", stats.potions)
-        }
-        MapKind::MansionMirrorGallery => {
-            run.daoxin += 1;
-            "【机关回响】镜影退散，道心 +1。".to_string()
-        }
-        MapKind::SouthernRoad | MapKind::ThunderDrumPath => {
-            stats.atk += 1;
-            "【机关回响】雷鼓淬剑，攻击 +1。".to_string()
-        }
-        _ => {
-            run.qingyuan += 1;
-            let before = stats.hp;
-            stats.hp = (stats.hp + (stats.max_hp / 10).max(1)).min(stats.max_hp);
-            format!(
-                "【机关回响】旧梦灯暖了一瞬，情缘 +1，气血 +{}。",
-                stats.hp - before
-            )
-        }
+/// What a solved mechanism gives.
+fn reward(map: MapKind) -> Outcome {
+    let (effect, daoxin, qingyuan) = match map {
+        MapKind::MoonEchoCorridor => (Effect::GainMaxMp(3), 0, 0),
+        MapKind::RiverReedBed => (Effect::GainGold(18), 0, 0),
+        MapKind::PlagueVillage | MapKind::PlagueShrinePath => (Effect::GainPotions(1), 0, 0),
+        MapKind::MansionMirrorGallery => (Effect::None, 1, 0),
+        MapKind::SouthernRoad | MapKind::ThunderDrumPath => (Effect::GainAtk(1), 0, 0),
+        _ => (Effect::HealPct(10), 0, 1),
+    };
+    Outcome {
+        lines: &[],
+        effect,
+        daoxin,
+        qingyuan,
     }
+}
+
+pub fn grant_reward(
+    stats: &mut PlayerStats,
+    run: &mut RunState,
+    rng: &mut Rng,
+    map: MapKind,
+) -> Vec<Gain> {
+    run.record_route_puzzle();
+    narrative::apply_outcome(&reward(map), stats, run, rng)
 }
 
 #[cfg(test)]

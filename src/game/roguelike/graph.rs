@@ -12,7 +12,7 @@ pub enum NodeKind {
     Boss,   // 首领
     Chest,  // 宝箱(可见、可选；开出财物/法宝，也可能是宝箱妖)
     Spring, // 灵泉(可见、可选；一次性回血)
-    Guide,  // 路人签(可见、可选；接取本程小委托并回执)
+    Guide,  // 乡人(可见、可选；会托一件小事)
 }
 
 impl NodeKind {
@@ -40,17 +40,17 @@ impl NodeKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            NodeKind::Fight => "遭遇战",
-            NodeKind::Elite => "精英强袭",
+            NodeKind::Fight => "拦路的妖物",
+            NodeKind::Elite => "强敌",
             NodeKind::Event => "奇遇",
-            NodeKind::Story => "剧情",
-            NodeKind::Rest => "歇脚",
+            NodeKind::Story => "要见的人",
+            NodeKind::Rest => "歇脚处",
             NodeKind::Market => "集市",
             NodeKind::Puzzle => "机关",
-            NodeKind::Boss => "章末首领",
+            NodeKind::Boss => "此行的大敌",
             NodeKind::Chest => "宝箱",
             NodeKind::Spring => "灵泉",
-            NodeKind::Guide => "路人委托",
+            NodeKind::Guide => "乡人",
         }
     }
 }

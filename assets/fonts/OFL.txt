@@ -1,3 +1,7 @@
+body.ttf is Noto Serif SC, cut down to the characters in use: (c) 2017-2024 Adobe (http://www.adobe.com/).
+brush.ttf is Ma Shan Zheng, cut down likewise and completed from Noto Serif SC:
+Copyright 2018 The Ma Shan Zheng Project Authors (https://github.com/googlefonts/mashanzheng)
+
 This Font Software is licensed under the SIL Open Font License,
 Version 1.1.
 

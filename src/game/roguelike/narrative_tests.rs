@@ -1,9 +1,6 @@
 //! Exercise production choice resolution, not a second reward model.
-use super::super::narrative::{Cost, NarrativeKind, apply_effect};
-use super::super::{
-    Relic,
-    skill::{self, SkillId},
-};
+use super::super::narrative::{Cost, Gain, NarrativeKind, apply_effect, in_words};
+use super::super::{Relic, skill::SkillId};
 use super::*;
 
 fn setup() -> (RunDialogue, PlayerStats, RunState, Rng) {
@@ -50,15 +47,12 @@ fn narrative_paid_options_charge_on_success_and_failure() {
                 Effect::GainGold(n) => n,
                 _ => 0,
             };
-            d.open_event(index);
+            d.open_event(index, &run);
             resolve_choice(&mut d, pick, &mut stats, &mut run, &mut rng);
             assert!(d.resolved);
             assert_eq!(stats.gold, 100 - fee + gain, "event {index}, seed {seed}");
-            assert!(
-                d.lines
-                    .iter()
-                    .any(|line| line.contains(&format!("钱财 -{fee} 文")))
-            );
+            let paid = Gain::Gold(-(fee as i32));
+            assert!(d.pages.iter().any(|page| page.gains.contains(&paid)));
         }
     }
 }
@@ -69,11 +63,11 @@ fn narrative_unaffordable_choices_do_not_change_progress_or_rng() {
         let (mut d, mut stats, mut run, mut rng) = setup();
         stats.gold = 0;
         stats.potions = 0;
-        d.open_event(index);
+        d.open_event(index, &run);
         let before = rng.0;
         resolve_choice(&mut d, pick, &mut stats, &mut run, &mut rng);
         assert!(!d.resolved);
-        assert!(d.choice_error.is_some());
+        assert!(d.refusal.is_some());
         assert_eq!(rng.0, before);
         assert_eq!(stats.gold, 0);
         assert_eq!(stats.potions, 0);
@@ -84,25 +78,25 @@ fn narrative_unaffordable_choices_do_not_change_progress_or_rng() {
         // The free alternative remains usable after rejection.
         resolve_choice(&mut d, 1, &mut stats, &mut run, &mut rng);
         assert!(d.resolved);
-        assert!(d.choice_error.is_none());
+        assert!(d.refusal.is_none());
     }
 }
 
 #[test]
-fn narrative_fox_second_chance_changes_final_encounter_and_receipt() {
+fn a_second_chance_with_the_fox_changes_its_last_meeting() {
     let (mut d, mut stats, mut run, mut rng) = setup();
-    d.open_event(content::EV_FOX1);
+    d.open_event(content::EV_FOX1, &run);
     resolve_choice(&mut d, 1, &mut stats, &mut run, &mut rng);
     run.chapter = 2;
     assert_eq!(run.side_story(), Some(content::EV_FOX2_COLD));
-    d.open_event(content::EV_FOX2_COLD);
+    d.open_event(content::EV_FOX2_COLD, &run);
     let before = stats.potions;
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert_eq!(stats.potions, before - 1);
     assert_eq!(run.fox_kind, 2);
     run.chapter = 5;
     assert_eq!(run.side_story(), Some(content::EV_FOX3_WARM));
-    d.open_event(content::EV_FOX3_WARM);
+    d.open_event(content::EV_FOX3_WARM, &run);
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(run.has_relic(Relic::BreathSoil));
     assert_eq!(run.fox_stage, 3);
@@ -118,16 +112,13 @@ fn narrative_qin_patron_and_listener_receive_different_reunion_skills() {
     for (first, expected) in [(0, SkillId::SoulLantern), (1, SkillId::MoonHalo)] {
         let (mut d, mut stats, mut run, mut rng) = setup();
         run.chapter = 2;
-        d.open_event(content::EV_QIN1);
+        d.open_event(content::EV_QIN1, &run);
         resolve_choice(&mut d, first, &mut stats, &mut run, &mut rng);
         assert_eq!(stats.gold, if first == 0 { 80 } else { 100 });
         run.chapter = 6;
         assert_eq!(run.side_story(), Some(content::EV_QIN2));
-        d.open_event(content::EV_QIN2);
-        assert!(
-            d.choice_preview(Some(&run))
-                .contains(skill::skill(expected).name)
-        );
+        d.open_event(content::EV_QIN2, &run);
+        assert!(d.choices[0].terms.gains.contains(&Gain::Skill(expected)));
         resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
         assert!(run.skills.contains(&expected));
         assert_eq!(run.qin_stage, 2);
@@ -153,29 +144,30 @@ fn narrative_replayed_scene_and_event_never_pay_twice_or_charge_twice() {
     d.open_story(0, 0);
     resolve_choice(&mut d, 1, &mut stats, &mut run, &mut rng);
     assert_eq!((stats.max_hp, stats.potions, run.qingyuan, rng.0), first);
-    d.open_event(content::EV_QIN1);
+    d.open_event(content::EV_QIN1, &run);
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     let first = (stats.gold, stats.max_mp, run.qingyuan, rng.0);
-    d.open_event(content::EV_QIN1);
+    d.open_event(content::EV_QIN1, &run);
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert_eq!((stats.gold, stats.max_mp, run.qingyuan, rng.0), first);
     assert_eq!(run.narrative_log.len(), 2);
-    assert!(run.has_narrative_receipt(NarrativeKind::Story(0, 0)));
+    assert!(run.has_settled(NarrativeKind::Story(0, 0)));
 }
 
 #[test]
-fn narrative_receipts_report_real_capped_recovery_and_duplicate_fallbacks() {
+fn what_is_told_is_what_was_really_gained() {
     let (_, mut stats, mut run, mut rng) = setup();
     stats.hp = stats.max_hp;
     stats.mp = stats.max_mp;
-    assert_eq!(
-        apply_effect(Effect::HealPct(30), &mut stats, &mut run, &mut rng).unwrap(),
-        "气血 +0"
-    );
-    assert_eq!(
-        apply_effect(Effect::RestoreMpPct(30), &mut stats, &mut run, &mut rng).unwrap(),
-        "灵力 +0"
-    );
+    let full = [
+        (Effect::HealPct(30), Gain::Hp(0)),
+        (Effect::RestoreMpPct(30), Gain::Mp(0)),
+    ];
+    for (effect, gain) in full {
+        let real = apply_effect(effect, &mut stats, &mut run, &mut rng);
+        assert_eq!(real, [gain]);
+        assert_eq!(gain.amount(), "已满");
+    }
     run.skills.push(SkillId::MoonHalo);
     let mp = stats.max_mp;
     apply_effect(
@@ -193,23 +185,22 @@ fn narrative_receipts_report_real_capped_recovery_and_duplicate_fallbacks() {
         &mut rng,
     );
     let gold = stats.gold;
-    let line = apply_effect(
+    let second = apply_effect(
         Effect::Relic(Relic::SpiritPendant),
         &mut stats,
         &mut run,
         &mut rng,
-    )
-    .unwrap();
+    );
     assert_eq!(stats.gold, gold + 40);
     assert_eq!(run.relics.len(), 1);
-    assert!(line.contains("40 文"));
+    assert_eq!(second, [Gain::Gold(40)]);
 }
 
 #[test]
 fn narrative_blood_cost_requires_health_and_never_grants_free_attack() {
     let (mut d, mut stats, mut run, mut rng) = setup();
     stats.hp = 1;
-    d.open_event(15);
+    d.open_event(15, &run);
     let atk = stats.atk;
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert_eq!(stats.atk, atk);
@@ -226,7 +217,7 @@ fn narrative_local_commission_waits_for_affordable_resolved_choice() {
     let (mut d, mut stats, mut run, mut rng) = setup();
     stats.gold = 0;
     run.accept_route_commission(NodeKind::Event);
-    d.open_event(0);
+    d.open_event(0, &run);
     d.pending_commission = Some((MapKind::RiverTown, NodeKind::Event));
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(!run.is_route_commission_completed());
@@ -252,13 +243,21 @@ fn narrative_market_commission_completes_only_after_goodbye() {
     assert!(d.resolved);
 }
 
+fn promised(d: &RunDialogue, pick: usize) -> String {
+    in_words(&d.choices[pick].terms.gains)
+}
+
+fn cost(cost: Cost) -> String {
+    in_words(&cost.gain().into_iter().collect::<Vec<_>>())
+}
+
 #[test]
-#[ignore = "writes every authored choice contract and real receipt for review"]
+#[ignore = "writes every choice with its terms and its real result for review"]
 fn narrative_reward_audit() {
     let Some(path) = std::env::var_os("NARRATIVE_REWARD_OUT") else {
         return;
     };
-    let mut rows = vec!["kind,chapter,title,choice,cost,preview,receipt".to_string()];
+    let mut rows = vec!["kind,chapter,title,choice,cost,preview,result".to_string()];
     let quote = |s: String| format!("\"{}\"", s.replace('"', "\"\"").replace('\n', " / "));
     for chapter in 0..super::super::CHAPTER_COUNT {
         for roll in 0..content::story_count(chapter) {
@@ -266,20 +265,19 @@ fn narrative_reward_audit() {
                 let (mut d, mut stats, mut run, mut rng) = setup();
                 run.chapter = chapter;
                 d.open_story(chapter, roll);
-                d.selected = pick;
-                let preview = d.choice_preview(Some(&run));
+                let preview = promised(&d, pick);
                 let option = content::pick_story(chapter, roll).options[pick];
                 resolve_choice(&mut d, pick, &mut stats, &mut run, &mut rng);
                 assert!(d.resolved);
-                let receipt = run.narrative_log.last().unwrap();
+                let record = run.narrative_log.last().unwrap();
                 rows.push(format!(
                     "story,{},{},{},{},{},{}",
                     chapter + 1,
-                    quote(receipt.title.clone()),
-                    quote(receipt.choice.clone()),
-                    quote(option.cost.label()),
+                    quote(record.title.clone()),
+                    quote(record.choice.clone()),
+                    quote(cost(option.cost)),
                     quote(preview),
-                    quote(receipt.receipt.clone())
+                    quote(narrative::in_words(&record.gains))
                 ));
             }
         }
@@ -290,19 +288,18 @@ fn narrative_reward_audit() {
             if index == content::EV_QIN2 {
                 run.qin_kind = 1;
             }
-            d.open_event(index);
-            d.selected = pick;
-            let preview = d.choice_preview(Some(&run));
+            d.open_event(index, &run);
+            let preview = promised(&d, pick);
             resolve_choice(&mut d, pick, &mut stats, &mut run, &mut rng);
             assert!(d.resolved);
-            let receipt = run.narrative_log.last().unwrap();
+            let record = run.narrative_log.last().unwrap();
             rows.push(format!(
                 "event,1,{},{},{},{},{}",
-                quote(receipt.title.clone()),
-                quote(receipt.choice.clone()),
-                quote(content::EVENTS[index].options[pick].cost.label()),
+                quote(record.title.clone()),
+                quote(record.choice.clone()),
+                quote(cost(content::EVENTS[index].options[pick].cost)),
                 quote(preview),
-                quote(receipt.receipt.clone())
+                quote(narrative::in_words(&record.gains))
             ));
         }
     }

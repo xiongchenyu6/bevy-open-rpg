@@ -540,9 +540,11 @@ fn main() {
                 "rogue-side-qin" => 6,
                 _ => 1,
             };
-            prepare_story_proof_preset(&mut app, chapter, 0, 0, "剧情回礼");
+            prepare_story_proof_preset(&mut app, chapter, 0, 0);
             {
                 let mut run = app.world_mut().resource_mut::<RunState>();
+                // only the choice shown here is to be counted
+                run.narrative_log.clear();
                 run.fox_stage = 1;
                 run.fox_kind = -1;
                 run.qin_stage = 1;
@@ -557,16 +559,17 @@ fn main() {
                     stats.gold = 0;
                 }
             }
-            {
-                let mut d = app.world_mut().resource_mut::<RunDialogue>();
-                match preset {
-                    "rogue-side-fox" => d.open_event(content::EV_FOX2_COLD),
-                    "rogue-side-funds" => d.open_event(content::EV_QIN1),
-                    "rogue-side-qin" => d.open_event(content::EV_QIN2),
-                    _ => d.open_story(1, 0),
-                }
-                d.idx = d.lines.len() - 1;
-            }
+            app.world_mut()
+                .resource_scope(|world, mut d: Mut<RunDialogue>| {
+                    let run = world.resource::<RunState>();
+                    match preset {
+                        "rogue-side-fox" => d.open_event(content::EV_FOX2_COLD, run),
+                        "rogue-side-funds" => d.open_event(content::EV_QIN1, run),
+                        "rogue-side-qin" => d.open_event(content::EV_QIN2, run),
+                        _ => d.open_story(1, 0),
+                    }
+                    d.idx = d.pages.len() - 1;
+                });
             app.world_mut().insert_resource(CaptureNarrativeProof {
                 enabled: true,
                 recover_funds: preset == "rogue-side-funds",
@@ -574,13 +577,13 @@ fn main() {
             });
         }
         "rogue-story-opening" => {
-            prepare_story_proof_preset(&mut app, 0, 0, 0, "剧情 · 渡口同行");
+            prepare_story_proof_preset(&mut app, 0, 0, 0);
         }
         "rogue-story-south" => {
-            prepare_story_proof_preset(&mut app, 5, 2, 1, "剧情 · 南疆旧鼓");
+            prepare_story_proof_preset(&mut app, 5, 2, 1);
         }
         "rogue-story-final" => {
-            prepare_story_proof_preset(&mut app, 6, 9, 6, "剧情 · 终门铃誓");
+            prepare_story_proof_preset(&mut app, 6, 9, 6);
         }
         "rogue-reward" => {
             use love_rpg::game::roguelike::{FightRank, RunState};
@@ -822,7 +825,7 @@ fn main() {
                         .potions,
                     0
                 );
-                assert!(run.has_narrative_receipt(NarrativeKind::Event(content::EV_FOX2_COLD)));
+                assert!(run.has_settled(NarrativeKind::Event(content::EV_FOX2_COLD)));
             }
             "rogue-side-funds" => {
                 assert_eq!(
@@ -1108,7 +1111,7 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
     let run = app.world().resource::<RunState>();
     let side_chains_complete = run.fox_stage == 3 && run.qin_stage == 2;
     let chapter_stories_resolved = (0..CHAPTER_COUNT).all(|chapter| {
-        run.has_narrative_receipt(love_rpg::game::roguelike::narrative::NarrativeKind::Story(
+        run.has_settled(love_rpg::game::roguelike::narrative::NarrativeKind::Story(
             chapter, 0,
         ))
     });
@@ -1223,17 +1226,17 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
             DialogueSource::Plain => "Plain".into(),
             DialogueSource::Event(i) => format!("Event({i})"),
             DialogueSource::Story { chapter, roll } => format!("Story({chapter},{roll})"),
-            DialogueSource::RouteCommission { target } => format!("Commission({})", target.label()),
+            DialogueSource::Errand { target, .. } => format!("Errand({})", target.label()),
             DialogueSource::Rest => "Rest".into(),
             DialogueSource::Market => "Market".into(),
         };
         writeln!(report, "final_dialogue=active:{} source:{} resolved:{} selected:{} idx:{}/{} options:{} error:{:?}",
-            d.active, source, d.resolved, d.selected, d.idx, d.lines.len(), d.options.len(), d.choice_error).unwrap();
+            d.active, source, d.resolved, d.selected, d.idx, d.pages.len(), d.choices.len(), d.refusal).unwrap();
         writeln!(report, "final_dialogue_title={}", d.title).unwrap();
         writeln!(
             report,
             "final_dialogue_line={}",
-            d.lines.get(d.idx).map(String::as_str).unwrap_or("")
+            d.page().map_or("", |page| page.text.as_str())
         )
         .unwrap();
     }
@@ -1343,13 +1346,7 @@ fn prepare_route_map_preset(app: &mut App, index: usize) {
         .set(AppState::NodeMap);
 }
 
-fn prepare_story_proof_preset(
-    app: &mut App,
-    chapter: usize,
-    stage: usize,
-    roll: usize,
-    title: &str,
-) {
+fn prepare_story_proof_preset(app: &mut App, chapter: usize, stage: usize, roll: usize) {
     use love_rpg::game::roguelike::event::RunDialogue;
     open_stage(
         app,
@@ -1364,8 +1361,7 @@ fn prepare_story_proof_preset(
     app.world_mut().resource_mut::<CaptureStoryProof>().0 = true;
     let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
     dialogue.open_story(chapter, roll);
-    dialogue.title = title.to_string();
-    dialogue.idx = dialogue.lines.len().saturating_sub(1);
+    dialogue.idx = dialogue.pages.len().saturating_sub(1);
 }
 
 fn reveal_route_map_capture(
@@ -1476,7 +1472,7 @@ fn set_intent(app: &mut App, f: u32) {
         let d = app
             .world()
             .resource::<love_rpg::game::roguelike::event::RunDialogue>();
-        let advance = d.active && (!d.resolved || d.idx + 1 < d.lines.len());
+        let advance = d.active && (!d.resolved || d.idx + 1 < d.pages.len());
         let mut intent = app.world_mut().resource_mut::<Intent>();
         intent.clear();
         if recover_funds && f == 90 {
@@ -1743,14 +1739,10 @@ fn set_intent(app: &mut App, f: u32) {
                     .filter(|d| d.active)
                     .map(|d| {
                         let desired = match d.source {
-                            DialogueSource::Market => d.options.len().saturating_sub(1),
+                            DialogueSource::Market => d.choices.len().saturating_sub(1),
                             _ => 0,
                         };
-                        (
-                            !d.resolved && !d.options.is_empty() && d.idx + 1 >= d.lines.len(),
-                            d.selected,
-                            desired,
-                        )
+                        (d.in_choice(), d.selected, desired)
                     });
                 if let Some((choosing, selected, desired)) = action {
                     let mut intent = app.world_mut().resource_mut::<Intent>();
@@ -1803,10 +1795,8 @@ fn set_intent(app: &mut App, f: u32) {
                         .get_resource::<RunDialogue>()
                         .is_some_and(|dialogue| {
                             dialogue.active
-                                && matches!(dialogue.source, DialogueSource::RouteCommission { .. })
-                                && !dialogue.resolved
-                                && !dialogue.options.is_empty()
-                                && dialogue.idx + 1 >= dialogue.lines.len()
+                                && matches!(dialogue.source, DialogueSource::Errand { .. })
+                                && dialogue.in_choice()
                         });
                 if route_tracking_choice {
                     let mut intent = app.world_mut().resource_mut::<Intent>();

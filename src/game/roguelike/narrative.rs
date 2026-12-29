@@ -1,8 +1,147 @@
-//! Authored choice contracts, reward previews, and this life's story receipts.
+//! What choices cost and give, and the journal of this life's decisions.
 use super::ALL_RELICS;
 use super::content::{Effect, Outcome};
-use super::{RunState, skill};
+use super::{Relic, RunCampTactic, RunChapterVow, RunState, skill, skill::SkillId};
 use crate::game::core::{PlayerStats, Rng};
+
+/// One thing that changes hands. The interface shows its icon and amount, the journal its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gain {
+    Hp(i32),
+    HpPct(i32),
+    MaxHp(i32),
+    Mp(i32),
+    MpPct(i32),
+    MaxMp(i32),
+    Atk(i32),
+    Def(i32),
+    Gold(i32),
+    Potions(i32),
+    /// 道心: grows with firm decisions.
+    Resolve(i32),
+    /// 情缘: grows with care for the companions.
+    Bond(i32),
+    /// Locals who tell the party what lies ahead.
+    Favour(i32),
+    Skill(SkillId),
+    Relic(Relic),
+    AnyRelic,
+    Vow(RunChapterVow),
+    Tactic(RunCampTactic),
+}
+
+impl Gain {
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Hp(_) | Self::HpPct(_) | Self::MaxHp(_) => "health",
+            Self::Mp(_) | Self::MpPct(_) | Self::MaxMp(_) => "spirit",
+            Self::Atk(_) => "attack",
+            Self::Def(_) => "defence",
+            Self::Gold(_) => "coin",
+            Self::Potions(_) => "item",
+            Self::Resolve(_) => "resolve",
+            Self::Bond(_) => "bond",
+            Self::Favour(_) => "guide",
+            Self::Skill(_) => "spell",
+            Self::Relic(_) | Self::AnyRelic => "relic",
+            Self::Vow(_) => "story",
+            Self::Tactic(_) => "camp",
+        }
+    }
+
+    /// What it is called.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Hp(_) | Self::HpPct(_) => "气血",
+            Self::MaxHp(_) => "气血上限",
+            Self::Mp(_) | Self::MpPct(_) => "灵力",
+            Self::MaxMp(_) => "灵力上限",
+            Self::Atk(_) => "攻击",
+            Self::Def(_) => "防御",
+            Self::Gold(_) => "铜钱",
+            Self::Potions(_) => "灵药",
+            Self::Resolve(_) => "道心",
+            Self::Bond(_) => "情缘",
+            Self::Favour(_) => "乡人照应",
+            Self::Skill(_) => "仙术",
+            Self::Relic(_) | Self::AnyRelic => "法宝",
+            Self::Vow(_) => "誓约",
+            Self::Tactic(_) => "营策",
+        }
+    }
+
+    /// What stands next to the icon.
+    pub fn amount(self) -> String {
+        match self {
+            Self::Hp(0) | Self::Mp(0) => "已满".into(),
+            Self::Hp(n) | Self::Mp(n) | Self::Atk(n) | Self::Def(n) | Self::Gold(n) => {
+                format!("{n:+}")
+            }
+            Self::Potions(n) | Self::Resolve(n) | Self::Bond(n) | Self::Favour(n) => {
+                format!("{n:+}")
+            }
+            Self::MaxHp(n) | Self::MaxMp(n) => format!("上限 {n:+}"),
+            Self::HpPct(n) | Self::MpPct(n) => format!("{n:+}%"),
+            Self::Skill(id) => skill::skill(id).name.into(),
+            Self::Relic(relic) => relic.name().into(),
+            Self::AnyRelic => "随机法宝".into(),
+            Self::Vow(vow) => vow.name().into(),
+            Self::Tactic(tactic) => tactic.name().into(),
+        }
+    }
+
+    /// What it does, for whoever asks.
+    pub fn about(self) -> String {
+        match self {
+            Self::Resolve(_) => "道心：决断越坚，绝技与御守越强".into(),
+            Self::Bond(_) => "情缘：与同伴越亲近，她们越肯护着你".into(),
+            Self::Favour(_) => "乡人照应：妖物更难察觉你，面对大敌时更有准备".into(),
+            Self::Skill(id) => {
+                let def = skill::skill(id);
+                format!("{}：{}，耗灵力 {}", def.name, def.desc(), def.cost)
+            }
+            Self::Relic(relic) => format!("{}：{}", relic.name(), relic.desc()),
+            Self::AnyRelic => "一件还没有的法宝；都有了则换成 50 文".into(),
+            Self::Vow(vow) => format!("{}：{}", vow.name(), vow.record_line()),
+            Self::Tactic(tactic) => format!("{}：{}", tactic.name(), tactic.battle_line()),
+            _ => self.text(),
+        }
+    }
+
+    pub fn text(self) -> String {
+        match self {
+            Self::MaxHp(n) | Self::MaxMp(n) => format!("{} {n:+}", self.name()),
+            _ => format!("{} {}", self.name(), self.amount()),
+        }
+    }
+
+    pub fn is_loss(self) -> bool {
+        matches!(
+            self,
+            Self::Hp(n) | Self::HpPct(n) | Self::Mp(n) | Self::Gold(n) | Self::Potions(n) if n < 0
+        )
+    }
+}
+
+/// `gains` in words.
+pub fn in_words(gains: &[Gain]) -> String {
+    gains
+        .iter()
+        .map(|g| g.text())
+        .collect::<Vec<_>>()
+        .join("；")
+}
+
+/// What an option asks for and offers, before it is taken.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Terms {
+    pub cost: Option<Gain>,
+    pub gains: Vec<Gain>,
+    /// Chance of success in percent, and what happens otherwise.
+    pub risk: Option<(i32, Vec<Gain>)>,
+    /// What else will come of it.
+    pub note: Option<&'static str>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cost {
@@ -13,44 +152,42 @@ pub enum Cost {
 }
 
 impl Cost {
-    pub fn label(self) -> String {
+    pub fn gain(self) -> Option<Gain> {
         match self {
-            Self::Free => "无消耗".into(),
-            Self::Gold(n) => format!("钱财 -{n} 文"),
-            Self::Potion(n) => format!("药水 -{n}"),
-            Self::HealthPct(n) => format!("气血消耗上限的 {n}%"),
+            Self::Free => None,
+            Self::Gold(n) => Some(Gain::Gold(-(n as i32))),
+            Self::Potion(n) => Some(Gain::Potions(-(n as i32))),
+            Self::HealthPct(n) => Some(Gain::HpPct(-n)),
         }
     }
 
     /// Validate before mutating anything. Rejected choices consume no RNG,
     /// relationship progress, or reward, and leave the choice open.
-    pub fn pay(self, stats: &mut PlayerStats) -> Result<String, String> {
-        let paid = match self {
-            Self::Free => return Ok(String::new()),
+    pub fn pay(self, stats: &mut PlayerStats) -> Result<Option<Gain>, String> {
+        Ok(match self {
+            Self::Free => None,
             Self::Gold(n) => {
-                if stats.gold < n {
-                    return Err(format!("还缺 {} 文，选择尚未结算。", n - stats.gold));
+                if !stats.spend_gold(n) {
+                    return Err(format!("还差 {} 文。", n - stats.gold));
                 }
-                stats.gold -= n;
-                format!("钱财 -{n} 文")
+                self.gain()
             }
             Self::Potion(n) => {
                 if stats.potions < n {
-                    return Err(format!("还缺 {} 瓶药水，选择尚未结算。", n - stats.potions));
+                    return Err(format!("还差 {} 瓶灵药。", n - stats.potions));
                 }
                 stats.potions -= n;
-                format!("药水 -{n}")
+                self.gain()
             }
             Self::HealthPct(pct) => {
                 let n = (stats.max_hp * pct / 100).max(1);
                 if stats.hp <= n {
-                    return Err(format!("需至少 {} 点气血，不能以濒死之身尝试。", n + 1));
+                    return Err(format!("气血要在 {} 以上才撑得住。", n));
                 }
                 stats.hp -= n;
-                format!("气血 -{n}")
+                Some(Gain::Hp(-n))
             }
-        };
-        Ok(format!("【已付代价】{paid}"))
+        })
     }
 }
 
@@ -66,89 +203,74 @@ pub struct NarrativeRecord {
     pub chapter: usize,
     pub title: String,
     pub choice: String,
-    pub receipt: String,
+    pub gains: Vec<Gain>,
 }
 
-pub fn preview(effect: Effect) -> String {
-    match effect {
-        Effect::None => "无物资变化".into(),
-        Effect::HealPct(n) => format!("恢复 {n}% 气血"),
-        Effect::RestoreMpPct(n) => format!("恢复 {n}% 灵力"),
-        Effect::DamagePct(n) => format!("损失 {n}% 气血，保留至少一点"),
-        Effect::GainPotions(n) => format!("药水 +{n}"),
-        Effect::GainGold(n) => format!("钱财 +{n} 文"),
-        Effect::LoseGold(n) => format!("钱财损失最多 {n} 文"),
-        Effect::GainAtk(n) => format!("攻击 +{n}"),
-        Effect::GainDef(n) => format!("防御 +{n}"),
-        Effect::GainMaxHp(n) => format!("气血上限 +{n}"),
-        Effect::GainMaxMp(n) => format!("灵力上限 +{n}"),
-        Effect::RandomRelic => "随机未持有法宝".into(),
-        Effect::Relic(relic) => format!(
-            "法宝【{}】：{}（已有则获 40 文）",
-            relic.name(),
-            relic.desc()
-        ),
-        Effect::LearnSkill(id) => {
-            let def = skill::skill(id);
-            format!(
-                "习得【{}】（基础灵力 {}；已会则灵力上限 +2 并回灵 25%）\n用途：{}",
-                def.name,
-                def.cost,
-                def.desc()
-            )
-        }
-        Effect::Bundle(effects) => effects
-            .iter()
-            .map(|e| preview(*e))
-            .collect::<Vec<_>>()
-            .join("；"),
-    }
+/// What an effect promises.
+pub fn promise(effect: Effect) -> Vec<Gain> {
+    vec![match effect {
+        Effect::None => return vec![],
+        Effect::Bundle(effects) => return effects.iter().flat_map(|e| promise(*e)).collect(),
+        Effect::HealPct(n) => Gain::HpPct(n),
+        Effect::RestoreMpPct(n) => Gain::MpPct(n),
+        Effect::DamagePct(n) => Gain::HpPct(-n),
+        Effect::GainPotions(n) => Gain::Potions(n as i32),
+        Effect::GainGold(n) => Gain::Gold(n as i32),
+        Effect::LoseGold(n) => Gain::Gold(-(n as i32)),
+        Effect::GainAtk(n) => Gain::Atk(n),
+        Effect::GainDef(n) => Gain::Def(n),
+        Effect::GainMaxHp(n) => Gain::MaxHp(n),
+        Effect::GainMaxMp(n) => Gain::MaxMp(n),
+        Effect::RandomRelic => Gain::AnyRelic,
+        Effect::Relic(relic) => Gain::Relic(relic),
+        Effect::LearnSkill(id) => Gain::Skill(id),
+    }]
 }
 
-pub fn choice_preview(
-    cost: Cost,
-    outcome: &Outcome,
-    chance: f32,
-    failure: Option<&Outcome>,
-) -> String {
-    let mut text = format!("代价：{}\n收获：{}", cost.label(), preview(outcome.effect));
-    if outcome.daoxin != 0 {
-        text.push_str(&format!("；道心 {:+}", outcome.daoxin));
-    }
-    if outcome.qingyuan != 0 {
-        text.push_str(&format!("；情缘 {:+}", outcome.qingyuan));
-    }
-    if let Some(failure) = failure {
-        text.push_str(&format!(
-            "\n成功率 {:.0}% · 失手：{}（代价仍会扣除）",
-            chance * 100.0,
-            preview(failure.effect)
-        ));
-    }
+/// How a choice moves the hero's heart.
+fn heart(outcome: &Outcome) -> impl Iterator<Item = Gain> {
+    [
+        (outcome.daoxin != 0).then_some(Gain::Resolve(outcome.daoxin)),
+        (outcome.qingyuan != 0).then_some(Gain::Bond(outcome.qingyuan)),
+    ]
+    .into_iter()
+    .flatten()
+}
 
-    text
+pub fn terms(cost: Cost, outcome: &Outcome, chance: f32, failure: Option<&Outcome>) -> Terms {
+    Terms {
+        cost: cost.gain(),
+        gains: promise(outcome.effect)
+            .into_iter()
+            .chain(heart(outcome))
+            .collect(),
+        risk: failure.map(|f| ((chance * 100.0).round() as i32, promise(f.effect))),
+        note: None,
+    }
 }
 
 impl RunState {
-    pub fn has_narrative_receipt(&self, kind: NarrativeKind) -> bool {
+    pub fn has_settled(&self, kind: NarrativeKind) -> bool {
         self.narrative_log.iter().any(|r| r.kind == kind)
     }
 
     pub fn narrative_summary(&self) -> String {
         if self.narrative_log.is_empty() {
-            return "缘事簿：尚无回执".into();
+            return "尚未作过选择".into();
         }
-        let mut lines = vec!["缘事簿 · 此世选择与实得回礼".into()];
-        for record in &self.narrative_log {
-            lines.push(format!(
-                "卷{} · {}\n选择：{}\n{}",
-                record.chapter + 1,
-                record.title,
-                record.choice,
-                record.receipt
-            ));
-        }
-        lines.join("\n\n")
+        self.narrative_log
+            .iter()
+            .map(|record| {
+                format!(
+                    "卷{} · {}\n选择：{}\n{}",
+                    record.chapter + 1,
+                    record.title,
+                    record.choice,
+                    in_words(&record.gains)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n")
     }
 
     /// Chain completion means a paid and resolved choice, not merely seeing
@@ -205,102 +327,88 @@ pub fn apply_outcome(
     stats: &mut PlayerStats,
     run: &mut RunState,
     rng: &mut Rng,
-) -> Option<String> {
+) -> Vec<Gain> {
     run.daoxin += outcome.daoxin;
     run.qingyuan += outcome.qingyuan;
-    let mut receipt = apply_effect(outcome.effect, stats, run, rng).unwrap_or_default();
-    if outcome.daoxin != 0 {
-        receipt.push_str(&format!("；道心 {:+}", outcome.daoxin));
-    }
-    if outcome.qingyuan != 0 {
-        receipt.push_str(&format!("；情缘 {:+}", outcome.qingyuan));
-    }
-    Some(format!("【实得回礼】{}", receipt.trim_start_matches('；')))
+    let mut gains = apply_effect(outcome.effect, stats, run, rng);
+    gains.extend(heart(outcome));
+    gains
 }
 
+/// Does what an effect promises and says what really changed.
 pub fn apply_effect(
     effect: Effect,
     stats: &mut PlayerStats,
     run: &mut RunState,
     rng: &mut Rng,
-) -> Option<String> {
-    let receipt = match effect {
-        Effect::None => "无物资变化".to_string(),
+) -> Vec<Gain> {
+    let (hp, mp, gold) = (stats.hp, stats.mp, stats.gold);
+    vec![match effect {
+        Effect::None => return vec![],
+        Effect::Bundle(effects) => {
+            return effects
+                .iter()
+                .flat_map(|effect| apply_effect(*effect, stats, run, rng))
+                .collect();
+        }
         Effect::HealPct(pct) => {
-            let before = stats.hp;
-            stats.hp = (stats.hp + (stats.max_hp * pct / 100).max(1)).min(stats.max_hp);
-            format!("气血 +{}", stats.hp - before)
+            stats.hp = (hp + (stats.max_hp * pct / 100).max(1)).min(stats.max_hp);
+            Gain::Hp(stats.hp - hp)
         }
         Effect::RestoreMpPct(pct) => {
-            let before = stats.mp;
-            stats.mp = (stats.mp + (stats.max_mp * pct / 100).max(1)).min(stats.max_mp);
-            format!("灵力 +{}", stats.mp - before)
+            stats.mp = (mp + (stats.max_mp * pct / 100).max(1)).min(stats.max_mp);
+            Gain::Mp(stats.mp - mp)
         }
         Effect::DamagePct(pct) => {
-            let before = stats.hp;
-            stats.hp = (stats.hp - (stats.max_hp * pct / 100).max(1)).max(1);
-            format!("气血 -{}", before - stats.hp)
+            stats.hp = (hp - (stats.max_hp * pct / 100).max(1)).max(1);
+            Gain::Hp(stats.hp - hp)
         }
         Effect::GainPotions(n) => {
             stats.potions += n;
-            format!("药水 +{n}")
+            Gain::Potions(n as i32)
         }
         Effect::GainGold(n) => {
             stats.gold += n;
-            format!("钱财 +{n} 文")
+            Gain::Gold(n as i32)
         }
         Effect::LoseGold(n) => {
-            let before = stats.gold;
-            stats.gold = stats.gold.saturating_sub(n);
-            format!("钱财 -{} 文", before - stats.gold)
+            stats.gold = gold.saturating_sub(n);
+            Gain::Gold(stats.gold as i32 - gold as i32)
         }
         Effect::GainAtk(n) => {
             stats.atk += n;
-            format!("攻击 +{n}")
+            Gain::Atk(n)
         }
         Effect::GainDef(n) => {
             stats.def += n;
-            format!("防御 +{n}")
+            Gain::Def(n)
         }
         Effect::GainMaxHp(n) => {
             stats.max_hp += n;
             stats.hp += n;
-            format!("气血上限 +{n}，气血 +{n}")
+            Gain::MaxHp(n)
         }
         Effect::GainMaxMp(n) => {
             stats.max_mp += n;
             stats.mp += n;
-            format!("灵力上限 +{n}，灵力 +{n}")
+            Gain::MaxMp(n)
         }
         Effect::RandomRelic => grant_random_relic(stats, run, rng),
         Effect::Relic(relic) => grant_relic(relic, stats, run),
-        Effect::LearnSkill(id) => {
-            if run.skills.contains(&id) {
-                let before = stats.mp;
-                stats.max_mp += 2;
-                stats.mp = (stats.mp + 2 + (stats.max_mp / 4).max(1)).min(stats.max_mp);
-                format!(
-                    "已会【{}】，研习使灵力上限 +2，灵力 +{}",
-                    skill::skill(id).name,
-                    stats.mp - before
-                )
-            } else {
-                run.skills.push(id);
-                format!("习得【{}】（战斗仙术中可用）", skill::skill(id).name)
-            }
+        Effect::LearnSkill(id) if run.skills.contains(&id) => {
+            stats.max_mp += 2;
+            stats.mp = (mp + 2 + (stats.max_mp / 4).max(1)).min(stats.max_mp);
+            return vec![Gain::MaxMp(2), Gain::Mp(stats.mp - mp)];
         }
-        Effect::Bundle(effects) => effects
-            .iter()
-            .filter_map(|effect| apply_effect(*effect, stats, run, rng))
-            .collect::<Vec<_>>()
-            .join("；"),
-    };
-    Some(receipt)
+        Effect::LearnSkill(id) => {
+            run.skills.push(id);
+            Gain::Skill(id)
+        }
+    }]
 }
 
-/// Grant a random unowned relic (falls back to gold when the collection is
-/// complete). Returns the feedback line.
-pub fn grant_random_relic(stats: &mut PlayerStats, run: &mut RunState, rng: &mut Rng) -> String {
+/// Grant a random unowned relic (falls back to gold when the collection is complete).
+pub fn grant_random_relic(stats: &mut PlayerStats, run: &mut RunState, rng: &mut Rng) -> Gain {
     let unowned: Vec<_> = ALL_RELICS
         .iter()
         .copied()
@@ -308,18 +416,17 @@ pub fn grant_random_relic(stats: &mut PlayerStats, run: &mut RunState, rng: &mut
         .collect();
     if unowned.is_empty() {
         stats.gold += 50;
-        return "法宝已集齐，化作 50 文钱财。".to_string();
+        return Gain::Gold(50);
     }
     let relic = unowned[rng.range(0, unowned.len() as i32 - 1) as usize];
     grant_relic(relic, stats, run)
 }
 
-/// Add a relic and apply its pick-up effects. Returns the feedback line.
-pub fn grant_relic(relic: super::Relic, stats: &mut PlayerStats, run: &mut RunState) -> String {
-    use super::Relic;
+/// Add a relic and apply its pick-up effects; a second one is worth 40 coins.
+pub fn grant_relic(relic: Relic, stats: &mut PlayerStats, run: &mut RunState) -> Gain {
     if run.has_relic(relic) {
         stats.gold += 40;
-        return format!("已持有【{}】，回礼改为钱财 +40 文。", relic.name());
+        return Gain::Gold(40);
     }
     run.relics.push(relic);
     match relic {
@@ -343,5 +450,5 @@ pub fn grant_relic(relic: super::Relic, stats: &mut PlayerStats, run: &mut RunSt
         }
         _ => {}
     }
-    format!("获得法宝【{}】：{}", relic.name(), relic.desc())
+    Gain::Relic(relic)
 }

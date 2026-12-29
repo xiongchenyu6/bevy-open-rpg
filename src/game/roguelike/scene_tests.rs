@@ -45,7 +45,7 @@ fn app(markers: Vec<SceneMarker>) -> App {
         .insert_resource(run)
         .insert_resource(rng)
         .insert_resource(time)
-        .insert_resource(GameFont(Handle::default()))
+        .insert_resource(GameFont::default())
         .insert_resource(PlayerStats::default())
         .init_resource::<Intent>()
         .init_resource::<InventoryOpen>()
@@ -229,7 +229,7 @@ fn walking_past_a_story_does_not_start_it_and_its_choice_is_recorded_once() {
     confirm(&mut app);
     assert!(app.world().resource::<RunDialogue>().active && scene(&app).markers[0].cleared);
     assert!(app.world().resource::<RunState>().narrative_log.is_empty());
-    let last = app.world().resource::<RunDialogue>().lines.len() - 1;
+    let last = app.world().resource::<RunDialogue>().pages.len() - 1;
     app.world_mut().resource_mut::<RunDialogue>().idx = last;
     confirm(&mut app);
     assert_eq!(app.world().resource::<RunState>().narrative_log.len(), 1);

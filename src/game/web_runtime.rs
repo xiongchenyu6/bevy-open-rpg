@@ -263,7 +263,7 @@ mod tests {
     }
     #[test]
     fn only_title_and_fonts_bypass_world_download() {
-        assert!(menu_asset(Path::new("fonts/NotoSansCJKsc-Regular.otf")));
+        assert!(menu_asset(Path::new("fonts/body.ttf")));
         assert!(menu_asset(Path::new("ui/title_bg.png")));
         assert!(!menu_asset(Path::new("actors/hero-motion.png")));
         assert!(!menu_asset(Path::new("ui/anim/chapter2_sheet.png")));

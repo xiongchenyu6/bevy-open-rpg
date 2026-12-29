@@ -4,15 +4,34 @@ use bevy::prelude::*;
 // Shared font handle
 // ---------------------------------------------------------------------------
 
-/// Loaded once at startup. Noto Sans CJK supplies smooth Chinese glyphs;
-/// all in-game text shares this handle.
-#[derive(Resource)]
-pub struct GameFont(pub Handle<Font>);
+/// The two hands everything is written in.
+#[derive(Resource, Clone, Default)]
+pub struct GameFont {
+    /// For reading.
+    body: Handle<Font>,
+    /// For names and headings.
+    brush: Handle<Font>,
+}
 
 impl GameFont {
+    pub fn load(assets: &AssetServer) -> Self {
+        Self {
+            body: assets.load("fonts/body.ttf"),
+            brush: assets.load("fonts/brush.ttf"),
+        }
+    }
+
     pub fn text_font(&self, size: f32) -> TextFont {
         TextFont {
-            font: self.0.clone().into(),
+            font: self.body.clone().into(),
+            font_size: size.into(),
+            ..default()
+        }
+    }
+
+    pub fn brush(&self, size: f32) -> TextFont {
+        TextFont {
+            font: self.brush.clone().into(),
             font_size: size.into(),
             ..default()
         }
@@ -145,5 +164,37 @@ impl Rng {
             return lo;
         }
         lo + (self.next_u64() % ((hi - lo + 1) as u64)) as i32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeSet, fs, path::Path};
+
+    /// The fonts hold what the texts need and no more: run `tools/ui/fonts.py` after writing.
+    #[test]
+    fn every_character_can_be_drawn() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut wanted = BTreeSet::new();
+        let mut open = vec![root.join("src")];
+        while let Some(path) = open.pop() {
+            if path.is_dir() {
+                open.extend(fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+                continue;
+            }
+            for line in fs::read_to_string(&path).unwrap().lines() {
+                let text = line.split("//").next().unwrap_or_default();
+                wanted.extend(text.chars().filter(|c| !c.is_ascii()));
+            }
+        }
+        for font in ["body", "brush"] {
+            let data = fs::read(root.join(format!("assets/fonts/{font}.ttf"))).unwrap();
+            let face = ttf_parser::Face::parse(&data, 0).unwrap();
+            let missing: String = wanted
+                .iter()
+                .filter(|c| face.glyph_index(**c).is_none())
+                .collect();
+            assert!(missing.is_empty(), "{font}.ttf cannot draw {missing}");
+        }
     }
 }

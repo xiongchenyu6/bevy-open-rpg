@@ -1,24 +1,19 @@
-//! Run-mode dialogue/event overlay.
-//!
-//! One overlay serves chapter cards, story scenes (「缘」), random events
-//! (「遇」) and rests (「歇」). It lives inside the `NodeMap` state as a
-//! resource-driven UI box, so the map stays visible behind the text.
+//! Conversations: what is being said, what can be answered, and what an answer does.
 
 use bevy::prelude::*;
 
 use super::super::core::{Intent, PlayerStats, Rng};
 use super::super::journey::Companion;
+use super::commission;
 use super::content::{self, Effect, Outcome};
 use super::graph::NodeKind;
-use super::narrative::{self, NarrativeKind, NarrativeRecord};
+use super::narrative::{self, Cost, Gain, NarrativeKind, NarrativeRecord, Terms};
+use super::page::{self, Choice, Page};
+use super::skill::SkillId;
 use super::{RunCampTactic, RunChapterVow, RunState};
 use crate::game::journey::MapKind;
 
-// ---------------------------------------------------------------------------
-// Overlay state
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum DialogueSource {
     #[default]
     Plain,
@@ -31,8 +26,9 @@ pub enum DialogueSource {
     },
     Rest,
     Market,
-    /// Optional local errand offered by a visible Guide marker.
-    RouteCommission {
+    /// A local asks for something.
+    Errand {
+        map: MapKind,
         target: NodeKind,
     },
 }
@@ -41,237 +37,281 @@ pub enum DialogueSource {
 pub struct RunDialogue {
     pub active: bool,
     pub title: String,
-    pub lines: Vec<String>,
+    pub pages: Vec<Page>,
     pub idx: usize,
-    /// Option labels; shown once `idx` has walked past `lines`.
-    pub options: Vec<String>,
+    /// Offered with the last page.
+    pub choices: Vec<Choice>,
     pub selected: usize,
     pub source: DialogueSource,
-    /// Options already resolved (so the tail lines just advance and close).
+    /// Nothing is left to choose; the remaining pages only have to be read.
     pub resolved: bool,
-    /// Asset path of the speaker/scene portrait card, if any.
-    pub portrait: Option<&'static str>,
-    /// 对峙对话结束后立即开打(章末魔门的先礼后兵)。
+    /// What is shown while nobody speaks: a portrait or a picture.
+    pub scene: Option<String>,
+    /// The boss attacks when this is over.
     pub boss_battle_after: bool,
-    /// The local errand completes after this overlay is actually resolved.
+    /// The errand that is done once this is resolved.
     pub pending_commission: Option<(MapKind, NodeKind)>,
-    pub choice_error: Option<String>,
-    /// Brief keyboard anti-misfire window right when prose advances into choices.
+    /// Why the last answer was not accepted.
+    pub refusal: Option<String>,
+    /// A key pressed to read on must not pick an answer as well.
     pub choice_guard_secs: f32,
 }
 
+pub fn portrait(face: &str) -> String {
+    format!("faces/{face}.webp")
+}
+
 impl RunDialogue {
-    pub fn open_plain(&mut self, title: &str, lines: &[&str]) {
+    /// Something that is only told.
+    pub fn tell(&mut self, title: &str, pages: Vec<Page>, scene: Option<String>) {
         *self = Self {
             active: true,
-            title: title.to_string(),
-            lines: lines.iter().map(|s| s.to_string()).collect(),
-            source: DialogueSource::Plain,
+            title: title.into(),
+            pages,
             resolved: true,
+            scene,
             ..default()
         };
     }
 
-    pub fn open_plain_owned(&mut self, title: &str, lines: Vec<String>) {
-        *self = Self {
-            active: true,
-            title: title.to_string(),
-            lines,
-            source: DialogueSource::Plain,
-            resolved: true,
-            ..default()
-        };
-    }
-
-    pub fn open_plain_owned_with_portrait(
+    fn ask(
         &mut self,
         title: &str,
-        lines: Vec<String>,
-        portrait: Option<&'static str>,
+        pages: Vec<Page>,
+        choices: Vec<Choice>,
+        source: DialogueSource,
+        scene: String,
     ) {
         *self = Self {
             active: true,
-            title: title.to_string(),
-            lines,
-            source: DialogueSource::Plain,
-            resolved: true,
-            portrait,
+            title: title.into(),
+            pages,
+            choices,
+            source,
+            scene: Some(scene),
             ..default()
         };
     }
 
-    pub fn open_route_commission(
-        &mut self,
-        title: &str,
-        lines: Vec<String>,
-        target: NodeKind,
-        portrait: Option<&'static str>,
-    ) {
-        *self = Self {
-            active: true,
-            title: title.to_string(),
-            lines,
-            options: vec!["领取并追踪".to_string(), "只问路线".to_string()],
-            source: DialogueSource::RouteCommission { target },
-            resolved: false,
-            portrait,
-            ..default()
-        };
+    pub fn open_errand(&mut self, map: MapKind, target: NodeKind) {
+        let face = super::stages::guide_actor(map);
+        let reward = narrative::promise(commission::reward(map));
+        let choices = vec![
+            Choice::new(
+                "「交给我。」",
+                Terms {
+                    gains: reward.into_iter().chain([Gain::Favour(1)]).collect(),
+                    ..default()
+                },
+            ),
+            Choice::new("「我只是问个路。」", Terms::default()),
+        ];
+        self.ask(
+            page::name_of(face),
+            commission::request(map, target),
+            choices,
+            DialogueSource::Errand { map, target },
+            portrait(face),
+        );
     }
 
-    pub fn open_event(&mut self, index: usize) {
-        let ev = &content::EVENTS[index];
-        *self = Self {
-            active: true,
-            title: format!("奇遇 · {}", ev.title),
-            lines: ev.lines.iter().map(|s| s.to_string()).collect(),
-            options: ev.options.iter().map(|o| o.label.to_string()).collect(),
-            source: DialogueSource::Event(index),
-            portrait: content::event_portrait(index),
-            ..default()
-        };
+    pub fn open_event(&mut self, index: usize, run: &RunState) {
+        let event = &content::EVENTS[index];
+        let choices = event
+            .options
+            .iter()
+            .enumerate()
+            .map(|(pick, option)| {
+                let success = Outcome {
+                    effect: gift(index, pick, run).unwrap_or(option.success.effect),
+                    ..option.success
+                };
+                let terms = narrative::terms(
+                    option.cost,
+                    &success,
+                    option.chance,
+                    option.failure.as_ref(),
+                );
+                let note = match (index, pick) {
+                    (content::EV_FOX2_COLD, 0) => Some("也许它还肯再信你一次"),
+                    (content::EV_QIN1, 0) => Some("她会记得这份盘缠"),
+                    (content::EV_QIN1, 1) => Some("她会记得有人听完了"),
+                    _ => None,
+                };
+                Choice::new(option.label, Terms { note, ..terms })
+            })
+            .collect();
+        self.ask(
+            event.title,
+            page::pages(event.lines),
+            choices,
+            DialogueSource::Event(index),
+            format!("events/{index:02}.webp"),
+        );
     }
 
     pub fn open_story(&mut self, chapter: usize, roll: usize) {
         let scene = content::pick_story(chapter, roll);
-        let mut lines: Vec<String> = scene.lines.iter().map(|s| s.to_string()).collect();
-        lines.push(scene.prompt.to_string());
-        *self = Self {
-            active: true,
-            title: format!("剧情 · {}", scene.title),
-            lines,
-            options: scene.options.iter().map(|o| o.label.to_string()).collect(),
-            source: DialogueSource::Story { chapter, roll },
-            portrait: Some(content::story_portrait(chapter, roll)),
-            ..default()
-        };
+        let choices = scene
+            .options
+            .iter()
+            .map(|o| Choice::new(o.label, narrative::terms(o.cost, &o.outcome, 1.0, None)))
+            .collect();
+        let mut pages = page::pages(scene.lines);
+        pages.push(Page::new(scene.prompt));
+        self.ask(
+            scene.title,
+            pages,
+            choices,
+            DialogueSource::Story { chapter, roll },
+            portrait(content::story_partner(chapter, roll)),
+        );
     }
 
     pub fn open_rest(&mut self, run: &RunState) {
-        let lines = vec![format!(
-            "{}\n{}",
-            run.camp_scene_line(),
-            run.camp_party_line()
-        )];
-        let options = run
+        let choices = run
             .available_camp_tactics()
             .into_iter()
-            .map(|tactic| run.camp_tactic_label(tactic).to_string())
+            .map(|tactic| {
+                let (label, card) = camp_card(tactic, run);
+                let (effects, daoxin, qingyuan) = camp_care(tactic, run);
+                let gains = effects
+                    .into_iter()
+                    .flat_map(narrative::promise)
+                    .chain((daoxin > 0).then_some(Gain::Resolve(daoxin)))
+                    .chain((qingyuan > 0).then_some(Gain::Bond(qingyuan)))
+                    .chain([Gain::Tactic(tactic)])
+                    .collect();
+                Choice {
+                    card: Some(card),
+                    ..Choice::new(label, Terms { gains, ..default() })
+                }
+            })
             .collect();
-        let portrait = if run.party_companions().contains(&Companion::SpiritWitch) {
-            Some(content::PORTRAIT_SPIRIT_WITCH)
-        } else if run.party_companions().contains(&Companion::SwordSister) {
-            Some(content::PORTRAIT_SWORD_SISTER)
-        } else if run.party_companions().contains(&Companion::Linger) {
-            Some(content::PORTRAIT_LINGER)
-        } else {
-            None
-        };
-        *self = Self {
-            active: true,
-            title: "营地 · 篝火整备".to_string(),
-            lines,
-            idx: 0,
-            options,
-            source: DialogueSource::Rest,
-            portrait,
-            ..default()
-        };
+        let party = run.party_companions();
+        let partner = [
+            (Companion::SpiritWitch, "nanyao"),
+            (Companion::SwordSister, "yueheng"),
+            (Companion::Linger, "linger"),
+        ]
+        .into_iter()
+        .find_map(|(who, face)| party.contains(&who).then_some(face))
+        .unwrap_or("hero");
+        self.ask(
+            "营地",
+            vec![
+                Page::new(run.camp_scene_line()),
+                Page::new(run.camp_party_line()),
+            ],
+            choices,
+            DialogueSource::Rest,
+            portrait(partner),
+        );
     }
 
     pub fn open_market(&mut self) {
-        let lines: Vec<String> = content::MARKET_INTRO
+        let mut choices: Vec<Choice> = content::WARES
             .iter()
-            .map(|s| s.to_string())
+            .map(|(card, name, price, effect)| Choice {
+                card: Some(*card),
+                ..Choice::new(
+                    *name,
+                    Terms {
+                        cost: Cost::Gold(*price).gain(),
+                        gains: narrative::promise(*effect),
+                        ..default()
+                    },
+                )
+            })
             .collect();
-        let last_idx = lines.len().saturating_sub(1);
-        *self = Self {
-            active: true,
-            title: "集市 · 奇珍货铺".to_string(),
-            lines,
-            idx: last_idx,
-            options: vec![
-                content::MARKET_POTION.to_string(),
-                content::MARKET_TONIC.to_string(),
-                content::MARKET_WHETSTONE.to_string(),
-                content::MARKET_LEAVE.to_string(),
-            ],
-            source: DialogueSource::Market,
-            portrait: Some(content::PORTRAIT_MERCHANT),
-            ..default()
-        };
+        choices.push(Choice::new("告辞", Terms::default()));
+        self.ask(
+            "集市",
+            page::pages(content::MARKET_INTRO),
+            choices,
+            DialogueSource::Market,
+            portrait("merchant"),
+        );
     }
 
-    pub fn choice_preview(&self, run: Option<&RunState>) -> String {
-        if let Some(error) = &self.choice_error {
-            return error.clone();
-        }
-        let kind = match self.source {
-            DialogueSource::Event(index) => Some(NarrativeKind::Event(index)),
-            DialogueSource::Story { chapter, roll } => Some(NarrativeKind::Story(chapter, roll)),
-            _ => None,
-        };
-        if kind.is_some_and(|k| run.is_some_and(|r| r.has_narrative_receipt(k))) {
-            return "此事已结：可回顾，无消耗，不会重复发放回礼。".into();
-        }
-        match self.source {
-            DialogueSource::Event(index) => {
-                let option = &content::EVENTS[index].options[self.selected];
-                let mut outcome = option.success;
-                if index == content::EV_QIN2 && self.selected == 0 {
-                    outcome.effect = if run.is_some_and(|r| r.qin_kind > 0) {
-                        Effect::Bundle(&[
-                            Effect::LearnSkill(super::skill::SkillId::SoulLantern),
-                            Effect::GainMaxMp(6),
-                        ])
-                    } else {
-                        Effect::Bundle(&[
-                            Effect::LearnSkill(super::skill::SkillId::MoonHalo),
-                            Effect::RestoreMpPct(25),
-                        ])
-                    };
-                }
-                let mut text = narrative::choice_preview(
-                    option.cost,
-                    &outcome,
-                    option.chance,
-                    option.failure.as_ref(),
-                );
-                if index == content::EV_FOX2_COLD && self.selected == 0 {
-                    text.push_str("\n后续：修复与阿狸的关系，终遇转为善缘。");
-                }
-                if index == content::EV_QIN1 {
-                    text.push_str(if self.selected == 0 {
-                        "\n后续：琴师记下你的资助，重逢时传授引魂之术。"
-                    } else {
-                        "\n后续：琴师记下你的倾听，重逢时传授护身之术。"
-                    });
-                }
-                text
-            }
-            DialogueSource::Story { chapter, roll } => {
-                let option = &content::pick_story(chapter, roll).options[self.selected];
-                narrative::choice_preview(option.cost, &option.outcome, 1.0, None)
-            }
-            _ => String::new(),
-        }
+    /// The overlay is waiting for an answer (every page read, unresolved).
+    pub fn in_choice(&self) -> bool {
+        !self.resolved && self.idx + 1 >= self.pages.len() && !self.choices.is_empty()
     }
 
-    /// The overlay is waiting on an option pick (all lines shown, unresolved).
-    pub(super) fn in_choice(&self) -> bool {
-        !self.resolved && self.idx + 1 >= self.lines.len() && !self.options.is_empty()
+    pub fn page(&self) -> Option<&Page> {
+        self.pages.get(self.idx)
+    }
+
+    /// Shows the answer's consequences; only reading is left.
+    fn conclude(&mut self, pages: Vec<Page>, stats: &mut PlayerStats, run: &mut RunState) {
+        self.pages.extend(pages);
+        if let Some((map, kind)) = self.pending_commission.take() {
+            self.pages.extend(commission::thanks(stats, run, map, kind));
+        }
+        self.resolved = true;
+        self.choices.clear();
+        self.idx += 1;
     }
 }
 
-// ---------------------------------------------------------------------------
-// Effects
-// ---------------------------------------------------------------------------
+/// The zither player's farewell gift depends on how they first met.
+fn gift(event: usize, pick: usize, run: &RunState) -> Option<Effect> {
+    ((event, pick) == (content::EV_QIN2, 0)).then_some(if run.qin_kind > 0 {
+        Effect::Bundle(&[
+            Effect::LearnSkill(SkillId::SoulLantern),
+            Effect::GainMaxMp(6),
+        ])
+    } else {
+        Effect::Bundle(&[
+            Effect::LearnSkill(SkillId::MoonHalo),
+            Effect::RestoreMpPct(25),
+        ])
+    })
+}
 
-/// Apply an outcome's mechanical effect. Returns an extra feedback line for
-/// effects whose result is rolled at runtime (e.g. which relic dropped).
-// ---------------------------------------------------------------------------
-// Input: advance lines / pick options
-// ---------------------------------------------------------------------------
+fn camp_card(tactic: RunCampTactic, run: &RunState) -> (&'static str, &'static str) {
+    match tactic {
+        RunCampTactic::Breath => ("调息守夜", "camp_breath"),
+        RunCampTactic::SwordGuard if run.party_companions().contains(&Companion::SwordSister) => {
+            ("月衡试招", "camp_sword")
+        }
+        RunCampTactic::SwordGuard => ("温酒论剑", "camp_sword"),
+        RunCampTactic::LingerWard => ("灵儿护念", "camp_lotus"),
+        RunCampTactic::SpiritFocus => ("南瑶凝灵", "camp_drum"),
+    }
+}
+
+/// What a night does: effects, 道心, 情缘. Growth comes only from the first night at a camp.
+fn camp_care(tactic: RunCampTactic, run: &RunState) -> (Vec<Effect>, i32, i32) {
+    let rest = run.rest_multiplier();
+    let first = !run.camp_scenes_seen.contains(&run.camp_scene_id());
+    match tactic {
+        RunCampTactic::Breath => (
+            vec![Effect::HealPct(50 * rest), Effect::RestoreMpPct(30)],
+            0,
+            0,
+        ),
+        RunCampTactic::SwordGuard => {
+            let mut effects = vec![Effect::HealPct(10 * rest)];
+            effects.extend(first.then_some(Effect::GainAtk(1)));
+            (effects, 0, 0)
+        }
+        RunCampTactic::LingerWard => (vec![Effect::HealPct(30 * rest)], 0, first as i32),
+        RunCampTactic::SpiritFocus => (vec![Effect::RestoreMpPct(60)], first as i32, 0),
+    }
+}
+
+fn camp_night(tactic: RunCampTactic) -> &'static str {
+    match tactic {
+        RunCampTactic::Breath => "一夜吐纳，你们轮流守着火。天亮时，又能继续赶路了。",
+        RunCampTactic::SwordGuard => "以火光为敌手，一招一招拆到深夜。睡下时，剑路还在眼前走。",
+        RunCampTactic::LingerWard => {
+            "灵儿讲起小时候偷摘桃子被追着跑的糗事，火堆边的夜忽然就不冷了。"
+        }
+        RunCampTactic::SpiritFocus => "南瑶以铜铃压住杂乱的灵纹，每个人心口都清明了一线。",
+    }
+}
 
 pub fn run_dialogue_input(
     mut dialogue: ResMut<RunDialogue>,
@@ -294,27 +334,19 @@ pub fn run_dialogue_input(
     }
 
     if dialogue.in_choice() {
-        if (intent.up || intent.left) && dialogue.selected > 0 {
-            dialogue.selected -= 1;
-            dialogue.choice_error = None;
-            dialogue.choice_guard_secs = 0.0;
-        }
-        if (intent.down || intent.right) && dialogue.selected + 1 < dialogue.options.len() {
-            dialogue.selected += 1;
-            dialogue.choice_error = None;
+        let step = (intent.down || intent.right) as i32 - (intent.up || intent.left) as i32;
+        let next = dialogue.selected as i32 + step;
+        if step != 0 && (0..dialogue.choices.len() as i32).contains(&next) {
+            dialogue.selected = next as usize;
+            dialogue.refusal = None;
             dialogue.choice_guard_secs = 0.0;
         }
         if intent.confirm && dialogue.choice_guard_secs <= 0.0 {
             let pick = dialogue.selected;
             resolve_choice(&mut dialogue, pick, &mut stats, &mut run, &mut rng);
         }
-        // Dialogue swallows all input while open.
-        intent.clear();
-        return;
-    }
-
-    if intent.confirm {
-        if dialogue.idx + 1 < dialogue.lines.len() {
+    } else if intent.confirm {
+        if dialogue.idx + 1 < dialogue.pages.len() {
             dialogue.idx += 1;
             if interactive.is_some() && dialogue.in_choice() {
                 dialogue.selected = 0;
@@ -324,6 +356,7 @@ pub fn run_dialogue_input(
             dialogue.active = false;
         }
     }
+    // Dialogue swallows all input while open.
     intent.clear();
 }
 
@@ -350,294 +383,165 @@ pub(crate) fn resolve_choice(
     run: &mut RunState,
     rng: &mut Rng,
 ) {
-    let kind_and_cost = match dialogue.source {
-        DialogueSource::Event(index) => Some((
-            NarrativeKind::Event(index),
-            content::EVENTS[index].options[pick].cost,
-        )),
-        DialogueSource::Story { chapter, roll } => Some((
-            NarrativeKind::Story(chapter, roll),
-            content::pick_story(chapter, roll).options[pick].cost,
-        )),
-        _ => None,
-    };
-    let mut paid_receipt = String::new();
-    if let Some((kind, cost)) = kind_and_cost {
-        if run.has_narrative_receipt(kind) {
-            dialogue
-                .lines
-                .push("【缘事回顾】此事已结，不再扣除代价或发放回礼。".into());
-            dialogue.resolved = true;
-            dialogue.options.clear();
-            dialogue.idx += 1;
-            super::commission::settle_route_commission(dialogue, stats, run);
-            return;
-        }
-        match cost.pay(stats) {
-            Ok(receipt) => paid_receipt = receipt,
-            Err(reason) => {
-                dialogue.choice_error = Some(reason);
-                return;
-            }
-        }
-    }
-    dialogue.choice_error = None;
-    let mut event_succeeded = true;
-    let mut story_vow_note: Option<String> = None;
-    let outcome: Outcome = match dialogue.source {
+    match dialogue.source {
+        DialogueSource::Plain => {}
         DialogueSource::Event(index) => {
             let option = &content::EVENTS[index].options[pick];
-            event_succeeded = rng.chance(option.chance);
-            if index == content::EV_QIN2 && pick == 0 {
-                let mut gift = option.success;
-                gift.effect = if run.qin_kind > 0 {
-                    Effect::Bundle(&[
-                        Effect::LearnSkill(super::skill::SkillId::SoulLantern),
-                        Effect::GainMaxMp(6),
-                    ])
-                } else {
-                    Effect::Bundle(&[
-                        Effect::LearnSkill(super::skill::SkillId::MoonHalo),
-                        Effect::RestoreMpPct(25),
-                    ])
-                };
-                gift
-            } else if event_succeeded {
-                option.success
-            } else {
-                option.failure.unwrap_or(option.success)
-            }
+            settle(
+                dialogue,
+                NarrativeKind::Event(index),
+                pick,
+                option.cost,
+                stats,
+                run,
+                rng,
+                |run, rng| {
+                    let lucky = rng.chance(option.chance);
+                    let mut outcome = match option.failure {
+                        Some(failure) if !lucky => failure,
+                        _ => option.success,
+                    };
+                    if let Some(effect) = gift(index, pick, run) {
+                        outcome.effect = effect;
+                    }
+                    (outcome, lucky)
+                },
+            );
         }
         DialogueSource::Story { chapter, roll } => {
-            let outcome = content::pick_story(chapter, roll).options[pick].outcome;
-            let vow = RunChapterVow::from_scores(outcome.daoxin, outcome.qingyuan);
-            let fresh = run.record_chapter_vow(chapter, vow);
-            let state = if fresh { "已立下" } else { "已记录过" };
-            story_vow_note = Some(format!(
-                "【本卷誓记】{} {state}：{}",
-                vow.name(),
-                vow.record_line()
-            ));
-            outcome
+            let option = &content::pick_story(chapter, roll).options[pick];
+            settle(
+                dialogue,
+                NarrativeKind::Story(chapter, roll),
+                pick,
+                option.cost,
+                stats,
+                run,
+                rng,
+                |_, _| (option.outcome, true),
+            );
         }
         DialogueSource::Rest => {
-            let tactics = run.available_camp_tactics();
-            let tactic = tactics.get(pick).copied().unwrap_or(RunCampTactic::Breath);
-            let first_visit = run.record_camp_scene();
+            let tactic = run
+                .available_camp_tactics()
+                .get(pick)
+                .copied()
+                .unwrap_or(RunCampTactic::Breath);
+            let (effects, daoxin, qingyuan) = camp_care(tactic, run);
+            run.record_camp_scene();
             run.set_camp_tactic(tactic);
-            let mult = run.rest_multiplier();
-            let before = (stats.hp, stats.mp, stats.atk, run.daoxin, run.qingyuan);
-            let mut result_line = match tactic {
-                RunCampTactic::Breath => {
-                    let amount = stats.max_hp * 50 * mult / 100;
-                    stats.hp = (stats.hp + amount).min(stats.max_hp);
-                    let mana = (stats.max_mp * 30 / 100).max(1);
-                    stats.mp = (stats.mp + mana).min(stats.max_mp);
-                    "一夜吐纳，你轮流替同伴守夜，天亮时又能继续赶路。".into()
-                }
-                RunCampTactic::SwordGuard => {
-                    if first_visit {
-                        stats.atk += 1;
-                    }
-                    let amount = stats.max_hp * 10 * mult / 100;
-                    stats.hp = (stats.hp + amount).min(stats.max_hp);
-                    format!(
-                        "以火光为敌手拆招至深夜，剑守已备。(攻击 +{})",
-                        if first_visit { 1 } else { 0 }
-                    )
-                }
-                RunCampTactic::LingerWard => {
-                    if first_visit {
-                        run.qingyuan += 1;
-                    }
-                    let amount = stats.max_hp * 30 * mult / 100;
-                    stats.hp = (stats.hp + amount).min(stats.max_hp);
-                    "灵儿讲起小时候偷摘桃子被追着跑的糗事，火堆边的夜忽然就不冷了。".to_string()
-                }
-                RunCampTactic::SpiritFocus => {
-                    if first_visit {
-                        run.daoxin += 1;
-                    }
-                    let mana = (stats.max_mp * 60 / 100).max(1);
-                    stats.mp = (stats.mp + mana).min(stats.max_mp);
-                    "南瑶以铜铃压住杂乱灵纹，队伍心口都清明了一线。".to_string()
-                }
-            };
-            result_line.push_str(&format!(
-                "\n【实得照应】气血 {:+} · 灵力 {:+} · 攻击 {:+} · 道心 {:+} · 情缘 {:+}",
-                stats.hp - before.0,
-                stats.mp - before.1,
-                stats.atk - before.2,
-                run.daoxin - before.3,
-                run.qingyuan - before.4
-            ));
-            if first_visit {
-                result_line.push_str(&format!(
-                    "\n【营火照应】本世已记下 {} 处营地。",
-                    run.camp_scenes_seen.len()
-                ));
-            } else {
-                result_line.push_str("\n【营火照应】这处营地已记录过，本次只更新下一战营策。");
+            let mut gains = Vec::new();
+            for effect in effects {
+                gains.extend(narrative::apply_effect(effect, stats, run, rng));
             }
-            result_line.push_str(&format!(
-                "\n【营策已备】{}:{}",
-                tactic.name(),
-                tactic.battle_line()
-            ));
-            dialogue.lines.push(result_line);
-            super::commission::settle_route_commission(dialogue, stats, run);
-            dialogue.resolved = true;
-            dialogue.options.clear();
-            dialogue.idx += 1;
-            return;
+            run.daoxin += daoxin;
+            run.qingyuan += qingyuan;
+            gains.extend((daoxin > 0).then_some(Gain::Resolve(daoxin)));
+            gains.extend((qingyuan > 0).then_some(Gain::Bond(qingyuan)));
+            gains.push(Gain::Tactic(tactic));
+            let night = Page::new(camp_night(tactic)).with(gains);
+            dialogue.conclude(vec![night], stats, run);
         }
-        DialogueSource::Market => {
-            // Purchases keep the stall open; leaving closes it.
-            let mut bought = false;
-            let line = match pick {
-                0 => {
-                    if stats.spend_gold(40) {
-                        bought = true;
-                        stats.potions += 1;
-                        format!(
-                            "摊主麻利地包好一瓶药水。（药水 ×{}，余 {} 文）",
-                            stats.potions, stats.gold
-                        )
-                    } else {
-                        "钱袋一抖，铜板不够。摊主笑而不语。".to_string()
-                    }
-                }
-                1 => {
-                    if stats.spend_gold(70) {
-                        bought = true;
-                        stats.max_hp += 12;
-                        stats.hp += 12;
-                        format!(
-                            "淬体丹入腹，筋骨微热。（气血上限 +12，余 {} 文）",
-                            stats.gold
-                        )
-                    } else {
-                        "淬体丹好是好，就是囊中羞涩。".to_string()
-                    }
-                }
-                2 => {
-                    if stats.spend_gold(60) {
-                        bought = true;
-                        stats.atk += 2;
-                        format!(
-                            "就着摊边的水槽把剑磨利了三分。（攻击 +2，余 {} 文）",
-                            stats.gold
-                        )
-                    } else {
-                        "砺剑石沉手，钱袋更轻，还是算了。".to_string()
-                    }
-                }
-                _ => {
-                    let mut exit_lines =
-                        vec!["摊主们拱手相送：「剑客慢走，前路顺风。」".to_string()];
-                    let before_len = dialogue.lines.len();
-                    super::commission::settle_route_commission(dialogue, stats, run);
-                    exit_lines.extend(dialogue.lines.drain(before_len..));
-                    dialogue.lines.push(exit_lines.join("\n"));
-                    dialogue.resolved = true;
-                    dialogue.options.clear();
-                    dialogue.idx += 1;
-                    return;
-                }
-            };
-            if bought && let Some(leave_label) = dialogue.options.get_mut(3) {
-                *leave_label = "收好行装，向摊主告辞".to_string();
+        DialogueSource::Market => trade(dialogue, pick, stats, run, rng),
+        DialogueSource::Errand { map, target } => {
+            let accepted = pick == 0;
+            if accepted {
+                run.accept_route_commission(target);
             }
-            // Stay in choice mode: append feedback and keep the options up.
-            dialogue.lines.push(line);
-            dialogue.idx = dialogue.lines.len() - 1;
-            return;
+            dialogue.conclude(vec![commission::parting(map, accepted)], stats, run);
         }
-        DialogueSource::RouteCommission { target } => {
-            if pick == 0 {
-                let receipt = run.route_commission_receipt();
-                let already = !run.accept_route_commission(target);
-                let state = if already {
-                    "已经在行囊中追踪"
-                } else {
-                    "已写入行囊"
-                };
-                dialogue.lines.push(format!(
-                    "【路人委托已接取】{receipt} {state}。目标：清理本程的「{}」标记；完成后自动回执。",
-                    target.label()
-                ));
-            } else {
-                dialogue.lines.push(format!(
-                    "【只问路线】{} 暂不接取；本程仍可继续主线。",
-                    run.route_commission_receipt()
-                ));
-            }
-            dialogue.resolved = true;
-            dialogue.options.clear();
-            dialogue.idx += 1;
-            return;
-        }
-        DialogueSource::Plain => return,
-    };
+    }
+}
 
-    // Consolidate outcome prose and mechanical receipts into one readable result page
-    // instead of forcing 4–6 sequential single-line clicks.
-    let mut page_parts: Vec<String> = Vec::new();
-    for line in outcome.lines {
-        if !line.is_empty() {
-            page_parts.push(line.to_string());
+/// The stall stays open until the hero says goodbye.
+fn trade(
+    dialogue: &mut RunDialogue,
+    pick: usize,
+    stats: &mut PlayerStats,
+    run: &mut RunState,
+    rng: &mut Rng,
+) {
+    let Some((_, _, price, effect)) = content::WARES.get(pick) else {
+        dialogue.conclude(vec![Page::new(content::MARKET_GOODBYE)], stats, run);
+        return;
+    };
+    match Cost::Gold(*price).pay(stats) {
+        Err(reason) => dialogue.refusal = Some(reason),
+        Ok(paid) => {
+            let mut gains: Vec<Gain> = paid.into_iter().collect();
+            gains.extend(narrative::apply_effect(*effect, stats, run, rng));
+            dialogue.refusal = None;
+            dialogue
+                .pages
+                .push(Page::new(content::SOLD[pick]).with(gains));
+            dialogue.idx = dialogue.pages.len() - 1;
         }
     }
-    if matches!(dialogue.source, DialogueSource::Event(content::EV_QIN2)) && pick == 0 {
-        page_parts.push(
-            if run.qin_kind > 0 {
-                "苏弦递来写着指法的曲谱：你资助的盘缠让她带难民走到这里，如今她将引魂之术教给你。"
-            } else {
-                "苏弦将护身的指法记在纸上：你那晚安静听完的曲子，正是凝成月轮的灵诀。"
-            }
-            .into(),
-        );
+}
+
+/// Pays for a story's or an event's answer, does what it promises and writes it down, once.
+#[allow(clippy::too_many_arguments)]
+fn settle(
+    dialogue: &mut RunDialogue,
+    kind: NarrativeKind,
+    pick: usize,
+    cost: Cost,
+    stats: &mut PlayerStats,
+    run: &mut RunState,
+    rng: &mut Rng,
+    decide: impl FnOnce(&RunState, &mut Rng) -> (Outcome, bool),
+) {
+    if run.has_settled(kind) {
+        let past = Page::new("这件事早已有了结果，你只是又想起了一遍。");
+        dialogue.conclude(vec![past], stats, run);
+        return;
     }
-    if let Some(vow_note) = story_vow_note {
-        page_parts.push(vow_note);
+    let paid = match cost.pay(stats) {
+        Ok(paid) => paid,
+        Err(reason) => {
+            dialogue.refusal = Some(reason);
+            return;
+        }
+    };
+    dialogue.refusal = None;
+    let (outcome, lucky) = decide(run, rng);
+    let mut told = page::pages(outcome.lines);
+    if kind == NarrativeKind::Event(content::EV_QIN2) && pick == 0 {
+        told.push(Page::new(if run.qin_kind > 0 {
+            "@qin_player 苏弦递来一页写着指法的曲谱：「靠你给的盘缠，我带着他们走到了这里。这支引魂的曲子，你收好。」"
+        } else {
+            "@qin_player 苏弦把护身的指法记在纸上：「那晚你安安静静听完的曲子，就是凝成月轮的灵诀。」"
+        }));
     }
-    if !paid_receipt.is_empty() {
-        page_parts.push(paid_receipt.clone());
-    }
-    let reward_receipt = narrative::apply_outcome(&outcome, stats, run, rng).unwrap_or_default();
-    if !reward_receipt.is_empty() {
-        page_parts.push(reward_receipt.clone());
-    }
-    if let Some((kind, _)) = kind_and_cost {
-        let title = match kind {
-            NarrativeKind::Event(index) => content::EVENTS[index].title,
-            NarrativeKind::Story(chapter, roll) => content::pick_story(chapter, roll).title,
-        };
-        run.narrative_log.push(NarrativeRecord {
-            kind,
-            chapter: run.chapter,
-            title: title.into(),
-            choice: dialogue.options[pick].clone(),
-            receipt: [paid_receipt, reward_receipt]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join("\n"),
-        });
-        if let NarrativeKind::Event(index) = kind {
-            run.resolve_chain(index, pick, event_succeeded);
+    let mut gains: Vec<Gain> = paid.into_iter().collect();
+    gains.extend(narrative::apply_outcome(&outcome, stats, run, rng));
+    let title = match kind {
+        NarrativeKind::Event(index) => {
+            run.resolve_chain(index, pick, lucky);
             if index == content::EV_FOX2_COLD && run.fox_kind == 2 {
-                page_parts.push("【缘事续记】阿狸接受了补救；下一次相逢会以善缘相待。".into());
+                told.push(Page::new("它走出几步，又回过头来望你。这一次，它没有跑。"));
             }
+            content::EVENTS[index].title
         }
+        NarrativeKind::Story(chapter, roll) => {
+            let vow = RunChapterVow::from_scores(outcome.daoxin, outcome.qingyuan);
+            if run.record_chapter_vow(chapter, vow) {
+                gains.push(Gain::Vow(vow));
+            }
+            content::pick_story(chapter, roll).title
+        }
+    };
+    run.narrative_log.push(NarrativeRecord {
+        kind,
+        chapter: run.chapter,
+        title: title.into(),
+        choice: dialogue.choices[pick].label.clone(),
+        gains: gains.clone(),
+    });
+    if let Some(last) = told.last_mut() {
+        last.gains = gains;
     }
-    let before_commission = dialogue.lines.len();
-    super::commission::settle_route_commission(dialogue, stats, run);
-    page_parts.extend(dialogue.lines.drain(before_commission..));
-    dialogue.lines.push(page_parts.join("\n"));
-    dialogue.resolved = true;
-    dialogue.options.clear();
-    dialogue.idx += 1;
+    dialogue.conclude(told, stats, run);
 }
 
 #[cfg(test)]
@@ -649,39 +553,44 @@ mod tests {
     use super::super::super::core::{PlayerStats, Rng};
     use super::*;
 
+    fn setup() -> (RunDialogue, PlayerStats, RunState, Rng) {
+        let mut rng = Rng::default();
+        let run = RunState::new(&mut rng);
+        (RunDialogue::default(), PlayerStats::default(), run, rng)
+    }
+
+    fn gained(dialogue: &RunDialogue, gain: Gain) -> bool {
+        dialogue.pages.iter().any(|page| page.gains.contains(&gain))
+    }
+
     #[test]
     fn first_meeting_joins_linger_only_after_either_resolved_choice() {
         for pick in 0..content::pick_story(0, 0).options.len() {
-            let mut rng = Rng::default();
-            let mut run = RunState::new(&mut rng);
-            let mut stats = PlayerStats::default();
-            let mut dialogue = RunDialogue::default();
+            let (mut dialogue, mut stats, mut run, mut rng) = setup();
             assert!(run.party_companions().is_empty());
             dialogue.open_story(0, 0);
             assert!(
                 run.party_companions().is_empty(),
                 "Opening dialogue is not meeting her"
             );
-            assert!(!run.has_narrative_receipt(NarrativeKind::Story(0, 0)));
+            assert!(!run.has_settled(NarrativeKind::Story(0, 0)));
             resolve_choice(&mut dialogue, pick, &mut stats, &mut run, &mut rng);
             assert!(dialogue.resolved);
-            assert!(run.has_narrative_receipt(NarrativeKind::Story(0, 0)));
+            assert!(run.has_settled(NarrativeKind::Story(0, 0)));
             assert_eq!(run.party_companions(), &[Companion::Linger]);
         }
     }
 
     #[test]
     fn cancellation_without_confirmation_does_not_resolve_first_meeting() {
-        let mut rng = Rng::default();
-        let run = RunState::new(&mut rng);
-        let mut dialogue = RunDialogue::default();
+        let (mut dialogue, stats, run, rng) = setup();
         dialogue.open_story(0, 0);
-        dialogue.idx = dialogue.lines.len() - 1;
+        dialogue.idx = dialogue.pages.len() - 1;
         let mut app = App::new();
         app.insert_resource(dialogue)
             .insert_resource(run)
             .insert_resource(rng)
-            .insert_resource(PlayerStats::default())
+            .insert_resource(stats)
             .insert_resource(Intent {
                 cancel: true,
                 ..default()
@@ -699,109 +608,83 @@ mod tests {
     }
 
     #[test]
-    fn route_commission_choice_tracks_local_errand_target() {
-        let mut rng = Rng::default();
-        let mut run = RunState::new(&mut rng);
-        let mut stats = PlayerStats::default();
-        let mut dialogue = RunDialogue::default();
-
-        dialogue.open_route_commission(
-            "路人委托",
-            vec!["【路人签】路人签 卷1-01".to_string()],
-            NodeKind::Event,
-            None,
-        );
+    fn an_accepted_errand_is_on_the_list() {
+        let (mut dialogue, mut stats, mut run, mut rng) = setup();
+        dialogue.open_errand(MapKind::Village, NodeKind::Event);
+        assert!(dialogue.choices[0].terms.gains.contains(&Gain::Favour(1)));
         resolve_choice(&mut dialogue, 0, &mut stats, &mut run, &mut rng);
-
         assert!(run.is_route_commission_active());
-        assert_eq!(
-            run.route_commission_hud_label(),
-            Some("路人签 卷1-01 -> 奇遇".to_string())
-        );
-        assert!(
-            dialogue
-                .lines
-                .iter()
-                .any(|line| line.contains("【路人委托已接取】路人签 卷1-01"))
-        );
+        assert!(dialogue.resolved);
+        assert_eq!(dialogue.page().unwrap().who.as_ref().unwrap().1, "采药婶");
+    }
+
+    #[test]
+    fn asking_the_way_accepts_nothing() {
+        let (mut dialogue, mut stats, mut run, mut rng) = setup();
+        dialogue.open_errand(MapKind::Village, NodeKind::Event);
+        resolve_choice(&mut dialogue, 1, &mut stats, &mut run, &mut rng);
+        assert!(!run.is_route_commission_active());
     }
 
     #[test]
     fn story_choice_records_current_chapter_vow() {
-        let mut rng = Rng::default();
-        let mut run = RunState::new(&mut rng);
-        let mut stats = PlayerStats::default();
-        let mut dialogue = RunDialogue::default();
-
+        let (mut dialogue, mut stats, mut run, mut rng) = setup();
         dialogue.open_story(0, 0);
         resolve_choice(&mut dialogue, 0, &mut stats, &mut run, &mut rng);
-
         assert_eq!(run.current_chapter_vow(), Some(RunChapterVow::Heart));
-        assert_eq!(run.chapter_vow_summary(), "护心誓");
-        assert!(
-            dialogue
-                .lines
-                .iter()
-                .any(|line| line.contains("【本卷誓记】护心誓"))
-        );
+        assert!(gained(&dialogue, Gain::Vow(RunChapterVow::Heart)));
     }
 
     #[test]
     fn rest_choice_records_camp_scene_and_next_battle_tactic() {
-        let mut rng = Rng::default();
-        let mut run = RunState::new(&mut rng);
+        let (mut dialogue, mut stats, mut run, mut rng) = setup();
         settle_story(0, 0, 1, &mut PlayerStats::default(), &mut run, &mut rng);
         run.stage = 3;
-        let mut stats = PlayerStats {
-            hp: 40,
-            ..default()
-        };
-        let mut dialogue = RunDialogue::default();
-
+        stats.hp = 40;
         dialogue.open_rest(&run);
-        assert!(dialogue.title.contains("营地"));
-        assert!(
-            dialogue
-                .options
-                .iter()
-                .any(|option| option.contains("灵儿护念"))
-        );
-
-        resolve_choice(&mut dialogue, 2, &mut stats, &mut run, &mut rng);
-
+        let pick = dialogue
+            .choices
+            .iter()
+            .position(|choice| choice.label.contains("灵儿护念"))
+            .expect("Linger is there");
+        let promised = dialogue.choices[pick].terms.gains.clone();
+        resolve_choice(&mut dialogue, pick, &mut stats, &mut run, &mut rng);
         assert_eq!(run.active_camp_tactic, Some(RunCampTactic::LingerWard));
         assert_eq!(run.qingyuan, 1);
         assert_eq!(run.camp_scenes_seen.len(), 1);
         assert!(stats.hp > 40);
-        assert!(
-            dialogue
-                .lines
-                .iter()
-                .any(|line| line.contains("【营策已备】灵护"))
-        );
+        for gain in [Gain::Bond(1), Gain::Tactic(RunCampTactic::LingerWard)] {
+            assert!(promised.contains(&gain) && gained(&dialogue, gain));
+        }
     }
 
     #[test]
     fn late_rest_unlocks_spirit_focus_tactic() {
-        let mut rng = Rng::default();
-        let mut run = RunState::new(&mut rng);
+        let (mut dialogue, mut stats, mut run, mut rng) = setup();
         settle_story(0, 0, 0, &mut PlayerStats::default(), &mut run, &mut rng);
         run.chapter = 5;
-        let mut stats = PlayerStats { mp: 1, ..default() };
-        let mut dialogue = RunDialogue::default();
-
+        stats.mp = 1;
         dialogue.open_rest(&run);
-        assert!(
-            dialogue
-                .options
-                .iter()
-                .any(|option| option.contains("南瑶凝灵"))
-        );
-
-        resolve_choice(&mut dialogue, 3, &mut stats, &mut run, &mut rng);
-
+        let pick = dialogue
+            .choices
+            .iter()
+            .position(|choice| choice.label.contains("南瑶凝灵"))
+            .expect("Nanyao is there");
+        resolve_choice(&mut dialogue, pick, &mut stats, &mut run, &mut rng);
         assert_eq!(run.active_camp_tactic, Some(RunCampTactic::SpiritFocus));
         assert_eq!(run.daoxin, 1);
         assert!(stats.mp > 1);
+    }
+
+    #[test]
+    fn a_ware_too_dear_leaves_the_stall_open_and_the_purse_alone() {
+        let (mut dialogue, mut stats, mut run, mut rng) = setup();
+        stats.gold = 10;
+        dialogue.open_market();
+        let pages = dialogue.pages.len();
+        resolve_choice(&mut dialogue, 0, &mut stats, &mut run, &mut rng);
+        assert_eq!((stats.gold, dialogue.pages.len()), (10, pages));
+        assert_eq!(dialogue.refusal.as_deref(), Some("还差 30 文。"));
+        assert!(!dialogue.resolved);
     }
 }

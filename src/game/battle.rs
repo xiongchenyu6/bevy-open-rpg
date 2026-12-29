@@ -130,6 +130,11 @@ pub fn boss_person(boss: BossKind) -> Person {
     creature(boss_def(boss))
 }
 
+/// Model and portrait of a boss.
+pub fn boss_face(boss: BossKind) -> &'static str {
+    boss_def(boss).model
+}
+
 fn boss_def(boss: BossKind) -> &'static EnemyDef {
     match boss {
         BossKind::MountainFiend => &MOUNTAIN_FIEND_BOSS,
@@ -835,16 +840,11 @@ fn apply_run_route_guidance_to_boss(
         0
     };
 
-    let mut line = format!(
-        "\n【本卷路人照应·{}】{}",
-        run.route_boss_preparation_label(),
-        run.route_boss_preparation_summary()
-    );
+    let mut line = String::from("\n受过你照应的乡人赶来送行，说了这妖物的习性");
     if heal > 0 || restored > 0 {
-        line.push_str(&format!("；开战前补给 气血 +{heal} 灵力 +{restored}。"));
-    } else {
-        line.push('。');
+        line.push_str(&format!("，一碗热汤让你气血 +{heal}、灵力 +{restored}"));
     }
+    line.push('。');
     message.push_str(&line);
 }
 
@@ -3567,8 +3567,7 @@ mod tests {
         assert_eq!(enemy.atk, 48);
         assert_eq!(stats.hp, 48);
         assert_eq!(stats.mp, 7);
-        assert!(message.contains("本卷路人照应·乡路照应"));
-        assert!(message.contains("气血 +8 灵力 +4"));
+        assert!(message.contains("气血 +8、灵力 +4"));
 
         run.stage = 2;
         assert!(run.accept_route_commission(NodeKind::Rest));
@@ -3606,8 +3605,7 @@ mod tests {
         assert_eq!(enemy.atk, 46);
         assert_eq!(stats.hp, 52);
         assert_eq!(stats.mp, 11);
-        assert!(message.contains("本卷路人照应·熟路照应"));
-        assert!(message.contains("首领气血-4% 攻势-8%"));
+        assert!(message.contains("气血 +12、灵力 +8"));
 
         let mut random_enemy = EnemyInstance {
             face: "hero",

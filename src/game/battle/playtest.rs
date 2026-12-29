@@ -270,7 +270,7 @@ fn journey_sweep(story_rewards: bool) {
                         &mut run,
                         &mut rng,
                     );
-                    assert!(dialogue.choice_error.is_none());
+                    assert!(dialogue.refusal.is_none());
                     app.insert_resource(stats)
                         .insert_resource(run)
                         .insert_resource(rng);
