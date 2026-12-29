@@ -102,9 +102,7 @@ impl Tactics {
             raw
         };
         let damage = if weak { damage * 5 / 4 } else { damage };
-        let pressure = if exposed {
-            0
-        } else if resisted {
+        let pressure = if exposed || resisted {
             0
         } else {
             (match kind {

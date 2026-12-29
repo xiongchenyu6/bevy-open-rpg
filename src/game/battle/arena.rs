@@ -1149,13 +1149,12 @@ pub(super) fn perform(
         let before = fighter.at;
         let mut goal = fighter.home;
         let mut facing = forward.to_angle();
-        if state.phase == Phase::Fled
-            || state.phase == Phase::PlayerActing && state.player_action == Some(PlayerAction::Flee)
-        {
-            if fighter.role != Role::Foe {
-                goal = fighter.at - line * 3.0 * dt / 0.35;
-                facing = (-line).to_angle();
-            }
+        let fleeing = state.phase == Phase::Fled
+            || state.phase == Phase::PlayerActing
+                && state.player_action == Some(PlayerAction::Flee);
+        if fleeing && fighter.role != Role::Foe {
+            goal = fighter.at - line * 3.0 * dt / 0.35;
+            facing = (-line).to_angle();
         }
         if let Some(act) = &mut fighter.act {
             act.clock += dt;

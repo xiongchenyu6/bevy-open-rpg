@@ -277,7 +277,7 @@ fn presses(preset: &str) -> Option<&'static [(u32, KeyCode)]> {
 const R: IVec2 = IVec2::new(1, 0);
 
 const SETTLE: u32 = 24;
-const RUN_AUDIT_SEED: u64 = 0xC0FFEE_5EED;
+const RUN_AUDIT_SEED: u64 = 0x00C0_FFEE_5EED;
 
 #[derive(Resource, Default)]
 struct CaptureBattleDriver {
@@ -512,7 +512,7 @@ fn main() {
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
             // Deterministic-ish start (the title screen still mixes in wall
             // clock; the script is cadence-based, not frame-exact).
-            app.world_mut().resource_mut::<love_rpg::game::Rng>().0 = 0xC0FFEE_5EED;
+            app.world_mut().resource_mut::<love_rpg::game::Rng>().0 = 0x00C0_FFEE_5EED;
         }
         "rogue-audit" => {
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
@@ -536,7 +536,7 @@ fn main() {
             };
             let mut run = {
                 let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xC0FFEE_5EED ^ (chapter as u64) << 8;
+                rng.0 = 0x00C0_FFEE_5EED ^ (chapter as u64) << 8;
                 RunState::new(&mut rng)
             };
             run.chapter = chapter;
@@ -578,7 +578,7 @@ fn main() {
             };
             let run = &mut open_stage(
                 &mut app,
-                0xC0FFEE_5EED,
+                0x00C0_FFEE_5EED,
                 0,
                 0,
                 &[(NodeKind::Fight, "fight1", 0)],
@@ -792,7 +792,7 @@ fn main() {
         "rogue-market" => {
             open_stage(
                 &mut app,
-                0xC0FFEE_5EED,
+                0x00C0_FFEE_5EED,
                 0,
                 0,
                 &[(NodeKind::Market, "market", 0)],
@@ -818,7 +818,7 @@ fn main() {
         "rogue-puzzle" => {
             open_stage(
                 &mut app,
-                0xC0FFEE_5EED,
+                0x00C0_FFEE_5EED,
                 0,
                 2,
                 &[(NodeKind::Puzzle, "puzzle1", 0)],
@@ -1464,6 +1464,7 @@ fn live(app: &mut App, full: bool) {
             run.qin_stage = 2;
             run.play_seconds = 12.7 * 3600.0;
             run.fights_won = 128;
+            run.falls = 3;
             run.route_contacts_helped = 34;
             run.route_puzzles_solved = 12;
         }
@@ -2480,7 +2481,7 @@ fn set_intent(app: &mut App, f: u32) {
         if recover_funds && f == 90 {
             intent.down = true;
         }
-        if f >= 45 && f % 45 == 0 && !(recover_funds && f == 90) && advance {
+        if f >= 45 && f.is_multiple_of(45) && !(recover_funds && f == 90) && advance {
             intent.confirm = true;
         }
         if journal && f == 240 {
@@ -2539,7 +2540,7 @@ fn set_intent(app: &mut App, f: u32) {
         if menu_open {
             if current != desired {
                 intent.down = true;
-            } else if f % 12 == 0 {
+            } else if f.is_multiple_of(12) {
                 intent.confirm = true;
             }
         }
@@ -2833,7 +2834,7 @@ fn set_intent(app: &mut App, f: u32) {
             }
             // Walk option lists downward over time so multi-option overlays
             // (e.g. the market's "leave" entry) always terminate.
-            if f % 36 == 0 {
+            if f.is_multiple_of(36) {
                 intent.down = true;
             }
             return;

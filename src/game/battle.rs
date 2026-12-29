@@ -1719,7 +1719,10 @@ fn next_intent(state: &BattleState) -> EnemyIntent {
         };
     }
     if let EncounterKind::Boss(boss) = state.encounter_kind {
-        if state.enemy_turns % boss_special_cadence(boss, state.boss_phase2) == 0 {
+        if state
+            .enemy_turns
+            .is_multiple_of(boss_special_cadence(boss, state.boss_phase2))
+        {
             return EnemyIntent::Charge;
         }
         return match (boss, state.boss_phase2, state.enemy_turns % 3) {
@@ -2393,8 +2396,10 @@ mod tests {
     fn advertised_boss_signature_uses_its_signature_move() {
         let mut state = status_test_state(EncounterKind::Boss(BossKind::MoonWraith));
         state.intent = EnemyIntent::Special;
-        let mut stats = PlayerStats::default();
-        stats.mp = 10;
+        let mut stats = PlayerStats {
+            mp: 10,
+            ..default()
+        };
         let before_hp = stats.hp;
         let mut rng = Rng::default();
 

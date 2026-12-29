@@ -125,14 +125,14 @@ mod browser {
         }
     }
     fn call(key: &str, args: &[js_sys::wasm_bindgen::JsValue]) {
-        if let Some(w) = web_sys::window() {
-            if let Some(f) = value(key).dyn_ref::<js_sys::Function>() {
-                let a = js_sys::Array::new();
-                for v in args {
-                    a.push(v);
-                }
-                let _ = f.apply(w.as_ref(), &a);
+        if let Some(w) = web_sys::window()
+            && let Some(f) = value(key).dyn_ref::<js_sys::Function>()
+        {
+            let a = js_sys::Array::new();
+            for v in args {
+                a.push(v);
             }
+            let _ = f.apply(w.as_ref(), &a);
         }
     }
     pub fn install(app: &mut App) {

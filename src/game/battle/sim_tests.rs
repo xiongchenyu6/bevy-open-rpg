@@ -167,42 +167,25 @@ fn selected_skill(app: &App, policy: Policy) -> Option<usize> {
             .position(|candidate| *candidate == id)
             .filter(|_| stats.mp >= skill_cost(id, run))
     };
+    let of_kind = |kind: SkillKind| {
+        run.skills
+            .iter()
+            .position(|id| skill::skill(*id).kind == kind && stats.mp >= skill_cost(*id, run))
+    };
     if matches!(policy, Policy::Tactical) {
-        if stats.hp * 2 < stats.max_hp {
-            if let Some(index) = run.skills.iter().position(|id| {
-                skill::skill(*id).kind == SkillKind::Mend && stats.mp >= skill_cost(*id, run)
-            }) {
-                return Some(index);
-            }
-        }
-        if stats.hp * 3 < stats.max_hp * 2 {
-            if let Some(index) = run.skills.iter().position(|id| {
-                skill::skill(*id).kind == SkillKind::Drain && stats.mp >= skill_cost(*id, run)
-            }) {
-                return Some(index);
-            }
-        }
-        if state.intent == EnemyIntent::Charge && state.player_shield < 5 {
-            if let Some(index) = run.skills.iter().position(|id| {
-                skill::skill(*id).kind == SkillKind::Ward && stats.mp >= skill_cost(*id, run)
-            }) {
-                return Some(index);
-            }
-        }
-        if state.intent == EnemyIntent::Brace {
-            if let Some(index) = affordable(skill::SkillId::EarthRift) {
-                return Some(index);
-            }
-        }
-        if state.statuses.poison.turns == 0 && state.enemy.hp > 20 {
-            if let Some(index) = affordable(skill::SkillId::ThornCage) {
-                return Some(index);
-            }
-        }
-        if state.intent == EnemyIntent::Charge {
-            if let Some(index) = affordable(skill::SkillId::FrostLance) {
-                return Some(index);
-            }
+        let charging = state.intent == EnemyIntent::Charge;
+        // the first that the moment asks for and the spirit allows
+        let wanted = [
+            (stats.hp * 2 < stats.max_hp).then(|| of_kind(SkillKind::Mend)),
+            (stats.hp * 3 < stats.max_hp * 2).then(|| of_kind(SkillKind::Drain)),
+            (charging && state.player_shield < 5).then(|| of_kind(SkillKind::Ward)),
+            (state.intent == EnemyIntent::Brace).then(|| affordable(skill::SkillId::EarthRift)),
+            (state.statuses.poison.turns == 0 && state.enemy.hp > 20)
+                .then(|| affordable(skill::SkillId::ThornCage)),
+            charging.then(|| affordable(skill::SkillId::FrostLance)),
+        ];
+        if let Some(index) = wanted.into_iter().flatten().flatten().next() {
+            return Some(index);
         }
     }
     best_attack(app)
@@ -322,13 +305,13 @@ fn run_app(mut app: App, policy: Policy) -> Outcome {
             }
         }
         step(&mut app, intent);
-        if app.world().resource::<BattleState>().phase == Phase::PlayerActing {
-            if let Some(choice) = chosen {
-                rounds += 1;
-                guards += u32::from(choice == 1);
-                spells += u32::from(choice == 2);
-                potions += u32::from(choice == 4);
-            }
+        if app.world().resource::<BattleState>().phase == Phase::PlayerActing
+            && let Some(choice) = chosen
+        {
+            rounds += 1;
+            guards += u32::from(choice == 1);
+            spells += u32::from(choice == 2);
+            potions += u32::from(choice == 4);
         }
     }
     let state = app.world().resource::<BattleState>();
@@ -850,7 +833,6 @@ fn narrative_simulation(
     // The fixture skips rendering spawn; apply its real run-start effect methods.
     state.enemy.hp = (state.enemy.hp - run.opening_strike()).max(1);
     state.enemy.atk = (state.enemy.atk - run.enemy_atk_debuff()).max(1);
-    drop(state);
     app.insert_resource(stats)
         .insert_resource(run)
         .insert_resource(rng);

@@ -337,7 +337,7 @@ fn command(
                 slot.spawn((paint, lay(Part::Well, 0.0)));
             } else {
                 // no two patches of ink are alike
-                let facing = if i % 2 == 0 {
+                let facing = if i.is_multiple_of(2) {
                     Facing::Right
                 } else {
                     Facing::Left

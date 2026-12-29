@@ -665,7 +665,7 @@ fn native_save_path() -> Option<std::path::PathBuf> {
         return Some(
             std::path::PathBuf::from(xdg)
                 .join("love-rpg")
-                .join("run_save_v2.txt"),
+                .join("run_save.txt"),
         );
     }
     let home = std::env::var("HOME").ok()?;
@@ -677,7 +677,7 @@ fn native_save_path() -> Option<std::path::PathBuf> {
             .join(".local")
             .join("share")
             .join("love-rpg")
-            .join("run_save_v2.txt"),
+            .join("run_save.txt"),
     )
 }
 
@@ -880,15 +880,17 @@ mod tests {
     #[test]
     fn round_trip_preserves_run_stats_and_scene_state() {
         let mut rng = Rng(0x1234_5678_9ABC_DEF0);
-        let mut stats = PlayerStats::default();
-        stats.hp = 64;
-        stats.max_hp = 96;
-        stats.mp = 18;
-        stats.max_mp = 28;
-        stats.atk = 21;
-        stats.def = 8;
-        stats.potions = 5;
-        stats.gold = 145;
+        let stats = PlayerStats {
+            hp: 64,
+            max_hp: 96,
+            mp: 18,
+            max_mp: 28,
+            atk: 21,
+            def: 8,
+            potions: 5,
+            gold: 145,
+            ..default()
+        };
 
         let mut run = RunState::new(&mut rng);
         run.chapter = 1;

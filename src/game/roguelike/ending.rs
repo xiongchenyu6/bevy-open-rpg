@@ -617,13 +617,17 @@ fn write_life(
     });
 }
 
-fn figures(run: &RunState) -> [(&'static str, String, &'static str); 4] {
-    [
+fn figures(run: &RunState) -> Vec<(&'static str, String, &'static str)> {
+    let mut all = vec![
         ("time", spent(run.play_seconds), "一路走来的时光"),
         ("fight", run.fights_won.to_string(), "打赢的仗"),
         ("guide", run.route_contacts_helped.to_string(), "帮过的人"),
         ("puzzle", run.route_puzzles_solved.to_string(), "解开的机关"),
-    ]
+    ];
+    if run.falls > 0 {
+        all.push(("bell", run.falls.to_string(), "倒下后又被铃声唤醒"));
+    }
+    all
 }
 
 /// Size of a figure.
@@ -1157,7 +1161,7 @@ fn counted(n: u32) -> String {
         2 => "两".into(),
         0..10 => digit(n).into(),
         10..20 => format!("十{}", if n == 10 { "" } else { digit(n - 10) }),
-        20..100 if n % 10 == 0 => format!("{}十", digit(n / 10)),
+        20..100 if n.is_multiple_of(10) => format!("{}十", digit(n / 10)),
         20..100 => format!("{}十{}", digit(n / 10), digit(n % 10)),
         _ => "上百".into(),
     }

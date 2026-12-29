@@ -343,8 +343,8 @@ fn a_present_is_not_found_before_it_is_given() {
         Effect::Relic(relic) => Some(relic),
         _ => None,
     };
-    for chapter in 0..CHAPTERS.len() {
-        for roll in 0..CHAPTERS[chapter].depth {
+    for (chapter, def) in CHAPTERS.iter().enumerate() {
+        for roll in 0..def.depth {
             let options = content::pick_story(chapter, roll).options.iter();
             for relic in options.filter_map(|o| given(o.outcome.effect)) {
                 assert_eq!(relic.giver(), Some(chapter), "{}", relic.name());

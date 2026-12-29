@@ -1614,38 +1614,6 @@ impl RunState {
         self.chapter_vow(self.chapter)
     }
 
-    pub fn chapter_vow_archive_summary(&self) -> String {
-        if self.chapter_vows.is_empty() {
-            return "誓记：未立".to_string();
-        }
-        let heart = self
-            .chapter_vows
-            .iter()
-            .filter(|(_, vow)| *vow == RunChapterVow::Heart)
-            .count();
-        let resolve = self
-            .chapter_vows
-            .iter()
-            .filter(|(_, vow)| *vow == RunChapterVow::Resolve)
-            .count();
-        let twin = self
-            .chapter_vows
-            .iter()
-            .filter(|(_, vow)| *vow == RunChapterVow::Twin)
-            .count();
-        let mut parts = Vec::new();
-        if heart > 0 {
-            parts.push(format!("护心{heart}"));
-        }
-        if resolve > 0 {
-            parts.push(format!("破势{resolve}"));
-        }
-        if twin > 0 {
-            parts.push(format!("同心{twin}"));
-        }
-        format!("誓记：{}", parts.join(" · "))
-    }
-
     pub fn journey_task_id(&self) -> (usize, usize) {
         (self.chapter, self.stage)
     }
@@ -1827,18 +1795,6 @@ impl RunState {
             3 | 4 => &RUN_PARTY_SWORD,
             _ => &RUN_PARTY_FULL,
         }
-    }
-
-    pub fn party_summary(&self) -> String {
-        let mut names = vec!["李逍遥"];
-        for companion in self.party_companions() {
-            names.push(match companion {
-                Companion::Linger => "赵灵儿",
-                Companion::SwordSister => "林月衡",
-                Companion::SpiritWitch => "南瑶",
-            });
-        }
-        names.join("、")
     }
 
     pub fn journey_marker_plan(&self) -> &'static [NodeKind] {
@@ -2610,7 +2566,7 @@ mod tests {
 
     #[test]
     fn story_content_draws_do_not_repeat_before_chapter_pool_exhausts() {
-        for chapter in 0..CHAPTER_COUNT {
+        for (chapter, def) in CHAPTERS.iter().enumerate() {
             let mut rng = Rng(0x5707_1E5E_ED00_0001 ^ chapter as u64);
             let mut run = RunState::new(&mut rng);
             run.chapter = chapter;
@@ -2622,7 +2578,7 @@ mod tests {
                 assert!(
                     !drawn.contains(&index),
                     "{} repeated story scene {index} before exhausting its pool",
-                    CHAPTERS[chapter].title
+                    def.title
                 );
                 drawn.push(index);
             }
@@ -2634,7 +2590,7 @@ mod tests {
                 run.seen_story_scenes.len(),
                 count,
                 "{} must retain its story history after exhaustion",
-                CHAPTERS[chapter].title
+                def.title
             );
         }
     }
@@ -2666,13 +2622,13 @@ mod tests {
 
     #[test]
     fn story_content_all_scenes_have_choices_and_resolved_outcomes() {
-        for chapter in 0..CHAPTER_COUNT {
+        for (chapter, def) in CHAPTERS.iter().enumerate() {
             for index in 0..content::story_count(chapter) {
                 let scene = content::pick_story(chapter, index);
                 assert!(
                     scene.lines.len() >= 3,
                     "{} story {index} needs a complete setup",
-                    CHAPTERS[chapter].title
+                    def.title
                 );
                 assert!(!scene.prompt.is_empty());
                 assert!(scene.options.len() >= 2);
@@ -2681,7 +2637,7 @@ mod tests {
                     assert!(
                         !option.outcome.lines.is_empty(),
                         "{} story {index} has an unresolved option",
-                        CHAPTERS[chapter].title
+                        def.title
                     );
                 }
             }
@@ -2839,7 +2795,8 @@ mod tests {
         run.next_chapter(&mut rng);
         assert_eq!(run.current_chapter_vow(), None);
         assert!(run.record_chapter_vow(1, RunChapterVow::Resolve));
-        assert_eq!(run.chapter_vow_archive_summary(), "誓记：护心1 · 破势1");
+        assert_eq!(run.chapter_vow(0), Some(RunChapterVow::Heart));
+        assert_eq!(run.chapter_vow(1), Some(RunChapterVow::Resolve));
         assert_eq!(RunChapterVow::from_scores(2, 2), RunChapterVow::Twin);
     }
 

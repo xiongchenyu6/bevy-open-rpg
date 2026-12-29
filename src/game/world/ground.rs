@@ -42,8 +42,10 @@ impl Ground {
             cell,
             origin,
             height: height
-                .chunks_exact(2)
-                .map(|b| u16::from_le_bytes([b[0], b[1]]) as f32 * 0.01 - 8.0)
+                .as_chunks()
+                .0
+                .iter()
+                .map(|b| u16::from_le_bytes(*b) as f32 * 0.01 - 8.0)
                 .collect(),
             clear: clear.iter().map(|b| *b as f32 * 0.02).collect(),
         })
@@ -255,7 +257,7 @@ mod tests {
     fn walled() -> Ground {
         let (n, cell) = (96, 0.125);
         let wall = |x: usize, y: usize| (46..50).contains(&y) && !(60..76).contains(&x);
-        let mut raw = vec![0x20, 0x03].repeat(n * n);
+        let mut raw = [0x20, 0x03].repeat(n * n);
         for y in 0..n {
             for x in 0..n {
                 let mut d: f32 = f32::MAX;

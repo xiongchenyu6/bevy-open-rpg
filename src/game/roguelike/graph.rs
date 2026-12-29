@@ -1,4 +1,4 @@
-//! Marker kinds for the map stages (formerly the abstract node graph).
+//! What waits at the marked spots of a stage.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeKind {
@@ -16,23 +16,6 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
-    /// One-glyph CJK marker rendered on the map (CJK font).
-    pub fn glyph(self) -> &'static str {
-        match self {
-            NodeKind::Fight => "战",
-            NodeKind::Elite => "袭",
-            NodeKind::Event => "遇",
-            NodeKind::Story => "缘",
-            NodeKind::Rest => "歇",
-            NodeKind::Market => "市",
-            NodeKind::Puzzle => "机",
-            NodeKind::Boss => "魔",
-            NodeKind::Chest => "宝",
-            NodeKind::Spring => "泉",
-            NodeKind::Guide => "人",
-        }
-    }
-
     /// 可选目标(宝箱/灵泉/路人)不计入「清完标记开门」的判定。
     pub fn optional(self) -> bool {
         matches!(self, NodeKind::Chest | NodeKind::Spring | NodeKind::Guide)

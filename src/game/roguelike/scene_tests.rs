@@ -208,18 +208,14 @@ fn all_eight_directions_move_that_way_on_the_screen() {
         let seen = frame.plane(crate::game::world::world(moved, 0.0)) - frame.plane(Vec3::ZERO);
         assert!(moved.length() > 0.8, "{x},{y} moved {moved}");
         // down is positive in the intent, up in the picture
-        assert_eq!(
-            (seen.x.abs() > 0.05)
-                .then(|| seen.x.signum() as i32)
-                .unwrap_or(0),
-            x
-        );
-        assert_eq!(
-            (seen.y.abs() > 0.05)
-                .then(|| -seen.y.signum() as i32)
-                .unwrap_or(0),
-            y
-        );
+        let way = |by: f32| {
+            if by.abs() > 0.05 {
+                by.signum() as i32
+            } else {
+                0
+            }
+        };
+        assert_eq!((way(seen.x), way(-seen.y)), (x, y));
     }
 }
 

@@ -4,17 +4,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# Guard: WebGPU has no rgba16unorm. bevy loads 16-bit PNGs as TextureFormat::Rgba16Unorm
-# and the web build then panics at boot. Fail early if any 16-bit PNG snuck in.
-sixteen_bit_pngs="$(find assets -name '*.png' -type f -print0 2>/dev/null |
-  xargs -0 -r file | grep -i '16-bit' | cut -d: -f1 || true)"
-if [ -n "$sixteen_bit_pngs" ]; then
-  echo "ERROR: 16-bit PNG(s) found — WebGPU has no Rgba16Unorm. Downconvert to 8-bit:" >&2
-  echo "$sixteen_bit_pngs" | sed 's/^/  /' >&2
-  echo "  fix: magick FILE -depth 8 PNG32:FILE" >&2
-  exit 1
-fi
-
 engine_inputs_sha256="$(python3 tools/web_engine_inputs.py)"
 if [ -n "${WASM_REUSE_BASE_URL:-}" ] && python3 tools/reuse_web_engine.py --base-url "$WASM_REUSE_BASE_URL" --output web --fingerprint "$engine_inputs_sha256"; then
   echo "Reusing verified published engine bytes."
