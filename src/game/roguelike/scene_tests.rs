@@ -671,3 +671,101 @@ fn a_finger_on_somebody_keeps_the_errand_until_it_moves_away() {
     assert!(!lead.turns(start + Vec2::splat(4.0), 11.0, true));
     assert!(lead.turns(start + Vec2::X * 60.0, 11.0, true));
 }
+
+/// A world that tells what is told on arrival and after the boss.
+fn telling(run: RunState, markers: Vec<SceneMarker>) -> App {
+    let mut app = app(markers);
+    app.add_systems(
+        Update,
+        (open_journey_intro, end_chapter).chain().after(walk),
+    );
+    app.insert_resource(run);
+    app.world_mut().resource_mut::<RunSceneState>().intro_shown = false;
+    app
+}
+
+fn at_stage(chapter: usize, stage: usize) -> RunState {
+    let mut run = RunState::new(&mut Rng(5));
+    run.chapter = chapter;
+    run.stage = stage;
+    run
+}
+
+/// The first words of every page until nothing more is told.
+fn hear(app: &mut App) -> Vec<String> {
+    let mut heard = Vec::new();
+    for _ in 0..60 {
+        app.update();
+        let dialogue = app.world().resource::<RunDialogue>();
+        let Some(page) = dialogue.page().filter(|_| dialogue.active) else {
+            break;
+        };
+        heard.push(page.text.chars().take(12).collect());
+        app.world_mut().resource_mut::<Intent>().confirm = true;
+    }
+    heard
+}
+
+/// The app that comes of what `app` would have saved.
+fn reopened(app: &App) -> App {
+    let world = app.world();
+    let raw = save::serialize_run(
+        world.resource(),
+        world.resource(),
+        world.resource(),
+        world.get_resource(),
+    );
+    let saved = save::deserialize_run(&raw).expect("checkpoint loads");
+    let mut app = telling(saved.run, Vec::new());
+    app.insert_resource(saved.scene.expect("checkpoint keeps the stage"));
+    app
+}
+
+#[test]
+fn a_chapter_begins_with_its_card_once() {
+    for chapter in 0..super::super::CHAPTER_COUNT {
+        let card = page::pages(content::CHAPTER_CARDS[chapter]);
+        let mut app = telling(at_stage(chapter, 0), Vec::new());
+        let heard = hear(&mut app);
+        assert_eq!(heard.len(), card.len() + 2, "chapter {chapter}: {heard:?}");
+        assert!(card[0].text.starts_with(&heard[0]));
+        assert_eq!(hear(&mut reopened(&app)), Vec::<String>::new());
+        // the next stage only tells of itself
+        let mut run = at_stage(chapter, 1);
+        run.card_shown = true;
+        assert_eq!(hear(&mut telling(run, Vec::new())).len(), 2);
+    }
+}
+
+#[test]
+fn what_becomes_of_a_boss_is_told_before_its_reward_even_after_a_break() {
+    for (chapter, clear) in super::super::CHAPTER_CLEAR_REWARDS.iter().enumerate() {
+        let stage = super::super::CHAPTERS[chapter].depth - 1;
+        let mut run = at_stage(chapter, stage);
+        run.current_fight = Some(FightRank::Boss);
+        if clear.after.is_empty() {
+            assert_eq!(chapter, super::super::CHAPTER_COUNT - 1);
+            assert_eq!(run.after_victory(), AppState::Reward);
+            continue;
+        }
+        assert_eq!(run.after_victory(), AppState::RunScene);
+        let mut app = telling(run, vec![SceneMarker::new(NodeKind::Boss, "spot", 0)]);
+        {
+            let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+            (scene.intro_shown, scene.battle_marker) = (true, Some(0));
+        }
+        finish(&mut app, true);
+        app.update();
+        assert!(app.world().resource::<RunDialogue>().active);
+        assert_eq!(heading(&app), None, "no reward while it is told");
+        // the window is closed over the first page
+        let mut app = reopened(&app);
+        assert_eq!(app.world().resource::<RunState>().current_fight, None);
+        assert_eq!(hear(&mut app).len(), page::pages(clear.after).len());
+        assert_eq!(heading(&app), Some(AppState::Reward));
+        assert_eq!(
+            app.world().resource::<RunState>().current_fight,
+            Some(FightRank::Boss)
+        );
+    }
+}

@@ -49,6 +49,8 @@ pub struct RunDialogue {
     pub scene: Option<String>,
     /// The boss attacks when this is over.
     pub boss_battle_after: bool,
+    /// The reward for the boss follows when this is over.
+    pub reward_after: bool,
     /// The errand that is done once this is resolved.
     pub pending_commission: Option<(MapKind, NodeKind)>,
     /// Why the last answer was not accepted.

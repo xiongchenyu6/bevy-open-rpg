@@ -917,6 +917,9 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChapterClearReward {
     pub seal: &'static str,
+    /// Told where the boss fell. After the last one the ending tells it.
+    pub after: &'static [&'static str],
+    /// The same in a line, above the reward and in the journal.
     pub line: &'static str,
     pub hp: i32,
     pub mp: i32,
@@ -929,7 +932,12 @@ pub struct ChapterClearReward {
 pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     ChapterClearReward {
         seal: "余杭赤火印",
-        line: "赤鬼倒下，火门熄了。铜环断成两截，石门是叩不开了。断口上却有一片黑鳞似的水印，灵儿说，药圃的泉水照得出它从哪儿来。",
+        after: &[
+            "赤鬼倒在石阶前，殿里的火跟着矮了下去，只剩几点余烬。",
+            "@linger 灵儿捡起两截铜环，对着余火看断口：「这不是烧出来的。」断口上有一片黑印，像鱼鳞，怎么也擦不掉。",
+            "@linger 「药圃的泉水，照得出它从哪儿来。」她把断环包好，望了望山下，「先送他们上船。天快亮了。」",
+        ],
+        line: "赤鬼倒下，火门熄了。断环上留着一片黑鳞似的水印。",
         hp: 16,
         mp: 2,
         atk: 4,
@@ -937,7 +945,13 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "水月灵誓印",
-        line: "月影散成一滩清水，水里躺着一面阵盘，背面烙着苏州漕印。黑水是坐漕船走的，你们也坐船去追。",
+        after: &[
+            "月影散成一滩清水。门上那只眼睛慢慢闭上了，满洞的紫光也跟着退了下去。",
+            "@linger 灵儿还攥着铃，过了好一会儿才问：「要是它也喊你臭小子呢？」",
+            "@hero 「那就问它灶上留了什么菜。它答不上来的。」",
+            "水里躺着一面阵盘，背面烙着苏州漕印。黑水是坐漕船走的。",
+        ],
+        line: "月影散了，深门合上。水里留下一面阵盘，背面烙着苏州漕印。",
         hp: 18,
         mp: 2,
         atk: 4,
@@ -945,7 +959,13 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "苏州河灯印",
-        line: "黑蛟沉下去之前，一头把漩口那半截船顶回了石台边。船里的人都活着，老船夫的儿子也在，只是身上起了黑斑。药箱底下压着一封白河来的医札，写的正是这种病。",
+        after: &[
+            "黑蛟沉下去之前，一头把漩口那半截船顶回了石台边。它下巴底下那盏灯，在水里亮了很久才灭。",
+            "@villager_m=船工 最后一个出来的年轻人攥着半截桨不肯撒手：「今儿初几了？我爹还在渡口等着呢。」",
+            "@linger 灵儿替他挽起湿袖子，手停住了：「逍遥哥哥，你来看。」那条胳膊上，全是黑斑。",
+            "药箱底下压着一封白河来的医札，写的正是这种病。",
+        ],
+        line: "船里的人都救了出来，老船夫的儿子也在，只是身上起了黑斑。",
         hp: 20,
         mp: 3,
         atk: 5,
@@ -953,7 +973,13 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "白河清瘴印",
-        line: "母根断了，井水清了，病屋里那个孩子能下地了，老医的方子也连夜送去了苏州。木匣上那道镇水符，落款是当朝国师，人在京城。",
+        after: &[
+            "树肚子里的火灭了。红根一截截枯下去，潭水翻了几个泡，慢慢清了，照得见人影。",
+            "压在根须底下的木匣露了出来。匣上那道镇水符还没烂，落款是当朝国师。",
+            "@yueheng 林月衡看了很久，把符折好，收进怀里：「这人在京城。我去问他。」",
+            "@hero 「我们去问他。」",
+        ],
+        line: "母根断了，井水清了。病屋里那个孩子能下地了，老医的方子也连夜送去了苏州。",
         hp: 22,
         mp: 3,
         atk: 5,
@@ -961,7 +987,12 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "京华破镜印",
-        line: "鬼面落地，后头没有脸，只有一面镜子。关在镜里的人一个个走出来，喊着自家人的名字。案上的密图一路画进南疆，图角盖着守鼓族的印。",
+        after: &[
+            "鬼面落地，后头没有脸，只有一面镜子。镜子裂开，四面的铜镜跟着一齐碎了。",
+            "关在镜里的人一个个走出来。有个搬货的汉子一边走，一边念着自己媳妇的名字，怕忘了。",
+            "案上摊着一张密图，一路画进南疆，图角盖着守鼓族的印。",
+        ],
+        line: "鬼面落地，镜阵碎了。关在镜里的人一个个走出来，喊着自家人的名字。",
         hp: 24,
         mp: 3,
         atk: 6,
@@ -969,7 +1000,12 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "南疆雷誓印",
-        line: "石轮碎开，雷麟踏云而去。南瑶把许愿笺留在断链下。密图上显出六条水路，全汇到南诏王城底下的心渊。",
+        after: &[
+            "石轮从中间裂开，光一圈一圈灭下去。雷麟抬起蹄子，迈过轮边，停了停，又迈了一步。",
+            "@nanyao 南瑶把许愿笺压在断链底下，蹲了一会儿：「还清了。爹，回家吧。」",
+            "雷声往远处去了。密图上显出六条水路，全汇到南诏王城底下的心渊。",
+        ],
+        line: "石轮碎开，雷麟踏云而去。密图上显出六条水路，全汇到南诏王城底下的心渊。",
         hp: 26,
         mp: 3,
         atk: 6,
@@ -977,6 +1013,7 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "心渊照影印",
+        after: &[],
         line: "水门合上了，六条水路里的黑水一点点清了。旧城墙上的名字一个接一个淡下去，水里再没有人喊你。",
         hp: 0,
         mp: 0,
@@ -1511,6 +1548,16 @@ impl RunState {
 
     pub fn chapter_clear_reward(&self) -> &'static ChapterClearReward {
         &CHAPTER_CLEAR_REWARDS[self.chapter.min(CHAPTER_CLEAR_REWARDS.len() - 1)]
+    }
+
+    /// Where a won fight leads. What becomes of a boss is told before anything is handed out.
+    pub fn after_victory(&self) -> AppState {
+        let boss = self.current_fight == Some(FightRank::Boss);
+        if boss && !self.chapter_clear_reward().after.is_empty() {
+            AppState::RunScene
+        } else {
+            AppState::Reward
+        }
     }
 
     pub fn record_chapter_clear(&mut self) -> bool {
@@ -2195,6 +2242,7 @@ impl Plugin for RoguelikePlugin {
                         event::run_dialogue_input,
                         scene::place_stage,
                         scene::open_journey_intro.run_if(hud::curtain_up),
+                        scene::end_chapter,
                         atlas::roll,
                         atlas::interact,
                         book::interact,

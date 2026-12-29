@@ -6,7 +6,7 @@ use bevy::{camera::RenderTarget, prelude::*};
 
 use super::super::{
     battle,
-    journey::Companion,
+    journey::{BossKind, Companion},
     state::AppState,
     world::{
         Motion, Person, PersonLook, PlaceCamera, map_of,
@@ -66,6 +66,22 @@ pub(super) struct Local {
 /// Fades out and is gone.
 #[derive(Component)]
 pub(super) struct Leaving;
+
+/// What a beaten boss does while its end is told.
+enum Fallen {
+    Lies,
+    Stands,
+    Fades,
+}
+
+fn fallen(boss: BossKind) -> Fallen {
+    match boss {
+        BossKind::MountainFiend => Fallen::Lies,
+        // it is free
+        BossKind::ThunderQilin => Fallen::Stands,
+        _ => Fallen::Fades,
+    }
+}
 
 /// Light of a mechanism's part.
 #[derive(Component)]
@@ -220,7 +236,8 @@ pub(super) fn enter(
         .collect();
     let mut actors = HashMap::new();
     let mut locals = Vec::new();
-    let mut chests = Vec::new();
+    let mut still = Vec::new();
+    let mut gone = None;
     for (i, marker) in scene.markers.iter().enumerate() {
         let local = match marker.kind {
             NodeKind::Fight | NodeKind::Elite if !marker.cleared => {
@@ -237,6 +254,15 @@ pub(super) fn enter(
                 );
                 continue;
             }
+            NodeKind::Boss => {
+                let entity = person(battle::boss_person(run.boss), marker.at, marker.facing);
+                match fallen(run.boss) {
+                    Fallen::Lies => still.push((entity, "sleep")),
+                    Fallen::Stands => {}
+                    Fallen::Fades => gone = Some(entity),
+                }
+                continue;
+            }
             NodeKind::Chest => {
                 let who = Person {
                     model: "chest",
@@ -244,7 +270,7 @@ pub(super) fn enter(
                     girth: 0.4,
                 };
                 let entity = person(who, marker.at, marker.facing);
-                chests.push((entity, if marker.cleared { "opened" } else { "idle" }));
+                still.push((entity, if marker.cleared { "opened" } else { "idle" }));
                 actors.insert(i, entity);
                 continue;
             }
@@ -289,8 +315,11 @@ pub(super) fn enter(
             .entity(entity)
             .insert((Local { facing }, Motion::new(clip)));
     }
-    for (entity, clip) in chests {
+    for (entity, clip) in still {
         commands.entity(entity).insert(Motion::new(clip));
+    }
+    if let Some(entity) = gone {
+        commands.entity(entity).insert(Leaving);
     }
     if stage.puzzle {
         for (part, spot) in scene.parts.iter().enumerate() {

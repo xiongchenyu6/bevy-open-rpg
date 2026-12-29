@@ -377,15 +377,22 @@ pub fn advance_stage(
     next.set(AppState::RunScene);
 }
 
+/// What is told on arrival: how the chapter begins, and what the hero sees here.
 pub fn open_journey_intro(
-    run: Option<Res<RunState>>,
+    run: Option<ResMut<RunState>>,
     scene: Option<ResMut<RunSceneState>>,
     mut dialogue: ResMut<RunDialogue>,
 ) {
-    let (Some(run), Some(mut scene)) = (run, scene) else {
+    let (Some(mut run), Some(mut scene)) = (run, scene) else {
         return;
     };
     if dialogue.active || scene.intro_shown || !scene.placed {
+        return;
+    }
+    if run.stage == 0 && !run.card_shown {
+        run.card_shown = true;
+        let card = page::pages(content::CHAPTER_CARDS[run.chapter]);
+        dialogue.tell(run.chapter_def().title, card, None);
         return;
     }
     scene.intro_shown = true;
@@ -394,6 +401,31 @@ pub fn open_journey_intro(
     let said = Page::script(intro.party_line);
     let partner = said.who.as_ref().map(|(face, _)| event::portrait(face));
     dialogue.tell(beat.title, vec![Page::new(intro.scene_line), said], partner);
+}
+
+/// The boss has fallen: what became of it is told, then its reward follows. A journey that was left in between
+/// goes on here.
+pub fn end_chapter(
+    run: Option<ResMut<RunState>>,
+    scene: Option<Res<RunSceneState>>,
+    mut dialogue: ResMut<RunDialogue>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    let (Some(mut run), Some(scene)) = (run, scene) else {
+        return;
+    };
+    let fallen = |m: &SceneMarker| m.kind == NodeKind::Boss && m.cleared;
+    if dialogue.active || !scene.placed || !scene.markers.iter().any(fallen) {
+        return;
+    }
+    if std::mem::take(&mut dialogue.reward_after) {
+        run.current_fight = Some(FightRank::Boss);
+        next.set(AppState::Reward);
+        return;
+    }
+    let after = page::pages(run.chapter_clear_reward().after);
+    dialogue.tell(run.journey_beat().title, after, None);
+    dialogue.reward_after = true;
 }
 
 /// The location under the hero's feet.

@@ -805,7 +805,8 @@ pub fn autosave_run_checkpoint(
     scene: Option<Res<RunSceneState>>,
     mut last_saved: Local<(u64, f32)>,
 ) {
-    if interactive.is_none() || dialogue.active {
+    // a boss is not to be beaten twice, so its end is safe while it is still being told
+    if interactive.is_none() || dialogue.active && !dialogue.reward_after {
         return;
     }
     let (Some(run), Some(scene)) = (run, scene) else {

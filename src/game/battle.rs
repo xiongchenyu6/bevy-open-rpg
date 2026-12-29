@@ -1638,7 +1638,7 @@ fn battle_tick(
             if let Some(scene) = scene.as_deref_mut() {
                 scene.finish_battle(true);
             }
-            next.set(AppState::Reward);
+            next.set(run.after_victory());
         }
         Phase::Fled => {
             commands.remove_resource::<PendingEncounter>();
