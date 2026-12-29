@@ -11,6 +11,7 @@ use super::super::{
     battle,
     journey::{BossKind, Companion},
     state::AppState,
+    ui::Canvas,
     world::{
         Motion, Person, PersonLook, PlaceCamera, map_of,
         painting::{self, Glow, Scenery, SceneryPart},
@@ -18,7 +19,7 @@ use super::super::{
     },
 };
 use super::{
-    RunState,
+    RunState, dialogue_ui,
     event::RunDialogue,
     graph::NodeKind,
     puzzle,
@@ -644,6 +645,7 @@ pub(super) fn frame_scene(
     scene: Option<Res<RunSceneState>>,
     dialogue: Res<RunDialogue>,
     state: Res<State<AppState>>,
+    canvas: Res<Canvas>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
     let (Some(scene), Some(place)) = (scene, footing.place()) else {
@@ -662,13 +664,17 @@ pub(super) fn frame_scene(
             if let Some(partner) = partner {
                 target = target.lerp(place.stand(partner) + Vec3::Y * 0.9, 0.5);
             }
-            // the text covers the lower part of the screen
-            target -= place.frame.up * 1.5;
-            camera.zoom = 1.22;
+            // on a tall screen everybody is small
+            camera.zoom = if canvas.narrow() { 1.45 } else { 1.22 };
+            camera.covered = dialogue_ui::covered(&canvas);
+            let aspect = canvas.0.x / canvas.0.y;
+            let shown = Vec2::new(aspect, 1.0) * view::height_of(aspect) / camera.zoom;
+            let aside = (0.5 - dialogue_ui::open_middle(&canvas, &dialogue)) * shown;
+            target += place.frame.right * aside.x - place.frame.up * aside.y;
         } else {
             let ahead = scene.velocity * 0.28;
             target += place.stand(at + ahead) - place.stand(at);
-            camera.zoom = 1.0;
+            (camera.zoom, camera.covered) = (1.0, 0.0);
         }
         camera.target = target;
     }

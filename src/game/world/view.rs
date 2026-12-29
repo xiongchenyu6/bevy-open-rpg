@@ -14,6 +14,8 @@ pub struct PlaceCamera {
     pub target: Vec3,
     /// Above 1 is closer.
     pub zoom: f32,
+    /// Share of the screen, from below, that something covers. The painting may end behind it.
+    pub covered: f32,
     /// Jump instead of gliding on the next frame.
     pub cut: bool,
     /// Offset in picture metres, for impacts.
@@ -30,6 +32,7 @@ impl Default for PlaceCamera {
         Self {
             target: Vec3::ZERO,
             zoom: 1.0,
+            covered: 0.0,
             cut: true,
             shake: Vec2::ZERO,
             punch: 1.0,
@@ -68,6 +71,11 @@ pub fn height_of(aspect: f32) -> f32 {
 /// to each side.
 pub fn room(painting: Vec2, half: Vec2) -> Vec2 {
     (painting / 2.0 - half - 0.4).max(Vec2::ZERO)
+}
+
+/// The lowest the camera may look when it shows `half` and this share of that is covered from below.
+fn lowest(painting: Vec2, half: Vec2, covered: f32) -> f32 {
+    -room(painting + Vec2::Y * covered * 4.0 * half.y, half).y
 }
 
 /// Metres the camera shows from top to bottom right now.
@@ -161,13 +169,16 @@ fn follow(
         };
         let half = Vec2::new(height * aspect, height) / (2.0 * c.zoom_now);
         let room = room(frame.size, half);
-        let goal = frame.plane(c.target).clamp(-room, room);
+        let low = Vec2::new(-room.x, lowest(frame.size, half, c.covered));
+        let goal = frame.plane(c.target).clamp(low, room);
         if c.cut {
             (c.at, c.speed, c.cut) = (goal, Vec2::ZERO, false);
         } else {
             let (mut at, mut speed) = (c.at, c.speed);
             spring(&mut at, &mut speed, goal, 0.42, dt);
-            (c.at, c.speed) = (at.clamp(-room, room), speed);
+            // it glides back from behind what covered the screen
+            let low = Vec2::new(low.x, low.y.min(c.at.y));
+            (c.at, c.speed) = (at.clamp(low, room), speed);
         }
         let plane = c.at + c.shake;
         transform.translation =
@@ -184,6 +195,16 @@ fn follow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn somebody_at_the_lower_edge_is_seen_above_what_covers_the_screen() {
+        let (painting, half) = (Vec2::new(30.0, 24.0), Vec2::new(6.0, 3.5));
+        assert_eq!(lowest(painting, half, 0.0), -room(painting, half).y);
+        // a third of the seven metres is covered
+        let middle = lowest(painting, half, 1.0 / 3.0);
+        let edge_of_the_text = middle - half.y + 7.0 / 3.0;
+        assert!((edge_of_the_text - (0.4 - 12.0)).abs() < 1e-4);
+    }
 
     #[test]
     fn the_camera_settles_without_overshoot_at_any_frame_rate() {

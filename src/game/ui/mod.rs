@@ -54,7 +54,7 @@ impl Default for Canvas {
 impl Canvas {
     /// Units and scale for a screen of this many pixels. Text never gets smaller than on a phone
     /// held in the hand.
-    fn fit(screen: Vec2) -> (Self, f32) {
+    pub(crate) fn fit(screen: Vec2) -> (Self, f32) {
         let desktop = (screen.x / 1280.0).min(screen.y / 720.0);
         let handheld = (screen.min_element() / 480.0).min(1.0);
         let scale = desktop.max(handheld).max(0.1);
