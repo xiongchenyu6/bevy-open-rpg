@@ -20,7 +20,7 @@ use crate::game::{
     core::{Intent, PlayerStats},
     roguelike::{
         RunState,
-        skill::{SkillId, SkillStatus, skill},
+        skill::{Element, SkillId, SkillStatus, skill},
     },
     state::AppState,
     ui::{
@@ -612,6 +612,11 @@ enum Fact {
     },
     /// Marks that the foe's stance would take.
     Marks(u8),
+    /// What it takes of his spirit, and whether he has that much.
+    Price {
+        cost: i32,
+        enough: bool,
+    },
     /// A seal with one letter, for something that matters more than a number.
     Seal(&'static str, &'static str),
     Words(&'static str),
@@ -699,7 +704,7 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
             "它护住了要害：剑招只伤得了一半",
         ));
     }
-    if pressure > 0 && !fells {
+    if pressure > 0 && !fells && !breaks {
         all.push(Fact::Marks(pressure));
     }
     if clears > 0 && !fells {
@@ -711,12 +716,8 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
         all.push(count("miasma", HAZE, format!("−{clears}"), about));
     }
     if cost > 0 {
-        let amount = format!("−{cost}");
-        all.push(if ahead.refusal == Some(Refusal::Spirit) {
-            count("spirit", CORAL, amount, "灵力不够").written_in(CORAL)
-        } else {
-            count("spirit", SPIRIT, amount, "要耗去的灵力")
-        });
+        let enough = ahead.refusal != Some(Refusal::Spirit);
+        all.push(Fact::Price { cost, enough });
     }
     if command == Command::Guard {
         if let (Answer::Blow(..), Answer::Blow(least, most)) = (ahead.answer, answer) {
@@ -859,6 +860,12 @@ pub(super) fn foretell(
         }
     }
     let new = there.is_none();
+    // what a small phone has no room for runs on over the slips, not over the way back
+    let (justify, align) = if place.width() < 320.0 {
+        (JustifyContent::FlexStart, AlignItems::FlexStart)
+    } else {
+        (JustifyContent::Center, AlignItems::Center)
+    };
     let entity = there.unwrap_or_else(|| {
         commands
             .spawn((
@@ -867,7 +874,7 @@ pub(super) fn foretell(
                 DespawnOnExit(AppState::Battle),
                 GlobalZIndex(6),
                 Node {
-                    justify_content: JustifyContent::Center,
+                    justify_content: justify,
                     ..at(place)
                 },
             ))
@@ -898,7 +905,7 @@ pub(super) fn foretell(
                 }
                 let mut said = words.spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
+                    align_items: align,
                     ..default()
                 });
                 if new {
@@ -915,60 +922,114 @@ pub(super) fn foretell(
                         let name = MENU[state.menu_index].0;
                         write(said, &mut kit, place.size(), name, facts, None);
                     }
-                    None => repertoire(said, &kit, &state, &stats, &run),
+                    None => repertoire(said, &kit, place.size(), &state, &stats, &run),
                 });
             });
     });
 }
 
-fn row() -> Node {
+/// How large the strip is written.
+struct Hand {
+    name: f32,
+    about: f32,
+    icon: f32,
+    digits: f32,
+    seal: f32,
+    mark: f32,
+    /// Between two facts.
+    gap: f32,
+}
+
+impl Hand {
+    const LARGE: Self = Self {
+        name: 32.0,
+        about: 17.0,
+        icon: 29.0,
+        digits: 28.0,
+        seal: 32.0,
+        mark: 14.0,
+        gap: 14.0,
+    };
+    /// For the strips of a phone.
+    const SMALL: Self = Self {
+        name: 28.0,
+        about: 16.0,
+        icon: 27.0,
+        digits: 26.0,
+        seal: 29.0,
+        mark: 13.0,
+        gap: 11.0,
+    };
+
+    fn for_room(room: Vec2) -> &'static Self {
+        if room.x < 420.0 {
+            &Self::SMALL
+        } else {
+            &Self::LARGE
+        }
+    }
+}
+
+fn row(gap: f32) -> Node {
     Node {
         align_items: AlignItems::Center,
-        column_gap: Val::Px(14.0),
+        column_gap: Val::Px(gap),
         ..default()
     }
 }
 
+/// The name and what would come of it, with a word about an art below. A phone is too narrow for that: there
+/// the facts have a line of their own, without the price that stands on the slip.
 fn write(
     strip: &mut ChildSpawnerCommands,
     kit: &mut Kit,
     room: Vec2,
     name: &str,
-    facts: Vec<Fact>,
-    about: Option<&str>,
+    mut facts: Vec<Fact>,
+    about: Option<&'static str>,
 ) {
-    // on a small phone the numbers stand below the name, and the picture has to speak for itself
-    let slim = room.x < 320.0;
-    strip
-        .spawn(Node {
-            flex_direction: if slim {
-                FlexDirection::Column
-            } else {
-                FlexDirection::Row
-            },
-            align_items: if slim {
-                AlignItems::FlexStart
-            } else {
-                AlignItems::Center
-            },
-            column_gap: Val::Px(18.0),
-            ..default()
-        })
-        .with_children(|first| {
-            let size = if slim { 26.0 } else { 32.0 };
-            first.spawn((kit.title(name, size, TEXT), TextLayout::no_wrap()));
-            first.spawn(row()).with_children(|row| {
-                for fact in facts {
-                    tell(row, kit, fact);
-                }
-            });
+    let hand = Hand::for_room(room);
+    let title = (kit.title(name, hand.name, TEXT), TextLayout::no_wrap());
+    let words = |about: &'static str| {
+        let words = kit.words(about, hand.about, PAPER_DIM);
+        (words, TextLayout::no_wrap())
+    };
+    let Some(about) = about else {
+        strip.spawn(row(18.0)).with_children(|line| {
+            line.spawn(title);
+            tell(line, kit, facts, hand);
         });
-    if let Some(about) = about.filter(|_| !slim) {
-        strip.spawn((kit.words(about, 17.0, PAPER_DIM), TextLayout::no_wrap()));
+        return;
+    };
+    if room.x < 420.0 {
+        let about = (room.x > 320.0).then(|| words(about));
+        strip.spawn(row(12.0)).with_children(|line| {
+            line.spawn(title);
+            if let Some(about) = about {
+                line.spawn(about);
+            }
+        });
+        facts.retain(|fact| !matches!(fact, Fact::Price { enough: true, .. }));
+        tell(strip, kit, facts, hand);
+    } else {
+        let about = words(about);
+        strip.spawn(row(18.0)).with_children(|line| {
+            line.spawn(title);
+            tell(line, kit, facts, hand);
+        });
+        strip.spawn(about);
     }
 }
 
-fn tell(row: &mut ChildSpawnerCommands, kit: &mut Kit, fact: Fact) {
+fn tell(line: &mut ChildSpawnerCommands, kit: &mut Kit, facts: Vec<Fact>, hand: &Hand) {
+    line.spawn(row(hand.gap)).with_children(|row| {
+        for fact in facts {
+            put(row, kit, fact, hand);
+        }
+    });
+}
+
+fn put(row: &mut ChildSpawnerCommands, kit: &mut Kit, fact: Fact, hand: &Hand) {
     let ask = |about: String| {
         (
             Interaction::default(),
@@ -990,25 +1051,34 @@ fn tell(row: &mut ChildSpawnerCommands, kit: &mut Kit, fact: Fact) {
             about,
         } => {
             row.spawn(ask(about)).with_children(|count| {
-                count.spawn(kit.icon(icon, 29.0, colour));
+                count.spawn(kit.icon(icon, hand.icon, colour));
                 if !amount.is_empty() {
-                    count.spawn((kit.title(amount, 28.0, ink), TextLayout::no_wrap()));
+                    count.spawn((kit.title(amount, hand.digits, ink), TextLayout::no_wrap()));
                 }
             });
+        }
+        Fact::Price { cost, enough } => {
+            let (colour, ink, about) = if enough {
+                (SPIRIT, TEXT, "要耗去的灵力")
+            } else {
+                (CORAL, CORAL, "灵力不够")
+            };
+            let price = count("spirit", colour, format!("−{cost}"), about);
+            put(row, kit, price.written_in(ink), hand);
         }
         Fact::Marks(marks) => {
             row.spawn(ask("架势要添的格数，填满便散".into()))
                 .with_children(|all| {
                     all.spawn(Node::default()).with_children(|strokes| {
                         for _ in 0..marks {
-                            tally(strokes, kit, 14.0, GOLD, ());
+                            tally(strokes, kit, hand.mark, GOLD, ());
                         }
                     });
                 });
         }
         Fact::Seal(letter, about) => {
             row.spawn(ask(about.into()))
-                .with_children(|seal| stamp(seal, kit, letter, 32.0));
+                .with_children(|seal| stamp(seal, kit, letter, hand.seal));
         }
         Fact::Words(words) => {
             row.spawn((kit.words(words, 19.0, CORAL), TextLayout::no_wrap()));
@@ -1016,37 +1086,58 @@ fn tell(row: &mut ChildSpawnerCommands, kit: &mut Kit, fact: Fact) {
     }
 }
 
-/// The elements he commands, while the arts are still rolled up. What the foe cannot bear has a seal.
+/// The elements he commands, while the arts are still rolled up: dim where his spirit reaches for none of its
+/// arts, with a seal where the foe cannot bear it.
 fn repertoire(
     strip: &mut ChildSpawnerCommands,
     kit: &Kit,
+    room: Vec2,
     state: &BattleState,
     stats: &PlayerStats,
     run: &RunState,
 ) {
-    strip.spawn(row()).with_children(|row| {
-        row.spawn((kit.title(MENU[ARTS].0, 32.0, TEXT), TextLayout::no_wrap()));
-        if run.skills.is_empty() {
+    let mut elements: Vec<Element> = run.skills.iter().map(|id| skill(*id).element).collect();
+    let mut seen = Vec::new();
+    elements.retain(|element| {
+        !seen.contains(element) && {
+            seen.push(*element);
+            true
+        }
+    });
+    let hand = Hand::for_room(room);
+    // all ten find room only close together
+    let gap = if elements.len() > 6 { 6.0 } else { hand.gap };
+    strip.spawn(row(gap)).with_children(|row| {
+        row.spawn((
+            kit.title(MENU[ARTS].0, hand.name, TEXT),
+            TextLayout::no_wrap(),
+        ));
+        if elements.is_empty() {
             row.spawn(kit.words("你还没有学会仙术", 19.0, CORAL));
         }
-        for id in &run.skills {
-            let element = skill(*id).element;
-            let affordable = stats.mp >= skill_cost(*id, run);
+        for element in elements {
+            let arts = || {
+                run.skills
+                    .iter()
+                    .filter(|id| skill(**id).element == element)
+            };
+            let affordable = arts().any(|id| stats.mp >= skill_cost(*id, run));
+            let names: Vec<_> = arts().map(|id| rules::short_name(*id)).collect();
             let colour = element.color().mix(&PAPER, 0.25);
             row.spawn((
                 Interaction::default(),
-                Tooltip(rules::short_name(*id).into()),
+                Tooltip(names.join("、").into()),
                 Node {
                     align_items: AlignItems::Center,
                     flex_shrink: 0.0,
                     ..default()
                 },
             ))
-            .with_children(|art| {
+            .with_children(|sign| {
                 let alpha = if affordable { 1.0 } else { 0.32 };
-                art.spawn(kit.icon(nature(element).0, 30.0, colour.with_alpha(alpha)));
+                sign.spawn(kit.icon(nature(element).0, hand.icon, colour.with_alpha(alpha)));
                 if affordable && state.enemy.weak.contains(&element) {
-                    stamp(art, kit, "克", 26.0);
+                    stamp(sign, kit, "克", 26.0);
                 }
             });
         }
@@ -1165,7 +1256,7 @@ mod tests {
         battle::{EncounterKind, EnemyIntent, tests::status_test_state},
         core::Rng,
         journey::BossKind,
-        roguelike::skill::{ALL_SKILLS, Element},
+        roguelike::skill::ALL_SKILLS,
     };
 
     fn app(skills: &[SkillId]) -> App {
@@ -1336,25 +1427,61 @@ mod tests {
     }
 
     #[test]
-    fn what_he_cannot_pay_for_is_written_in_coral() {
+    fn the_price_says_whether_he_can_pay_it() {
         let state = status_test_state(EncounterKind::Random);
         let art = Command::Art(SkillId::CinderMeteor);
         let price = |stats: &PlayerStats| {
             facts(art, &foresight(art, &state, stats), &state)
                 .into_iter()
                 .find_map(|fact| match fact {
-                    Fact::Count {
-                        icon: "spirit",
-                        ink,
-                        ..
-                    } => Some(ink),
+                    Fact::Price { enough, .. } => Some(enough),
                     _ => None,
                 })
         };
         let mut stats = PlayerStats::default();
-        assert_eq!(price(&stats), Some(TEXT));
+        assert_eq!(price(&stats), Some(true));
         stats.mp = 0;
-        assert_eq!(price(&stats), Some(CORAL));
+        assert_eq!(price(&stats), Some(false));
+    }
+
+    /// Roughly: a Chinese letter is as wide as it is high, a digit of the brush font less than half of it.
+    fn wide(facts: &[Fact], hand: &Hand) -> f32 {
+        let each = facts.iter().map(|fact| match fact {
+            Fact::Count { amount, .. } if amount.is_empty() => hand.icon,
+            Fact::Count { amount, .. } => {
+                hand.icon + 5.0 + amount.chars().count() as f32 * hand.digits * 0.42
+            }
+            Fact::Marks(marks) => f32::from(*marks) * hand.mark,
+            Fact::Price { .. } => hand.icon + 5.0 + 3.0 * hand.digits * 0.42,
+            Fact::Seal(..) => hand.seal,
+            Fact::Words(words) => words.chars().count() as f32 * 19.0,
+        });
+        each.sum::<f32>() + hand.gap * (facts.len() as f32 - 1.0)
+    }
+
+    #[test]
+    fn a_phone_has_room_for_everything_an_art_does() {
+        let mut state = status_test_state(EncounterKind::Boss(BossKind::MiasmaRoot));
+        (state.miasma, state.enemy.hp, state.enemy.max_hp) = (3, 900, 900);
+        state.tactics.exposed = true;
+        let stats = PlayerStats::default();
+        for canvas in [Vec2::new(480.0, 1040.0), Vec2::new(1040.0, 480.0)] {
+            let room = art_layout(&Canvas(canvas), MOST).outlook.size();
+            let hand = Hand::for_room(room);
+            for id in ALL_SKILLS {
+                let art = Command::Art(id);
+                state.enemy.weak = [skill(id).element; 2];
+                let mut told = facts(art, &foresight(art, &state, &stats), &state);
+                told.retain(|fact| !matches!(fact, Fact::Price { .. }));
+                let numbers = wide(&told, hand);
+                assert!(numbers < room.x, "{id:?}: {numbers} of {}", room.x);
+                let letters = |text: &str, size: f32| text.chars().count() as f32 * size;
+                let first = letters(rules::short_name(id), hand.name)
+                    + 12.0
+                    + letters(line(id), hand.about);
+                assert!(first < room.x, "{id:?}: {first} of {}", room.x);
+            }
+        }
     }
 
     #[test]
