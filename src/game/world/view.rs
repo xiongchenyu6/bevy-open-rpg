@@ -4,8 +4,8 @@ use bevy::{camera::ScalingMode, core_pipeline::tonemapping::Tonemapping, prelude
 
 use super::{Place, WorldSet, painting::Scenery};
 
-/// Metres visible from top to bottom at zoom 1: one painted pixel per screen pixel on a 1080p screen.
-pub const HEIGHT: f32 = 11.25;
+/// Metres visible from top to bottom at zoom 1.
+pub const HEIGHT: f32 = 8.6;
 const DISTANCE: f32 = 100.0;
 
 #[derive(Component, Debug, Clone)]

@@ -382,7 +382,7 @@ fn animate(
 }
 
 fn is_gait(clip: &str) -> bool {
-    matches!(clip, "walk" | "run" | "jog")
+    matches!(clip, "walk" | "walk_light" | "run" | "run_light" | "jog")
 }
 
 /// Takes each person's light from the painting around them and from the nearest lamps.

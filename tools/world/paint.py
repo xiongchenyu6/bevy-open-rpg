@@ -2,7 +2,7 @@
 
 paint.py <place> <mood> <rawdir> <workdir> [--draft] [--seed 1] [--out assets/places/<place>/<mood>.webp]
 
-The whole view is repainted once, pulled back onto the layout, enlarged, then repainted again in twelve
+The whole view is repainted once, pulled back onto the layout, enlarged, then repainted again in sixteen
 overlapping parts for brushwork at full size. Every part keeps the light of the whole picture and is
 joined along the seam where neighbours agree best.
 
@@ -10,6 +10,7 @@ PAINTER   command: <out.png> <WxH> <seed> <prompt> -r <reference.png>   (sd.cpp 
 ENLARGER  command: <in.png> <out.png>                                   (RealESRGAN x4plus)
 """
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -72,7 +73,11 @@ def keep_light(whole, part, sigma=26):
     """the part's brushwork under the whole picture's light"""
     a, b = (np.float32(x / 255.0) ** 2.2 for x in (whole, part)); e = 0.004
     ratio = np.clip((cv2.GaussianBlur(a, (0, 0), sigma) + e) / (cv2.GaussianBlur(b, (0, 0), sigma) + e), 0.4, 2.5)
-    return np.clip(np.clip(b * ratio, 0, 1) ** (1 / 2.2) * 255, 0, 255)
+    out = np.clip(np.clip(b * ratio, 0, 1) ** (1 / 2.2), 0, 1).astype(np.float32)
+    # colour follows the whole picture more closely than brightness does, or neighbouring parts differ in tint
+    x, y = cv2.cvtColor(whole / 255, cv2.COLOR_BGR2Lab), cv2.cvtColor(out, cv2.COLOR_BGR2Lab)
+    y[..., 1:] += cv2.GaussianBlur(x[..., 1:] - y[..., 1:], (0, 0), 9)
+    return np.clip(cv2.cvtColor(y, cv2.COLOR_Lab2BGR) * 255, 0, 255)
 
 
 def seam(a, b):
@@ -87,15 +92,30 @@ def seam(a, b):
 
 
 def join(a, b, overlap):
-    w = seam(a[:, -overlap:], b[:, :overlap])
-    return np.concatenate([a[:, :-overlap], a[:, -overlap:] * (1 - w) + b[:, :overlap] * w, b[:, overlap:]], 1)
+    """brushwork changes along the seam, broad colour across the whole overlap"""
+    p, q = a[:, -overlap:], b[:, :overlap]; w = seam(p, q); wide = np.linspace(0, 1, overlap, dtype=np.float32)[None, :, None]; wide = wide * wide * (3 - 2 * wide)
+    low = [cv2.GaussianBlur(np.ascontiguousarray(i), (0, 0), 30) for i in (p, q)]
+    mid = (p - low[0]) * (1 - w) + (q - low[1]) * w + low[0] * (1 - wide) + low[1] * wide
+    return np.concatenate([a[:, :-overlap], mid, b[:, overlap:]], 1)
+
+
+def stains(img, raw, out):
+    """Mud, blood and scorch marks are clues: laid on afterwards, because the painter turns them into leaves."""
+    names = json.load(open(f"{raw}/place.json"))["objects"]; ids = np.load(f"{raw}/data.npz")["ids"]
+    mask = np.isin(ids, [int(k) for k, v in names.items() if v[0].startswith("decal")]).astype(np.float32)
+    mask = cv2.GaussianBlur(cv2.resize(mask, img.shape[1::-1], interpolation=cv2.INTER_LINEAR), (0, 0), 2.2)
+    grain = cv2.GaussianBlur(np.random.default_rng(1).random(mask.shape, np.float32), (0, 0), 3); grain = np.clip((grain - .5) * 9 + .75, .35, 1)
+    k = (mask * grain * .82)[..., None]; cv2.imwrite(out, np.clip(img * (1 - k) + np.array([22, 24, 28]) * k, 0, 255).astype(np.uint8)); return out
 
 
 def main():
     ap = argparse.ArgumentParser(); [ap.add_argument(n) for n in ("place", "mood", "raw", "work")]
     ap.add_argument("--draft", action="store_true"); ap.add_argument("--seed", type=int); ap.add_argument("--out"); a = ap.parse_args()
     mood = json.load(open(f"{HERE}/moods.json"))[a.place][a.mood]; seed = a.seed or mood.get("seed", 1)
-    painter = os.environ["PAINTER"]; enlarger = os.environ["ENLARGER"]; os.makedirs(a.work, exist_ok=True); w = lambda n: f"{a.work}/{a.mood}.{n}.png"
+    painter = os.environ["PAINTER"]; enlarger = os.environ["ENLARGER"]
+    # work is kept per layout, wording and seed, so an interrupted run continues and a changed one starts again
+    mark = hashlib.md5(open(f"{a.raw}/beauty.png", "rb").read() + json.dumps([STYLE, END, REFINE, mood, seed]).encode()).hexdigest()[:8]
+    work = f"{a.work}/{a.mood}-{mark}"; os.makedirs(work, exist_ok=True); w = lambda n: f"{work}/{n}.png"
     layout = cv2.imread(f"{a.raw}/beauty.png"); h, wd = layout.shape[:2]
     if not os.path.exists(w("base")):
         run(painter, w("raw"), f"{wd}x{h}", seed, " ".join([STYLE, mood["look"], END]), "-r", f"{a.raw}/beauty.png")
@@ -105,7 +125,7 @@ def main():
         run(enlarger, w("base"), w("x4")); big = cv2.imread(w("x4")); cv2.imwrite(w("large"), cv2.resize(big, (WIDTH, WIDTH * h // wd), interpolation=cv2.INTER_AREA)); os.remove(w("x4"))
     large = cv2.imread(w("large")); final = w("large")
     if not a.draft:
-        H, W = large.shape[:2]; pw, ph = PART; nx, ny = 4, 3; xs = [round(i * (W - pw) / (nx - 1)) for i in range(nx)]; ys = [round(i * (H - ph) / (ny - 1)) for i in range(ny)]
+        H, W = large.shape[:2]; pw, ph = PART; nx, ny = 4, 4; xs = [round(i * (W - pw) / (nx - 1)) for i in range(nx)]; ys = [round(i * (H - ph) / (ny - 1)) for i in range(ny)]
         text = REFINE.format(detail=mood.get("detail", DETAIL))
 
         def part(i):
@@ -124,6 +144,7 @@ def main():
         img = rows[0]
         for r in range(1, ny): img = join(img, rows[r], ys[r - 1] + ph - ys[r])
         final = w("final"); cv2.imwrite(final, np.clip(img.transpose(1, 0, 2), 0, 255).astype(np.uint8))
+    final = stains(cv2.imread(final), a.raw, w("stained"))
     run(sys.executable, f"{HERE}/export.py", "picture", final, a.raw, a.out or f"{HERE}/../../assets/places/{a.place}/{a.mood}.webp")
     print("painted", a.place, a.mood)
 

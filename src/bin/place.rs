@@ -173,7 +173,7 @@ fn walk(
     let mut middle = Vec3::ZERO;
     let count = walkers.iter().count();
     for (mut w, mut transform, mut motion) in &mut walkers {
-        let speed = 2.6;
+        let speed = 3.4;
         if let Some(next) = w.stops.first().copied() {
             let way = next - w.at;
             let step = speed * time.delta_secs();
@@ -183,7 +183,7 @@ fn walk(
             w.at = place.ground.slide(w.at, way.clamp_length_max(step), 0.28);
             let turn = (way.to_angle() - w.facing + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
             w.facing += turn * (1.0 - (-10.0 * time.delta_secs()).exp());
-            motion.idle = "run";
+            motion.idle = "run_light";
         } else {
             motion.idle = "idle";
         }

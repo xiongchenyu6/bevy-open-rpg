@@ -7,7 +7,8 @@
   "hero": {
    "style": "human",
    "height": 1.78,
-   "text": "A nineteen-year-old wandering swordsman of ancient China, youthful handsome clean-shaven face with a roguish half-smile, slim athletic build; black hair in a high topknot tied with a long red ribbon, loose strands at the temples; brick-red cross-collar robe with narrow sleeves under a sand-coloured sleeveless linen travelling coat that reaches the knees with a worn hem and dark brown border, broad dark red cloth sash knotted at the front, leather bracers, dark maroon trousers bound at the calves with cloth strips, black cloth boots with white soles."
+   "text": "A nineteen-year-old wandering swordsman of ancient China, youthful handsome clean-shaven face with a roguish half-smile, slim athletic build; black hair in a high topknot tied with a long red ribbon, loose strands at the temples; brick-red cross-collar robe with narrow sleeves under a sand-coloured sleeveless linen travelling coat that reaches the knees with a worn hem and dark brown border, broad dark red cloth sash knotted at the front, leather bracers, dark maroon trousers bound at the calves with cloth strips, black cloth boots with white soles.",
+   "pick": 3
   },
   "linger": {
    "style": "human",
@@ -30,7 +31,8 @@
   "aunt": {
    "style": "plain",
    "height": 1.58,
-   "text": "A kind, stout fifty-year-old innkeeper woman of ancient China with a warm round face, greying hair in a low bun wrapped with a blue cloth kerchief; faded plum hanfu jacket whose front panels cross over the chest and tie at the side, wide sleeves tied back with a cord, long indigo cloth apron, grey ankle-length wrap skirt, flat black cotton shoes with white soles."
+   "text": "A kind, stout fifty-year-old innkeeper woman of ancient China with a warm round face, greying hair in a low bun wrapped with a blue cloth kerchief; faded plum hanfu jacket whose front panels cross over the chest and tie at the side, wide sleeves tied back with a cord, long indigo cloth apron, grey ankle-length wrap skirt, flat black cotton shoes with white soles.",
+   "pick": 2
   },
   "herb_healer": {
    "style": "plain",
@@ -41,7 +43,8 @@
   "bamboo_scout": {
    "style": "plain",
    "height": 1.6,
-   "text": "A wiry fifteen-year-old boy scout of an ancient Chinese mountain village; short topknot of black hair with loose strands and a green cloth headband; dark green hemp cross-collar tunic with a rope belt, short cape woven from bamboo leaves, forearms wrapped with cloth strips, brown hemp trousers bound at the calves with cloth strips, straw sandals."
+   "text": "A wiry fifteen-year-old boy scout of an ancient Chinese mountain village; short topknot of black hair with loose strands and a green cloth headband; dark green hemp cross-collar tunic with a rope belt, short cape woven from bamboo leaves, forearms wrapped with cloth strips, brown hemp trousers bound at the calves with cloth strips, straw sandals.",
+   "pick": 3
   },
   "cave_priestess": {
    "style": "human",
@@ -52,7 +55,8 @@
   "merchant": {
    "style": "plain",
    "height": 1.72,
-   "text": "A cheerful forty-year-old travelling pedlar of ancient China with a full black beard and round belly; burnt orange quilted cotton robe to the knees whose front panels cross over, teal sash, teal cloth scarf, soft cloth cap, a tall bamboo-frame pack on his back hung with small paper lanterns and gourds, baggy grey trousers bound at the calves, straw sandals over cloth socks."
+   "text": "A cheerful forty-year-old travelling pedlar of ancient China with a full black beard and round belly; burnt orange quilted cotton robe to the knees whose front panels cross over, teal sash, teal cloth scarf, soft cloth cap, a tall bamboo-frame pack on his back hung with small paper lanterns and gourds, baggy grey trousers bound at the calves, straw sandals over cloth socks.",
+   "pick": 3
   },
   "plague_elder": {
    "style": "plain",
@@ -87,12 +91,14 @@
   "final_oracle": {
    "style": "human",
    "height": 1.8,
-   "text": "A pale ageless young man, a guide of dreams; long loose black hair with a thin silver crown, half-closed calm eyes; flowing ice-blue and white hanfu robe down to the ankles beneath a long black silk outer robe with silver star embroidery and very wide sleeves, soft white cloth boots with upturned toes."
+   "text": "A pale ageless young man, a guide of dreams; long loose black hair with a thin silver crown, half-closed calm eyes; flowing ice-blue and white hanfu robe down to the ankles beneath a long black silk outer robe with silver star embroidery and very wide sleeves, soft white cloth boots with upturned toes.",
+   "pick": 3
   },
   "fox_spirit": {
    "style": "human",
    "height": 1.58,
-   "text": "A graceful adult woman of thirty, a fox spirit in human form, sly knowing smile; long silver-white hair with two white fox ears, amber eyes, small vermilion mark on the brow; layered white hanfu that covers her from neck to ankles, vermilion collar and wide sash with red tassels, long wide sleeves, floor-length pleated skirt, one large fluffy white fox tail behind her, white cloth shoes."
+   "text": "A graceful adult woman of thirty, a fox spirit in human form, sly knowing smile; long silver-white hair with two white fox ears, amber eyes, small vermilion mark on the brow; layered white hanfu that covers her from neck to ankles, vermilion collar and wide sash with red tassels, long wide sleeves, floor-length pleated skirt, one large fluffy white fox tail behind her, white cloth shoes.",
+   "pick": 3
   },
   "boatman": {
    "style": "plain",
@@ -103,7 +109,8 @@
   "lantern_girl": {
    "style": "plain",
    "height": 1.18,
-   "text": "An eight-year-old girl of an ancient Chinese village with child proportions five heads tall, round cheeks, two round hair buns tied with red ribbons; small patched pink cotton hanfu jacket whose front panels cross over and tie at the side, wide short sleeves, long moss-green wrap skirt to the ankles, red embroidered cloth shoes."
+   "text": "An eight-year-old girl of an ancient Chinese village with child proportions five heads tall, round cheeks, two round hair buns tied with red ribbons; small patched pink cotton hanfu jacket whose front panels cross over and tie at the side, wide short sleeves, long moss-green wrap skirt to the ankles, red embroidered cloth shoes.",
+   "pick": 3
   },
   "old_doctor": {
    "style": "plain",
@@ -120,7 +127,8 @@
   "villager_f": {
    "style": "plain",
    "height": 1.6,
-   "text": "A twenty-five-year-old peasant woman of ancient China; black hair in a plain bun with a cloth kerchief; faded green hemp hanfu jacket whose front panels cross over the chest and tie at the waist, sleeves tied back, beige cloth apron, dark brown ankle-length wrap skirt, black cotton shoes."
+   "text": "A twenty-five-year-old peasant woman of ancient China; black hair in a plain bun with a cloth kerchief; faded green hemp hanfu jacket whose front panels cross over the chest and tie at the waist, sleeves tied back, beige cloth apron, dark brown ankle-length wrap skirt, black cotton shoes.",
+   "pick": 3
   },
   "qin_player": {
    "style": "human",
@@ -137,12 +145,14 @@
   "escort": {
    "style": "plain",
    "height": 1.8,
-   "text": "A grizzled fifty-year-old caravan guard captain of ancient China with a topknot, a scar over the brow and a short beard; rust-red cross-collar martial robe to the knees, over it a vest of small overlapping lacquered lamellar plates laced with cord, broad cloth waist sash, grey trousers bound at the calves, black cloth boots with white soles."
+   "text": "A grizzled fifty-year-old caravan guard captain of ancient China with a topknot, a scar over the brow and a short beard; rust-red cross-collar martial robe to the knees, over it a vest of small overlapping lacquered lamellar plates laced with cord, broad cloth waist sash, grey trousers bound at the calves, black cloth boots with white soles.",
+   "pick": 2
   },
   "scholar": {
    "style": "plain",
    "height": 1.74,
-   "text": "A thin gentle young scholar of the Song dynasty; hair in a topknot under a soft square black gauze cap with two ribbons hanging down the back; pale blue-grey long cross-collar robe with frayed cuffs and dark borders, cloth sash, cloth book bag across the shoulder, black cloth shoes with white soles."
+   "text": "A thin gentle young scholar of the Song dynasty; hair in a topknot under a soft square black gauze cap with two ribbons hanging down the back; pale blue-grey long cross-collar robe with frayed cuffs and dark borders, cloth sash, cloth book bag across the shoulder, black cloth shoes with white soles.",
+   "pick": 3
   },
   "monk": {
    "style": "plain",
@@ -165,7 +175,8 @@
   "guard": {
    "style": "plain",
    "height": 1.8,
-   "text": "A stern mansion guard of the Song dynasty with a thin moustache; armour of many small overlapping black iron scales laced with red cord over a dark red robe, round shoulder guards of the same scales, black iron helmet with a red horsehair tassel on top and cloth neck guard, wide sash, black cloth boots with white soles."
+   "text": "A stern mansion guard of the Song dynasty with a thin moustache; armour of many small overlapping black iron scales laced with red cord over a dark red robe, round shoulder guards of the same scales, black iron helmet with a red horsehair tassel on top and cloth neck guard, wide sash, black cloth boots with white soles.",
+   "pick": 3
   },
   "tribal_woman": {
    "style": "human",
@@ -188,7 +199,8 @@
   "lotus_spirit": {
    "style": "demon",
    "height": 1.95,
-   "text": "A river lotus demon queen: pale aqua skin, stern face with glowing pink eyes, long hair like dark water weeds under a crown made of one open pink lotus; high-collared armour-like robe of overlapping dark green lotus leaves that covers the whole body from neck to feet, wide sleeves of layered pink lotus petals, skirt of ragged lotus leaves and hanging roots."
+   "text": "A river lotus demon queen: pale aqua skin, stern face with glowing pink eyes, long hair like dark water weeds under a crown made of one open pink lotus; high-collared armour-like robe of overlapping dark green lotus leaves that covers the whole body from neck to feet, wide sleeves of layered pink lotus petals, skirt of ragged lotus leaves and hanging roots.",
+   "pick": 3
   },
   "blood_mantis": {
    "style": "demon",
@@ -205,7 +217,8 @@
   "moon_wraith": {
    "style": "demon",
    "height": 2.3,
-   "text": "A pale moon demoness queen: cold severe face, violet slit eyes, extremely long black hair, tall crescent-moon crown of silver; high-collared layered court gown in violet and white that covers the whole body from neck to floor, serpent-scale pattern, broad stiff shoulders, very long wide sleeves with ragged ends, pale violet glow at the hem."
+   "text": "A pale moon demoness queen: cold severe face, violet slit eyes, extremely long black hair, tall crescent-moon crown of silver; high-collared layered court gown in violet and white that covers the whole body from neck to floor, serpent-scale pattern, broad stiff shoulders, very long wide sleeves with ragged ends, pale violet glow at the hem.",
+   "pick": 3
   },
   "miasma_root": {
    "style": "demon",

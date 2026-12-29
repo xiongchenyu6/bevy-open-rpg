@@ -52,7 +52,7 @@ impl Mood {
         rain: 0.0,
         wind: 0.7,
         flicker: 0.5,
-        people: 1.0,
+        people: 2.3,
     };
 }
 

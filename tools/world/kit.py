@@ -67,7 +67,7 @@ def mat(name):
     nt.links.new(ramp.outputs["Result"], mul.inputs["Scale"])
     if pattern:
         # paving and block courses: joints are real structure the painter must follow
-        width, height, joint = {"flag": (1.1, 0.55, 0.018), "slab": (1.6, 0.8, 0.02), "block": (0.9, 0.36, 0.022),
+        width, height, joint = {"flag": (0.84, 0.42, 0.016), "slab": (1.2, 0.6, 0.018), "block": (0.9, 0.36, 0.022),
                                 "brick": (0.36, 0.18, 0.012), "plank": (2.4, 0.2, 0.012)}[pattern]
         brick = nt.nodes.new("ShaderNodeTexBrick")
         brick.offset = 0.5
@@ -1051,7 +1051,7 @@ def footprints(points, z=0.0, stride=0.62):
     for i, (x, y) in enumerate(walk[:-1]):
         a = math.atan2(walk[i + 1][1] - y, walk[i + 1][0] - x); s = .13 if i % 2 else -.13
         prints += [(x - math.sin(a) * s, y + math.cos(a) * s, a)]
-    return decals(prints, z, (.34, .15), "mud", "decal")
+    return decals(prints, z, (.36, .17), "mud", "decal")
 
 
 def haystack(x, y, z=0.0, r=1.1):
@@ -1071,16 +1071,6 @@ def shrine(x, y, z=0.0, rz=0.0):
         with b.at(0, 0, 1.25): roof(b, 1.2, .85, 0, .45, None, None, .14, .12)
         b.lathe([(.12, .35), (.15, .47)], "iron", 10); b.tube([(-.3, -.5, .35), (-.3, -.5, .5)], .03, "cloth_red", 6); b.tube([(.3, -.5, .35), (.3, -.5, .5)], .03, "cloth_red", 6); lamp(b, 0, -.5, .55)
     return b.done()
-
-
-def puddles(points, z=0.0, seed=0):
-    """Rain water left on paving: a few joined pools with broken edges."""
-    r = random.Random(seed + 9)
-    for i, (x, y) in enumerate(points):
-        for k in range(3):
-            a, l, w = r.uniform(-.5, .5), r.uniform(.5, 1.1) * (1 - .22 * k), r.uniform(.22, .42); cx, cy = x + r.uniform(-.6, .6) * (k > 0), y + r.uniform(-.35, .35) * (k > 0)
-            ring = [(cx + math.cos(q * .2618) * l * math.cos(a) - math.sin(q * .2618) * w * math.sin(a), cy + math.cos(q * .2618) * l * math.sin(a) + math.sin(q * .2618) * w * math.cos(a)) for q in range(24)]
-            patch("puddle", wobble(ring, .13, .3, seed + i * 5 + k), z + .001 * k, "water")
 
 
 def thatch(b, w, d, z, rise, thick=0.28):

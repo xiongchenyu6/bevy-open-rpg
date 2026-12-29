@@ -1,5 +1,4 @@
 // Shared by the painted location and everything standing in it.
-#define_import_path love_rpg::place
 
 struct Frame {
     centre: vec4<f32>,

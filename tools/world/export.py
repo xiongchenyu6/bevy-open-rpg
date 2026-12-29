@@ -4,7 +4,7 @@ export.py geometry <rawdir> <assets/places/name>       height.webp, aux.webp, gr
 export.py picture  <painting.png> <rawdir> <out.webp>  the painting and the light it throws on people (<out>.light.webp)
 
 height.webp (lossless, 48 px/m): R,G height above -8 m in centimetres (high, low byte), B surface: 0 solid, 128 water, 255 nothing
-aux.webp (24 px/m): R,G horizontal normal, B how far the wind moves the surface
+aux.webp (24 px/m): R,G horizontal normal, B how far the wind moves the surface, A 255 on land falling to 1 in water 1.2 m from any edge
 ground.place: "PLC1", length and JSON header, then zlib(height u16 cm, clearance u8 in 2 cm units) of the walk grid
 """
 import json
@@ -39,7 +39,9 @@ def geometry(raw, out):
     h, w = ids.shape; small = (w // 2, h // 2)
     n = d["normal"].astype(np.float32) / 127; n = cv2.resize(cv2.GaussianBlur(n, (0, 0), 1.2), small, interpolation=cv2.INTER_AREA)
     s = cv2.resize(cv2.GaussianBlur(sway[ids], (0, 0), 5), small, interpolation=cv2.INTER_AREA)
-    webp(f"{out}/aux.webp", np.clip(np.dstack([s * 255, n[..., 1] * 127 + 128, n[..., 0] * 127 + 128]), 0, 255).astype(np.uint8), 90)
+    shore = ndimage.distance_transform_edt(kind[ids] == 128) / (w / meta["size"][0])
+    shore = cv2.resize(cv2.GaussianBlur((255 - 254 * np.clip(shore / 1.2, 0, 1)).astype(np.float32), (0, 0), 1.5), small, interpolation=cv2.INTER_AREA)
+    webp(f"{out}/aux.webp", np.clip(np.dstack([s * 255, n[..., 1] * 127 + 128, n[..., 0] * 127 + 128, shore]), 0, 255).astype(np.uint8), 90)
     # walk grid cropped to what can be reached; clearance is the distance to the nearest cell nobody may stand in
     cell = float(walk["cell"]); reach = walk["walk"]; ys, xs = np.nonzero(reach); pad = 6
     y0, y1, x0, x1 = max(ys.min() - pad, 0), ys.max() + pad, max(xs.min() - pad, 0), xs.max() + pad
