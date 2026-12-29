@@ -40,7 +40,8 @@ seals / breakthroughs.
   methods; `CHAPTERS: [ChapterDef; 7]` + `JOURNEY_ROUTE_STAGES = 41`
   (title, encounter zones, boss pool,
   enemy hp/atk multipliers) plus `JOURNEY_BEATS` (named route beat, place,
-  objective, gate prompt, internal journey ledger automatically tracked on entry and archived on exit)
+  objective, what is said at the way on while it is shut and once it is open (`Way`), internal journey
+  ledger automatically tracked on entry and archived on exit)
   plus `CHAPTER_PACING` (7 chapter minute budgets totaling 600 minutes, with
   stage estimates derived from `JOURNEY_MARKER_PLANS`)
   and `JOURNEY_MARKER_PLANS`
@@ -49,20 +50,25 @@ seals / breakthroughs.
   shown when each generated stage opens); `RunCampTactic` + `RunState`
   camp-scene tracking (`营火照应` plus one next-battle tactic: 调息/剑守/灵护/凝灵);
   `RunBattleMods` + `battle_mods_for` (health and attack grow with the chapter, ×1.4/×1.15 more for an elite; a
-  boss has numbers of its own); `CHAPTER_CLEAR_REWARDS` (Boss-earned 章印, chapter
-  epilogue line, and per-chapter stat gains replacing levels).
+  boss has numbers of its own); `CHAPTER_CLEAR_REWARDS` (each boss's 章印, what becomes of it in pages (`after`)
+  and in one line, and per-chapter stat gains replacing levels).
 - **`graph.rs`** — `NodeKind` marker kinds:
   Fight战/Elite袭/Event遇/Story缘/Rest歇/Market市/Puzzle机/Boss魔 plus
   optional Chest宝/Spring泉/Guide人.
-- **`content.rs`** — 7 chapter cards, 22 named story scenes (7 primary plus
-  15 chapter extras in authored order), 22 map-eligible ambient events and
-  7 chain-event variants (阿狸's three encounters and 苏弦's two encounters),
-  option costs/risks/rewards, seven boss confrontations, market prices,
-  camp setup prose and four endings. The fox relationship can be repaired;
-  the musician's first choice changes her reunion gift.
+- **`content.rs`** — the words: 7 chapter cards, 21 stories in the order of their
+  stages (the first of each chapter in `STORY_SCENES`, the others in `STORY_EXTRA`),
+  22 events, each with a number for life (`event(id)`; 15 belong to one stage each,
+  7 are the turns of 阿狸's three and 苏弦's two meetings), option costs/risks/rewards,
+  seven boss confrontations, the red cord, market prices, camp setup prose and four
+  endings. The fox relationship can be repaired; the musician's first choice changes
+  her reunion gift.
+- **`stages.rs`** — the 41 stages: place and light, who tells the story and at which
+  spot, the stage's own event and enemies, and the people who only live there (`Folk`).
+  A spot `<name>_seat` in the place's `ground.place` seats whoever belongs to `<name>`.
+  Its tests pin which story and which meeting is told at which stage.
 - **`narrative.rs`** — atomic `Cost`, reward previews and actual application,
   named skill/relic duplicate compensation, resolved choice journal,
-  geography eligibility, chain completion and honest ending echoes.
+  chain completion and honest ending echoes.
 - **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`1–4`, `←/→`, and `↑/↓` keyboard + pointer controls, plus sculpted glossy mini-vital gauges).
 - **`book.rs`** and `book/` — the bag is an open book with four ribbon bookmarks. `InventoryOpen` says whether it
   lies open, `Reading` where. `write` puts on paper only what has changed (the whole book, the page that was turned
@@ -105,7 +111,9 @@ seals / breakthroughs.
   remains grid-based without rendering one opaque sprite per cell —
   hero, gold category icons for required objectives, a top journey banner with
   the current authored route beat/place/objective,
-  one-shot `open_journey_intro` route dialogue after chapter cards close,
+  one-shot `open_journey_intro` (the chapter's card on its first stage, then what the party sees here),
+  `end_chapter` (what becomes of a boss, told where it fell and before its reward; the journey is saved
+  meanwhile), `take_cord` (the red cord of the seventh chapter),
   automatic route progress and nearby interaction hints in the HUD,
   界门 spirit-gate sprite over the portal (boss gates reuse it violet-tinted), fill lights, HUD, and rebuilds losslessly after battles
   (`RunSceneState` persists). `run_scene_movement`: grid movement, marker
@@ -117,10 +125,11 @@ seals / breakthroughs.
   8% random encounters outside the opening map. Portal advances
   the stage once all mandatory markers are cleared (`run.stage += 1` → hop).
   Route puzzle maps add required visible mechanisms (`NodeKind::Puzzle`) for
-  moon crystals, river lanterns, plague bells, mansion mirrors, thunder drums,
-  and dream lamps. `puzzle.rs` owns six authored clue-based choices, rotated
-  answers, harmless retry and retreat; successful resolution settles once in
-  scene movement, increments `机关破除`, and pays the actual route reward.
+  moon crystals, moon discs, river lanterns, plague bells, mansion mirrors, thunder
+  drums, and dream lamps. `puzzle.rs` owns these seven: clues with their card, the
+  parts to touch in order (or, where all are alight, the one to put out), harmless
+  retry; successful resolution settles once in scene movement and pays the actual
+  route reward.
   Optional visible map life never blocks the gate: route contacts
   (`NodeKind::Guide`, local AI NPC sprite, portrait dialogue, `路人签`
   pickup/tracking plus `路人回声` receipt reward and chapter-local `路况`
@@ -373,15 +382,18 @@ Main-run `缘` scenes are authored in chronological order: chapter primary scene
 then `STORY_EXTRA`. `draw_story` does not consume RNG and never resets history.
 Chapter cards explain the clue leading from the previous boss to the next region;
 companions join at the existing party boundaries (Linger after the first stage,
-Lin Yueheng in chapter 4, Nanyao in chapter 6). Random encounters remain random.
+Lin Yueheng in chapter 4, Nanyao in chapter 6). An enemy that a text names is set
+by its stage (`Stage.foes`); the others are drawn from the region's pool.
+`rogue-audit` writes every word of its journey, in the order it is told, to `told.txt`;
+the presets `rogue-told-*` show one page of it.
 `cargo test --lib story_content_` checks ordering across 64 seeds, retained
 history, authored choices, and finale setup before the last bell.
 
 ## Narrative contracts and side stories (2026-10-07)
 
 - `roguelike/narrative.rs` owns `Cost`, reward previews/application, named relic
-  and skill duplicate compensation, `NarrativeRecord`, journal/ending echoes,
-  and map eligibility for ambient events. `content.rs` authors option costs,
+  and skill duplicate compensation, `NarrativeRecord` and journal/ending echoes.
+  `content.rs` authors option costs,
   rewards and named scenes. `event.rs` validates costs before RNG, resolves
   choices, records one-time receipts and only then advances chain progress.
 - `RunState.narrative_log` is the resolved-choice/reward ledger; drawn-scene
@@ -398,7 +410,7 @@ history, authored choices, and finale setup before the last bell.
   keyboard-driven captures (`rogue-side-fox`, `rogue-side-funds`,
   `rogue-side-qin`, `rogue-story-reward`), scaled capture and full journey audit.
   `narrative_tests.rs` exercises production resolution, insufficient resources,
-  branch repair, chronology, duplicate rewards, commissions and geography.
+  branch repair, chronology, duplicate rewards and commissions.
 
 `rogue-cost-proof` demonstrates
 MoonBite pricing and a rejected low-mana input using the real battle screen.

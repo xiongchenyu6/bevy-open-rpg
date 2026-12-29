@@ -11,8 +11,15 @@ use super::{
 };
 use crate::game::battle;
 
-/// The party, and those whose stories run through most chapters.
-const EVERYWHERE: [&str; 5] = ["linger", "yueheng", "nanyao", "fox_spirit", "qin_player"];
+/// The party, the seller at every market, and those whose stories run through most chapters.
+const EVERYWHERE: [&str; 6] = [
+    "linger",
+    "yueheng",
+    "nanyao",
+    "merchant",
+    "fox_spirit",
+    "qin_player",
+];
 
 fn chapter_files() -> String {
     let mut files: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
@@ -32,9 +39,10 @@ fn chapter_files() -> String {
             }
             let map = JOURNEY_MAPS[chapter][index];
             people.insert(guide_actor(map));
-            people.extend(stage.teller);
+            people.extend(stage.teller.map(|(who, _)| who));
             people.extend(stage.folk.iter().map(|(_, who, _)| *who));
-            people.extend(stage.events.iter().filter_map(|event| event_actor(*event)));
+            let met = stage.events.iter().filter_map(|event| event_actor(*event));
+            people.extend(met.map(|(who, _)| who));
             let foes = battle::encounter_pool(map_zone(map));
             people.extend(foes.iter().map(|foe| battle::foe_person(*foe).model));
         }

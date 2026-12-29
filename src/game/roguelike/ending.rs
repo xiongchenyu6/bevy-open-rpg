@@ -619,7 +619,7 @@ fn write_life(
 
 fn figures(run: &RunState) -> [(&'static str, String, &'static str); 4] {
     [
-        ("time", spent(run.play_seconds), "这一世走过的时光"),
+        ("time", spent(run.play_seconds), "一路走来的时光"),
         ("fight", run.fights_won.to_string(), "打赢的仗"),
         ("guide", run.route_contacts_helped.to_string(), "帮过的人"),
         ("puzzle", run.route_puzzles_solved.to_string(), "解开的机关"),
@@ -1119,9 +1119,9 @@ fn write_farewell(
 /// What `RunState::rise` has left him.
 fn awake(gold: u32) -> &'static str {
     if gold > 0 {
-        "气血灵力都已复原，只是文钱散了三成。"
+        "气血和灵力都回来了，只是铜钱散了三成。"
     } else {
-        "气血灵力都已复原。"
+        "气血和灵力都回来了。"
     }
 }
 

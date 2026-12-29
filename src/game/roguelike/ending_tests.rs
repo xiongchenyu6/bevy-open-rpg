@@ -7,7 +7,7 @@ use crate::game::{
 
 fn record(chapter: usize, title: &str, choice: &str, gains: &[Gain]) -> NarrativeRecord {
     NarrativeRecord {
-        kind: NarrativeKind::Event(0),
+        kind: NarrativeKind::Event(1),
         chapter,
         title: title.into(),
         choice: choice.into(),

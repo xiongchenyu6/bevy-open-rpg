@@ -252,7 +252,8 @@ fn walking_past_a_story_does_not_start_it_and_its_choice_is_recorded_once() {
 
 #[test]
 fn a_click_on_somebody_walks_up_and_talks() {
-    let mut app = one(NodeKind::Event);
+    let fox = SceneMarker::new(NodeKind::Event, "spot", content::EV_FOX1);
+    let mut app = app(vec![fox]);
     set_off(&mut app, SPOT, Some(Target::Marker(0)));
     arrive(&mut app);
     assert!(app.world().resource::<RunDialogue>().active);
@@ -265,7 +266,7 @@ fn a_click_on_somebody_walks_up_and_talks() {
 #[test]
 fn a_click_uses_what_was_clicked_and_not_what_stands_beside_it() {
     let mut app = app(vec![
-        SceneMarker::new(NodeKind::Event, "spot", 0),
+        SceneMarker::new(NodeKind::Event, "spot", content::EV_FOX1),
         SceneMarker::new(NodeKind::Spring, "spot", 0),
     ]);
     // one who stands in the pond, and a spring on the shore where the hero has to stop
@@ -445,9 +446,12 @@ fn a_mimic_stays_a_mimic_until_it_is_beaten() {
         .expect("one seed in five wakes the mimic");
     app.insert_resource(Rng(seed));
     stand(&mut app, SPOT - Vec2::Y);
-    for _ in 0..6 {
+    for attempt in 0..6 {
         confirm(&mut app);
         assert_eq!(heading(&app), Some(AppState::Battle));
+        // whoever has seen its teeth keeps his hand back
+        let bites = attempt == 0;
+        assert_eq!(opening(&app), Opening::Chest { bites });
         finish(&mut app, false);
         let restored = saved_and_restored(&app);
         assert!(restored.mimic_awake && !restored.markers[0].cleared);
@@ -480,10 +484,19 @@ fn every_spot_of_every_location_can_be_reached() {
                 needed.push("exit".into());
             }
             if stage.puzzle {
-                needed.extend(puzzle::PARTS.map(String::from));
+                let parts = puzzle::riddle(run.journey_map()).parts.len();
+                needed.extend(puzzle::PARTS.iter().take(parts).map(|p| p.to_string()));
             }
             needed.sort();
             needed.dedup();
+            for (spot, who, _) in stage.folk {
+                if place.anchor(spot, 0.3).is_none() {
+                    wrong.push(format!(
+                        "stage {chapter}-{index} {}: {spot} of {who}",
+                        stage.place
+                    ));
+                }
+            }
             let spawn = place
                 .anchor("spawn", BODY)
                 .unwrap_or_else(|| panic!("{}: no spawn", stage.place));
@@ -517,7 +530,7 @@ fn a_click_leads_to_anything_in_any_location() {
             .map(|seed| stage_markers(&mut run, stage, &mut Rng(seed)))
             .max_by_key(Vec::len)
             .unwrap_or_default();
-        let mut scene = RunSceneState::new(MapKind::MoonEchoCorridor, markers);
+        let mut scene = RunSceneState::new(run.journey_map(), markers);
         scene.place(&place);
         let spawn = scene.at.unwrap();
         let mut things: Vec<Target> = (0..scene.markers.len()).map(Target::Marker).collect();
@@ -670,4 +683,128 @@ fn a_finger_on_somebody_keeps_the_errand_until_it_moves_away() {
     let mut lead = Lead::new(start, 10.0);
     assert!(!lead.turns(start + Vec2::splat(4.0), 11.0, true));
     assert!(lead.turns(start + Vec2::X * 60.0, 11.0, true));
+}
+
+/// A world that tells what is told on arrival and after the boss.
+fn telling(run: RunState, markers: Vec<SceneMarker>) -> App {
+    let mut app = app(markers);
+    let telling = (open_journey_intro, take_cord, end_chapter).chain();
+    app.add_systems(Update, telling.after(walk));
+    app.insert_resource(run);
+    app.world_mut().resource_mut::<RunSceneState>().intro_shown = false;
+    app
+}
+
+fn at_stage(chapter: usize, stage: usize) -> RunState {
+    let mut run = RunState::new(&mut Rng(5));
+    run.chapter = chapter;
+    run.stage = stage;
+    run
+}
+
+/// The first words of every page until nothing more is told.
+fn hear(app: &mut App) -> Vec<String> {
+    let mut heard = Vec::new();
+    for _ in 0..60 {
+        app.update();
+        let dialogue = app.world().resource::<RunDialogue>();
+        let Some(page) = dialogue.page().filter(|_| dialogue.active) else {
+            break;
+        };
+        heard.push(page.text.chars().take(12).collect());
+        app.world_mut().resource_mut::<Intent>().confirm = true;
+    }
+    heard
+}
+
+/// The app that comes of what `app` would have saved.
+fn reopened(app: &App) -> App {
+    let world = app.world();
+    let raw = save::serialize_run(
+        world.resource(),
+        world.resource(),
+        world.resource(),
+        world.get_resource(),
+    );
+    let saved = save::deserialize_run(&raw).expect("checkpoint loads");
+    let mut app = telling(saved.run, Vec::new());
+    app.insert_resource(saved.scene.expect("checkpoint keeps the stage"));
+    app
+}
+
+#[test]
+fn a_chapter_begins_with_its_card_once() {
+    for chapter in 0..super::super::CHAPTER_COUNT {
+        let card = page::pages(content::CHAPTER_CARDS[chapter]);
+        let mut app = telling(at_stage(chapter, 0), Vec::new());
+        let heard = hear(&mut app);
+        assert_eq!(heard.len(), card.len() + 2, "chapter {chapter}: {heard:?}");
+        assert!(card[0].text.starts_with(&heard[0]));
+        assert_eq!(hear(&mut reopened(&app)), Vec::<String>::new());
+        // the next stage only tells of itself
+        let mut run = at_stage(chapter, 1);
+        run.card_shown = true;
+        assert_eq!(hear(&mut telling(run, Vec::new())).len(), 2);
+    }
+}
+
+#[test]
+fn what_becomes_of_a_boss_is_told_before_its_reward_even_after_a_break() {
+    for (chapter, clear) in super::super::CHAPTER_CLEAR_REWARDS.iter().enumerate() {
+        let stage = super::super::CHAPTERS[chapter].depth - 1;
+        let mut run = at_stage(chapter, stage);
+        run.current_fight = Some(FightRank::Boss);
+        if clear.after.is_empty() {
+            assert_eq!(chapter, super::super::CHAPTER_COUNT - 1);
+            assert_eq!(run.after_victory(), AppState::Reward);
+            continue;
+        }
+        assert_eq!(run.after_victory(), AppState::RunScene);
+        let mut app = telling(run, vec![SceneMarker::new(NodeKind::Boss, "spot", 0)]);
+        {
+            let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+            (scene.intro_shown, scene.battle_marker) = (true, Some(0));
+        }
+        finish(&mut app, true);
+        app.update();
+        assert!(app.world().resource::<RunDialogue>().active);
+        assert_eq!(heading(&app), None, "no reward while it is told");
+        // the window is closed over the first page
+        let mut app = reopened(&app);
+        assert_eq!(app.world().resource::<RunState>().current_fight, None);
+        assert_eq!(hear(&mut app).len(), page::pages(clear.after).len());
+        assert_eq!(heading(&app), Some(AppState::Reward));
+        assert_eq!(
+            app.world().resource::<RunState>().current_fight,
+            Some(FightRank::Boss)
+        );
+    }
+}
+
+#[test]
+fn water_is_left_for_somebody_who_needs_it() {
+    let mut app = one(NodeKind::Spring);
+    stand(&mut app, SPOT - Vec2::Y);
+    confirm(&mut app);
+    assert!(!scene(&app).markers[0].cleared);
+    app.world_mut().resource_mut::<PlayerStats>().hp = 1;
+    confirm(&mut app);
+    assert!(scene(&app).markers[0].cleared);
+    assert!(app.world().resource::<PlayerStats>().hp > 1);
+}
+
+#[test]
+fn the_red_cord_is_taken_once_where_its_guard_fell() {
+    let (chapter, stage) = content::CORD_STAGE;
+    let run = at_stage(chapter, stage);
+    let mut app = telling(run, vec![SceneMarker::new(NodeKind::Elite, "spot", 0)]);
+    app.world_mut().resource_mut::<RunSceneState>().intro_shown = true;
+    assert_eq!(hear(&mut app), Vec::<String>::new(), "it is still guarded");
+    app.world_mut()
+        .resource_mut::<RunSceneState>()
+        .battle_marker = Some(0);
+    finish(&mut app, true);
+    assert_eq!(hear(&mut app).len(), content::RED_CORD.len());
+    assert_eq!(hear(&mut app), Vec::<String>::new());
+    assert_eq!(hear(&mut reopened(&app)), Vec::<String>::new());
 }

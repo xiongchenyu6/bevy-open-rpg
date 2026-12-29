@@ -152,10 +152,10 @@ fn a_boss_leads_to_the_next_chapter_and_heals() {
 #[test]
 fn the_heart_decides_how_the_last_chapter_ends() {
     for (resolve, bond, outcome) in [
-        (6, 7, RunOutcome::VictoryBoth),
-        (2, 7, RunOutcome::VictoryLove),
-        (3, 3, RunOutcome::VictoryLove),
-        (7, 2, RunOutcome::VictoryResolve),
+        (20, 23, RunOutcome::VictoryBoth),
+        (19, 31, RunOutcome::VictoryLove),
+        (12, 12, RunOutcome::VictoryLove),
+        (31, 19, RunOutcome::VictoryResolve),
     ] {
         let mut run = journey(FightRank::Boss, CHAPTER_COUNT - 1);
         (run.daoxin, run.qingyuan) = (resolve, bond);

@@ -672,7 +672,7 @@ fn write_terms(row: &mut ChildSpawnerCommands, kit: &mut Kit, choice: &Choice) {
                 "event",
                 GOLD,
                 format!("{chance}%"),
-                format!("有 {chance}% 的把握得到后面的好处"),
+                format!("有 {chance}% 的机会成事"),
             );
         }
         for gain in gains {
@@ -802,7 +802,8 @@ mod tests {
     fn app(choosing: bool) -> App {
         let mut app = App::new();
         let mut dialogue = RunDialogue::default();
-        dialogue.open_event(0, &RunState::new(&mut Rng::default()));
+        // 「仙丹」贩子: two pages, somebody speaks and then the story goes on
+        dialogue.open_event(12, &RunState::new(&mut Rng::default()));
         dialogue.idx = if choosing {
             dialogue.pages.len() - 1
         } else {

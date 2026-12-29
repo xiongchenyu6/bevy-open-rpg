@@ -15,7 +15,7 @@ pub fn run() {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "御剑行 · 轮回 (Love RPG)".into(),
+                    title: "御剑行".into(),
                     resolution: (1280u32, 720u32).into(),
                     present_mode: PresentMode::AutoVsync,
                     // Web: render into the page's #bevy-canvas and keep it

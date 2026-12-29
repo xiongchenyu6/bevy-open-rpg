@@ -16,7 +16,7 @@ pub const FACES: [(&str, &str); 40] = [
     ("bamboo_scout", "竹林斥候"),
     ("cave_priestess", "洞天守阵人"),
     ("merchant", "货郎"),
-    ("plague_elder", "疫村长者"),
+    ("plague_elder", "老村正"),
     ("shrine_keeper", "荒寺守铃人"),
     ("capital_envoy", "京城暗使"),
     ("mansion_spy", "府中线人"),
@@ -27,7 +27,7 @@ pub const FACES: [(&str, &str); 40] = [
     ("lantern_girl", "小女孩"),
     ("old_doctor", "老医"),
     ("villager_m", "村民"),
-    ("villager_f", "村妇"),
+    ("villager_f", "船家嫂子"),
     ("qin_player", "苏弦"),
     ("taoist", "白发道人"),
     ("escort", "老镖头"),
@@ -200,18 +200,7 @@ mod tests {
             }
         }
         // written, not spoken
-        quiet.retain(|line| {
-            ![
-                "案上留着字条",
-                "泉边石刻",
-                "石上刻着",
-                "刻下一行字",
-                "临别写了",
-                "两扇门",
-            ]
-            .iter()
-            .any(|written| line.contains(written))
-        });
+        quiet.retain(|line| !line.contains("压着一张字条"));
         assert_eq!(quiet, Vec::<&str>::new());
     }
 }

@@ -149,7 +149,7 @@ fn live_long(app: &mut App) {
             Gain::Skill(ALL_SKILLS[i % 20]),
         ]);
         NarrativeRecord {
-            kind: NarrativeKind::Event(i),
+            kind: NarrativeKind::Event(event.id),
             chapter: i / 5,
             title: event.title.into(),
             choice: longest.label.into(),

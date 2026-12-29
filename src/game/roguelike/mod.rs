@@ -1,4 +1,4 @@
-//! Roguelike run mode (御剑行·轮回).
+//! Roguelike run mode (御剑行).
 //!
 //! One "run" is: Title → authored chapter journey beats on generated maps →
 //! battles / events / story scenes / rests → chapter boss → next chapter →
@@ -144,6 +144,16 @@ pub const ALL_RELICS: [Relic; 22] = [
 ];
 
 impl Relic {
+    /// The chapter in which somebody hands it over by name.
+    pub fn giver(self) -> Option<usize> {
+        match self {
+            Relic::SoulLantern => Some(3),
+            Relic::YinYangMirror | Relic::SwordSutra => Some(4),
+            Relic::BreathSoil | Relic::TigerTalisman => Some(6),
+            _ => None,
+        }
+    }
+
     /// 法宝品级。
     pub fn grade(self) -> Grade {
         match self {
@@ -198,28 +208,28 @@ impl Relic {
 
     pub fn desc(self) -> &'static str {
         match self {
-            Relic::SwordTassel => "普攻多造成 5 点伤害",
-            Relic::SwordSutra => "仙术多造成 9 点伤害",
+            Relic::SwordTassel => "出剑与绝技，多伤敌 5 点",
+            Relic::SwordSutra => "仙术与绝技，多伤敌 9 点",
             Relic::JadeVial => "灵药多回复 25 点气血",
             Relic::SpiritPendant => "每次施法少耗 2 点灵力",
             Relic::TortoiseArmor => "每次受击少受 3 点伤害",
-            Relic::CloudSleeves => "想走的时候，一定走得脱",
+            Relic::CloudSleeves => "除非面对大敌，想走就走得脱",
             Relic::SandalCharm => "倒下时以一半气血复生，只此一次",
             Relic::BloodBead => "每斩一敌，回复 12 点气血",
             Relic::ThunderDrum => "一开战，便以惊雷伤敌 15 点",
             Relic::PixiuPouch => "战利钱财多得五成",
-            Relic::KunlunMirror => "对强敌与首领，伤害多出四分之一",
+            Relic::KunlunMirror => "对强敌与大敌，伤害多出四分之一",
             Relic::PeachHairpin => "情缘加 2，气血上限加 15",
             Relic::HeavenScroll => "道心加 2，灵力上限加 10",
             Relic::DrunkenBrew => "歇脚时回复的气血翻倍",
-            Relic::ChixiaoCore => "普攻多造成 4 点伤害",
-            Relic::StarSand => "仙术多造成 5 点伤害，灵力上限加 12",
+            Relic::ChixiaoCore => "出剑与绝技，多伤敌 4 点",
+            Relic::StarSand => "仙术与绝技，多伤敌 5 点；灵力上限加 12",
             Relic::VajraPestle => "每次受击少受 2 点伤害",
             Relic::BreathSoil => "开战时回复 10 点气血",
             Relic::YinYangMirror => "一开战，便削去敌人 3 点攻击",
             Relic::SoulLantern => "每斩一敌，回复 4 点灵力",
             Relic::GinsengRoot => "气血上限加 20",
-            Relic::TigerTalisman => "挨敌人的重击时，再少受 5 点伤害",
+            Relic::TigerTalisman => "挨重击与绝招时，再少受 5 点伤害",
         }
     }
 }
@@ -262,7 +272,16 @@ pub struct JourneyBeat {
     pub title: &'static str,
     pub place: &'static str,
     pub objective: &'static str,
-    pub gate_line: &'static str,
+    /// No way leads on from a boss.
+    pub way: Option<Way>,
+}
+
+/// What is said at the way on.
+pub struct Way {
+    /// While something is left to do.
+    pub shut: &'static str,
+    /// When everything is done: where to, and why.
+    pub open: &'static str,
 }
 
 pub const CHAPTERS: [ChapterDef; CHAPTER_COUNT] = [
@@ -417,260 +436,362 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
         JourneyBeat {
             title: "客栈夜雨",
             place: "余杭客栈后院",
-            objective: "替婶婶照料客栈伤者，查清后院湿足迹从何处而来。",
-            gate_line: "先问清伤者遭遇，再沿后院足迹查出妖气来路。",
+            objective: "后院有动静。墙根是谁，水边又是什么，去看个明白。",
+            way: Some(Way {
+                shut: "院里的事还没了，这一走，婶婶要骂的。",
+                open: "过了桥，就是十里坡。",
+            }),
         },
         JourneyBeat {
             title: "十里坡旧道",
             place: "竹影山路",
-            objective: "沿竹坡寻找仙岛渡口，顺手清掉挡路的小妖。",
-            gate_line: "旧道尽头风声发紧，少一处标记都会引来追妖。",
+            objective: "药船叫雾卷回了水月洞天。水路走不得，翻过十里坡去找人。",
+            way: Some(Way {
+                shut: "雨还大，坡上也没看完，急不得。",
+                open: "翻过坡去，找那条船。",
+            }),
         },
         JourneyBeat {
             title: "仙汀问影",
             place: "水月洞天外汀",
-            objective: "循水声靠近洞天，确认灵儿辨出的月光晶尘源头。",
-            gate_line: "汀边水影未平，界门不会把你送进洞天深处。",
+            objective: "找到药船和船上的人。三枚月晶都点亮，洞门才会开。",
+            way: Some(Way {
+                shut: "门缝里有光，却推不开。汀上的事还没完。",
+                open: "洞门开了，进去找人。",
+            }),
         },
         JourneyBeat {
             title: "洞天灵誓",
             place: "水月洞天",
-            objective: "守住洞天灵阵，在妖影压来前寻得同行誓言。",
-            gate_line: "灵阵仍有裂光，先把洞中异动逐一照明。",
+            objective: "五个船工笑着走进了洞天。找到他们，把人带出来。",
+            way: Some(Way {
+                shut: "洞里还不太平，丢下他们走不得。",
+                open: "底下还有三个人，往里走。",
+            }),
         },
         JourneyBeat {
             title: "破庙妖门",
-            place: "月回廊与破庙之间",
-            objective: "穿过破庙夜路，迎战追到村外的赤鬼山妖。",
-            gate_line: "破庙妖门已经喷出赤火，此处没有退路。",
+            place: "山梁后的破庙",
+            objective: "从赤鬼山妖手里夺回石门的铜环，底下还有三个人等着。",
+            way: None,
         },
     ],
     &[
         JourneyBeat {
             title: "药圃晨雾",
             place: "竹篱药圃",
-            objective: "替灵儿寻齐压惊草药，把村人受妖气牵连的痕迹记下。",
-            gate_line: "药圃里还有乱窜妖息，先把可疑光点逐一查清。",
+            objective: "用药圃里的泉水照一照断环，再把药田里的妖物赶走。",
+            way: Some(Way {
+                shut: "药田还没收拾干净，灵儿迈不开步子。",
+                open: "往小港去，得找一条船。",
+            }),
         },
         JourneyBeat {
             title: "渔港风灯",
             place: "余杭小港",
-            objective: "护住准备离港的渔灯，问出夜里看见月影的人证。",
-            gate_line: "港口风灯仍在乱摆，不稳住路标就会错过渡船。",
+            objective: "去月回廊只剩水路。清开栈桥，找一条肯出港的船。",
+            way: Some(Way {
+                shut: "船家还不敢解缆，先把港里的事料理干净。",
+                open: "栈桥清开了，上船。",
+            }),
         },
         JourneyBeat {
             title: "月回暗阶",
             place: "月回廊下层",
-            objective: "沿暗阶绕回洞天深处，截断追妖留下的第二条路。",
-            gate_line: "暗阶下还有回声，先探完标记再踏进界门。",
+            objective: "沿暗阶往下，找回那三个船工，赶走断阶下的妖物。",
+            way: Some(Way {
+                shut: "石阶上下还有地方没看过。进了洞，再回头就难了。",
+                open: "先送人上船，再回来等潮。",
+            }),
         },
         JourneyBeat {
             title: "灵泉归潮",
             place: "洞天回湾",
-            objective: "让灵泉归潮稳住阵心，为月影首领一战做最后整备。",
-            gate_line: "灵泉潮线未合，界门不会让人贸然进深门。",
+            objective: "清掉水边的妖物，到火边歇口气，再唤醒潮水。潮一满，深门自开。",
+            way: Some(Way {
+                shut: "潮水还没涨满，深门这会儿推不开。",
+                open: "潮满了，深门要开了。",
+            }),
         },
         JourneyBeat {
             title: "月影妖门",
             place: "洞天深门",
-            objective: "面对月影首领，护住刚结下的誓言。",
-            gate_line: "月影魔门已经现形，此处没有退路。",
+            objective: "那个学人说话的东西出来了。截住它，别让它再喊走一个人。",
+            way: None,
         },
     ],
     &[
         JourneyBeat {
             title: "江岸迷雾",
             place: "苏州渡口",
-            objective: "顺着江雾追查疫火源头，找出河灯倒流的原因。",
-            gate_line: "渡口雾灯未稳，先把江边异响清明。",
+            objective: "找船家认漕印，问药船去了哪里，河灯为什么倒着走。",
+            way: Some(Way {
+                shut: "雾这么大，先别急着上船。渡口还有人没问过。",
+                open: "往赤水渡去，找他儿子。",
+            }),
         },
         JourneyBeat {
             title: "赤水渡魂",
             place: "赤水渡",
-            objective: "护送残魂过渡，换取通往河魇深处的水路记号。",
-            gate_line: "渡魂灯还没齐，界门不会替你开水路。",
+            objective: "扶正引错路的大河灯，送亡魂过渡，留住还活着的人。",
+            way: Some(Way {
+                shut: "水还红着。这会儿开船，等于给河里送人。",
+                open: "灯都顺了，撑船过江。",
+            }),
         },
         JourneyBeat {
             title: "河灯逆流",
             place: "芦苇浅湾",
-            objective: "扶正逆流河灯，逼出拖船入雾的黑鳞妖影。",
-            gate_line: "河灯还在倒走，先把水面主线标记稳住。",
+            objective: "去半沉的船边斩了拽船的妖，看看岸上的灯是谁点的。",
+            way: Some(Way {
+                shut: "就这么走了，岸上那些人今晚还是睡不着。",
+                open: "水流顺了，往江心去。",
+            }),
         },
         JourneyBeat {
             title: "江心伏潮",
             place: "苏州江心",
-            objective: "沿伏潮追到河魇蛟巢口，护住摆渡人留下的水符。",
-            gate_line: "江心潮声未定，少一处标记都会翻船。",
+            objective: "登上江心礁，找到进蛟巢的路，弄清洞口铁链是谁拴的。",
+            way: Some(Way {
+                shut: "进了洞，可就没有歇脚的地方了。先把礁上看完。",
+                open: "过了栈桥，就是蛟巢。",
+            }),
         },
         JourneyBeat {
             title: "江雾妖门",
             place: "黑鳞漩口",
-            objective: "迎战河魇蛟，替江岸城镇夺回水路。",
-            gate_line: "江雾妖门已经卷开，此处只剩一战。",
+            objective: "斗倒河魇蛟，赶在药船沉下去之前，把舱里的人救出来。",
+            way: None,
         },
     ],
     &[
         JourneyBeat {
             title: "白河药路",
             place: "白河村外",
-            objective: "护送药路消息入村，让病屋重新点起灯。",
-            gate_line: "药铃还在发抖，妖气未退前村路不会放行。",
+            objective: "把医札交到老医手里，除掉堵住村路的妖物。",
+            way: Some(Way {
+                shut: "病人还等着，村里也不太平，这时候走不得。",
+                open: "上山，去荒寺看那道石印。",
+            }),
         },
         JourneyBeat {
             title: "玉佛荒阶",
             place: "荒寺石阶",
-            objective: "查荒寺封印，分辨佛火与妖火哪一处先乱。",
-            gate_line: "荒阶残火未收，界门只会把人绕回原地。",
+            objective: "登上荒寺石阶，看看玉佛前的石印出了什么事。",
+            way: Some(Way {
+                shut: "寺里还不清净。就这么下山，它会跟着来。",
+                open: "裂缝直指黑水镇，下山。",
+            }),
         },
         JourneyBeat {
             title: "黑水残镇",
-            place: "黑水镇外湾",
-            objective: "沿黑水残街追到疫火根须，救出被困村人。",
-            gate_line: "黑水还在倒卷，先探明镇口的发光妖讯。",
+            place: "黑水镇水街",
+            objective: "沿板桥穿过水街，除掉钟亭前的妖物，接出困在楼上的人。",
+            way: Some(Way {
+                shut: "楼上的人还没都接下来，不能就这么走。",
+                open: "楼上的人都下来了，回白河。",
+            }),
         },
         JourneyBeat {
-            title: "药王井口",
+            title: "旧井三铃",
             place: "白河旧井",
-            objective: "从旧井水脉确认疫毒走向，把还能用的药引带回路上。",
-            gate_line: "井口瘴纹还未退，先把主线标记照亮。",
+            objective: "敲响井边、村门、祠堂的三口铜铃，问清是谁动过这口井。",
+            way: Some(Way {
+                shut: "再往下就是水脉，黑得看不见底。先把村里安顿好。",
+                open: "根须逃进水脉深处了，追。",
+            }),
         },
         JourneyBeat {
             title: "疫火妖门",
             place: "瘴根深潭",
-            objective: "烧断瘴母根，替白河村和黑水镇打开活路。",
-            gate_line: "疫火妖门已经点燃，此处只剩一战。",
+            objective: "烧断瘴母根，还白河村和黑水镇一口干净的水。",
+            way: None,
         },
     ],
     &[
         JourneyBeat {
             title: "扬州夜市",
             place: "灯市暗巷",
-            objective: "在人声最盛处查镜阵线索，不要让暗帖散入城中。",
-            gate_line: "夜市人潮未散，先截住会发光的妖讯。",
+            objective: "去码头找给药船装货的人，问清这批货是替谁运的。",
+            way: Some(Way {
+                shut: "灯还没散，话也没问完，上京不急这一晚。",
+                open: "账在尚书府库房，上京。",
+            }),
         },
         JourneyBeat {
             title: "尚书府影",
             place: "京城府门",
-            objective: "潜入府门阴影，找出镜仆替身的出入口。",
-            gate_line: "府门影子还缺一角，界门不认这条暗路。",
+            objective: "避开正门，从柏树后的侧门潜进尚书府。",
+            way: Some(Way {
+                shut: "门前还有眼睛盯着，这会儿推不得门。",
+                open: "侧门漏着青光，进去。",
+            }),
         },
         JourneyBeat {
             title: "锁妖镜廊",
             place: "镜阵偏院",
-            objective: "在镜廊中辨认真身与倒影，保住队伍退路。",
-            gate_line: "镜面仍在反照人心，先破掉剩余标记。",
+            objective: "穿过镜廊，去库房取账册，再寻路出去。",
+            way: Some(Way {
+                shut: "跨出月洞门，又回到了廊里。它还不肯放人。",
+                open: "账册拿到了，找路出去。",
+            }),
         },
         JourneyBeat {
             title: "京畿追缉",
             place: "城郊栈道",
-            objective: "甩开镜仆追缉，护住能证明尚书府阴谋的暗帖。",
-            gate_line: "追缉影子还在路上，先处理发亮的埋伏点。",
+            objective: "带着账册往南走，闯过桥那头的埋伏。",
+            way: Some(Way {
+                shut: "怀里揣着账册，别往桥上硬冲。先把这头看清楚。",
+                open: "过了桥，一直往南走。",
+            }),
         },
         JourneyBeat {
             title: "照影妖门",
             place: "镜阵中庭",
-            objective: "破开照影国师的镜阵，夺回南下道路。",
-            gate_line: "照影妖门已开，退后只会被镜仆合围。",
+            objective: "找到照影国师，打碎他的镜阵。",
+            way: None,
         },
     ],
     &[
         JourneyBeat {
             title: "苗岭驿路",
             place: "南疆前哨",
-            objective: "离开京华入苗岭，寻找雷纹与旧鼓的源头。",
-            gate_line: "驿路雷火未散，界门不会让外人深入。",
+            objective: "进苗岭，到前哨歇脚备药，赶走拦路的妖物。",
+            way: Some(Way {
+                shut: "再往前就是雷泽，路上没有地方歇脚。先在这里备齐了再走。",
+                open: "跟着南瑶，进雷泽。",
+            }),
         },
         JourneyBeat {
             title: "南诏鼓道",
             place: "百越灵道",
-            objective: "听鼓点穿过灵道，让南瑶的旧誓浮出水面。",
-            gate_line: "鼓道仍有乱雷，先稳住图上的每一处光。",
+            objective: "沿石板路穿过雷泽，去看看当年锁雷麟的铜柱。",
+            way: Some(Way {
+                shut: "南瑶还不肯走。她等了十三年，不差这一会儿。",
+                open: "去旧寨，问祭司。",
+            }),
         },
         JourneyBeat {
             title: "灵蛇旧寨",
             place: "苗岭旧寨",
-            objective: "在旧寨听取南瑶族人的证词，找出雷纹为何失控。",
-            gate_line: "寨门符绳还没落稳，界门不会放外人进鼓道。",
+            objective: "赶走闯进寨子的妖物，到火边问祭司，锁麟阵是谁借出去的。",
+            way: Some(Way {
+                shut: "鼓楼里的鼓还没停，寨里的人都看着你们。这会儿走不得。",
+                open: "上祭台，敲响那三面鼓。",
+            }),
         },
         JourneyBeat {
             title: "雷鼓祭台",
             place: "雷鼓祭台",
-            objective: "按风、云、誓三路鼓点稳住祭台，补齐南下誓印。",
-            gate_line: "祭台鼓纹还缺一角，先把每处主线标记踩实。",
+            objective: "赶走占着祭台的妖物，敲响三面石鼓，开出上坡的路。",
+            way: Some(Way {
+                shut: "坡顶的雷一阵紧过一阵。台上的事没做完，上去也是挨劈。",
+                open: "鼓响齐了，上坡顶。",
+            }),
         },
         JourneyBeat {
-            title: "雷麟妖门",
+            title: "雷麟断锁",
             place: "灵道终坡",
-            objective: "迎战雷麟，让南疆灵道重新承认队伍的誓印。",
-            gate_line: "雷麟妖门已开，退后只会让旧鼓失控。",
+            objective: "上坡顶，接下雷麟的雷，打碎困住它的石轮。",
+            way: None,
         },
     ],
     &[
         JourneyBeat {
             title: "南诏残垣",
             place: "王城旧墙",
-            objective: "循旧墙入终局，把前路欠下的人情逐一照见。",
-            gate_line: "残垣回声未息，先确认所有发光记号。",
+            objective: "穿过旧城门，去关上放黑水的水门。水边有人喊你，先别应。",
+            way: Some(Way {
+                shut: "城门里暗沉沉的。外头这片水不干净，先别把后背留给它。",
+                open: "穿过城门，往里走。",
+            }),
         },
         JourneyBeat {
             title: "拜月水殿",
             place: "黑水祭台",
-            objective: "越过水殿祭台，让道心与情缘同时稳住。",
-            gate_line: "水殿还在吞光，少一步都会被旧梦拖回。",
+            objective: "沿石堤越过月坛，走进亮着灯的水殿。",
+            way: Some(Way {
+                shut: "身后的水还没静。先看清是什么跟着你们。",
+                open: "水殿亮着灯，进去看看。",
+            }),
         },
         JourneyBeat {
             title: "回梦水道",
             place: "旧梦归潮",
-            objective: "穿过回梦水道，把白狐、琴师与同伴回响带到终门。",
-            gate_line: "归潮灯签未稳，界门暂不肯开。",
+            objective: "穿过水帘长廊。廊下有两扇门，想清楚再推。",
+            way: Some(Way {
+                shut: "白光的门推不动。水道还没打算放你们走。",
+                open: "白光的门开了。",
+            }),
         },
         JourneyBeat {
             title: "女娲灵台",
             place: "心渊外台",
-            objective: "在灵台前定下最后回应，选择以情守人或以剑破局。",
-            gate_line: "灵台光影还在问心，先探完这段水路。",
+            objective: "三盏魂灯，熄掉不该亮的那盏。再看看阵纹缺了什么。",
+            way: Some(Way {
+                shut: "灵台上的事还没弄明白，走了也得回来。",
+                open: "牌坊那头有灯，过去看看。",
+            }),
         },
         JourneyBeat {
             title: "旧宫灯引",
             place: "王城旧宫",
-            objective: "点亮旧宫残灯，把南诏城里未说出口的愿望串起来。",
-            gate_line: "旧宫灯引还少几盏，界门不会把愿望留在身后。",
+            objective: "顺着亮起来的宫灯往里走，去灯树下听听是谁在说话。",
+            way: Some(Way {
+                shut: "石门开着半扇。灯下还有话没听完，先别出去。",
+                open: "石门开着，往里走。",
+            }),
         },
         JourneyBeat {
-            title: "水魔鳞潮",
+            title: "鳞潮将合",
             place: "黑水鳞湾",
-            objective: "穿过鳞潮压迫的水湾，逼近拜月术式的真源。",
-            gate_line: "鳞潮尚未退下，先照出水面下的主线标记。",
+            objective: "鳞潮合拢之前，再闯一次水帘长廊。",
+            way: Some(Way {
+                shut: "鳞光还在水上打转，这会儿走不得。",
+                open: "趁鳞潮没合拢，快走。",
+            }),
         },
         JourneyBeat {
             title: "梦里客栈",
             place: "回梦客栈",
-            objective: "在梦中客栈辨认最初的夜雨，带回没有说完的告别。",
-            gate_line: "梦中灯火还乱，少一盏都会把路绕回开端。",
+            objective: "婶婶在院子里等你。过桥之前，把没说完的话说完。",
+            way: Some(Way {
+                shut: "桥就在那边。可院子里还有人等着你，走不脱。",
+                open: "过桥去，别回头。",
+            }),
         },
         JourneyBeat {
             title: "圣姑残阵",
             place: "圣姑旧阵",
-            objective: "修补残阵里的护命线，让终战前的队伍状态稳住。",
-            gate_line: "残阵符纹还缺回应，先处理所有发光节点。",
+            objective: "赶走占住阵心的妖物，把断开的护命线取下来。",
+            way: Some(Way {
+                shut: "红绳还没系上。前头的声音，空着手挡不住。",
+                open: "红绳系上了，去石门。",
+            }),
         },
         JourneyBeat {
             title: "众愿照心",
             place: "心渊回廊",
-            objective: "让途中救过、错过、记住的人化为照心灯，回答终门的问句。",
-            gate_line: "照心灯还没聚齐，终门不会承认这一路。",
+            objective: "石门正在合拢。赶在它关死之前，四个人一起过去。",
+            way: Some(Way {
+                shut: "石门又合上几寸。人没到齐，谁也不许先过去。",
+                open: "四个人都到了，过门。",
+            }),
         },
         JourneyBeat {
             title: "天蛇祭阶",
             place: "终门祭阶",
-            objective: "沿祭阶压住最后一轮水影，把道心与情缘送到门前。",
-            gate_line: "祭阶水影还在试探，先清完主线路标。",
+            objective: "走完三段祭阶，到终门前去。",
+            way: Some(Way {
+                shut: "祭阶上还有东西跟着，不能把它带进门去。",
+                open: "门开了，一起进去。",
+            }),
         },
         JourneyBeat {
             title: "心渊终门",
-            place: "宿命水影",
-            objective: "面对终章水影，让这一世的选择得到结局。",
-            gate_line: "终门已亮，这一世的账只能在门内结清。",
+            place: "水门石台",
+            objective: "斩散水影，关上水门。",
+            way: None,
         },
     ],
 ];
@@ -713,7 +834,12 @@ pub const JOURNEY_MARKER_PLANS: [&[&[NodeKind]]; CHAPTER_COUNT] = [
     ],
     &[
         &[NodeKind::Rest, NodeKind::Fight, NodeKind::Market],
-        &[NodeKind::Fight, NodeKind::Elite, NodeKind::Story],
+        &[
+            NodeKind::Fight,
+            NodeKind::Elite,
+            NodeKind::Event,
+            NodeKind::Story,
+        ],
         &[NodeKind::Story, NodeKind::Fight, NodeKind::Elite],
         &[NodeKind::Rest, NodeKind::Elite, NodeKind::Story],
         &[NodeKind::Boss],
@@ -736,180 +862,180 @@ pub const JOURNEY_MARKER_PLANS: [&[&[NodeKind]]; CHAPTER_COUNT] = [
 pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
     &[
         JourneyIntro {
-            scene_line: "余杭夜雨里，客栈帮工李逍遥刚收完碗。养他长大的婶婶正在照料一名跌进门的伤者，后院留下一串带黑泥的湿足迹。",
-            party_line: "李逍遥：我平日只跑堂送饭，没见过这样的伤。婶婶留在店里照应，我先问清来路，再去后院看看。",
+            scene_line: "雨来得急，客人撂下筷子都进了屋。你出来收那两桌碗，却见石板上多了一串黑脚印，从水边的石阶一路印到墙根，雨冲不掉。",
+            party_line: "婶婶：臭小子，别愣着，去看看是谁。河沿上滑，离水远着点，听见没有？",
         },
         JourneyIntro {
-            scene_line: "十里坡的竹叶压得很低，旧路上每一截泥痕都像被妖爪翻过。",
-            party_line: "赵灵儿：我已把村人的伤药交给婶婶。现在一起去查妖雾的源头。",
+            scene_line: "雨把竹梢压得很低。婶婶塞进你怀里的两个馒头还是热的，客栈的灯也还看得见。再往前，就是你没走过的路了。",
+            party_line: "赵灵儿：前头横着一排脚印，三个趾头，比脸盆还大。雨还没填满，它刚过去。",
         },
         JourneyIntro {
-            scene_line: "浅汀月光碎在水面，远处洞门一亮一暗，像有人隔水回望。",
-            party_line: "赵灵儿：这里的灵息和我梦里一样，别让妖气先碰到晶尘。",
+            scene_line: "雨停了，月亮正圆。对面沙洲上亮着一盏灯，你喊了几声，没有人应。远处的洞门漏出一线光，像有人隔着门缝往外看。",
+            party_line: "赵灵儿：那扇门夜里从来不开。今晚是谁开的？",
         },
         JourneyIntro {
-            scene_line: "洞天水雾沿石阶漫开，灵阵中央的微光被黑影压得只剩一线。",
-            party_line: "李逍遥：既然走到这里，就把这条路守到底。",
+            scene_line: "石阶下面全是水。正中的石台上伏着一团黑影，遮去了大半的光。台边横着几个人，一动不动。",
+            party_line: "李逍遥：五个，一个没少。先把台上那东西赶下来。",
         },
         JourneyIntro {
-            scene_line: "破庙火盆忽明忽暗，赤鬼山妖的脚印在庙门前烧成一串黑坑。",
-            party_line: "赵灵儿：追兵快到了，我们先把庙外妖影引开。",
-        },
-    ],
-    &[
-        JourneyIntro {
-            scene_line: "竹篱药圃蒙着晨雾，被踏断的草叶下还残留一丝黑气。",
-            party_line: "赵灵儿：赤鬼身上的黑气与洞天裂口相连。先补齐伤药，再从小港绕回阵心。",
-        },
-        JourneyIntro {
-            scene_line: "小港风灯一盏盏偏向水面，渔船缆绳像被谁从水下扯紧。",
-            party_line: "李逍遥：先别急着上船，港口的人证比风还乱。",
-        },
-        JourneyIntro {
-            scene_line: "月回暗阶贴着潮湿石壁往下折，每一级都映出半个脚印。",
-            party_line: "赵灵儿：追兵还有第二条路，不能让他们从背后进洞天。",
-        },
-        JourneyIntro {
-            scene_line: "洞天回湾的灵泉涨落不定，阵心在水声里一明一灭。",
-            party_line: "李逍遥：把能准备的都准备好，门后那东西快等不住了。",
-        },
-        JourneyIntro {
-            scene_line: "洞天深门前月色凝成紫影，魔门像一只睁开的眼。",
-            party_line: "李逍遥：不管门后是什么，我先拔剑。",
+            scene_line: "石台后头通往底下的石门推不动，该挂铜环的地方只剩两个豁口。一串三趾的焦脚印出了洞，翻过山梁，进了这座破庙。",
+            party_line: "赵灵儿：和十里坡上的脚印一个模样。环要拿回来，我说过的，一个不少。",
         },
     ],
     &[
         JourneyIntro {
-            scene_line: "苏州渡口雾重，河灯不顺水走，反而一盏盏朝黑处倒退。",
-            party_line: "赵灵儿：灯走反了，多半有人在水底牵着怨气。",
+            scene_line: "天刚亮，茅屋前的火还没熄。几畦药被踩得稀烂，一串大脚印从篱笆的缺口一直通到路上。",
+            party_line: "赵灵儿：三年才养成的白芍……不说了，先去泉盆。还有三个人没找到呢。",
         },
         JourneyIntro {
-            scene_line: "赤水渡上残魂排成细线，每盏渡魂灯都映着不同的病容。",
-            party_line: "赵灵儿：先找回被困的生魂，别把尚能救回的人当成亡者。",
+            scene_line: "走到小港，天擦黑了。家家点起灯，却没有一条船出港。三根缆绳绷得笔直，一头拴在桩上，一头扎进水里，底下有东西在拽。",
+            party_line: "李逍遥：拽得这么凶，总不会是鱼吧。走，上栈桥看看，今晚说什么也得弄到一条船。",
         },
         JourneyIntro {
-            scene_line: "芦苇浅湾里河灯一明一灭，水下黑影顺着灯线缓缓游动。",
-            party_line: "李逍遥：河灯不是在漂，是在给我们画路。",
+            scene_line: "船家把你们送上岸，死活不肯再往里走。石阶穿过几重残破的月门，一路落到水中的圆坛。坛后就是深门，门扇像一只眼睛，幽幽地泛着紫光。",
+            party_line: "赵灵儿：盆底映出来的就是这里。剩下那三个人，多半是从这条阶上被带下去的。",
         },
         JourneyIntro {
-            scene_line: "江心伏潮把船影揉成碎片，每一道浪纹都像黑鳞擦过。",
-            party_line: "李逍遥：蛟巢就在前面，先护住船工，别让它把渡口拖进雾里。",
+            scene_line: "又回到救醒船工的那座灵阵前。泉水漫到石圈脚下，就不肯再涨了，满洞都是青绿的光。",
+            party_line: "李逍遥：人都送上船了。可那扇门不关，明晚它还会喊别人。它要等潮涨，咱们就先把潮喊起来。",
         },
         JourneyIntro {
-            scene_line: "黑鳞漩口轰然张开，江雾卷成一道直落水底的妖门。",
-            party_line: "李逍遥：这一路的水债，今日一并讨回来。",
-        },
-    ],
-    &[
-        JourneyIntro {
-            scene_line: "苏州获救船工染着黑水疫，红衣剑客林月衡循同一股妖气来到白河。她熟悉护送药队的路，愿与你们一起查病源。",
-            party_line: "林月衡：我是追着害人妖气来的。你们问病，我替药队开路；先把还活着的人救下来。",
-        },
-        JourneyIntro {
-            scene_line: "荒寺石阶覆着冷灰，佛火和妖火混在一起，分不出哪边更烫。",
-            party_line: "赵灵儿：封印没有坏透，找准裂口还能补回去。",
-        },
-        JourneyIntro {
-            scene_line: "黑水残镇的门窗都朝内闭着，水声却在街角一遍遍敲门。",
-            party_line: "李逍遥：有人被困在里面，我们不能只从镇口绕过去。",
-        },
-        JourneyIntro {
-            scene_line: "白河旧井的井绳没有人碰，却一寸寸往黑水里沉。",
-            party_line: "赵灵儿：水脉染得太深了，药引和疫毒都在井下。",
-        },
-        JourneyIntro {
-            scene_line: "瘴根深潭翻着红泡，潭底像有许多细根缠住月影。",
-            party_line: "林月衡：首领不肯露面，那就把它藏身的水先逼亮。",
+            scene_line: "船已经走了，货摊也空了，只把灯留给你们。门上那只眼睛像烧着了一样，紫光漫过石阶，连水里的月亮都变了颜色。",
+            party_line: "赵灵儿：铃我攥着呢。待会儿不管听见谁喊你，你只听铃。",
         },
     ],
     &[
         JourneyIntro {
-            scene_line: "扬州灯市人声如潮，暗巷里却有镜片一样的寒光贴墙游走。",
-            party_line: "林月衡：热闹处最适合藏线人，也最适合藏杀机。",
+            scene_line: "天刚蒙蒙亮，雾还没散。昨夜放出去的河灯没有走远，正从江心倒着漂回来，一盏接一盏，进了桥洞。",
+            party_line: "赵灵儿：阵盘背面那枚漕印，就是苏州盖的。找个船家问问吧，运黑水的是哪条船。",
         },
         JourneyIntro {
-            scene_line: "尚书府门影子比门还深，石狮眼里映出两个不一样的月亮。",
-            party_line: "林月衡：镜仆出入口就在府门影下，别只看正门。",
+            scene_line: "黄昏赶到赤水渡，老船夫的儿子就是从这里下的水。江水红得像生了锈，水面浮满惨白的河灯，凑近了看，每盏里都映着一张脸。",
+            party_line: "赵灵儿：有几张脸还在喘气。河魇把活人的魂也勾来了，这些灯不能一概送走。",
         },
         JourneyIntro {
-            scene_line: "镜廊一层照出身形，一层照出心念，再深处连脚步声都会回头。",
-            party_line: "赵灵儿：若看见另一个自己，先听队友的声音。",
+            scene_line: "船撑出去没多远，又被水流拽了回来，横在渡口边的芦苇湾里。天黑透了，水也不红了，河灯有了暖色，却又掉头往上游走。",
+            party_line: "李逍遥：灯都扶正了，船还往回走。拽它的东西就在这湾里。不把它收拾了，谁也过不了江。",
         },
         JourneyIntro {
-            scene_line: "城郊栈道尘土未落，镜仆追缉的影子已经贴上木栏。",
-            party_line: "林月衡：暗帖在手，就会有人想让我们永远走不到南边。",
+            scene_line: "水流总算顺了。第二天过了晌午，船到江心礁，浪头一个接一个，礁石边横着几条撞碎的船。再往前，就是黑沉沉的洞口。",
+            party_line: "李逍遥：洞口还挂着铁链。妖怪可不会自己打铁，这地方有人来过。",
         },
         JourneyIntro {
-            scene_line: "镜阵中庭百面铜镜同时转向队伍，每一面都映着不同的退路。",
-            party_line: "林月衡：不破这阵，南边的路永远只是镜中影。",
+            scene_line: "穿过蛟巢的水洞，外头是一座荒了的石台，柱子断了大半。三只火盆却还烧着，炭是新添的。台下江水卷成一口大漩，船家管它叫妖门。",
+            party_line: "李逍遥：药船断成两截了。你听，漩口上那半截里头，有人在敲。",
         },
     ],
     &[
         JourneyIntro {
-            scene_line: "镜阵密图把众人引向南疆。守鼓人南瑶认出图上的族印，为查清父亲背负的锁麟旧债，答应带你们沿鼓纹走过祭道。",
-            party_line: "南瑶：我守的是南疆路鼓。密图上的旧誓与我父亲有关，我要问清真相，也会把你们带到锁阵前。",
+            scene_line: "白河村外，雨打得门楼直响。守药路的红衣剑客林月衡横剑一拦：药船迟了半个月，等来的是两张生面孔。",
+            party_line: "林月衡：站住，药呢？……船沉了，就剩这封医札？行，老医在亮灯的那间病屋，拿给他看。路上这些脏东西，归我。",
+        },
+        JourneyIntro {
+            scene_line: "老医说，这一带的瘴气，全靠山上荒寺里一道石印压着。爬到半山，雨就落在脚底下了。石阶尽头坐着一尊玉佛，左边的火是金的，右边的火是绿的。",
+            party_line: "林月衡：上回我送大夫打这儿过，两盆火都还是金的。走，上去看看。",
+        },
+        JourneyIntro {
+            scene_line: "裂缝指的地方是黑水镇。满街的门都钉着木板，水声却在街角一遍遍敲门。",
+            party_line: "李逍遥：楼上亮着灯，里头还有人。咱们走板桥过去，脚下留神，这水沾不得。",
+        },
+        JourneyIntro {
+            scene_line: "钟亭前的妖物一除，下了一个月的雨也停了。夕阳底下，镇上接回来的人都进了祠堂，只有村里那口旧井，没有一个人肯靠近。",
+            party_line: "赵灵儿：病人身上的，镇上水里的，是同一股气味。根子就在这口井下面。",
+        },
+        JourneyIntro {
+            scene_line: "沿着水脉走到天黑，尽头是一口红潭。潭边一棵老树，肚子里烧着一团火，根须一直爬进塌了的旧殿。",
+            party_line: "林月衡：就是它了。这回大的归你，旁边伸过来的，归我。",
+        },
+    ],
+    &[
+        JourneyIntro {
+            scene_line: "桥那头灯楼亮得像白天，人声隔着水也听得清。唯独一条巷子没有挂灯，墙上却亮着一排大大小小的铜镜。",
+            party_line: "林月衡：灯留着回头再看。送去白河的药船，是在桥那头的码头装的货。当时搬货的人，总有一个还在。",
+        },
+        JourneyIntro {
+            scene_line: "尚书府前两口铜缸，一口盛着满月，一口盛着弯月。你抬头看了看，天上只有一个月亮。",
+            party_line: "林月衡：符上落款的国师，就住在这府里。别往正门看。侧门在柏树后头，门缝里漏着青光的那扇。",
+        },
+        JourneyIntro {
+            scene_line: "侧门外还是半夜，门里却是黄昏。曲廊绕着一池绿水，隔几步便立着一面铜镜。你们走过去了，镜里的人才跟上来。",
+            party_line: "赵灵儿：要是看见另一个我，别急着答应。先听铃声。",
+        },
+        JourneyIntro {
+            scene_line: "出了月洞门，脚下就是城郊的栈道，前头桥板上扎着几支箭。天该黑了，日头却比方才还高了一截。",
+            party_line: "林月衡：我等的那船药，账册上记的是水。哪一天，送进哪一口井，一笔不漏。水头在南边，咱们往南走。",
+        },
+        JourneyIntro {
+            scene_line: "你们下了桥，日头忽然灭了，像有人吹熄一盏灯。眼前竟是尚书府的中庭，一圈铜镜围着一朵石莲，火盆里烧着绿火。",
+            party_line: "林月衡：难怪汤煮不热，时辰倒着走。从进那道侧门起，我们就没出过镜子。",
+        },
+    ],
+    &[
+        JourneyIntro {
+            scene_line: "追着黑水的来路，你们照国师的密图找到了苗岭。天刚亮，云还沉在山脚下，守鼓人南瑶把你们拦在前哨的木门外。",
+            party_line: "南瑶：图上这枚印是守鼓人的，上一任守鼓人是我爹。十三年前他上山守雷麟，再没下来。路我来带，印的事，我也要问个明白。",
         },
         JourneyIntro {
             scene_line: "百越灵道两侧挂着旧符，每走一步，鼓声就从脚底往心口撞。",
-            party_line: "南瑶：跟着鼓点走，不要抢在雷声前面。",
+            party_line: "南瑶：踩石板，别下水。前面那圈铜柱是锁麟阵的头一道锁，雷纹还亮着，谁也别伸手摸。还有一道锁，在坡顶。",
         },
         JourneyIntro {
-            scene_line: "苗岭旧寨门口挂着断开的符绳，屋檐下的铃只朝一个方向响。",
-            party_line: "南瑶：这里认得我的鼓纹，也认得族里失控的雷。",
+            scene_line: "寨门上的符绳断成两截，檐下的铃乱响，山里的妖物已经进来了。寨里的人守着篝火没有走，桌上的酒也还没撤。",
+            party_line: "南瑶：这道门我十三年没进过了。没人赶我，也没人肯提我爹。",
         },
         JourneyIntro {
-            scene_line: "雷鼓祭台三面开口，风声、云声、誓声从不同石鼓里滚出来。",
-            party_line: "南瑶：三路鼓点都要稳住，否则南下的誓印不会成形。",
+            scene_line: "雷鼓祭台悬在断崖边上，云海就在脚下翻涌。风、云、誓三面石鼓各占一角，鼓面的刻纹泛着紫光。",
+            party_line: "南瑶：上头就是第二道锁。三面鼓没有响齐，谁上去，雷就劈谁。",
         },
         JourneyIntro {
-            scene_line: "终坡上雷光把云底撕开，雷麟的影子踏着旧鼓声逼近。",
-            party_line: "南瑶：接住这道雷，南疆才会把最后的门交给我们。",
+            scene_line: "雷在脚下的云里窜。盘龙柱围着一座大石轮，轮边散着几截断链，雷麟站在轮心，一动不动。",
+            party_line: "赵灵儿：它在疼。铁链早就断了，困住它的是那座石轮。轮子碎了，就没有雷去赶黑水了。",
         },
     ],
     &[
         JourneyIntro {
-            scene_line: "南诏残垣被水汽泡得发白，每一块旧砖都像记得一个名字。",
-            party_line: "赵灵儿：前路欠下的人情，会在这里一起回声。",
+            scene_line: "南诏旧王城泡在浅水里，城墙被日头晒得发白。城门两边的砖上，密密地刻满了名字。",
+            party_line: "赵灵儿：笔迹都不一样，有些还是新刻的。谁应了水里那个声音，它就学会谁，墙上就多一个名字。",
         },
         JourneyIntro {
-            scene_line: "拜月水殿没有风，黑水却自己起纹，把灯影拖成细长的蛇。",
-            party_line: "李逍遥：道心也好，情缘也好，别在这水里散了。",
+            scene_line: "穿过城门，日头忽然没了。拜月水殿没有风，黑水却自己起纹，把灯影拖成细长的蛇。",
+            party_line: "李逍遥：都别往水里看。我刚看了一眼，里头那个我，先眨的眼。",
         },
         JourneyIntro {
-            scene_line: "回梦水道映出许多岔路，狐影与断续琴声浮上水面；有的像旧日记忆，有的来自未曾走过的路。",
-            party_line: "南瑶：听见回声也别回头，让它跟着我们去终门。",
+            scene_line: "水殿里还是半夜，后门外却又成了傍晚。长廊没有墙，挂的全是水帘。小洲那边，有人在弹琴。",
+            party_line: "南瑶：这水专挑人记得最牢的事给人看。看可以，别伸手。",
         },
         JourneyIntro {
-            scene_line: "女娲灵台前光影静得像一面水镜，所有选择都在镜中等回答。",
-            party_line: "赵灵儿：最后这一步，不要只问剑，也问问自己。",
+            scene_line: "白光的门外，是女娲灵台。月亮快落了，水里那一个却一动也不动。台上的阵纹只亮着大半圈，朝着你们的这一段是灭的。",
+            party_line: "赵灵儿：祖母教我守泉，画的就是这种阵。可她画的，是一整圈。",
         },
         JourneyIntro {
-            scene_line: "王城旧宫的残灯一盏接一盏亮起，灯芯里都是没有说完的名字。",
-            party_line: "赵灵儿：他们不是拦路，是在等有人替他们记得。",
+            scene_line: "出了牌坊是一座旧宫。天刚擦黑，宫灯一盏接一盏自己亮了，从脚边一直亮到回廊下的石门。",
+            party_line: "林月衡：这些灯是给我们点的。它知道我们要来，连走哪条路都知道。",
         },
         JourneyIntro {
-            scene_line: "黑水鳞湾涌起细密鳞光，水面像披上会呼吸的甲。",
-            party_line: "南瑶：水魔的影子离得很近，别让它把阵脚搅散。",
+            scene_line: "石门后头，又是那条水道。花还在，桥还在，水却黑了。一层细鳞从水底浮上来，一起一伏，像个活物。",
+            party_line: "南瑶：桥我数过，没有走错。是它把路拧回来了。",
         },
         JourneyIntro {
-            scene_line: "回梦客栈重新下起第一夜的雨，柜台后却没有掌灯的人。",
-            party_line: "李逍遥：原来走了这么远，梦还是会把人带回起点。",
+            scene_line: "廊门后头，竟是余杭客栈的后院。太阳斜斜地照着，石板都晒干了，只有那晚的湿足迹还没有干。",
+            party_line: "李逍遥：酒坛还堆在墙根，板车也没人推回去。都是那天我该干的活。",
         },
         JourneyIntro {
-            scene_line: "圣姑旧阵只剩半圈护命线，每一道断纹都还留着热度。",
-            party_line: "南瑶：把护命线接上，我们才有力气走到最后。",
+            scene_line: "过了桥，又是灵台。天边烧着最后一线红，阵纹也成了红的。围着阵心的红绳断了半圈，断头垂在石头上。",
+            party_line: "南瑶：上回天黑，没认出来。这是圣姑的护命线，当年拦住它的就是这一根。一人系一截，四个人走到门前，阵就全了。",
         },
         JourneyIntro {
-            scene_line: "心渊回廊里亮起许多小灯，每盏都映出旅途中一个选择。",
-            party_line: "赵灵儿：这些光会问我们，有没有认真听过他们的愿望。",
+            scene_line: "牌坊那头，旧宫已经入夜，满地都是小灯。回廊下的石门只剩半扇还开着，正一点一点合拢，门缝里漏出白光。",
+            party_line: "赵灵儿：红绳都系好了？那就快走，趁门还开着。",
         },
         JourneyIntro {
-            scene_line: "终门祭阶被水影一层层盖住，台阶尽头只剩一线白光。",
-            party_line: "林月衡：最后的水影交给剑，最后的选择交给你们。",
+            scene_line: "石门后头就是祭阶，分作三段，水从石蛇口里往下落。最上头的终门里全是白光，门边悬着两口铜钟。",
+            party_line: "林月衡：照旧，我走最后。放心，这回我会跟上来。",
         },
         JourneyIntro {
-            scene_line: "心渊终门亮起时，一路遇见的人与妖都化作水面细光。",
-            party_line: "李逍遥：这一世走到这里，结局就由我们亲手接住。",
+            scene_line: "白光散开，眼前是一片望不到边的静水。客栈的屋顶、渡口的船、发白的城墙都浮在水上，当中一座石台，台后就是水门。",
+            party_line: "李逍遥：走过的地方，它都搬来了。走，去把门关上。",
         },
     ],
 ];
@@ -917,6 +1043,9 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChapterClearReward {
     pub seal: &'static str,
+    /// Told where the boss fell. After the last one the ending tells it.
+    pub after: &'static [&'static str],
+    /// The same in a line, above the reward and in the journal.
     pub line: &'static str,
     pub hp: i32,
     pub mp: i32,
@@ -929,7 +1058,12 @@ pub struct ChapterClearReward {
 pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     ChapterClearReward {
         seal: "余杭赤火印",
-        line: "赤鬼倒下，铜环内刻着“水月”，环边还沾着黑鳞水印。前往水月洞天查这枚环从何而来。",
+        after: &[
+            "赤鬼倒在石阶前，殿里的火跟着矮了下去，只剩几点余烬。",
+            "@linger 灵儿捡起两截铜环，对着余火看断口：「这不是烧出来的。」断口上有一片黑印，像鱼鳞，怎么也擦不掉。",
+            "@linger 「药圃的泉水，照得出它从哪儿来。」她把断环包好，望了望山下，「先送他们上船。天快亮了。」",
+        ],
+        line: "铜环讨了回来，断成两截，断口上一片黑鳞似的印子。底下还有三个人，没有上来。",
         hp: 16,
         mp: 2,
         atk: 4,
@@ -937,7 +1071,13 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "水月灵誓印",
-        line: "月影散去，阵盘背面露出苏州漕印。灵泉黑水随运船进城，下一站沿漕路查船。",
+        after: &[
+            "月影散成一滩清水。门上那只眼睛慢慢闭上了，满洞的紫光也跟着退了下去。",
+            "@linger 灵儿还攥着铃，过了好一会儿才问：「要是它也喊你臭小子呢？」",
+            "@hero 「那就问它灶上留了什么菜。它答不上来的。」",
+            "水里躺着一面阵盘，背面烙着苏州漕印。黑水是坐漕船走的。",
+        ],
+        line: "深门合上了。船上的人一个不少，都回了岸上。运走黑水的，是苏州来的漕船。",
         hp: 18,
         mp: 2,
         atk: 4,
@@ -945,7 +1085,13 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "苏州河灯印",
-        line: "蛟巢里找到药船残页和白河医札；获救船工染上疫水。带医札去白河，先救人再问源头。",
+        after: &[
+            "黑蛟沉下去之前，一头把漩口那半截船顶回了石台边。它下巴底下那盏灯，在水里亮了很久才灭。",
+            "@villager_m=船工 最后一个出来的年轻人攥着半截桨不肯撒手：「今儿初几了？我爹还在渡口等着呢。」",
+            "@linger 灵儿替他挽起湿袖子，手停住了：「逍遥哥哥，你来看。」那条胳膊上，全是黑斑。",
+            "药箱底下压着一封白河来的医札，写的正是这种病。",
+        ],
+        line: "江心的人都救了出来，老船夫等回了他儿子。那孩子胳膊上的黑斑，和白河来的医札上写的一样。",
         hp: 20,
         mp: 3,
         atk: 5,
@@ -953,7 +1099,13 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "白河清瘴印",
-        line: "母根断裂，根匣中藏着国师署名的镇水符。疫水不是天灾，须赴京查符是谁送来的。",
+        after: &[
+            "树肚子里的火灭了。红根一截截枯下去，潭水翻了几个泡，慢慢清了，照得见人影。",
+            "压在底下的那只木匣，这才拿得出来。抹掉符上的泥，落款清清楚楚：当朝国师。",
+            "@yueheng 林月衡看了很久，把符折好，收进怀里：「这人在京城。我去问他。」",
+            "@hero 「我们去问他。」",
+        ],
+        line: "母根断了，井水清了。病屋里那个孩子能下地了，老医的方子也连夜送去了苏州。",
         hp: 22,
         mp: 3,
         atk: 5,
@@ -961,7 +1113,12 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "京华破镜印",
-        line: "镜阵碎开，密图标出南疆引雷祭道。图上还留着守鼓族印，须先找到守鼓人问明锁麟旧债。",
+        after: &[
+            "鬼面落地，后头没有脸，只有一面镜子。镜子裂开，四面的铜镜跟着一齐碎了。",
+            "关在镜里的人一个个走出来。有个搬货的汉子一边走，一边念着自己媳妇的名字，怕忘了。",
+            "案上摊着一张密图，一路画进南疆，图角盖着守鼓族的印。",
+        ],
+        line: "镜阵碎了。来尚书府门口领人的，从半夜排到天亮。",
         hp: 24,
         mp: 3,
         atk: 6,
@@ -969,7 +1126,12 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "南疆雷誓印",
-        line: "雷麟解开锁阵，黑水支流通向心渊。带着六地证物进终门，封住把妖祸送往人间的水路。",
+        after: &[
+            "石轮从中间裂开，光一圈一圈灭下去。雷麟抬起蹄子，迈过轮边，停了停，又迈了一步。",
+            "@nanyao 南瑶把许愿笺压在断链底下，蹲了一会儿：「还清了。爹，回家吧。」",
+            "雷声往远处去了。密图叫雷光照过，现出六条水路，全汇到一个地方：南诏王城底下的心渊。",
+        ],
+        line: "雷麟走了，那张许愿笺留在了断链底下。运黑水的六条水路，头尾都查清了。",
         hp: 26,
         mp: 3,
         atk: 6,
@@ -977,7 +1139,8 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "心渊照影印",
-        line: "心渊水门封合，黑潮不再涌向六地。收好沿途证物，回余杭报平安；伤者与守候的人还在等。",
+        after: &[],
+        line: "水门合上了，六条水路里的黑水一点点清了。旧城墙上的名字一个接一个淡下去，水里再没有人喊你。",
         hp: 0,
         mp: 0,
         atk: 0,
@@ -1017,7 +1180,7 @@ impl RunCampTactic {
     pub fn name(self) -> &'static str {
         match self {
             RunCampTactic::Breath => "调息",
-            RunCampTactic::SwordGuard => "剑守",
+            RunCampTactic::SwordGuard => "试剑",
             RunCampTactic::LingerWard => "灵护",
             RunCampTactic::SpiritFocus => "凝灵",
         }
@@ -1025,10 +1188,14 @@ impl RunCampTactic {
 
     pub fn battle_line(self) -> &'static str {
         match self {
-            RunCampTactic::Breath => "吐纳守夜，下一战开场回稳气血与灵力，并给出少量威力。",
-            RunCampTactic::SwordGuard => "拆招到深夜，下一战剑式与绝技威力提高。",
-            RunCampTactic::LingerWard => "灵儿护念成阵，下一战开场护住气血，受击时额外挡伤。",
-            RunCampTactic::SpiritFocus => "南瑶凝住灵纹，下一战仙术与绝技更稳，御守时额外回灵。",
+            RunCampTactic::Breath => {
+                "开场回 8 点气血、4 点灵力；出手伤害多 1 点，受击少受 1 点伤。"
+            }
+            RunCampTactic::SwordGuard => "出剑伤害多 3 点，绝技多 4 点；受击少受 1 点伤。",
+            RunCampTactic::LingerWard => "开场回 10 点气血；每次受击少受 3 点伤。",
+            RunCampTactic::SpiritFocus => {
+                "开场回 8 点灵力；仙术伤害多 3 点，绝技多 4 点；御守多回 2 点灵力。"
+            }
         }
     }
 }
@@ -1061,17 +1228,17 @@ impl RunChapterVow {
 
     pub fn record_line(self) -> &'static str {
         match self {
-            Self::Heart => "把这一卷的牵挂记成护心誓，章末对峙时会压低首领攻势。",
-            Self::Resolve => "把这一卷的决断记成破势誓，章末对峙时会先破首领气血。",
-            Self::Twin => "把这一卷的取舍记成同心誓，章末对峙时会同时稳住攻守。",
+            Self::Heart => "这一卷的大敌，攻势减一成。",
+            Self::Resolve => "这一卷的大敌，气血减去近一成。",
+            Self::Twin => "这一卷的大敌，攻势与气血各减半成。",
         }
     }
 
     pub fn boss_line(self) -> &'static str {
         match self {
-            Self::Heart => "有人惦记着你，它的杀气弱了几分。",
-            Self::Resolve => "你心意已决，剑未出鞘先伤了它。",
-            Self::Twin => "心里有人，手中有剑，它先怯了几分。",
+            Self::Heart => "你记着要护的人，它的攻势弱了一成。",
+            Self::Resolve => "你认准了这一剑，它的气血先折去近一成。",
+            Self::Twin => "剑和人你都没放下，它攻势与气血各折半成。",
         }
     }
 
@@ -1127,6 +1294,8 @@ pub struct RunState {
     pub current_fight: Option<FightRank>,
     /// The chapter card has been shown for the current chapter.
     pub card_shown: bool,
+    /// Everybody wears a piece of the red cord.
+    pub cord_taken: bool,
     /// Event-pool indices already drawn this run (no repeats until exhausted).
     pub seen_events: Vec<usize>,
     /// Chapter/story indices already viewed this run. Required story nodes draw
@@ -1182,6 +1351,16 @@ pub struct RunState {
 }
 
 impl RunState {
+    /// What can be found by chance: not what somebody on the way ahead has to give.
+    pub fn unfound_relics(&self) -> Vec<Relic> {
+        let mut found = ALL_RELICS.to_vec();
+        found.retain(|relic| {
+            let passed = relic.giver().is_none_or(|chapter| chapter < self.chapter);
+            passed && !self.has_relic(*relic)
+        });
+        found
+    }
+
     pub fn new(rng: &mut Rng) -> Self {
         let chapter = 0;
         let def = &CHAPTERS[chapter];
@@ -1198,6 +1377,7 @@ impl RunState {
             qingyuan: 0,
             current_fight: None,
             card_shown: false,
+            cord_taken: false,
             seen_events: Vec::new(),
             seen_story_scenes: Vec::new(),
             narrative_log: Vec::new(),
@@ -1509,6 +1689,21 @@ impl RunState {
         &CHAPTER_CLEAR_REWARDS[self.chapter.min(CHAPTER_CLEAR_REWARDS.len() - 1)]
     }
 
+    /// Which of the two the hero leans to. The last enemy and the ending both ask.
+    pub fn heart_leads(&self) -> bool {
+        self.qingyuan >= self.daoxin
+    }
+
+    /// Where a won fight leads. What becomes of a boss is told before anything is handed out.
+    pub fn after_victory(&self) -> AppState {
+        let boss = self.current_fight == Some(FightRank::Boss);
+        if boss && !self.chapter_clear_reward().after.is_empty() {
+            AppState::RunScene
+        } else {
+            AppState::Reward
+        }
+    }
+
     pub fn record_chapter_clear(&mut self) -> bool {
         // The seal is what the last stage of a chapter gives. Keep both ledgers atomic so
         // chapter transitions cannot leave the main task permanently open.
@@ -1555,28 +1750,70 @@ impl RunState {
         tactics
     }
 
-    pub fn camp_scene_line(&self) -> &'static str {
-        match self.chapter {
-            0 => "夜雨在篝火外慢慢小了，远处客栈灯影像还在等人回去。",
-            1 => "洞天石壁映出月纹，水声一圈圈绕过队伍脚边。",
-            2 => "江风吹得河灯低低摇晃，水下黑影暂时不敢靠近火光。",
-            3 => "白河湿雾压在营地外，药香和瘴气隔着火堆互不相让。",
-            4 => "京华更鼓从远墙后传来，镜片般的月光落在剑鞘上。",
-            5 => "南疆雷云低垂，旧鼓声在地脉里替队伍守着方向。",
-            _ => "心渊水光映出一路来的人影，每一次停步都像在回答终门。",
-        }
-    }
-
-    pub fn camp_party_line(&self) -> &'static str {
-        let party = self.party_companions();
-        if party.contains(&Companion::SpiritWitch) {
-            "@nanyao 南瑶把铜铃埋进灰里：「今晚定一条路，明早雷声就不会乱。」"
-        } else if party.contains(&Companion::SwordSister) {
-            "@yueheng 林月衡把剑横在膝上：「别只想着睡，把下一战先拆一遍。」"
-        } else if party.contains(&Companion::Linger) {
-            "@linger 赵灵儿把灵息拢成小小灯罩：「歇一歇，明天才护得住更多人。」"
-        } else {
-            "李逍遥把剑靠在篝火边，第一次觉得夜路比白日更会说话。"
+    /// What one sees at this fire, and what a companion says there.
+    pub fn camp_lines(&self) -> [&'static str; 2] {
+        match (self.chapter, self.stage) {
+            (0, 1) => [
+                "雨敲着茅棚，火堆把湿透的衣摆烘出白汽。隔着竹子，还看得见客栈的灯。",
+                "@linger 「这个时辰，你平日在做什么？」听说是收碗，灵儿往火里添了根柴，「那今晚的碗，谁收？」",
+            ],
+            (0, 3) => [
+                "守阵人在水边生了一堆火。水珠从洞顶落下来，隔很久才响一声，满洞都听得见。",
+                "@linger 灵儿望着水中间那座石台：「小时候跟祖母来，她只许我坐在这儿，不许过去。」她把你的湿袖子扯到火边，「别动，一会儿就干。」",
+            ],
+            (1, 0) => [
+                "茅屋前的火还旺着。守火的村妇往旁边挪了挪，给你们让出半截圆木。",
+                "@linger 灵儿往你手心里放了两片叶子：「左边这片止血，右边这片要命。祖母只教了我一遍。你记住了？」",
+            ],
+            (1, 3) => [
+                "守阵人那堆火还没熄。绿光从水底透上来，一明一暗，像整座洞天在喘气。",
+                "@linger 「进那道门之前，你先答应我一件事。」灵儿没有抬头，「别一个人挡在前头。」",
+            ],
+            (2, 1) => [
+                "水是红的，灯是白的。草棚下一堆小小的火，照不出几步远。",
+                "@linger 「每一盏白灯，都是一个还没回家的人。」灵儿把柴往上架了架，「我们多坐一会儿，让他们也暖暖。」",
+            ],
+            (2, 3) => [
+                "浪头拍着礁石，守水的木楼吱呀作响。楼下那堆火背着风，烧得倒稳。",
+                "@linger 「你会水吗？」你说会一点。灵儿想了想，把绳子的另一头系在了你腰上。",
+            ],
+            (3, 2) => [
+                "草棚里坐着个刚逃出来的汉子，见你们来，往火盆边让了让。谁都没说话。板缝底下，黑水一下一下舔着桩子。",
+                "@yueheng 林月衡把干粮掰开，大的那半递给了他，才回头看你的鞋：「脱了，烤干再走。在这种地方，脚要紧。」",
+            ],
+            (3, 3) if self.fox_kind > 0 => [
+                "祠堂前的药炉熄了，砖还是温的。炉台边多了一小捆草药，扎药的绳子上缠着两根白毛。",
+                "@linger 灵儿把白毛绕在指头上，看了一会儿，笑了：「十里坡那位，还记着你呢。」",
+            ],
+            (3, 3) => [
+                "祠堂前的药炉熄了，砖还是温的。你们靠着炉子坐下，窗纸里透出灯光，咳声一阵有，一阵没有。",
+                "@yueheng 林月衡擦着剑，忽然说：「那船药，我等了半个月。往后再有船来，我自己押。」",
+            ],
+            (5, 0) => [
+                "前哨的木门边生着一堆火，旁边横着两段圆木。你们坐下来，从鞋里倒出半把沙土。",
+                "@nanyao 「进了山，先听。」南瑶把手掌贴在地上，「山不说话的时候，你们也别说话。」",
+            ],
+            (5, 3) => [
+                "雨打得纸幡啪啪地响，祭台上的紫光一圈一圈亮着。火苗每听见一声雷，就矮一矮。",
+                "@nanyao 「小时候一打雷，我爹就让我数鼓。」南瑶把铜铃埋进火堆边的灰里，「数到一百，雷就走远了。今天我数到三百了。」",
+            ],
+            (6, 0) => [
+                "断墙替你们挡住了风。四个人的影子投在晒得发白的砖上，像是这城里还住着人。",
+                "@linger 灵儿把自己那份饭团掰下一半，搁在墙角：「住这儿的人，也该吃饭了。」",
+            ],
+            (6, 2) => [
+                "回廊的墙是一面面落下来的水。水帘后头也生着一堆火，也坐着四个人。",
+                "@yueheng 「别过去。」林月衡拉住你，朝水帘后头抬了抬下巴，「那边那个我，笑得太多了。」",
+            ],
+            (6, 5) => [
+                "水面浮起一层细鳞，又沉下去。火光照不到的地方，有什么在慢慢翻身。",
+                "@nanyao 「它在数我们有几个人。」南瑶听着水声，把手里的铃按住了，「让它数。四个，一个不少。」",
+            ],
+            (6, 7) => [
+                "牌楼那头红成一片，石台上只剩这一堆火。前头的路，从这里已经看得见了。",
+                "@linger 「婶婶那碗面，我也想吃。要真的。」灵儿抱着膝盖望着火，「你呢？」你说，想睡觉。她笑了：「那就吃完再睡。」",
+            ],
+            _ => ["火堆旁让出一小块干地。", "你们坐下来，把鞋烤干。"],
         }
     }
 
@@ -1647,7 +1884,7 @@ impl RunState {
                     c::EV_FOX2_COLD
                 });
             }
-            (2, 5..) => {
+            (2, 6..) => {
                 return Some(if warm {
                     c::EV_FOX3_WARM
                 } else {
@@ -2149,6 +2386,8 @@ impl Plugin for RoguelikePlugin {
                         event::run_dialogue_input,
                         scene::place_stage,
                         scene::open_journey_intro.run_if(hud::curtain_up),
+                        scene::take_cord,
+                        scene::end_chapter,
                         atlas::roll,
                         atlas::interact,
                         book::interact,
@@ -2339,11 +2578,10 @@ mod tests {
                     assert!(plan.iter().all(|kind| !kind.optional()));
                 }
             }
-            assert!(
-                beats.last().is_some_and(|beat| beat.title.contains("门")),
-                "{} should end at a boss gate beat",
-                CHAPTERS[chapter].title
-            );
+            for (stage, beat) in beats.iter().enumerate() {
+                let last = stage + 1 == beats.len();
+                assert_eq!(beat.way.is_none(), last, "the way on from {}", beat.title);
+            }
         }
         assert_eq!(unique_maps.len(), 15);
     }
@@ -2680,7 +2918,7 @@ mod tests {
         assert_eq!(run.side_story(), Some(content::EV_FOX2_WARM));
         assert_eq!(run.fox_stage, 1);
         run.resolve_chain(content::EV_FOX2_WARM, 0, true);
-        run.chapter = 5;
+        run.chapter = 6;
         assert_eq!(run.side_story(), Some(content::EV_FOX3_WARM));
         run.resolve_chain(content::EV_FOX3_WARM, 0, true);
         assert_eq!(run.fox_stage, 3);
@@ -2713,7 +2951,7 @@ mod tests {
         run.chapter = 2;
         assert_eq!(run.side_story(), Some(content::EV_FOX2_COLD));
         run.resolve_chain(content::EV_FOX2_COLD, 1, true);
-        run.chapter = 5;
+        run.chapter = 6;
         assert_eq!(run.side_story(), Some(content::EV_FOX3_COLD));
     }
 }

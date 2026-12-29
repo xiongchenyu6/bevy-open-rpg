@@ -3,23 +3,41 @@
 use crate::game::{battle::EncounterZone, core::Rng, journey::MapKind, world::painting::Mood};
 use bevy::prelude::LinearRgba;
 
-use super::{CHAPTER_COUNT, content};
+use super::{CHAPTER_COUNT, content, graph::NodeKind, scene::SceneMarker};
 
-/// Someone who belongs to a stage without being an objective: spot, model, what they do.
+/// Someone who belongs to a stage without being an objective: spot, model, what they do. They stand beside
+/// whoever the spot belongs to; one who sleeps lies right on it.
 pub type Folk = (&'static str, &'static str, &'static str);
 
 pub struct Stage {
     /// Directory in `assets/places`.
     pub place: &'static str,
     pub mood: Mood,
-    /// Who tells the story, when it is not one of the party.
-    pub teller: Option<&'static str>,
-    /// Events that fit the location; one the player has not seen yet comes first.
+    /// Who tells the story, when it is not one of the party, and what they do before.
+    pub teller: Option<(&'static str, &'static str)>,
+    /// Where the story is told and where the event waits.
+    pub story_spot: &'static str,
+    pub event_spot: &'static str,
+    /// Events that fit the location; one the player has not seen yet comes first. A stage where a side story is
+    /// always due has none.
     pub events: &'static [usize],
-    /// The location's three-part mechanism has to be solved here.
+    /// The enemies of the stage's fights, in their order, where not just any of the region will do.
+    pub foes: &'static [usize],
+    /// The spot where a light rises when the story has been told.
+    pub kindled: Option<&'static str>,
+    /// The location's mechanism has to be solved here.
     pub puzzle: bool,
     pub folk: &'static [Folk],
 }
+
+// Enemies that belong to a certain place, by their number in the bestiary.
+const SERPENT: usize = 0;
+const STONE_GUARD: usize = 1;
+const NIGHTMARE: usize = 2;
+const THUNDER_ROC: usize = 4;
+const MANTIS: usize = 5;
+const SWORD_SHADE: usize = 6;
+const MAIDEN: usize = 8;
 
 const fn rgb(r: f32, g: f32, b: f32) -> LinearRgba {
     LinearRgba::rgb(r, g, b)
@@ -29,6 +47,10 @@ const RAIN: Mood = Mood {
     rain: 0.6,
     wind: 1.0,
     key_strength: 0.3,
+    ..Mood::NIGHT
+};
+const DRIZZLE: Mood = Mood {
+    rain: 0.35,
     ..Mood::NIGHT
 };
 const FOG: Mood = Mood {
@@ -48,6 +70,17 @@ const DAWN: Mood = Mood {
     mist: rgb(0.42, 0.46, 0.44),
     mist_density: 0.08,
     wind: 0.6,
+    ..Mood::NIGHT
+};
+/// Noon on bleached walls.
+const GLARE: Mood = Mood {
+    key: rgb(1.0, 0.92, 0.76),
+    key_strength: 0.8,
+    shade: rgb(0.50, 0.52, 0.58),
+    lamp_strength: 0.6,
+    mist: rgb(0.52, 0.52, 0.46),
+    mist_density: 0.03,
+    wind: 0.4,
     ..Mood::NIGHT
 };
 const CAVE: Mood = Mood {
@@ -80,21 +113,40 @@ const fn stage(place: &'static str, mood: Mood) -> Stage {
         place,
         mood,
         teller: None,
+        story_spot: "story",
+        event_spot: "event",
         events: &[],
+        foes: &[],
+        kindled: None,
         puzzle: false,
         folk: &[],
     }
 }
 
 impl Stage {
-    const fn told_by(self, who: &'static str) -> Self {
+    const fn told_by(self, who: &'static str, doing: &'static str) -> Self {
         Self {
-            teller: Some(who),
+            teller: Some((who, doing)),
             ..self
         }
     }
+    const fn told_at(self, story_spot: &'static str) -> Self {
+        Self { story_spot, ..self }
+    }
     const fn events(self, events: &'static [usize]) -> Self {
         Self { events, ..self }
+    }
+    const fn event_at(self, event_spot: &'static str) -> Self {
+        Self { event_spot, ..self }
+    }
+    const fn foes(self, foes: &'static [usize]) -> Self {
+        Self { foes, ..self }
+    }
+    const fn kindles(self, spot: &'static str) -> Self {
+        Self {
+            kindled: Some(spot),
+            ..self
+        }
     }
     const fn puzzle(self) -> Self {
         Self {
@@ -109,18 +161,45 @@ impl Stage {
 
 pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     &[
-        stage("yuhang_inn", lit("night", Mood::NIGHT))
-            .told_by("linger")
-            .folk(&[("market", "aunt", "tend")]),
-        stage("bamboo_slope", lit("rain", RAIN)).events(&[21, 16]),
+        stage("yuhang_inn", lit("night", DRIZZLE))
+            .told_by("linger", "tend")
+            .foes(&[SERPENT])
+            .folk(&[
+                ("spawn", "aunt", "idle_easy"),
+                ("story", "villager_m", "sit"),
+            ]),
+        stage("bamboo_slope", lit("rain", RAIN)),
         stage("moon_shoal", lit("moon", Mood::NIGHT))
-            .events(&[5, 8])
+            .events(&[5])
+            .foes(&[MAIDEN])
             .puzzle(),
-        stage("moon_cave", lit("vow", CAVE)),
+        // the strong foe stands in the middle of the array
+        stage("moon_cave", lit("vow", CAVE))
+            .kindles("elite")
+            .foes(&[NIGHTMARE])
+            .folk(&[
+                ("sleep1", "villager_m", "sleep"),
+                ("sleep2", "villager_m", "sleep"),
+                ("sleep3", "villager_m", "sleep"),
+                ("sleep4", "villager_m", "sleep"),
+                ("sleep5", "villager_m", "sleep"),
+            ]),
         stage("ruined_temple", lit("ember", FIRE)),
     ],
     &[
-        stage("herb_garden", lit("dawn", DAWN)).folk(&[("rest", "villager_f", "tend")]),
+        stage(
+            "herb_garden",
+            lit(
+                "dawn",
+                Mood {
+                    mist_density: 0.35,
+                    mist_top: 0.4,
+                    ..DAWN
+                },
+            ),
+        )
+        .foes(&[STONE_GUARD])
+        .folk(&[("rest", "villager_f", "tend")]),
         stage(
             "harbour",
             lit(
@@ -132,70 +211,86 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
             ),
         )
         .events(&[12, 2])
-        .folk(&[("market", "boatman", "idle_easy")]),
+        .foes(&[SERPENT, MAIDEN])
+        .folk(&[("exit", "boatman", "idle_easy")]),
         stage("moon_stair", lit("stair", CAVE)),
-        stage("moon_cave", lit("tide", CAVE)).events(&[8, 5]),
+        stage("moon_cave", lit("tide", CAVE)).events(&[8]).puzzle(),
         stage("moon_stair", lit("wraith", CAVE)),
     ],
     &[
-        stage("ferry", lit("fog", FOG))
-            .told_by("boatman")
-            .events(&[2, 12]),
-        stage("reed_ferry", lit("souls", FOG))
-            .events(&[13, 5])
-            .puzzle(),
-        stage("reed_ferry", lit("lanterns", Mood::NIGHT)).told_by("lantern_girl"),
-        stage("river_islet", lit("tide", FOG)).events(&[10, 5]),
+        stage("ferry", lit("fog", FOG)).told_by("boatman", "idle"),
+        stage("reed_ferry", lit("souls", FOG)).puzzle(),
+        stage("reed_ferry", lit("lanterns", Mood::NIGHT))
+            .told_by("lantern_girl", "sit")
+            .foes(&[SERPENT]),
+        stage("river_islet", lit("tide", FOG))
+            .events(&[10])
+            .foes(&[MAIDEN]),
         stage("whirlpool", lit("maw", STORM)),
     ],
     &[
         stage("plague_village", lit("rain", RAIN))
-            .told_by("old_doctor")
-            .folk(&[("rest", "villager_f", "pray")]),
-        stage("buddha_steps", lit("twofires", FIRE)).events(&[7, 18]),
-        stage("drowned_town", lit("blackwater", RAIN)),
-        stage("plague_village", lit("well", RAIN))
-            .told_by("plague_elder")
+            .told_by("old_doctor", "idle")
+            .folk(&[("story", "villager_f", "pray")]),
+        stage("buddha_steps", lit("twofires", FIRE)).events(&[7]),
+        stage("drowned_town", lit("blackwater", RAIN)).folk(&[("rest", "villager_m", "sit")]),
+        stage("plague_village", lit("well", DAWN))
+            .told_by("plague_elder", "idle")
+            .told_at("well")
             .puzzle(),
         stage("miasma_pool", lit("miasma", FIRE)),
     ],
     &[
         stage("night_market", lit("fair", FIRE))
-            .told_by("villager_m")
-            .events(&[4, 12])
+            .told_by("villager_m", "idle")
+            .events(&[20, 4])
             .folk(&[
                 ("guide", "city_lady", "idle_easy"),
                 ("market", "city_man", "talk"),
                 ("chest", "guard", "idle"),
             ]),
-        stage("mansion_gate", lit("twomoons", Mood::NIGHT)).events(&[20, 3]),
+        stage("mansion_gate", lit("twomoons", Mood::NIGHT))
+            .events(&[17])
+            .foes(&[SWORD_SHADE, MANTIS]),
         stage("mirror_gallery", lit("reflections", CAVE))
-            .events(&[3, 6])
+            .events(&[3])
+            .foes(&[MAIDEN])
             .puzzle(),
-        stage("plank_road", lit("chase", DAWN)).events(&[13, 9]),
+        stage("plank_road", lit("chase", DAWN))
+            .events(&[9])
+            .foes(&[SWORD_SHADE]),
         stage("mirror_court", lit("minister", CAVE)),
     ],
     &[
         stage("miao_outpost", lit("highland", DAWN)).folk(&[("rest", "tribal_woman", "idle_easy")]),
-        stage("drum_path", lit("marsh", FOG)),
+        stage("drum_path", lit("marsh", FOG)).events(&[content::EV_FOX_MARSH]),
         stage("miao_stockade", lit("bonfire", FIRE))
-            .told_by("tribal_woman")
-            .folk(&[("guide", "villager_m", "clap")]),
-        stage("drum_altar", lit("altar", STORM)).puzzle(),
+            .told_by("tribal_woman", "idle")
+            .folk(&[
+                ("guide", "villager_m", "clap"),
+                ("story", "villager_f", "sing"),
+            ]),
+        stage("drum_altar", lit("altar", STORM))
+            .foes(&[THUNDER_ROC])
+            .puzzle(),
         stage("storm_slope", lit("thunder", STORM)),
     ],
     &[
-        stage("ruined_wall", lit("bleached", FOG)),
-        stage("water_palace", lit("black", CAVE)).events(&[5, 1]),
-        stage("dream_waterway", lit("memory", FOG)).events(&[19, 8]),
+        stage("ruined_wall", lit("bleached", GLARE)).foes(&[SERPENT]),
+        stage("water_palace", lit("black", CAVE)),
+        stage("dream_waterway", lit("memory", FOG)),
         stage("nuwa_altar", lit("mirror", CAVE)).puzzle(),
-        stage("old_palace", lit("lamps", FIRE)).events(&[18, 1]),
+        stage("old_palace", lit("lamps", FIRE)).events(&[1]),
         stage("dream_waterway", lit("scales", FOG)),
         stage("yuhang_inn", lit("dream", DAWN))
-            .told_by("aunt")
-            .events(&[6, 3]),
+            .told_by("aunt", "idle")
+            .events(&[19])
+            .foes(&[SERPENT]),
         stage("nuwa_altar", lit("lifeline", CAVE)),
-        stage("old_palace", lit("hearts", FIRE)).events(&[1, 18]),
+        stage("old_palace", lit("hearts", FIRE))
+            .told_at("event")
+            .events(&[15])
+            .event_at("story"),
         stage("final_steps", lit("ascent", FOG)),
         stage("final_pool", lit("fate", CAVE)),
     ],
@@ -207,35 +302,44 @@ pub fn stage_at(chapter: usize, stage: usize) -> &'static Stage {
 }
 
 /// Picks one of the stage's own events, unseen ones first.
-pub fn pick_event(events: &[usize], seen: &[usize], rng: &mut Rng) -> usize {
+pub fn pick_event(events: &[usize], seen: &[usize], rng: &mut Rng) -> Option<usize> {
     let fresh: Vec<usize> = events
         .iter()
         .copied()
         .filter(|e| !seen.contains(e))
         .collect();
     let pool = if fresh.is_empty() { events } else { &fresh };
-    pool[rng.range(0, pool.len() as i32 - 1) as usize]
+    let last = pool.len().checked_sub(1)?;
+    Some(pool[rng.range(0, last as i32) as usize])
 }
 
-/// Who is at the event's spot. Things and places have nobody.
-pub fn event_actor(event: usize) -> Option<&'static str> {
+/// Who is at the event's spot and what they do. Things and places have nobody.
+pub fn event_actor(event: usize) -> Option<(&'static str, &'static str)> {
     Some(match event {
-        0 | 14 => "fox_spirit",
         content::EV_FOX2_WARM
         | content::EV_FOX2_COLD
         | content::EV_FOX3_WARM
-        | content::EV_FOX3_COLD => "fox_spirit",
-        2 | 12 => "merchant",
-        3 => "taoist",
-        6 => "final_oracle",
-        7 | 11 => "monk",
-        9 => "escort",
-        13 => "scholar",
-        20 => "guard",
-        21 => "villager_m",
-        19 | content::EV_QIN1 | content::EV_QIN2 => "qin_player",
+        | content::EV_FOX3_COLD => ("fox_spirit", "idle"),
+        2 | 12 | 19 => ("villager_m", "idle"),
+        9 => ("escort", "idle"),
+        20 => ("guard", "idle"),
+        content::EV_QIN1 => ("qin_player", "sit"),
+        content::EV_QIN2 => ("qin_player", "idle"),
         _ => return None,
     })
+}
+
+/// Whether somebody is gone once the hero has settled with them: taken in, back into the fog, or never quite there.
+pub fn goes_away(chapter: usize, marker: &SceneMarker) -> bool {
+    match marker.kind {
+        NodeKind::Event => matches!(
+            marker.content,
+            2 | 19 | content::EV_FOX2_WARM | content::EV_FOX2_COLD
+        ),
+        // the aunt of the dream
+        NodeKind::Story => (chapter, marker.content) == (6, 4),
+        _ => false,
+    }
 }
 
 /// Model of the local who hands out errands.
@@ -244,7 +348,7 @@ pub fn guide_actor(map: MapKind) -> &'static str {
         MapKind::Village => "herb_healer",
         MapKind::Bamboo => "bamboo_scout",
         MapKind::Cave | MapKind::MoonEchoCorridor => "cave_priestess",
-        MapKind::RiverTown | MapKind::RiverReedBed => "merchant",
+        MapKind::RiverTown | MapKind::RiverReedBed => "villager_f",
         MapKind::PlagueVillage => "plague_elder",
         MapKind::PlagueShrinePath => "shrine_keeper",
         MapKind::Capital | MapKind::CapitalMansion => "capital_envoy",
@@ -271,27 +375,142 @@ pub fn map_zone(map: MapKind) -> EncounterZone {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{JOURNEY_BEATS, JOURNEY_MARKER_PLANS, graph::NodeKind};
+    use super::super::commission;
+    use super::super::content::{EVENTS, pick_story};
+    use super::super::scene::stage_markers;
+    use super::super::{CHAPTERS, JOURNEY_BEATS, JOURNEY_MAPS, JOURNEY_MARKER_PLANS, RunState};
     use super::*;
+    use crate::game::battle::encounter_pool;
+
+    /// Everything a side story tells, on every branch of it.
+    const ON_THE_SIDE: std::ops::RangeInclusive<usize> = content::EV_FOX1..=content::EV_QIN2;
+
+    /// Chapter and place in it, for every stage of the journey.
+    fn journey() -> impl Iterator<Item = (usize, usize)> {
+        let chapters = CHAPTERS.iter().enumerate();
+        chapters.flat_map(|(chapter, def)| (0..def.depth).map(move |stage| (chapter, stage)))
+    }
+
+    /// A text names what is painted where it is told, and what was told before it.
+    #[test]
+    fn everything_is_told_where_it_belongs() {
+        const STORIES: [(usize, &str); 21] = [
+            (1, "后院来客"),
+            (3, "浅汀留鞋"),
+            (4, "洞天灵誓"),
+            (6, "泉心辨影"),
+            (8, "半枚足印"),
+            (11, "船夫守灯"),
+            (13, "渡岸祈灯"),
+            (16, "最后一副药"),
+            (19, "井绳未动"),
+            (21, "夜市问帖"),
+            (23, "镜中同行"),
+            (27, "雷泽问愿"),
+            (28, "篝火共舞"),
+            (29, "守鼓旧债"),
+            (31, "心渊拒梦"),
+            (33, "旧梦回廊"),
+            (34, "灵台共守"),
+            (35, "万灯记人"),
+            (37, "客栈热面"),
+            (39, "断镜并肩"),
+            (40, "终门铃誓"),
+        ];
+        const SIDE_STORIES: [(usize, usize); 5] = [
+            (2, content::EV_FOX1),
+            (11, content::EV_FOX2_WARM),
+            (12, content::EV_QIN1),
+            (32, content::EV_FOX3_WARM),
+            (33, content::EV_QIN2),
+        ];
+        for seed in 1..8 {
+            let mut rng = Rng(seed);
+            let mut run = RunState::new(&mut rng);
+            let (mut stories, mut aside) = (Vec::new(), Vec::new());
+            for (number, (chapter, stage)) in journey().enumerate() {
+                (run.chapter, run.stage) = (chapter, stage);
+                for marker in stage_markers(&mut run, stage_at(chapter, stage), &mut rng) {
+                    match marker.kind {
+                        NodeKind::Story => {
+                            let title = pick_story(chapter, marker.content).title;
+                            stories.push((number + 1, title));
+                        }
+                        NodeKind::Event => {
+                            run.see_event(marker.content);
+                            run.resolve_chain(marker.content, 0, true);
+                            if ON_THE_SIDE.contains(&marker.content) {
+                                aside.push((number + 1, marker.content));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            assert_eq!(stories, STORIES);
+            assert_eq!(aside, SIDE_STORIES);
+        }
+    }
+
+    #[test]
+    fn every_event_has_one_home() {
+        let homes = STAGES.iter().flat_map(|stages| stages.iter());
+        let mut homes: Vec<usize> = homes.flat_map(|s| s.events).copied().collect();
+        homes.extend(ON_THE_SIDE);
+        homes.sort();
+        let mut events: Vec<usize> = EVENTS.iter().map(|event| event.id).collect();
+        events.sort();
+        assert_eq!(homes, events);
+    }
 
     #[test]
     fn every_stage_has_a_location_and_what_its_objectives_need() {
-        for (chapter, plans) in JOURNEY_MARKER_PLANS.iter().enumerate() {
+        for (chapter, index) in journey() {
             assert_eq!(STAGES[chapter].len(), JOURNEY_BEATS[chapter].len());
-            for (index, plan) in plans.iter().enumerate() {
-                let stage = stage_at(chapter, index);
-                let has = |kind| plan.contains(&kind);
-                assert_eq!(
-                    has(NodeKind::Event),
-                    !stage.events.is_empty(),
-                    "events of {chapter}.{index}"
-                );
-                assert!(
-                    stage.teller.is_none() || has(NodeKind::Story),
-                    "teller of {chapter}.{index}"
-                );
-                assert!(!(stage.puzzle && has(NodeKind::Boss)));
-                assert!(stage.events.iter().all(|e| *e < content::CHAIN_START));
+            let stage = stage_at(chapter, index);
+            let plan = JOURNEY_MARKER_PLANS[chapter][index];
+            let has = |kind| plan.contains(&kind);
+            assert!(
+                stage.events.is_empty() || has(NodeKind::Event),
+                "nobody meets the events of {chapter}.{index}"
+            );
+            assert!(
+                stage.teller.is_none() || has(NodeKind::Story),
+                "teller of {chapter}.{index}"
+            );
+            assert!(!(stage.puzzle && has(NodeKind::Boss)));
+        }
+    }
+
+    /// Nobody by the road uses the words of somebody else, or words that would do anywhere.
+    #[test]
+    fn every_errand_is_talked_over_in_words_of_its_own() {
+        let mut rng = Rng(5);
+        let mut run = RunState::new(&mut rng);
+        run.chapter = CHAPTERS.len();
+        let mut said = commission::spoken(&run, &commission::ERRANDS);
+        for (chapter, index) in journey() {
+            (run.chapter, run.stage) = (chapter, index);
+            if run.is_boss_stage() {
+                continue;
+            }
+            let markers = stage_markers(&mut run, stage_at(chapter, index), &mut rng);
+            let mut errands = commission::ERRANDS.to_vec();
+            errands.retain(|kind| markers.iter().any(|marker| marker.kind == *kind));
+            for line in commission::spoken(&run, &errands) {
+                assert!(!said.contains(&line), "{chapter}.{index} {line}");
+                said.push(line);
+            }
+        }
+    }
+
+    #[test]
+    fn a_foe_that_is_named_lives_in_its_zone() {
+        for (chapter, index) in journey() {
+            let stage = stage_at(chapter, index);
+            let at_home = encounter_pool(map_zone(JOURNEY_MAPS[chapter][index]));
+            for foe in stage.foes {
+                assert!(at_home.contains(foe), "foe {foe} at {chapter}.{index}");
             }
         }
     }
@@ -300,8 +519,9 @@ mod tests {
     fn an_event_already_seen_waits_until_the_others_are_used_up() {
         let mut rng = Rng(7);
         for _ in 0..20 {
-            assert_eq!(pick_event(&[3, 6], &[3], &mut rng), 6);
+            assert_eq!(pick_event(&[3, 7], &[3], &mut rng), Some(7));
         }
-        assert!([3, 6].contains(&pick_event(&[3, 6], &[3, 6], &mut rng)));
+        assert!([Some(3), Some(7)].contains(&pick_event(&[3, 7], &[3, 7], &mut rng)));
+        assert_eq!(pick_event(&[], &[], &mut rng), None);
     }
 }

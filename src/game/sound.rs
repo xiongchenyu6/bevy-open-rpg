@@ -167,11 +167,10 @@ const COURT: Echo = (0.7, 0.5);
 const HALL: Echo = (1.9, 0.6);
 const CAVE: Echo = (2.8, 0.8);
 
-/// What a location sounds like in dry weather; the inn's roofs still drip from the first night's rain.
-/// The palaces of the last chapter remember earlier music.
+/// What a location sounds like in dry weather. The palaces of the last chapter remember earlier music.
 fn air(place: &str) -> (&'static str, Beds, Echo) {
     match place {
-        "yuhang_inn" => ("inn", &[("rain", 0.7), ("fire", 0.4)], COURT),
+        "yuhang_inn" => ("inn", &[("crickets", 0.5), ("fire", 0.5)], COURT),
         "bamboo_slope" => ("inn", &[("wind", 1.0)], OPEN),
         "herb_garden" => ("inn", &[("crickets", 0.8), ("wind", 0.4)], OPEN),
         "moon_shoal" => ("moon", &[("river", 0.9), ("crickets", 0.6)], OPEN),

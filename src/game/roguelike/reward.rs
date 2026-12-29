@@ -77,11 +77,8 @@ struct Taken {
 }
 
 fn roll_relic(run: &RunState, rng: &mut Rng, taken: &[RewardOption]) -> Option<RewardOption> {
-    let pool: Vec<Relic> = super::ALL_RELICS
-        .iter()
-        .copied()
-        .filter(|r| !run.has_relic(*r) && !taken.contains(&RewardOption::Relic(*r)))
-        .collect();
+    let mut pool = run.unfound_relics();
+    pool.retain(|r| !taken.contains(&RewardOption::Relic(*r)));
     if pool.is_empty() {
         return None;
     }
@@ -230,13 +227,13 @@ impl RewardOption {
             ),
             Self::Potions(n) => goods(
                 "potion",
-                "金创灵药",
+                "灵药",
                 "收进行囊，急时救命。",
                 Gain::Potions(n as i32),
             ),
             Self::Gold(n) => goods(
                 "coins",
-                "灵珠钱匣",
+                "一匣铜钱",
                 "妖物藏的钱，正好作盘缠。",
                 Gain::Gold(n as i32),
             ),
@@ -260,6 +257,9 @@ struct Card {
     gain: Option<Gain>,
 }
 
+/// So much of each asks for the ending that gives up neither. The stories of a journey hold about fifty together.
+const BOTH: i32 = 20;
+
 /// Gives what was chosen and ends the fight for the journey. Returns where it goes on.
 pub fn settle(
     option: RewardOption,
@@ -277,9 +277,9 @@ pub fn settle(
     let clear = *run.chapter_clear_reward();
     run.record_chapter_clear();
     if run.chapter + 1 >= CHAPTER_COUNT {
-        run.outcome = Some(if run.daoxin >= 5 && run.qingyuan >= 5 {
+        run.outcome = Some(if run.daoxin.min(run.qingyuan) >= BOTH {
             RunOutcome::VictoryBoth
-        } else if run.qingyuan >= run.daoxin {
+        } else if run.heart_leads() {
             RunOutcome::VictoryLove
         } else {
             RunOutcome::VictoryResolve
@@ -1184,7 +1184,7 @@ fn press_seal(paper: &mut ChildSpawnerCommands, kit: &mut Kit, at: Rect) {
             pieces::pressed_after(0.0),
         ))
         .with_children(|place| {
-            pieces::stamp(place, kit, "轮回", at.width(), ());
+            pieces::stamp(place, kit, "逍遥", at.width(), ());
         });
 }
 

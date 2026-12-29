@@ -1190,7 +1190,7 @@ fn battle_tick(
             if let Some(boss) = rules::changes_form(&state) {
                 state.boss_phase2 = true;
                 // 终章水影读你这一世的道心与情缘，决定用哪种方式压垮你。
-                state.eclipse_heart = run.qingyuan > run.daoxin;
+                state.eclipse_heart = run.heart_leads();
                 let heart = state.eclipse_heart;
                 let cry = boss_phase2_transform(boss, &mut state.enemy, heart);
                 state.tell(cry);
@@ -1257,7 +1257,7 @@ fn battle_tick(
             if let Some(scene) = scene.as_deref_mut() {
                 scene.finish_battle(true);
             }
-            next.set(AppState::Reward);
+            next.set(run.after_victory());
         }
         Phase::Fled => {
             commands.remove_resource::<PendingEncounter>();

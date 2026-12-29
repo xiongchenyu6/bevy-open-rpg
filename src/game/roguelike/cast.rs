@@ -1,12 +1,15 @@
 //! Puts a stage on screen: its location, the hero and companions, locals, enemies and finds.
 
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::{HashMap, VecDeque},
+    f32::consts::FRAC_PI_2,
+};
 
 use bevy::{camera::RenderTarget, prelude::*};
 
 use super::super::{
     battle,
-    journey::Companion,
+    journey::{BossKind, Companion},
     state::AppState,
     world::{
         Motion, Person, PersonLook, PlaceCamera, map_of,
@@ -20,7 +23,7 @@ use super::{
     graph::NodeKind,
     puzzle,
     scene::{Footing, Happening, RunSceneState, turn},
-    stages::{event_actor, guide_actor, stage_at},
+    stages::{event_actor, goes_away, guide_actor, stage_at},
 };
 
 /// Metres a second at which each gait's feet stay planted.
@@ -67,9 +70,33 @@ pub(super) struct Local {
 #[derive(Component)]
 pub(super) struct Leaving;
 
+/// Lies asleep until the stage's story is told.
+#[derive(Component)]
+pub(super) struct Sleeper;
+
+/// What a beaten boss does while its end is told.
+enum Fallen {
+    Lies,
+    Stands,
+    Fades,
+}
+
+fn fallen(boss: BossKind) -> Fallen {
+    match boss {
+        BossKind::MountainFiend => Fallen::Lies,
+        // it is free
+        BossKind::ThunderQilin => Fallen::Stands,
+        _ => Fallen::Fades,
+    }
+}
+
 /// Light of a mechanism's part.
 #[derive(Component)]
 pub(super) struct PartLight(usize);
+
+/// The light that rises when the story has been told.
+#[derive(Component)]
+pub(super) struct Kindled;
 
 pub(in crate::game) fn companion_model(who: Companion) -> &'static str {
     match who {
@@ -220,7 +247,9 @@ pub(super) fn enter(
         .collect();
     let mut actors = HashMap::new();
     let mut locals = Vec::new();
-    let mut chests = Vec::new();
+    let mut busy = Vec::new();
+    let mut sleepers = Vec::new();
+    let mut gone = None;
     for (i, marker) in scene.markers.iter().enumerate() {
         let local = match marker.kind {
             NodeKind::Fight | NodeKind::Elite if !marker.cleared => {
@@ -237,6 +266,15 @@ pub(super) fn enter(
                 );
                 continue;
             }
+            NodeKind::Boss => {
+                let entity = person(battle::boss_person(run.boss), marker.at, marker.facing);
+                match fallen(run.boss) {
+                    Fallen::Lies => busy.push((entity, "sleep")),
+                    Fallen::Stands => {}
+                    Fallen::Fades => gone = Some(entity),
+                }
+                continue;
+            }
             NodeKind::Chest => {
                 let who = Person {
                     model: "chest",
@@ -244,53 +282,82 @@ pub(super) fn enter(
                     girth: 0.4,
                 };
                 let entity = person(who, marker.at, marker.facing);
-                chests.push((entity, if marker.cleared { "opened" } else { "idle" }));
+                busy.push((entity, if marker.cleared { "opened" } else { "idle" }));
                 actors.insert(i, entity);
                 continue;
             }
             NodeKind::Story => stage.teller,
             NodeKind::Event => event_actor(marker.content),
-            NodeKind::Market => Some("merchant"),
-            NodeKind::Guide => Some(guide_actor(scene.map)),
+            NodeKind::Market => Some(("merchant", "idle")),
+            NodeKind::Guide => Some((guide_actor(scene.map), "idle")),
             _ => None,
         };
         // Linger tells the first story herself, then she is in the party
-        let joined = run
-            .party_companions()
-            .iter()
-            .any(|c| Some(companion_model(*c)) == local);
-        if let Some(model) = local.filter(|_| !joined) {
-            let entity = person(Person::human(model), marker.at, marker.facing);
+        let joined = |model: &str| {
+            let mut party = run.party_companions().iter();
+            party.any(|c| companion_model(*c) == model)
+        };
+        let left = marker.cleared && goes_away(run.chapter, marker);
+        if let Some((model, doing)) = local.filter(|(model, _)| !left && !joined(model)) {
+            let (at, facing) = marker.seat.unwrap_or((marker.at, marker.facing));
+            let entity = person(Person::human(model), at, facing);
             actors.insert(i, entity);
-            locals.push((entity, marker.facing, "idle"));
+            busy.push((entity, doing));
+            if doing == "idle" {
+                locals.push((entity, facing));
+            }
         }
     }
-    for (spot, model, clip) in stage.folk {
+    for (spot, model, doing) in stage.folk {
         let Some(anchor) = place.anchor(spot, 0.3) else {
             continue;
         };
-        // beside whoever the spot belongs to
-        let side =
-            Vec2::from_angle(anchor.facing).perp() * 1.1 - Vec2::from_angle(anchor.facing) * 0.4;
-        let at = [side, side * -1.0]
-            .into_iter()
-            .map(|s| anchor.at + s)
-            .find(|p| place.ground.fits(*p, 0.3))
-            .unwrap_or(anchor.at + side);
-        let entity = person(
-            Person::human(model),
-            place.ground.nearest_open(at, 0.3).unwrap_or(at),
-            anchor.facing,
-        );
-        locals.push((entity, anchor.facing, clip));
+        let ahead = Vec2::from_angle(anchor.facing);
+        let tended = *spot == stage.story_spot && stage.teller.is_some_and(|t| t.1 == "tend");
+        let (at, facing) = if *doing == "sleep" {
+            (anchor.at, anchor.facing)
+        } else if tended {
+            // in front of her, sideways
+            (anchor.at + ahead * 0.85, anchor.facing + FRAC_PI_2)
+        } else {
+            let side = ahead.perp() * 1.1 - ahead * 0.4;
+            let at = [side, side * -1.0]
+                .into_iter()
+                .map(|s| anchor.at + s)
+                .find(|p| place.ground.fits(*p, 0.3))
+                .unwrap_or(anchor.at + side);
+            (at, anchor.facing)
+        };
+        let at = place.ground.nearest_open(at, 0.3).unwrap_or(at);
+        let entity = person(Person::human(model), at, facing);
+        busy.push((entity, *doing));
+        if *doing == "sleep" {
+            sleepers.push(entity);
+        }
     }
-    for (entity, facing, clip) in locals {
-        commands
-            .entity(entity)
-            .insert((Local { facing }, Motion::new(clip)));
+    for (entity, doing) in busy {
+        commands.entity(entity).insert(Motion::new(doing));
     }
-    for (entity, clip) in chests {
-        commands.entity(entity).insert(Motion::new(clip));
+    for (entity, facing) in locals {
+        commands.entity(entity).insert(Local { facing });
+    }
+    for entity in sleepers {
+        commands.entity(entity).insert(Sleeper);
+    }
+    if let Some(entity) = gone {
+        commands.entity(entity).insert(Leaving);
+    }
+    if let Some(anchor) = stage.kindled.and_then(|spot| place.anchor(spot, 0.3)) {
+        commands.spawn((
+            OnStage,
+            Kindled,
+            Glow {
+                colour: LinearRgba::rgb(0.42, 1.0, 0.82),
+                strength: 0.0,
+                reach: 7.0,
+            },
+            Transform::from_translation(place.stand(anchor.at) + Vec3::Y * 0.8),
+        ));
     }
     if stage.puzzle {
         for (part, spot) in scene.parts.iter().enumerate() {
@@ -457,18 +524,23 @@ pub(super) fn follow_hero(
     }
 }
 
-/// Enemies move, locals look up, the beaten disappear.
+/// Enemies move, locals look up, sleepers wake, and who has no more business here disappears.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn animate_others(
     time: Res<Time>,
     mut commands: Commands,
     footing: Footing,
+    run: Option<Res<RunState>>,
     scene: Option<Res<RunSceneState>>,
+    dialogue: Res<RunDialogue>,
     cast: Option<ResMut<Cast>>,
     mut happenings: MessageReader<Happening>,
-    mut bodies: Query<(&mut Transform, &mut Motion, Option<&Local>)>,
+    mut bodies: Query<(&mut Transform, &mut Motion, Option<&Local>), Without<Sleeper>>,
+    mut sleepers: Query<&mut Motion, With<Sleeper>>,
     mut leaving: Query<(Entity, &mut PersonLook), With<Leaving>>,
 ) {
-    let (Some(scene), Some(place), Some(mut cast)) = (scene, footing.place(), cast) else {
+    let (Some(run), Some(scene), Some(place), Some(mut cast)) = (run, scene, footing.place(), cast)
+    else {
         return;
     };
     let dt = time.delta_secs();
@@ -482,7 +554,14 @@ pub(super) fn animate_others(
             motion.once(clip, 1.4);
         }
     }
-    let mut beaten = Vec::new();
+    for mut motion in &mut sleepers {
+        motion.idle = if story_told(&scene, &dialogue) {
+            "sit"
+        } else {
+            "sleep"
+        };
+    }
+    let mut gone = Vec::new();
     for (index, entity) in &cast.actors {
         let marker = &scene.markers[*index];
         let Ok((mut transform, mut motion, local)) = bodies.get_mut(*entity) else {
@@ -496,10 +575,12 @@ pub(super) fn animate_others(
                 motion.idle = "ready";
             }
             if marker.cleared {
-                beaten.push((*index, *entity));
+                gone.push((*index, *entity));
             }
         } else if marker.kind == NodeKind::Chest {
             motion.idle = if marker.cleared { "opened" } else { "idle" };
+        } else if marker.cleared && !dialogue.active && goes_away(run.chapter, marker) {
+            gone.push((*index, *entity));
         } else if let (Some(local), Some(hero)) = (local, scene.at) {
             let to_hero = hero - map_of(transform.translation);
             let look = if to_hero.length() < 3.0 {
@@ -511,7 +592,7 @@ pub(super) fn animate_others(
             transform.rotation = now.slerp(people::turned(look), 1.0 - (-4.0 * dt).exp());
         }
     }
-    for (index, entity) in beaten {
+    for (index, entity) in gone {
         cast.actors.remove(&index);
         commands.entity(entity).insert(Leaving);
     }
@@ -523,24 +604,35 @@ pub(super) fn animate_others(
     }
 }
 
-/// Lit parts of the mechanism glow; all of them once it is solved.
+/// The stage's story has been answered: what comes of it is being told, or has been.
+fn story_told(scene: &RunSceneState, dialogue: &RunDialogue) -> bool {
+    let mut stories = scene.markers.iter().filter(|m| m.kind == NodeKind::Story);
+    stories.any(|m| m.cleared) && (dialogue.resolved || !dialogue.active)
+}
+
+/// Lit parts of the mechanism glow, and the right ones once it is solved. Where one has to be put out, the others do.
 pub(super) fn light_parts(
     time: Res<Time>,
     scene: Option<Res<RunSceneState>>,
-    mut lights: Query<(&PartLight, &mut Glow)>,
+    dialogue: Res<RunDialogue>,
+    mut lights: Query<(Option<&PartLight>, &mut Glow), Or<(With<PartLight>, With<Kindled>)>>,
 ) {
     let Some(scene) = scene else { return };
+    let told = story_told(&scene, &dialogue);
     let solved = scene
         .markers
         .iter()
         .any(|m| m.kind == NodeKind::Puzzle && m.cleared);
-    let answer = puzzle::riddle(scene.map).answer;
+    let riddle = puzzle::riddle(scene.map);
     for (part, mut glow) in &mut lights {
-        let on = scene.touched.contains(&part.0) || solved && answer.contains(&part.0);
-        let goal = if on {
-            1.5 + (time.elapsed_secs() * 2.1).sin() * 0.15
-        } else {
-            0.0
+        let lit = part.map_or(told, |PartLight(part)| {
+            let right = scene.touched.contains(part) || solved && riddle.answer.contains(part);
+            right != riddle.quench
+        });
+        let goal = match part {
+            _ if lit => 1.5 + (time.elapsed_secs() * 2.1).sin() * 0.15,
+            None => 0.2,
+            Some(_) => 0.0,
         };
         glow.strength += (goal - glow.strength) * (1.0 - (-5.0 * time.delta_secs()).exp());
     }

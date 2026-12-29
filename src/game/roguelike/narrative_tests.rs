@@ -1,6 +1,6 @@
 //! Exercise production choice resolution, not a second reward model.
 use super::super::narrative::{Cost, Gain, NarrativeKind, apply_effect, in_words};
-use super::super::{Relic, skill::SkillId};
+use super::super::{CHAPTERS, Relic, skill::SkillId};
 use super::*;
 
 fn setup() -> (RunDialogue, PlayerStats, RunState, Rng) {
@@ -18,26 +18,23 @@ fn setup() -> (RunDialogue, PlayerStats, RunState, Rng) {
 
 #[test]
 fn narrative_paid_options_charge_on_success_and_failure() {
-    // All authored monetary contracts, including chess stake and story aid.
+    // every price an event asks
     let contracts = [
-        (0, 0, 30),
         (2, 1, 25),
         (4, 0, 50),
-        (6, 0, 40),
         (7, 0, 20),
         (10, 0, 10),
-        (11, 0, 10),
         (12, 0, 30),
         (content::EV_FOX3_COLD, 1, 40),
         (content::EV_QIN1, 0, 20),
     ];
     for (index, pick, fee) in contracts {
-        assert_eq!(content::EVENTS[index].options[pick].cost, Cost::Gold(fee));
+        assert_eq!(content::event(index).options[pick].cost, Cost::Gold(fee));
         for seed in 1..=64 {
             let (mut d, mut stats, mut run, _) = setup();
             let mut rng = Rng(seed);
             let mut predictor = Rng(seed);
-            let option = &content::EVENTS[index].options[pick];
+            let option = &content::event(index).options[pick];
             let outcome = if predictor.chance(option.chance) {
                 option.success
             } else {
@@ -59,7 +56,7 @@ fn narrative_paid_options_charge_on_success_and_failure() {
 
 #[test]
 fn narrative_unaffordable_choices_do_not_change_progress_or_rng() {
-    for (index, pick) in [(0, 0), (content::EV_FOX1, 0), (content::EV_QIN1, 0)] {
+    for (index, pick) in [(4, 0), (content::EV_FOX1, 0), (content::EV_QIN1, 0)] {
         let (mut d, mut stats, mut run, mut rng) = setup();
         stats.gold = 0;
         stats.potions = 0;
@@ -94,13 +91,13 @@ fn a_second_chance_with_the_fox_changes_its_last_meeting() {
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert_eq!(stats.potions, before - 1);
     assert_eq!(run.fox_kind, 2);
-    run.chapter = 5;
+    run.chapter = 6;
     assert_eq!(run.side_story(), Some(content::EV_FOX3_WARM));
     d.open_event(content::EV_FOX3_WARM, &run);
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(run.has_relic(Relic::BreathSoil));
     assert_eq!(run.fox_stage, 3);
-    assert!(run.side_story_echoes().iter().any(|s| s.contains("补救")));
+    assert!(run.side_story_echoes().iter().any(|s| s.contains("补上了")));
 }
 
 #[test]
@@ -208,7 +205,7 @@ fn narrative_local_commission_waits_for_affordable_resolved_choice() {
     let (mut d, mut stats, mut run, mut rng) = setup();
     stats.gold = 0;
     run.accept_route_commission(NodeKind::Event);
-    d.open_event(0, &run);
+    d.open_event(12, &run);
     d.pending_commission = Some((MapKind::RiverTown, NodeKind::Event));
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(!run.is_route_commission_completed());
@@ -223,7 +220,7 @@ fn narrative_local_commission_waits_for_affordable_resolved_choice() {
 fn narrative_market_commission_completes_only_after_goodbye() {
     let (mut d, mut stats, mut run, mut rng) = setup();
     run.accept_route_commission(NodeKind::Market);
-    d.open_market();
+    d.open_market(&run);
     d.pending_commission = Some((MapKind::Capital, NodeKind::Market));
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(!run.is_route_commission_completed());
@@ -270,13 +267,13 @@ fn narrative_reward_audit() {
             }
         }
     }
-    for index in 0..content::EVENTS.len() {
+    for event in &content::EVENTS {
         for pick in 0..2 {
             let (mut d, mut stats, mut run, mut rng) = setup();
-            if index == content::EV_QIN2 {
+            if event.id == content::EV_QIN2 {
                 run.qin_kind = 1;
             }
-            d.open_event(index, &run);
+            d.open_event(event.id, &run);
             let preview = promised(&d, pick);
             resolve_choice(&mut d, pick, &mut stats, &mut run, &mut rng);
             assert!(d.resolved);
@@ -285,7 +282,7 @@ fn narrative_reward_audit() {
                 "event,1,{},{},{},{},{}",
                 quote(record.title.clone()),
                 quote(record.choice.clone()),
-                quote(cost(content::EVENTS[index].options[pick].cost)),
+                quote(cost(event.options[pick].cost)),
                 quote(preview),
                 quote(narrative::in_words(&record.gains))
             ));
@@ -293,4 +290,81 @@ fn narrative_reward_audit() {
     }
     let path = crate::game::core::write_table("choices.csv", &(rows.join("\n") + "\n"));
     eprintln!("{} choices saved to {path}", rows.len() - 1);
+}
+
+#[test]
+fn a_known_art_is_offered_as_what_it_gives() {
+    let mut rng = Rng(1);
+    let mut run = RunState::new(&mut rng);
+    let mut d = RunDialogue::default();
+    d.open_story(1, 0);
+    let taught = |d: &RunDialogue| {
+        let mut gains = d.choices.iter().flat_map(|choice| &choice.terms.gains);
+        gains.any(|gain| matches!(gain, Gain::Skill(_)))
+    };
+    let spirit = |d: &RunDialogue| -> i32 {
+        let gains = d.choices[0].terms.gains.iter();
+        gains
+            .filter_map(|gain| match gain {
+                Gain::MaxMp(n) => Some(*n),
+                _ => None,
+            })
+            .sum()
+    };
+    assert!(taught(&d));
+    d.heed_known_arts(&run);
+    assert!(taught(&d), "nobody knows it yet");
+    let before = spirit(&d);
+    run.skills = super::super::skill::ALL_SKILLS.to_vec();
+    d.heed_known_arts(&run);
+    assert!(!taught(&d));
+    assert_eq!(spirit(&d), before + narrative::KNOWN_ART);
+}
+
+#[test]
+fn spirit_from_an_art_and_from_the_deed_is_one_sum() {
+    let (mut d, mut stats, mut run, mut rng) = setup();
+    run.skills = super::super::skill::ALL_SKILLS.to_vec();
+    d.open_story(5, 0);
+    d.heed_known_arts(&run);
+    let sums = |gains: &[Gain]| gains.iter().filter(|g| matches!(g, Gain::MaxMp(_))).count();
+    assert_eq!(sums(&d.choices[0].terms.gains), 1);
+    let before = stats.max_mp;
+    resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
+    let told = d.pages.iter().flat_map(|page| &page.gains).copied();
+    let told: Vec<Gain> = told.filter(|g| matches!(g, Gain::MaxMp(_))).collect();
+    assert_eq!(told, [Gain::MaxMp(stats.max_mp - before)]);
+}
+
+/// Whoever hands something over does not hand over what the hero has found somewhere else.
+#[test]
+fn a_present_is_not_found_before_it_is_given() {
+    let given = |effect| match effect {
+        Effect::Relic(relic) => Some(relic),
+        _ => None,
+    };
+    for chapter in 0..CHAPTERS.len() {
+        for roll in 0..CHAPTERS[chapter].depth {
+            let options = content::pick_story(chapter, roll).options.iter();
+            for relic in options.filter_map(|o| given(o.outcome.effect)) {
+                assert_eq!(relic.giver(), Some(chapter), "{}", relic.name());
+            }
+        }
+    }
+    for option in content::EVENTS.iter().flat_map(|event| event.options) {
+        if let Some(relic) = given(option.success.effect) {
+            assert!(relic.giver().is_some(), "{}", relic.name());
+        }
+    }
+    let mut rng = Rng(3);
+    let mut run = RunState::new(&mut rng);
+    let mut stats = PlayerStats::default();
+    while !matches!(
+        narrative::grant_random_relic(&mut stats, &mut run, &mut rng),
+        Gain::Gold(_)
+    ) {}
+    assert!(run.relics.iter().all(|relic| relic.giver().is_none()));
+    run.chapter = CHAPTERS.len() - 1;
+    let late = run.unfound_relics();
+    assert!(late.contains(&Relic::SoulLantern) && !late.contains(&Relic::BreathSoil));
 }

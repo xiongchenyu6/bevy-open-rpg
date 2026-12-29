@@ -334,6 +334,7 @@ pub fn serialize_run(
     lines.push(format!("daoxin={}", run.daoxin));
     lines.push(format!("qingyuan={}", run.qingyuan));
     lines.push(format!("card_shown={}", u8::from(run.card_shown)));
+    lines.push(format!("cord_taken={}", u8::from(run.cord_taken)));
     lines.push(format!("seen_events={}", join_usize(&run.seen_events)));
     lines.push(format!(
         "seen_story_scenes={}",
@@ -520,6 +521,7 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
             "daoxin" => run.daoxin = val.parse().unwrap_or(0),
             "qingyuan" => run.qingyuan = val.parse().unwrap_or(0),
             "card_shown" => run.card_shown = val == "1",
+            "cord_taken" => run.cord_taken = val == "1",
             "seen_events" => run.seen_events = parse_usize_list(val),
             "seen_story_scenes" => run.seen_story_scenes = parse_pairs(val),
             "accepted_tasks" => run.accepted_journey_tasks = parse_pairs(val),
@@ -779,6 +781,7 @@ fn checkpoint_fingerprint(stats: &PlayerStats, run: &RunState, scene: &RunSceneS
     mix(run.route_puzzles_solved as u64);
     mix(u64::from(run.is_route_commission_active()));
     mix(u64::from(run.card_shown));
+    mix(u64::from(run.cord_taken));
     // a step of two metres is worth saving
     let at = (scene.at.unwrap_or_default() / 2.0).round().as_ivec2();
     mix(at.x as u64);
@@ -806,7 +809,8 @@ pub fn autosave_run_checkpoint(
     scene: Option<Res<RunSceneState>>,
     mut last_saved: Local<(u64, f32)>,
 ) {
-    if interactive.is_none() || dialogue.active {
+    // a boss is not to be beaten twice, so its end is safe while it is still being told
+    if interactive.is_none() || dialogue.active && !dialogue.reward_after {
         return;
     }
     let (Some(run), Some(scene)) = (run, scene) else {
@@ -893,6 +897,7 @@ mod tests {
         run.qingyuan = 5;
         run.falls = 2;
         run.card_shown = true;
+        run.cord_taken = true;
         run.relics = vec![Relic::SwordTassel, Relic::PeachHairpin];
         run.hexes = vec![HexMark::BloodRage];
         run.skills = vec![SkillId::SwordGleam, SkillId::GlacierCrown];

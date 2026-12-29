@@ -189,7 +189,7 @@ fn the_way_on_opens_a_gate_and_a_fallen_guardian_makes_the_hero_stronger() {
 fn a_stage_sounds_like_its_place_and_prepares_its_fight() {
     let app = on_stage();
     assert_eq!(scene(&app).piece, "inn");
-    assert_eq!(beds(&app), ["rain", "fire"]);
+    assert_eq!(beds(&app), ["rain"]);
     for piece in ["battle", "victory"] {
         assert!(scene(&app).next.contains(&piece), "{piece}");
     }

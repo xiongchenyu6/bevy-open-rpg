@@ -232,7 +232,7 @@ fn facts_of(stats: &PlayerStats, run: &RunState) -> [Fact; 4] {
             colour: GOLD,
             number: stats.atk,
             more: strike,
-            about: format!("攻击：每一剑的分量{}", also(strike, "普攻")),
+            about: format!("攻击：每一剑的分量{}", also(strike, "出剑")),
         },
         Fact {
             icon: "defence",
@@ -415,7 +415,11 @@ fn introduce(companion: Companion, run: &RunState) -> (&'static str, &'static st
                 format!("敌人出手后，她为你疗伤 {heal} 点。"),
             )
         }
-        Companion::SwordSister => ("yueheng", "林月衡", "你每次普攻，她都补上一剑。".into()),
+        Companion::SwordSister => (
+            "yueheng",
+            "林月衡",
+            "你出剑或使出绝技，她都跟上一剑。".into(),
+        ),
         Companion::SpiritWitch => (
             "nanyao",
             "南瑶",
@@ -438,7 +442,7 @@ fn plan(tactic: RunCampTactic) -> (&'static str, String) {
             let (blow, burst) = (more(PlayerAction::Attack), more(PlayerAction::Combo));
             (
                 "camp_sword",
-                format!("下一战普攻多伤 {blow} 点，绝技多伤 {burst} 点。"),
+                format!("下一战出剑多伤 {blow} 点，绝技多伤 {burst} 点。"),
             )
         }
         RunCampTactic::LingerWard => {

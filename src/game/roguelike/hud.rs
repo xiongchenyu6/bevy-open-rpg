@@ -242,7 +242,7 @@ fn invitation(run: &RunState, scene: &RunSceneState, target: Target) -> String {
             return if read {
                 format!("{}{}", riddle.verb, riddle.parts[part])
             } else {
-                "查看机关".into()
+                format!("查看{}", riddle.title)
             };
         }
         Target::Marker(index) => index,
@@ -266,12 +266,12 @@ fn invitation(run: &RunState, scene: &RunSceneState, target: Target) -> String {
         NodeKind::Rest => "歇脚".into(),
         NodeKind::Market => "看看货物".into(),
         NodeKind::Chest => "打开宝箱".into(),
-        NodeKind::Spring => "饮一口灵泉".into(),
+        NodeKind::Spring => "喝一口清水".into(),
         NodeKind::Guide => format!(
             "与{}交谈",
             super::page::name_of(super::stages::guide_actor(scene.map))
         ),
-        NodeKind::Puzzle => "查看机关".into(),
+        NodeKind::Puzzle => format!("查看{}", puzzle::riddle(scene.map).title),
     }
 }
 
@@ -395,7 +395,7 @@ fn stand(
         (HudRoot { narrow }, scope()),
         |row, kit| {
             for (icon, colour, line, tip) in [
-                ("coin", GOLD, Line::Gold, "钱财，集市上用得着"),
+                ("coin", GOLD, Line::Gold, "铜钱，货摊上用得着"),
                 ("item", JADE, Line::Potions, "灵药，战斗中能救急"),
             ] {
                 row.spawn((
@@ -817,8 +817,11 @@ pub(super) fn update(
         let now = match line {
             Line::Gold => stats.gold.to_string(),
             Line::Potions => stats.potions.to_string(),
-            Line::Task if scene.gate_open() => "此地事了，沿路离开".into(),
-            Line::Task => String::new(),
+            Line::Task => {
+                let way = run.journey_beat().way.as_ref();
+                let open = way.filter(|_| scene.gate_open());
+                open.map_or(String::new(), |way| way.open.into())
+            }
         };
         if text.0 != now {
             node.display = if now.is_empty() {
