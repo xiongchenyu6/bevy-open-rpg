@@ -64,7 +64,12 @@ seals / breakthroughs.
   geography eligibility, chain completion and honest ending echoes.
 - **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` / `item_tonic.png` / `item_whetstone.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`1–4`, `←/→`, and `↑/↓` keyboard + pointer controls, plus sculpted glossy mini-vital gauges).
 - **`inventory_ui.rs`** — skeuomorphic 9-slice 4-tab RPG Equipment Bag & Codex (`行囊 · 修行录`: `1 命盘` / `2 仙术` / `3 行囊` / `4 缘忆`) with astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 4 square Equipped Relic quick-sockets, 7-chapter cinnabar seal rack, Build Synergy Resonance Dashboard (`流派共鸣总览`), 5-tier rarity-framed 3-column Spell Trading Card wall + live Spell Inspector, and 4-category filterable (`全部/法宝/妖纹/资财`) 4-column RPG Item Bag Grid + 7-archetype hand-painted Treasure Inspector (`relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew` / `item_coin_chest` / `card_relic` / `card_hex` / `item_potion`).
-- **`atlas_ui.rs`** — live GPU cartography texture (`MinimapImage`, `180×96` px, `6×6` px per `30×16` map cell) driving both the overworld top-right Xuanji Compass Minimap (`灵识罗盘`, clickable + `探明 X%` + `[命盘]/[仙术]/[缘忆]` quick-dock) and the full-screen 2-column World Atlas modal (`山河舆图 · 七卷行迹`, toggled via `M` or clicking the minimap: left 7-chapter scroll with seals & vows + right `468×250` tactical stage map, 7-swatch legend, and stage marker ledger).
+- **`atlas/`** — the atlas (`M`, the mountain button, the small map on the HUD) on a painted scroll: a long one read
+  from right to left, on an upright phone a hanging one read downwards. `mod.rs`: `Atlas` (which `View` lies open), keys
+  and presses, `roll` (arrows, wheel, finger, soft ends), silk and rollers cut from `ui/paper/{handscroll,scroll}.webp`,
+  opening and closing. `plan.rs`: where everything lies on every shape of screen. `journey.rs`: the whole way, in colour
+  as far as the party has come. `here.rs`: the map of the present place and the list of `things` on it. `paint.rs` with
+  `shaders/atlas_{trail,land,place}.wgsl`: strokes along a curve, landscapes, small paintings in a wash.
 - **`event.rs`** — `RunDialogue` overlay for chapter cards, stories, events,
   rests and markets. It checks costs before RNG, records resolved choices
   once, settles pending local commissions, and displays selected-choice
@@ -289,9 +294,12 @@ xorshift `Rng` (drives all run randomness).
   32-frame atlases; chapter 1 shows `backgrounds/battle-village.png`.
 - `assets/tiles/ai_*_wall.png`, `ground-*.png`, `water_surface.png` — terrain sources
   that `grid.rs` picks by `MapKind`.
-- `assets/ui/skins/` — 16 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、玄机罗盘边框(`frame_minimap`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
-- `assets/ui/cards/` — 17 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_tonic` / `item_whetstone` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷、行囊奇珍检视台与战后三选一品阶大卡;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/罗盘(`map_compass`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
-
+- `assets/ui/skins/` — 15 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
+- `assets/ui/cards/` — 17 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_tonic` / `item_whetstone` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷、行囊奇珍检视台与战后三选一品阶大卡;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
+- `assets/ui/atlas/` — the country along the journey for the atlas: one picture for every chapter, two for the last,
+  `beyond` for what nobody can know yet, each lying and standing (`_up`), on white, which is where the paper stays bare.
+  `tools/atlas/scenes.py` paints them; its `Plan` repeats the distances of `atlas/plan.rs`, so change both together.
+  The small pictures of the places are `assets/places/<place>/<mood>.small.webp` from `tools/world/thumbs.py`.
 
 ## Presentation polish (2026-10-06)
 

@@ -9,7 +9,7 @@ use bevy::{
 };
 
 use super::super::{
-    atlas_ui::AtlasOpen,
+    atlas::Atlas,
     event, save,
     stages::{STAGES, Stage},
 };
@@ -63,7 +63,7 @@ fn app(markers: Vec<SceneMarker>) -> App {
         .insert_resource(PlayerStats::default())
         .init_resource::<Intent>()
         .init_resource::<InventoryOpen>()
-        .init_resource::<AtlasOpen>()
+        .init_resource::<Atlas>()
         .init_resource::<RunDialogue>()
         .add_message::<Notice>()
         .add_message::<Happening>()

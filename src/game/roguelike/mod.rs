@@ -9,7 +9,7 @@
 
 use bevy::prelude::*;
 
-pub mod atlas_ui;
+pub mod atlas;
 pub mod cast;
 pub mod commission;
 pub mod content;
@@ -2117,7 +2117,7 @@ pub struct RoguelikePlugin;
 
 impl Plugin for RoguelikePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(hud::HudPlugin)
+        app.add_plugins((hud::HudPlugin, atlas::AtlasPlugin))
             .add_message::<scene::Notice>()
             .add_message::<scene::Happening>()
             .init_resource::<event::RunDialogue>()
@@ -2126,7 +2126,6 @@ impl Plugin for RoguelikePlugin {
             .init_resource::<inventory_ui::InventoryOpen>()
             .init_resource::<inventory_ui::InventoryTab>()
             .init_resource::<inventory_ui::BagFilter>()
-            .init_resource::<atlas_ui::AtlasOpen>()
             .add_systems(Update, track_run_play_time)
             .add_systems(OnEnter(AppState::Title), screens::spawn_title)
             .add_systems(
@@ -2143,13 +2142,7 @@ impl Plugin for RoguelikePlugin {
             )
             .add_systems(
                 OnEnter(AppState::RunScene),
-                (
-                    atlas_ui::cleanup_atlas_on_enter,
-                    cast::open_place,
-                    ApplyDeferred,
-                    hud::spawn,
-                )
-                    .chain(),
+                (atlas::close, cast::open_place, ApplyDeferred, hud::spawn).chain(),
             )
             .add_systems(OnExit(AppState::RunScene), cast::close_place)
             .add_systems(
@@ -2160,7 +2153,8 @@ impl Plugin for RoguelikePlugin {
                         event::run_dialogue_input,
                         scene::place_stage,
                         scene::open_journey_intro.run_if(hud::curtain_up),
-                        atlas_ui::interact,
+                        atlas::roll,
+                        atlas::interact,
                         inventory_ui::interact,
                         inventory_ui::toggle,
                         inventory_ui::layout,
@@ -2186,6 +2180,16 @@ impl Plugin for RoguelikePlugin {
                         hud::lift_veil,
                         dialogue_ui::update,
                         dialogue_ui::animate,
+                    )
+                        .chain(),
+                    (
+                        atlas::show,
+                        atlas::unroll,
+                        atlas::draw,
+                        atlas::swell,
+                        atlas::grow,
+                        atlas::write,
+                        atlas::look,
                     )
                         .chain(),
                     save::autosave_run_checkpoint,

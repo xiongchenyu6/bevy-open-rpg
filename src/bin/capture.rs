@@ -9,7 +9,8 @@
 //! The preset defaults to `rogue`. `PRESETS` describes them all; an unknown name
 //! panics with that list.
 //! Environment: CAPTURE_SIZE=960x540, CAPTURE_UI_AUDIT=1 checks visible button bounds,
-//! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip,
+//! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip, other words on the
+//! first whose tooltip has them.
 //! CAPTURE_TOUCH="118:640,420 150-190:900,300" taps and holds the ground at these frames.
 
 use bevy::{
@@ -66,7 +67,21 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-ch6", "a run that starts in chapter 6"),
     ("rogue-ch7", "a run that starts in chapter 7"),
     ("rogue-place-tour", "walk the revealed first location"),
-    ("rogue-atlas", "the world atlas over a chapter-three map"),
+    (
+        "rogue-atlas",
+        "the journey's scroll in chapter three, or at CAPTURE_STAGE=0..40",
+    ),
+    ("rogue-atlas-first", "the journey's scroll at the first inn"),
+    ("rogue-atlas-middle", "the journey's scroll in chapter four"),
+    ("rogue-atlas-last", "the journey's scroll at the last gate"),
+    (
+        "rogue-atlas-roll",
+        "the scroll rolled back to an earlier chapter, then to its end",
+    ),
+    (
+        "rogue-atlas-here",
+        "from the journey to the map of the present place and back",
+    ),
     ("rogue-inventory", "the Esc inventory of a young run"),
     (
         "rogue-polish-inventory",
@@ -322,20 +337,8 @@ fn main() {
     app.add_systems(PreUpdate, reveal_route_map_capture);
     match preset {
         "stage" => {
-            let stage: usize = std::env::var("CAPTURE_STAGE")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0);
-            let depth = |c: usize| love_rpg::game::roguelike::CHAPTERS[c].depth;
-            let mut left = stage;
-            let chapter = (0..6)
-                .find(|c| {
-                    left < depth(*c) || {
-                        left -= depth(*c);
-                        false
-                    }
-                })
-                .unwrap_or(6);
+            let stage = asked_stage().unwrap_or(0);
+            let (chapter, left) = place_in_journey(stage);
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
             begin_run(&mut app, 0xA71A_5000 ^ stage as u64, chapter, left);
             app.world_mut()
@@ -388,29 +391,13 @@ fn main() {
                 .set(AppState::NodeMap);
         }
         "rogue-atlas" => {
-            use love_rpg::game::roguelike::{Relic, RunCampTactic, RunChapterVow, RunState};
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            app.world_mut().resource_mut::<CaptureAtlas>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xA71A_55EE;
-                RunState::new(&mut rng)
-            };
-            run.chapter = 2;
-            run.stage = 1;
-            run.chapter_seals = vec![0, 1];
-            run.record_chapter_vow(0, RunChapterVow::Heart);
-            run.record_chapter_vow(1, RunChapterVow::Resolve);
-            run.set_camp_tactic(RunCampTactic::SwordGuard);
-            run.relics = vec![Relic::KunlunMirror, Relic::SwordSutra, Relic::TortoiseArmor];
-            settle_first_meeting(&mut run);
-            run.card_shown = true;
-            run.accept_journey_task();
-            app.world_mut().insert_resource(run);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::NodeMap);
+            let (chapter, stage) = asked_stage().map_or((2, 1), place_in_journey);
+            open_atlas(&mut app, chapter, stage);
         }
+        "rogue-atlas-first" => open_atlas(&mut app, 0, 0),
+        "rogue-atlas-middle" | "rogue-atlas-roll" => open_atlas(&mut app, 3, 3),
+        "rogue-atlas-last" => open_atlas(&mut app, 6, 10),
+        "rogue-atlas-here" => open_atlas(&mut app, 2, 1),
         "rogue-inventory" | "rogue-polish-inventory" => {
             use love_rpg::game::roguelike::{ALL_RELICS, Relic, hex, skill};
             app.world_mut().resource_mut::<CaptureInventory>().0 = true;
@@ -842,14 +829,24 @@ fn main() {
         if matches!(preset, "rogue-polish-inventory" | "rogue-polish-ending")
             && (f == 60 || f == 80)
         {
-            app.world_mut()
-                .write_message(bevy::input::mouse::MouseWheel {
-                    unit: bevy::input::mouse::MouseScrollUnit::Line,
-                    x: 0.0,
-                    y: -40.0,
-                    window: Entity::PLACEHOLDER,
-                    phase: bevy::input::touch::TouchPhase::Moved,
-                });
+            turn_wheel(&mut app, -40.0);
+        }
+        if preset == "rogue-atlas-roll" && (f == 60 || f == 100) {
+            turn_wheel(&mut app, if f == 60 { 60.0 } else { -60.0 });
+        }
+        if preset == "rogue-atlas-here" {
+            // the first thing here is settled already, and every find has been made
+            if f == 20 {
+                let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+                for (i, marker) in scene.markers.iter_mut().enumerate() {
+                    marker.cleared |= i == 0 || marker.kind.optional();
+                }
+            }
+            let mut intent = app.world_mut().resource_mut::<Intent>();
+            intent.confirm = f == 60;
+            intent.down = matches!(f, 90 | 96);
+            // back to the journey, and out of the atlas
+            intent.cancel = matches!(f, 130 | 170);
         }
         let mut proof = app.world_mut().resource_mut::<CaptureStatusProof>();
         let path = if proof.only_casts.is_empty() {
@@ -1015,6 +1012,46 @@ fn begin_run(app: &mut App, seed: u64, chapter: usize, stage: usize) {
     run.card_shown = true;
     run.accept_journey_task();
     app.world_mut().insert_resource(run);
+}
+
+/// The stage of the journey that the environment asks for.
+fn asked_stage() -> Option<usize> {
+    std::env::var("CAPTURE_STAGE").ok()?.parse().ok()
+}
+
+/// Chapter and stage of the `n`th stage of the journey.
+fn place_in_journey(n: usize) -> (usize, usize) {
+    let mut left = n;
+    for (chapter, def) in love_rpg::game::roguelike::CHAPTERS.iter().enumerate() {
+        if left < def.depth {
+            return (chapter, left);
+        }
+        left -= def.depth;
+    }
+    panic!("the journey has no stage {n}")
+}
+
+/// Turns the mouse wheel by this many notches; towards the player is negative.
+fn turn_wheel(app: &mut App, notches: f32) {
+    use bevy::input::{mouse, touch::TouchPhase};
+    app.world_mut().write_message(mouse::MouseWheel {
+        unit: mouse::MouseScrollUnit::Line,
+        x: 0.0,
+        y: notches,
+        window: Entity::PLACEHOLDER,
+        phase: TouchPhase::Moved,
+    });
+}
+
+/// A stage of the journey with every chapter before it settled.
+fn open_atlas(app: &mut App, chapter: usize, stage: usize) {
+    app.world_mut().resource_mut::<CaptureRogue>().0 = true;
+    app.world_mut().resource_mut::<CaptureAtlas>().0 = true;
+    begin_run(app, 0xA71A_55EE, chapter, stage);
+    app.world_mut().resource_mut::<RunState>().chapter_seals = (0..chapter).collect();
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::NodeMap);
 }
 
 /// Opens a stage that holds exactly these markers, past its intro.
@@ -1869,7 +1906,10 @@ fn set_intent(app: &mut App, f: u32) {
                 }
             }
             if app.world().resource::<CaptureAtlas>().0 {
-                use love_rpg::game::roguelike::{atlas_ui::AtlasOpen, event::RunDialogue};
+                use love_rpg::game::roguelike::{
+                    atlas::{Atlas, View},
+                    event::RunDialogue,
+                };
                 if app
                     .world()
                     .get_resource::<RunDialogue>()
@@ -1882,7 +1922,7 @@ fn set_intent(app: &mut App, f: u32) {
                 if f < 16 {
                     intent.move_dir = Some(R);
                 } else if f == 22 {
-                    app.world_mut().resource_mut::<AtlasOpen>().0 = true;
+                    app.world_mut().resource_mut::<Atlas>().open(View::Journey);
                 }
                 return;
             }
@@ -1970,10 +2010,20 @@ fn settle_first_meeting(run: &mut love_rpg::game::roguelike::RunState) {
     );
 }
 
-/// CAPTURE_TOOLTIP=1: there is no pointer offscreen, so rest one on the first
-/// element that has a tooltip to prove the panel appears.
-fn hover_first_tooltip(mut targets: Query<&mut Interaction, With<love_rpg::game::ui::Tooltip>>) {
-    if let Some(mut interaction) = targets.iter_mut().next() {
+/// CAPTURE_TOOLTIP: there is no pointer offscreen, so rest one on the first visible element that has
+/// a tooltip (with these words, unless it is 1) to prove the slip of paper appears.
+fn hover_first_tooltip(
+    mut targets: Query<(
+        &mut Interaction,
+        &love_rpg::game::ui::Tooltip,
+        &InheritedVisibility,
+    )>,
+) {
+    let words = std::env::var("CAPTURE_TOOLTIP").unwrap_or_default();
+    let mut found = targets.iter_mut().filter(|(_, tooltip, visible)| {
+        visible.get() && (words == "1" || tooltip.0.contains(&words))
+    });
+    if let Some((mut interaction, ..)) = found.next() {
         *interaction = Interaction::Hovered;
     }
 }
