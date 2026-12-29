@@ -162,7 +162,10 @@ struct CaptureStatusProof {
 
 /// A foe strikes, the hero answers with the sword.
 #[derive(Resource, Default)]
-struct CaptureFoeProof(bool);
+struct CaptureFoeProof {
+    on: bool,
+    blows: u32,
+}
 
 #[derive(Resource, Default)]
 struct CaptureTacticsProof(bool);
@@ -544,7 +547,7 @@ fn main() {
             if std::env::var_os("CAPTURE_SECOND_FORM").is_some() {
                 (stats.max_hp, stats.hp, stats.atk) = (999, 999, 30_000);
             }
-            app.world_mut().resource_mut::<CaptureFoeProof>().0 = true;
+            app.world_mut().resource_mut::<CaptureFoeProof>().on = true;
         }
         "rogue-status" => {
             use love_rpg::game::roguelike::skill::SkillId;
@@ -1722,20 +1725,23 @@ fn set_intent(app: &mut App, f: u32) {
         return;
     }
 
-    if app.world().resource::<CaptureFoeProof>().0 {
-        if f == 170 {
+    if app.world().resource::<CaptureFoeProof>().on {
+        let menu_open = app
+            .world()
+            .resource::<love_rpg::game::battle::BattleAutomationView>()
+            .menu_open;
+        let strike = menu_open && f.is_multiple_of(12);
+        let mut proof = app.world_mut().resource_mut::<CaptureFoeProof>();
+        proof.blows += strike as u32;
+        if proof.blows == 2 {
             let mut stats = app
                 .world_mut()
                 .resource_mut::<love_rpg::game::PlayerStats>();
             stats.atk = stats.atk.min(16);
         }
-        let menu_open = app
-            .world()
-            .resource::<love_rpg::game::battle::BattleAutomationView>()
-            .menu_open;
         let mut intent = app.world_mut().resource_mut::<Intent>();
         intent.clear();
-        intent.confirm = menu_open && f.is_multiple_of(12);
+        intent.confirm = strike;
         return;
     }
 
