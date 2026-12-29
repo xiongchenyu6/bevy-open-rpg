@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 mod arena;
+mod cues;
 mod feel;
 mod formation;
 mod impact_post;
@@ -641,6 +642,7 @@ impl Plugin for BattlePlugin {
                     ApplyDeferred,
                     arena::regroup,
                     arena::perform,
+                    cues::listen,
                     spawn_contact_impact_juice,
                     sync_status_vfx_state,
                     feel::shake_camera,
@@ -1875,7 +1877,7 @@ fn run_camp_guard_block(tactic: Option<RunCampTactic>, remaining_damage: i32) ->
     block.min(remaining_damage.saturating_sub(1))
 }
 
-/// Marks, dust and sound of every blow on the frame it lands.
+/// Marks and dust of every blow on the frame it lands.
 fn spawn_contact_impact_juice(
     mut commands: Commands,
     mut feel: ResMut<BattleFeel>,
@@ -1887,18 +1889,17 @@ fn spawn_contact_impact_juice(
     use vfx::skills::{BLOOD, GOLD, STEEL};
     for impact in feel.take_fired_impacts() {
         let heavy = impact.weight >= feel::Weight::Heavy;
-        let (at, side, paint, pitch) = match impact.target {
+        let (at, side, paint) = match impact.target {
             Target::Enemy => {
-                let (_hits, pitch) = streak.register_hit();
+                streak.register_hit();
                 let paint = if heavy { GOLD } else { STEEL };
-                (blows::Site::foe_feet(), 1.0, paint, pitch)
+                (blows::Site::foe_feet(), 1.0, paint)
             }
             Target::Hero => {
                 let paint = if state.guarded { STEEL } else { BLOOD };
-                (blows::Site::hero_feet(), -1.0, paint, 1.0)
+                (blows::Site::hero_feet(), -1.0, paint)
             }
         };
-        feel::dispatch_contact_sfx(impact, pitch);
         if heavy || impact.kill {
             shock.strike(
                 strides.site(at),

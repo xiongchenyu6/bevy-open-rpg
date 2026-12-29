@@ -253,36 +253,6 @@ pub(super) fn wound(damage_flash: f32, low_hp_urgency: f32, elapsed_secs: f32) -
     (damage_flash.clamp(0.0, 1.0) * 0.85 + low_hp_urgency.clamp(0.0, 1.0) * beat * 0.65).min(1.0)
 }
 
-/// Dispatches pitch-escalated contact SFX to the runtime audio bridge when
-/// available (e.g. WebAudio hook on `wasm32`); zero-overhead no-op on native
-/// headless/silent builds where `bevy_audio` is intentionally disabled.
-pub(super) fn dispatch_contact_sfx(impact: FiredImpact, pitch_speed: f32) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use js_sys::wasm_bindgen::JsCast;
-        if let Some(window) = web_sys::window()
-            && let Ok(val) = js_sys::Reflect::get(window.as_ref(), &"lovePlayContactSfx".into())
-            && let Some(func) = val.dyn_ref::<js_sys::Function>()
-        {
-            let weight_code = match impact.weight {
-                Weight::Light => 0u32,
-                Weight::Normal => 1u32,
-                Weight::Heavy => 2u32,
-                Weight::Crit => 3u32,
-            };
-            let args = js_sys::Array::new();
-            args.push(&weight_code.into());
-            args.push(&pitch_speed.clamp(0.75, 1.45).into());
-            args.push(&impact.kill.into());
-            let _ = func.apply(window.as_ref(), &args);
-        }
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = (impact, pitch_speed);
-    }
-}
-
 impl BattleFeel {
     /// Seconds every battle animation, effect and phase timer should advance.
     pub(crate) fn dt(&self) -> f32 {

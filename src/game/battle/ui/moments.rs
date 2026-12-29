@@ -165,6 +165,10 @@ pub(super) struct Swoop {
 
 const DOWN: f32 = 0.13;
 
+/// Seconds from the victory until its mark begins to come down, and until it lies on the paper.
+const RAISED: f32 = 0.12;
+pub(in crate::game::battle) const STAMPED: f32 = RAISED + DOWN;
+
 pub(super) fn swoop(time: Res<Time>, mut pieces: Query<(&mut Swoop, &mut UiTransform)>) {
     for (mut piece, mut form) in &mut pieces {
         if piece.age < DOWN {
@@ -227,10 +231,10 @@ pub(super) fn close(
             mark.spawn((
                 kit.title("胜", round * 0.60, TEXT),
                 TextLayout::no_wrap(),
-                Late(0.12),
+                Late(RAISED),
                 Visibility::Hidden,
                 Swoop {
-                    age: -0.12,
+                    age: -RAISED,
                     from: 1.6,
                 },
                 UiTransform::default(),

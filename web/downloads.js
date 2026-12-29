@@ -22,7 +22,7 @@ export function createDownloadUI({worker, request, language}) {
       pause: 'Pause download', close: 'Back', cancel: 'Cancel download', clear: 'Remove downloaded extras',
       protected: 'Resources in an open expedition cannot be removed. Close other game windows and return to the title screen first.',
       removed: 'Extra downloads removed. Your progress and launcher are safe.',
-      core: 'Launcher & shared interface', common: 'Shared world resources', optionalGroup: 'Credits & supporting files',
+      core: 'Launcher & shared interface', common: 'Shared world resources', sound: 'Music & sound', optionalGroup: 'Credits & supporting files',
       saved: 'Saved', missing: 'Not downloaded', used: n => `Saved content: ${n}`},
     'zh-CN': {chapter: '准备章节', manage: '下载与离线游玩', checking: '正在检查已保存的资源…',
       size: n => `需要下载 ${n}`, ready: '资源已保存，可以离线游玩。',
@@ -33,7 +33,7 @@ export function createDownloadUI({worker, request, language}) {
       online: '联网继续', download: '下载并开始', all: '下载全部离线内容', retry: '重试下载', pause: '暂停下载', close: '返回', cancel: '取消下载',
       clear: '移除已下载的额外内容', protected: '正在使用的远征资源无法移除。请关闭其他游戏窗口，并先返回标题画面。',
       removed: '额外下载已移除，游戏进度和启动资源已保留。',
-      core: '启动与公共界面', common: '共享世界资源', optionalGroup: '制作名单与附属文件', saved: '已保存', missing: '未下载', used: n => `已保存内容：${n}`},
+      core: '启动与公共界面', common: '共享世界资源', sound: '音乐与音效', optionalGroup: '制作名单与附属文件', saved: '已保存', missing: '未下载', used: n => `已保存内容：${n}`},
   };
   const bytes = n => n < 1048576 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
   const chapterGroups = stage => stage === 0 ? ['common'] : ['common', 'chapter' + (stage + 1)];

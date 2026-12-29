@@ -5,6 +5,7 @@ pub mod battle;
 pub mod core;
 pub mod journey;
 pub mod roguelike;
+pub mod sound;
 pub mod state;
 pub mod ui;
 pub mod ui_scroll;
@@ -41,7 +42,8 @@ impl Plugin for GamePlugin {
             .init_resource::<Intent>()
             .add_plugins(vfx::VfxPlugin)
             .add_plugins(battle::BattlePlugin)
-            .add_plugins(roguelike::RoguelikePlugin);
+            .add_plugins(roguelike::RoguelikePlugin)
+            .add_plugins(sound::SoundPlugin);
     }
 }
 
