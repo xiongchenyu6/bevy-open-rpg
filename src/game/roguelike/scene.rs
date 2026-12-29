@@ -29,6 +29,8 @@ use super::{
 
 /// Room the hero needs, in metres.
 pub const BODY: f32 = 0.28;
+/// Room he takes while he walks: less than ways are planned with, so that nobody hangs in a narrow passage.
+const SLIM: f32 = BODY - 0.08;
 const RUN: f32 = 4.2;
 /// Metres at which an enemy sees the hero in front of it.
 const SIGHT: f32 = 4.6;
@@ -198,33 +200,34 @@ impl RunSceneState {
         done == all
     }
 
-    /// What the hero can use right now.
-    pub fn target(&self) -> Option<Target> {
-        let at = self.at?;
-        let mut best: Option<(f32, Target)> = None;
-        let mut offer = |distance: f32, reach: f32, target: Target| {
-            if distance <= reach && best.is_none_or(|(d, _)| distance < d) {
-                best = Some((distance, target));
+    /// How far away something is, if the hero can use it from here.
+    pub fn reaches(&self, target: Target) -> Option<f32> {
+        let (open, reach) = match target {
+            Target::Part(i, part) => (
+                !self.markers[i].cleared && !self.touched.contains(&part),
+                1.5,
+            ),
+            Target::Marker(i) => {
+                let marker = &self.markers[i];
+                let reach = if marker.is_foe() { 2.2 } else { marker.reach };
+                (marker.is_visitable(), reach)
             }
         };
-        for (i, marker) in self
-            .markers
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.is_visitable())
-        {
-            if marker.kind == NodeKind::Puzzle {
-                for (part, spot) in self.parts.iter().enumerate() {
-                    if !self.touched.contains(&part) {
-                        offer(at.distance(*spot), 1.5, Target::Part(i, part));
-                    }
-                }
-            } else {
-                let reach = if marker.is_foe() { 2.2 } else { marker.reach };
-                offer(at.distance(marker.at), reach, Target::Marker(i));
-            }
-        }
-        best.map(|(_, t)| t)
+        let distance = self.at?.distance(self.position_of(target));
+        (open && distance <= reach).then_some(distance)
+    }
+
+    /// What the hero can use right now: the nearest thing.
+    pub fn target(&self) -> Option<Target> {
+        let markers = self.markers.iter().enumerate();
+        let things = markers.flat_map(|(i, marker)| match marker.kind {
+            NodeKind::Puzzle => (0..self.parts.len()).map(|n| Target::Part(i, n)).collect(),
+            _ => vec![Target::Marker(i)],
+        });
+        things
+            .filter_map(|thing| Some((self.reaches(thing)?, thing)))
+            .min_by(|(a, _), (b, _)| a.total_cmp(b))
+            .map(|(_, thing)| thing)
     }
 
     pub fn position_of(&self, target: Target) -> Vec2 {
@@ -499,36 +502,8 @@ pub fn walk(
             screen_direction(place, screen) * RUN,
             time.delta_secs(),
         );
-    } else if let Some(corner) = scene.route.first().copied() {
-        let way = corner - scene.at.unwrap_or_default();
-        let last = scene.route.len() == 1;
-        // slow down into the final spot instead of stopping dead
-        let speed = if last {
-            RUN.min(way.length() * 5.0 + 0.8)
-        } else {
-            RUN
-        };
-        let before = scene.at;
-        step(
-            scene,
-            place,
-            way.normalize_or_zero() * speed,
-            time.delta_secs(),
-        );
-        let left = corner - scene.at.unwrap_or_default();
-        let stuck = before == scene.at;
-        if left.length() < 0.12 || left.dot(way) <= 0.0 || stuck {
-            scene.route.remove(0);
-        }
-        if scene.route.is_empty()
-            || (last && scene.errand.is_some() && scene.errand == scene.target())
-        {
-            scene.route.clear();
-            used = scene
-                .errand
-                .take()
-                .filter(|errand| scene.target() == Some(*errand));
-        }
+    } else if !scene.route.is_empty() {
+        used = follow(scene, place, time.delta_secs()).or(used);
     } else {
         step(scene, place, Vec2::ZERO, time.delta_secs());
     }
@@ -538,6 +513,35 @@ pub fn walk(
         return;
     }
     leave(scene, &mut journey);
+}
+
+/// One step along the route. Names what the hero set off for as soon as it is within reach.
+fn follow(scene: &mut RunSceneState, place: &Place, dt: f32) -> Option<Target> {
+    let corner = *scene.route.first()?;
+    let way = corner - scene.at.unwrap_or_default();
+    let last = scene.route.len() == 1;
+    // slow down into the final spot instead of stopping dead
+    let speed = if last {
+        RUN.min(way.length() * 5.0 + 0.8)
+    } else {
+        RUN
+    };
+    let before = scene.at;
+    step(scene, place, way.normalize_or_zero() * speed, dt);
+    let left = corner - scene.at.unwrap_or_default();
+    let stuck = before == scene.at;
+    if left.length() < 0.12 || left.dot(way) <= 0.0 || stuck {
+        scene.route.remove(0);
+    }
+    let there = scene
+        .errand
+        .filter(|errand| scene.reaches(*errand).is_some());
+    if scene.route.is_empty() || (last && there.is_some()) {
+        scene.route.clear();
+        scene.errand = None;
+        return there;
+    }
+    None
 }
 
 fn screen_direction(place: &Place, screen: Vec2) -> Vec2 {
@@ -553,7 +557,7 @@ fn step(scene: &mut RunSceneState, place: &Place, wanted: Vec2, dt: f32) {
         scene.velocity = Vec2::ZERO;
         return;
     }
-    let to = place.ground.slide(at, scene.velocity * dt, BODY);
+    let to = place.ground.slide(at, scene.velocity * dt, SLIM);
     if wanted != Vec2::ZERO {
         scene.facing = turn(scene.facing, wanted.to_angle(), 13.0, dt);
     }
