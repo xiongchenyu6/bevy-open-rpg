@@ -412,13 +412,17 @@ fn find_room(
                     2.0
                 };
             }
-            // nothing painted stands in front of the two or between them
+            // nothing painted stands in front of the two, where they strike from, or between them
             for i in 0..=8 {
-                let end = i % 8 == 0;
+                let end = matches!(i, 0 | 2 | 6 | 8);
                 let spot = hero.lerp(foe, i as f32 / 8.0);
                 for up in [0.3, 1.0, 1.6] {
-                    if covered(place.stand(spot) + Vec3::Y * up) {
-                        cost += if end { 3.0 } else { 0.5 };
+                    // a lamp post is a hand's breadth wide and must not slip through
+                    for side in -4..=4 {
+                        let aside = place.frame.right * side as f32 * 0.1;
+                        if covered(place.stand(spot) + Vec3::Y * up + aside) {
+                            cost += if end { 0.5 } else { 0.06 };
+                        }
                     }
                 }
                 if !open(spot, 0.3) {
