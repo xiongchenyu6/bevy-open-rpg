@@ -23,7 +23,7 @@ capture rogue-polish-inventory 105 "$out/inventory"
 capture rogue-polish-ending 90 "$out/ending"
 capture rogue-status 450 "$out/status"
 capture rogue-polish-skills 95 "$out/menu"
-capture rogue-skill 900 "$out/skills"
+capture rogue-skill 2620 "$out/skills"
 CAPTURE_SIZE=960x540 capture rogue-party-battle 90 "$out/small"
 ffmpeg -y -loglevel error -framerate 30 -i "$out/frame%05d.png" \
     -c:v libx264 -pix_fmt yuv420p -preset medium -crf 21 -movflags +faststart "$out/video.mp4"

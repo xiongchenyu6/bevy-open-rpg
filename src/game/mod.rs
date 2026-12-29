@@ -1,17 +1,14 @@
 use bevy::input::{InputSystems, keyboard::Key};
 use bevy::prelude::*;
 
-pub mod animation;
 pub mod battle;
 pub mod core;
 pub mod journey;
-pub mod lighting;
-pub mod motion;
 pub mod roguelike;
-pub mod skill_vfx;
 pub mod state;
 pub mod ui;
 pub mod ui_scroll;
+pub mod vfx;
 pub mod web_runtime;
 pub mod world;
 
@@ -19,7 +16,6 @@ pub use core::{Intent, PlayerStats, Rng};
 pub use state::AppState;
 
 use core::GameFont;
-use lighting::LightingAssets;
 
 /// Core game: state, shared resources, scene plugins. Deliberately does NOT
 /// spawn a camera or read input — those differ between the desktop build and
@@ -42,22 +38,12 @@ impl Plugin for GamePlugin {
         // is added first) so `GameFont` is present before the initial
         // OnEnter(Title) runs — a Startup system would apply too late.
         let assets = app.world().resource::<AssetServer>().clone();
-        let font = GameFont::load(&assets);
-        let lighting_assets = LightingAssets::load(&assets);
-        let animation_assets = {
-            let mut layouts = app.world_mut().resource_mut::<Assets<TextureAtlasLayout>>();
-            animation::AnimationAssets::load(&assets, &mut layouts)
-        };
-        app.insert_resource(font)
-            .insert_resource(lighting_assets)
-            .insert_resource(animation_assets)
+        app.insert_resource(GameFont::load(&assets))
             .init_state::<AppState>()
             .init_resource::<PlayerStats>()
             .init_resource::<Rng>()
             .init_resource::<Intent>()
-            .add_plugins(animation::AnimationPlugin)
-            .add_plugins(motion::MotionPlugin)
-            .add_plugins(skill_vfx::SkillVfxPlugin)
+            .add_plugins(vfx::VfxPlugin)
             .add_plugins(battle::BattlePlugin)
             .add_plugins(roguelike::RoguelikePlugin);
     }

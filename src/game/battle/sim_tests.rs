@@ -110,14 +110,7 @@ fn simulation(def: &EnemyDef, kind: EncounterKind, chapter: usize, seed: u64) ->
             opening: Opening::Even,
         })
         .insert_resource(GameFont::default())
-        .insert_resource(AnimationAssets::simulation())
-        .insert_resource(SkillVfxAssets::simulation())
-        .insert_resource(LightingAssets {
-            orb: Handle::default(),
-        })
-        .insert_resource(Assets::<ColorMaterial>::default())
         .insert_resource(BattleFeel::default())
-        .insert_resource(crate::game::animation::AnimationHold::default())
         .add_systems(
             Update,
             (

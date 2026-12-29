@@ -1,5 +1,8 @@
 // People and creatures: painted skin, two-tone brushed light taken from the location, ink outline, and
 // occlusion against the painted scenery.
+#ifdef PREPASS_PIPELINE
+#import bevy_pbr::prepass_io::VertexOutput
+#else
 #import bevy_pbr::{
     mesh_functions,
     skinning,
@@ -8,6 +11,7 @@
     mesh_view_bindings::{view, globals, lights},
     shadows::fetch_directional_shadow,
 }
+#endif
 #import "shaders/place.wgsl"::{Frame, Weather, picture_uv, stored_height, noise, wind_offset, mist_amount, flame}
 
 struct Person {
@@ -29,6 +33,23 @@ struct Person {
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var aux_map: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(5) var aux_sampler: sampler;
 
+// What is left of somebody who dissolves, below 0 nothing, from 0.34 all of it: dry strokes wipe the figure off the
+// picture along the wind. Measured in the picture plane, so that a hole goes through the body and its outline alike.
+fn left_of(world: vec3<f32>) -> f32 {
+    if (m.look.y <= 0.0) { return 1.0; }
+    let p = vec2(dot(world, m.frame.right.xyz), dot(world, m.frame.up.xyz));
+    let along = vec2(p.x * 0.92 + p.y * 0.39, p.y * 0.92 - p.x * 0.39);
+    let strokes = noise(along * vec2(1.6, 7.0) + m.look.z) * 0.6 + noise(along * vec2(5.0, 46.0)) * 0.4;
+    return smoothstep(0.18, 0.82, strokes) + 0.34 - m.look.y * 1.40;
+}
+
+#ifdef PREPASS_PIPELINE
+// the shadow goes with them
+@fragment
+fn fragment(in: VertexOutput) {
+    if (left_of(in.world_position.xyz) < 0.0) { discard; }
+}
+#else
 struct Out {
     @builtin(position) position: vec4<f32>,
     @location(0) world: vec3<f32>,
@@ -86,13 +107,12 @@ fn in_front(world: vec3<f32>) -> f32 {
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     let t = globals.time;
     let seen = in_front(in.world);
-    // dissolve from the ragged edge of a noise field
-    let burn = noise(in.world.xy * 9.0 + m.look.z) * 0.7 + noise(in.world.zy * 23.0) * 0.3;
-    if (m.look.y > 0.0 && burn < m.look.y * 1.05) { discard; }
+    let left = left_of(in.world);
+    if (left < 0.0) { discard; }
 #ifdef OUTLINE
     let ink = vec3(0.012, 0.010, 0.016) + m.ambient.rgb * 0.02;
     let mist_line = mist_amount(m.weather, in.world, t);
-    return vec4(mix(mix(ink, m.flash.rgb, m.flash.w * 0.5), m.weather.mist.rgb, mist_line) * (1.0 - m.look.w), seen);
+    return vec4(mix(mix(ink, m.flash.rgb * 0.12, m.flash.w), m.weather.mist.rgb, mist_line) * (1.0 - m.look.w), seen);
 #else
     let painted = textureSample(skin_map, skin_sampler, in.uv);
     let skin = painted.rgb;
@@ -127,13 +147,16 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     let edge = pow(1.0 - clamp(dot(n, to_viewer), 0.0, 1.0), 2.6) * smoothstep(-0.1, 0.7, n.y) * clear;
     colour += (m.key_colour.rgb * 0.75 + m.ambient.rgb * 0.5) * edge * m.key_colour.w;
 
-    if (m.look.y > 0.0) {
-        colour = mix(m.flash.rgb * 3.0, colour, smoothstep(0.0, 0.10, burn - m.look.y * 1.05));
-    }
-    colour = mix(colour, m.flash.rgb, m.flash.w);
+    // ink gathers along the edge of what is left, and behind it the figure pales
+    let pale = m.flash.rgb * (0.10 + 0.55 * dot(colour, vec3(0.30, 0.59, 0.11)));
+    colour = mix(pale, colour, smoothstep(0.10, 0.34, left)) * smoothstep(0.0, 0.09, left);
+    // a glaze: it takes the brightness of what it covers, so ink in the drawing stays ink
+    let tone = 0.03 + dot(colour, vec3(0.30, 0.59, 0.11));
+    colour = mix(colour, m.flash.rgb * tone, m.flash.w);
     colour = mix(colour, m.weather.mist.rgb, mist_amount(m.weather, in.world, t) * 0.9);
     // behind scenery only a flat wash of the ambient light remains
     let hidden = m.ambient.rgb * 1.6 + vec3(0.02, 0.05, 0.06);
     return vec4(mix(hidden, colour, seen) * (1.0 - m.look.w), mix(m.look.x, 1.0, seen));
 #endif
 }
+#endif

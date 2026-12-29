@@ -7,15 +7,13 @@ with `format!`: `props/landmark-{}.png`, `ui/icons/{}.png`, `ui/chapter{}_art.pn
 
 | Directory | Contents | Contract |
 |---|---|---|
-| `actors/` | hero, 灵儿, 月衡 and 南瑶 motion sheets | 1024×1536, 4×6 cells of 256: 8 idle, 8 walk, 8 action |
-| `actors/water-serpent-motion.png` | 碧水妖蛇 | 3072×1152, 8×3 cells of 384: idle, bite, hit; contact on bite column 4 |
 | `backgrounds/battle-*.png` | 8 battle environments, chosen by `EncounterZone` | 1024×576 |
 | `creatures/` | 9 enemies (`ai_*`, 256²) and 7 bosses (`boss_*`, 512²) | transparent; enemy rhythm follows the path (`enemy_style`) |
-| `effects/` | contact shadow, light orb, vignette, rain, footprints, plinth, hazard ring, impact sheet | drawn by code except the orb and the impact sheet |
+| `effects/` | contact shadow, vignette; `brush.webp` (bristles, load of paint, paper) and `marks.webp` (5×4 painted marks) for battle effects | drawn by code; the two WebPs are data, not colours: channels are explained in `tools/effects/paint.py` |
 | `fonts/` | Noto Sans CJK SC Regular and its licence | shared by all text |
 | `npcs/` | portraits, also used as map figures | the shown speaker name follows the path (`speaker_name_for_portrait`) |
 | `props/` | 16 `landmark-*` buildings (256², feet at 128,250), gate, chest, spring, statue, lantern, crystal | footprints live in `scene_places.rs` |
-| `shaders/` | terrain, skill effects, battle impact pass | |
+| `shaders/` | terrain, brush strokes of battle effects, battle impact pass | |
 | `tiles/` | 4 `ground-*` textures, `water_surface`, 10 `ai_*_wall` | 512²; `grid::TerrainMaterial` samples a centred 427 px crop in world space |
 | `ui/` | backdrops, chapter 2-7 stills and sheets, 17 cards, 41 icons, 16 nine-slice skins | sheets are 8×4 frames of 640×352 at 16 fps |
 
@@ -26,6 +24,7 @@ rejects them.
 
 - `uv run --with pillow python tools/generate_ui_art.py` draws the command icons and the code-owned
   effects.
+- `python3 tools/effects/paint.py` (numpy, pillow) paints `brush.webp` and `marks.webp`.
 - `uv run --with pillow python tools/verify_polish_assets.py` checks sheet geometry, alpha, distinct
   frames, environments, icons, effects and the font licence.
 - `scripts/cutout_harness.sh INPUT OUTPUT [SIZE]` cuts a figure out of its background and checks size
