@@ -16,8 +16,8 @@ use super::super::{
         scene::RunSceneState,
     },
     vfx::{
-        self, Sheet, Strides,
-        blows::{self, Assault, Edge, Trail},
+        self, Effect, Sheet, Strides,
+        blows::{self, Assault, Edge, Site, Trail},
         canvas::{Canvas, on_ground, on_stage, seen},
     },
     world::{
@@ -30,7 +30,7 @@ use super::super::{
 use super::PendingEncounter;
 use super::{
     BattleFeel, BattleState, ENEMY_POS, EncounterKind, EnemyIntent, HERO_POS, Phase, PlayerAction,
-    feel::{self, Target, Weight},
+    feel::{self, FiredImpact, Target, Weight},
 };
 use crate::game::{PlayerStats, roguelike::RunState, world::map_of};
 
@@ -61,10 +61,7 @@ impl Arena {
     fn sheet(&self, place: &Place) -> Transform {
         let f = place.frame;
         let near = |p: Vec2| -(place.stand(p) - f.centre).dot(f.view) * PX;
-        let (hero, foe) = (
-            seen(blows::Site::hero_feet()),
-            seen(blows::Site::foe_feet()),
-        );
+        let (hero, foe) = (seen(Site::hero_feet()), seen(Site::foe_feet()));
         let slope = (near(self.foe) - near(self.hero) - (foe.z - hero.z)) / (foe.x - hero.x);
         let base = near(self.hero) - hero.z - slope * hero.x;
         let across = (f.right - f.view * slope).normalize();
@@ -116,6 +113,8 @@ fn blade_of(model: &str) -> Option<f32> {
 
 /// Seconds from the victory to the moment the beaten foe begins to vanish. The fight closes after 1.2.
 const PARTING: f32 = 0.65;
+/// How much faster than recorded a body falls.
+const FALLING: f32 = 1.5;
 
 /// Seconds before and after the blow between which the blade leaves a stroke: before, it is drawn back.
 const CUT: f32 = 0.09;
@@ -190,8 +189,52 @@ pub(super) struct Fighter {
     facing: f32,
     act: Option<Act>,
     moves: &'static Moves,
+    /// Down for good.
+    fallen: bool,
     /// Seconds since they were beaten.
     down: f32,
+}
+
+impl Fighter {
+    /// Shows a blow that hurts. The one that kills throws the foe down; the hero may still be called back,
+    /// and falls when the fight is lost. Whoever dies of a wound while striking finishes the blow first.
+    fn suffer(&mut self, hit: &FiredImpact, guarded: bool, motion: &mut Motion) -> Option<Effect> {
+        if hit.kill && self.role == Role::Foe && self.act.is_none() {
+            let heavy = hit.weight >= Weight::Heavy;
+            let way = if heavy {
+                self.moves.thrown
+            } else {
+                self.moves.topple
+            };
+            return self.fall(way, motion);
+        }
+        if self.fallen || self.act.is_some_and(|a| !a.swung) {
+            return None;
+        }
+        let clip = match hit.weight {
+            _ if guarded => self.moves.guard,
+            Weight::Light => return None,
+            Weight::Heavy | Weight::Crit if std::ptr::eq(self.moves, &BEAST) => "hit",
+            Weight::Heavy | Weight::Crit => "hit_head",
+            Weight::Normal => self.moves.hurt,
+        };
+        motion.once(clip, 1.0);
+        None
+    }
+
+    /// Goes down and stays there; the dust rises when the body hits the ground.
+    fn fall(&mut self, way: Blow, motion: &mut Motion) -> Option<Effect> {
+        if self.fallen {
+            return None;
+        }
+        self.fallen = true;
+        motion.end_with(way.clip, FALLING);
+        let lands = way.strike / FALLING;
+        Some(blows::tumble(match self.role {
+            Role::Foe => Site::foe(lands),
+            _ => Site::hero(lands),
+        }))
+    }
 }
 
 /// One blow or gesture on the battle's clock.
@@ -242,7 +285,9 @@ struct Moves {
     charge: &'static str,
     guard: &'static str,
     hurt: &'static str,
-    fall: &'static str,
+    /// Off the feet by a heavy blow, or toppling over; the body strikes the ground.
+    thrown: Blow,
+    topple: Blow,
     run: (&'static str, f32),
 }
 
@@ -258,7 +303,8 @@ const SWORD: Moves = Moves {
     charge: "power_up",
     guard: "guard",
     hurt: "hit",
-    fall: "fall_a",
+    thrown: blow("fall_c", 0.60),
+    topple: blow("fall_b", 1.06),
     run: ("run", 4.4),
 };
 const STAFF: Moves = Moves {
@@ -306,7 +352,8 @@ const BEAST: Moves = Moves {
     charge: "charge",
     guard: "guard",
     hurt: "hit",
-    fall: "fall",
+    thrown: blow("fall", 0.92),
+    topple: blow("fall", 0.92),
     run: ("walk", 1.6),
 };
 
@@ -539,6 +586,7 @@ pub(super) fn line_up(
                 facing,
                 act: None,
                 moves: moves_of(&person),
+                fallen: false,
                 down: 0.0,
             },
         ));
@@ -751,7 +799,9 @@ fn plan(
                 }
             }
         }
-        (Phase::EnemyActing, Role::Foe) if !state.statuses.frozen && !state.tactics.broken => {
+        (Phase::EnemyActing, Role::Foe)
+            if state.enemy.hp > 0 && !state.statuses.frozen && !state.tactics.broken =>
+        {
             act(blow(moves.charge, 0.2), 0.2, None)
         }
         _ => None,
@@ -863,7 +913,9 @@ pub(super) fn perform(
             }
             match (state.phase, fighter.role) {
                 (Phase::Won, Role::Foe) | (Phase::Lost, Role::Hero) => {
-                    motion.end_with(fighter.moves.fall, 1.3)
+                    if let Some(dust) = fighter.fall(fighter.moves.topple, &mut motion) {
+                        commands.spawn(dust);
+                    }
                 }
                 (Phase::Won, Role::Hero) => motion.once("victory", 1.0),
                 (Phase::Won, Role::Ally(_)) => motion.once("cheer", 1.0),
@@ -871,23 +923,14 @@ pub(super) fn perform(
             }
         }
         let over = matches!(state.phase, Phase::Won | Phase::Lost);
-        // blows received
+        let guarded = fighter.role == Role::Hero && state.guarded;
         for hit in hits
             .iter()
-            .filter(|h| Some(h.target) == target && h.damage > 0)
+            .filter(|h| !over && Some(h.target) == target && h.damage > 0)
         {
-            if over || hit.kill || fighter.act.is_some_and(|a| !a.swung) {
-                continue;
+            if let Some(dust) = fighter.suffer(hit, guarded, &mut motion) {
+                commands.spawn(dust);
             }
-            let guarded = fighter.role == Role::Hero && state.guarded;
-            let clip = match hit.weight {
-                _ if guarded => fighter.moves.guard,
-                Weight::Light => continue,
-                Weight::Heavy | Weight::Crit if std::ptr::eq(fighter.moves, &BEAST) => "hit",
-                Weight::Heavy | Weight::Crit => "hit_head",
-                Weight::Normal => fighter.moves.hurt,
-            };
-            motion.once(clip, 1.0);
         }
 
         // where the act has taken them
@@ -950,7 +993,7 @@ pub(super) fn perform(
         transform.translation = place.stand(fighter.at + nudge) + shiver;
         transform.rotation = people::turned(fighter.facing);
         let frozen = fighter.role == Role::Foe && state.statuses.frozen;
-        motion.frozen = feel.is_hit_stopped() && pose.hurt > 0.0 || frozen && !over;
+        motion.frozen = feel.is_hit_stopped() && pose.hurt > 0.0 || frozen && !fighter.fallen;
         // glazes: how bright each colour makes what it covers
         let (glaze, amount) = if frozen {
             (LinearRgba::rgb(0.75, 1.5, 2.2), 0.65)
@@ -967,8 +1010,12 @@ pub(super) fn perform(
         // and a blow lights it up
         look.flash = glaze * (1.0 + 0.5 * pose.flash);
         look.flash_amount = (pose.flash * 0.5).max(amount);
+        if fighter.fallen {
+            // nobody has to be able to find a body behind the scenery
+            look.hidden = 0.0;
+        }
         if state.phase == Phase::Won && fighter.role == Role::Foe {
-            // it falls first, then the wind takes it
+            // the wind takes the body
             look.flash = LinearRgba::rgb(0.75, 0.95, 1.15);
             let before = fighter.down;
             fighter.down += real;
@@ -996,6 +1043,7 @@ mod tests {
             facing: 0.0,
             act: None,
             moves: moves_of(person),
+            fallen: false,
             down: 0.0,
         }
     }
@@ -1044,6 +1092,39 @@ mod tests {
                 assert!(act.contact < act.end, "{} {intent:?}", def.name);
             }
         }
+    }
+
+    #[test]
+    fn the_blow_that_kills_throws_the_foe_down_once() {
+        let blow = |target| FiredImpact {
+            target,
+            weight: Weight::Heavy,
+            damage: 9,
+            kill: true,
+        };
+        let mut motion = Motion::new("ready");
+        let mut foe = fighter(Role::Foe, &Person::human("stone_guardian"), FAR);
+        let hit = blow(Target::Enemy);
+        assert!(foe.suffer(&hit, false, &mut motion).is_some());
+        assert!(foe.fallen);
+        assert!(
+            foe.suffer(&hit, false, &mut motion).is_none(),
+            "falls twice"
+        );
+
+        let mut hero = fighter(Role::Hero, &Person::human("hero"), Vec2::ZERO);
+        hero.suffer(&blow(Target::Hero), false, &mut motion);
+        assert!(!hero.fallen, "a charm may still call the hero back");
+    }
+
+    #[test]
+    fn a_foe_killed_by_poison_does_not_gather_strength() {
+        let mut state = status_test_state(EncounterKind::Random);
+        let foe = fighter(Role::Foe, &Person::human("stone_guardian"), FAR);
+        state.phase = Phase::EnemyActing;
+        assert!(plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).is_some());
+        state.enemy.hp = 0;
+        assert!(plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).is_none());
     }
 
     #[test]

@@ -288,6 +288,31 @@ pub fn impact(hit: Hit) -> Effect {
     })
 }
 
+/// A body hits the ground: dust bursts out from under it to both sides, crumbs hop.
+pub fn tumble(cue: Cue) -> Effect {
+    let end = cue.contact + 0.85;
+    Effect::new(cue, end, |c, t, cue| {
+        let s = t - cue.contact;
+        if s < 0.0 {
+            return;
+        }
+        c.level(-2.0);
+        c.stain(
+            cue.to,
+            190.0 * settle(way(s, -0.04, 0.10)),
+            SOOT.alpha(0.55 * (1.0 - way(s, 0.10, 0.80))),
+        );
+        for (i, side) in [-1.0, 1.0].into_iter().enumerate() {
+            let n = i as f32;
+            let at = cue.to + Vec3::X * 62.0 * side;
+            c.level(-1.0 + 2.0 * n);
+            c.dust(at, s - 0.03 * n, 0.8, 175.0, 9, SCUFF.seed(23.0 + 8.0 * n));
+        }
+        c.level(2.0);
+        stones(c, cue.to, s, 9, 430.0, 15.0, EARTH.seed(12.0));
+    })
+}
+
 /// The wind wipes a beaten foe off the picture: the ink it was drawn with blows away in dry strokes.
 pub fn parting() -> Effect {
     Effect::new(Site::foe(0.0), 0.62, |c, t, cue| {
@@ -909,6 +934,7 @@ mod tests {
             cut(0.2, 0.5, 300.0, STEEL),
             guard(),
             ultimate(0.276),
+            tumble(Site::foe(0.46)),
             parting(),
             assault(Assault::Claws, 0.36),
             assault(Assault::Slam, 0.36),

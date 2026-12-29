@@ -24,6 +24,8 @@ pub const THUNDER: Paint = Paint::new(0x1c1046, 0x7c58dc, 0xf6ecff);
 pub const WIND: Paint = Paint::new(0x17392f, 0x7cbf9c, 0xeef7dc);
 pub const EARTH: Paint = Paint::new(0x1f1a16, 0x84735e, 0xdccdae).dry(0.85);
 pub const DUST: Paint = Paint::new(0x4c3b2c, 0x9c8668, 0xd8c6a2);
+/// Dust with the dirt of the street in it: it shows on pale paving.
+pub const SCUFF: Paint = Paint::new(0x2a221c, 0x6d5d4b, 0xc9b592);
 /// Broken paving: the lip of a break catches light, the break itself is dark.
 pub const CRACK: Paint = Paint::new(0xb4a586, 0x1c1814, 0x0a0a0d);
 pub const WATER: Paint = Paint::new(0x0c2745, 0x2c7aa8, 0xdaf1f0);
