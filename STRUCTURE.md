@@ -62,7 +62,7 @@ seals / breakthroughs.
 - **`narrative.rs`** — atomic `Cost`, reward previews and actual application,
   named skill/relic duplicate compensation, resolved choice journal,
   geography eligibility, chain completion and honest ending echoes.
-- **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` / `item_tonic.png` / `item_whetstone.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`1–4`, `←/→`, and `↑/↓` keyboard + pointer controls, plus sculpted glossy mini-vital gauges).
+- **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`1–4`, `←/→`, and `↑/↓` keyboard + pointer controls, plus sculpted glossy mini-vital gauges).
 - **`inventory_ui.rs`** — skeuomorphic 9-slice 4-tab RPG Equipment Bag & Codex (`行囊 · 修行录`: `1 命盘` / `2 仙术` / `3 行囊` / `4 缘忆`) with astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 4 square Equipped Relic quick-sockets, 7-chapter cinnabar seal rack, Build Synergy Resonance Dashboard (`流派共鸣总览`), 5-tier rarity-framed 3-column Spell Trading Card wall + live Spell Inspector, and 4-category filterable (`全部/法宝/妖纹/资财`) 4-column RPG Item Bag Grid + 7-archetype hand-painted Treasure Inspector (`relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew` / `item_coin_chest` / `card_relic` / `card_hex` / `item_potion`).
 - **`atlas_ui.rs`** — live GPU cartography texture (`MinimapImage`, `180×96` px, `6×6` px per `30×16` map cell) driving both the overworld top-right Xuanji Compass Minimap (`灵识罗盘`, clickable + `探明 X%` + `[命盘]/[仙术]/[缘忆]` quick-dock) and the full-screen 2-column World Atlas modal (`山河舆图 · 七卷行迹`, toggled via `M` or clicking the minimap: left 7-chapter scroll with seals & vows + right `468×250` tactical stage map, 7-swatch legend, and stage marker ledger).
 - **`event.rs`** — `RunDialogue` overlay for chapter cards, stories, events,
@@ -131,17 +131,24 @@ seals / breakthroughs.
   stored in `~/.local/share/love-rpg/run_save_v2.txt` on desktop or `localStorage`
   key `love-rpg-run-v2` on WebGPU). Auto-saves `PlayerStats`, `Rng`, `RunState`,
   and the active `RunSceneState` (tiles, fog memory, cleared markers, awake mimic, hero tile; never a battle in progress)
-  during interactive `RunScene` sessions (`InteractiveInputState`), exposes
-  `继续轮回` / `踏入新世` on the Title screen, and deletes the checkpoint on
-  `AppState::Ending` to preserve roguelike permadeath.
-- **`screens.rs`** — Title (detects active mid-run checkpoints for `继续轮回` or
-  starts a fresh run: resets `PlayerStats` [+2 atk/+1 def/
-  +1 potion baseline], reseeds `Rng` with wall clock, inserts `RunState`);
-  Reward (three-choice loot post-battle, relics guaranteed on elite/boss;
-  boss reward atomically archives the boss-stage main-task receipt and records
-  a chapter seal, applies that chapter's breakthrough + `next_chapter`, or rolls
-  the ending after the finale); Ending (text + chapter-seal summary, run stats,
-  and total/per-chapter play time, confirm → remove `RunState` → Title).
+  during interactive `RunScene` sessions (`InteractiveInputState`) and deletes the
+  checkpoint on `AppState::Ending` to preserve roguelike permadeath.
+- **`title.rs`** — the living key art (`ui::vista`) with the written name and the entries as brush
+  strokes. `Menu` knows where a saved journey stands (`Stand`); giving it up for a new one takes a
+  second press. `SettingOut` begins or loads the run as soon as the chapter's files are there.
+  `FirstPicture` holds everything the title shows; `tools/title_assets.txt` lists the same files
+  for a browser's first download.
+- **`reward.rs`** — three hanging scrolls over the place of the fight. `roll_rewards` makes the
+  offers (a relic for certain after an elite or a boss); `settle` gives the chosen one and says
+  where the journey goes on: back on the stage, in the next chapter with its breakthrough and
+  chapter seal, or at the ending that the hero's heart decides.
+- **`ending.rs`** — a victory unrolls as a handscroll: picture and story (`content::Ending`), figures,
+  the three decisions that weighed most (`turning_points`) and the side stories' echoes, on one page
+  or, on small screens, two. A defeat is one quiet picture with a new journey or the title to
+  choose from.
+- **`*_tests.rs`** beside these three play them headless with `ui::trial`, which lays a screen out
+  with the real fonts, moves a pointer and presses keys, and checks that everything fits on five
+  shapes of screen.
 
 ## Shared plugins (`src/game/`)
 
@@ -248,7 +255,9 @@ Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe du
 - ESC: 打开/关闭行囊(主角、属性、法宝、道心/情缘)
 - 对话/选项: 上/下 选择 · 空格 确认
 - 战斗: 上/下 选指令 · 空格/Enter 确认(攻击/御守/仙术/绝技/物品/逃跑)
-- 标题/奖励/结局: 上/下 + 空格
+- 标题/败局: 上/下、数字键或点选 · 空格确认
+- 战利: 左/右、数字键或点选 · 空格收下
+- 结局: 任意确认键先显示全文，再按翻页或回到标题
 
 ## Verification
 
@@ -285,13 +294,18 @@ Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe du
   chapter.
 ## UI art (`assets/ui/`)
 
-- `title_bg.png`, `reward_bg.png`, `ending_bg.png` — full-screen backdrops.
+- `title/{wide,tall}.webp` — the key art for landscape and upright screens; `ending/*.webp` — one
+  picture for each way a journey ends.
+- `ink/name.webp` — the name of the game, with the moment at which each point is written in its red
+  channel (`tools/ui/lettering.py`); `ink/mist.webp` — repeating mist for living paintings
+  (`tools/ui/mist.py`); `paper/cloth.webp` — the silk of the hanging scroll as a band without a
+  seam, for handscrolls (`tools/ui/cloth.py`).
 - `chapter2..7_art.png` and `anim/chapter2..7_sheet.png` — chapter-card stills and
   32-frame atlases; chapter 1 shows `backgrounds/battle-village.png`.
 - `assets/tiles/ai_*_wall.png`, `ground-*.png`, `water_surface.png` — terrain sources
   that `grid.rs` picks by `MapKind`.
 - `assets/ui/skins/` — 16 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、玄机罗盘边框(`frame_minimap`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
-- `assets/ui/cards/` — 17 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_tonic` / `item_whetstone` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷、行囊奇珍检视台与战后三选一品阶大卡;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/罗盘(`map_compass`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
+- `assets/ui/cards/` — 15 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷与行囊奇珍检视台;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/罗盘(`map_compass`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
 
 
 ## Presentation polish (2026-10-06)
@@ -299,8 +313,8 @@ Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe du
 - `game/ui.rs` owns the 9-slice carved-lacquer/brass/cinnabar container builders
   (`lacquer_panel`, `card_frame`, `slot_socket`, `header_plaque`, `cinnabar_button`),
   ink/gold palette, clipped vital bars, soft contact shadows and automatic `UiScale`
-  for the camera viewport (`AppState::Title` retains pure-Node `panel` so WebGPU's
-  `ReadGate` only fetches core font + `title_bg.png`). `ui::Tooltip` on a node with
+  for the camera viewport. On WebGPU `ReadGate` lets only what `tools/title_assets.txt` lists
+  through until a chapter is prepared. `ui::Tooltip` on a node with
   `Interaction` names an icon-only element in one shared panel while hovered/pressed;
   `ui::vignette` is the screen-edge darkening used by the run map and battle.
 - `game/battle/ui.rs` leaves the center combat arena open: top 9-slice boss/intent
@@ -312,9 +326,9 @@ Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe du
   talisman command deck with `[1]–[6]` shortcut seals, 5-tier rarity spell frames,
   and glowing Celestial `绝技` ready frame. `SkillPage` retains the current
   five-spell page when Return is selected.
-- `game/ui_scroll.rs` scrolls the active inventory/ending with wheel, PageUp,
-  PageDown, Home and End. Every item/epilogue stays accessible inside a bounded
-  viewport; content is not removed to make the panel fit.
+- `game/ui_scroll.rs` scrolls the inventory with wheel, PageUp, PageDown, Home and
+  End. Every item stays accessible inside a bounded viewport; content is not
+  removed to make the panel fit.
 - RunScene HUD uses 9-slice lacquer plaques with iconized stage-marker completion
   chips (`HudMarkerChip`), 1-line compass direction, and a contextual bottom-center
   cinnabar prompt (`HudInteractBadge`) when standing beside an interactive marker or

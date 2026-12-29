@@ -17,7 +17,7 @@ with `format!`: `props/landmark-{}.png`, `ui/icons/{}.png`, `ui/chapter{}_art.pn
 | `props/` | 16 `landmark-*` buildings (256², feet at 128,250), gate, chest, spring, statue, lantern, crystal | footprints live in `scene_places.rs` |
 | `shaders/` | terrain, skill effects, battle impact pass | |
 | `tiles/` | 4 `ground-*` textures, `water_surface`, 10 `ai_*_wall` | 512²; `grid::TerrainMaterial` samples a centred 427 px crop in world space |
-| `ui/` | backdrops, chapter 2-7 stills and sheets, 17 cards, 41 icons, 16 nine-slice skins | sheets are 8×4 frames of 640×352 at 16 fps |
+| `ui/` | title and ending paintings, chapter 2-7 stills and sheets, 15 cards, 41 icons, 16 nine-slice skins | sheets are 8×4 frames of 640×352 at 16 fps |
 
 PNGs must be 8 bits per channel: WebGPU has no 16-bit normalized format, and `scripts/build_web.sh`
 rejects them.
@@ -26,6 +26,9 @@ rejects them.
 
 - `uv run --with pillow python tools/generate_ui_art.py` draws the command icons and the code-owned
   effects.
+- `tools/ui/lettering.py` writes the name of the game (`ui/ink/name.webp`), `tools/ui/mist.py` makes the
+  drifting mist (`ui/ink/mist.webp`) and `tools/ui/cloth.py` the silk of handscrolls
+  (`ui/paper/cloth.webp`). They need numpy, Pillow and OpenCV; the letters also the full fonts.
 - `uv run --with pillow python tools/verify_polish_assets.py` checks sheet geometry, alpha, distinct
   frames, environments, icons, effects and the font licence.
 - `scripts/cutout_harness.sh INPUT OUTPUT [SIZE]` cuts a figure out of its background and checks size
