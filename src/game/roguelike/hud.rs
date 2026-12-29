@@ -1,7 +1,7 @@
 //! What a stage writes over the painting: vitals, the next thing to do, a small map, names and hints
 //! next to people, and the title while a location opens.
 
-use bevy::{prelude::*, ui::UiSystems};
+use bevy::{ecs::system::SystemParam, prelude::*, ui::UiSystems};
 
 use super::super::{
     InteractiveInputState,
@@ -10,7 +10,7 @@ use super::super::{
     ui::{
         CORAL, Canvas, GOLD, HEALTH, INK, JADE, MUTED, PAPER, SPIRIT, TEXT, Tooltip, VERMILION,
         VIOLET,
-        ink::{Brush, Drawn, Kit, Level, Paint, Tone},
+        ink::{Brush, Drawn, Foreseen, Kit, Level, Paint, Tone},
     },
     world::{PlaceCamera, painting::Scenery, view},
 };
@@ -33,16 +33,15 @@ pub(super) struct HudRoot {
     narrow: bool,
 }
 
-#[derive(Component, Clone, Copy)]
-pub(super) enum Gauge {
+/// Health or spirit of the hero: its gauge, and the number beside it.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Vital {
     Hp,
     Mp,
 }
 
 #[derive(Component, Clone, Copy)]
 pub(super) enum Line {
-    Hp,
-    Mp,
     Gold,
     Potions,
     Task,
@@ -50,7 +49,41 @@ pub(super) enum Line {
 
 /// The ring around the hero's face; it reddens when he is badly hurt.
 #[derive(Component)]
-pub(super) struct Ring;
+pub(crate) struct Ring;
+
+/// The plate with the hero's face, wherever it is shown.
+#[derive(SystemParam)]
+pub(crate) struct Plate<'w, 's> {
+    gauges: Query<'w, 's, (&'static Vital, &'static mut Level)>,
+    numbers: Query<'w, 's, (&'static Vital, &'static mut Text), Without<Line>>,
+    rings: Query<'w, 's, &'static mut Tone, With<Ring>>,
+}
+
+impl Plate<'_, '_> {
+    /// `hp` is what the plate shows of his health: a blow that has not landed yet is not in it.
+    pub fn show(&mut self, stats: &PlayerStats, hp: i32) {
+        let part = |now: i32, max: i32| (now as f32 / max.max(1) as f32).clamp(0.0, 1.0);
+        let of = |vital: Vital| match vital {
+            Vital::Hp => (hp, stats.max_hp),
+            Vital::Mp => (stats.mp, stats.max_mp),
+        };
+        for (vital, mut level) in &mut self.gauges {
+            let (now, max) = of(*vital);
+            level.set_if_neq(Level(part(now, max)));
+        }
+        for (vital, mut text) in &mut self.numbers {
+            let (now, max) = of(*vital);
+            text.set_if_neq(Text(format!("{}/{max}", now.max(0))));
+        }
+        for mut tone in &mut self.rings {
+            tone.set_if_neq(Tone(if part(hp, stats.max_hp) < 0.3 {
+                VERMILION
+            } else {
+                PAPER
+            }));
+        }
+    }
+}
 
 /// The mark for having done all there was of one kind.
 #[derive(Component)]
@@ -355,7 +388,32 @@ fn stand(
     picture: Handle<Image>,
 ) {
     let narrow = canvas.narrow();
-    vitals(commands, kit, narrow);
+    vitals(
+        commands,
+        kit,
+        narrow,
+        (HudRoot { narrow }, scope()),
+        |row, kit| {
+            for (icon, colour, line, tip) in [
+                ("coin", GOLD, Line::Gold, "钱财，集市上用得着"),
+                ("item", JADE, Line::Potions, "灵药，战斗中能救急"),
+            ] {
+                row.spawn((
+                    Interaction::default(),
+                    Tooltip(tip.into()),
+                    Node {
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    },
+                ))
+                .with_children(|purse| {
+                    purse.spawn(kit.icon(icon, 25.0, colour));
+                    purse.spawn((line, kit.words("", 19.0, TEXT)));
+                });
+            }
+        },
+    );
     whereabouts(commands, kit, narrow, run, scene, picture);
     for (i, (icon, tip)) in [("bag", "行囊（Esc）"), ("map", "舆图（M）")]
         .into_iter()
@@ -390,13 +448,20 @@ fn stand(
     }
 }
 
-fn vitals(commands: &mut Commands, kit: &mut Kit, narrow: bool) {
+/// The hero's face, health and spirit in the upper left corner, and below them what `row` adds. A fight shows
+/// the same plate in the same place.
+pub(crate) fn vitals(
+    commands: &mut Commands,
+    kit: &mut Kit,
+    narrow: bool,
+    marks: impl Bundle,
+    row: impl FnOnce(&mut ChildSpawnerCommands, &mut Kit),
+) {
     let inset = if narrow { 10.0 } else { 122.0 };
     let ground = kit.paint(Brush::Stroke, wash());
     commands
         .spawn((
-            HudRoot { narrow },
-            scope(),
+            marks,
             Node {
                 height: Val::Px(116.0),
                 padding: UiRect {
@@ -439,9 +504,9 @@ fn vitals(commands: &mut Commands, kit: &mut Kit, narrow: bool) {
                 hud.spawn((Ring, side(0.0, 116.0), ring, Tone(PAPER)));
             }
             let long = if narrow { 156.0 } else { 208.0 };
-            for (gauge, line, colour, width, height, size) in [
-                (Gauge::Hp, Line::Hp, HEALTH, long, 19.0, 19.0),
-                (Gauge::Mp, Line::Mp, SPIRIT, long * 0.8, 16.0, 17.0),
+            for (vital, colour, width, height, size) in [
+                (Vital::Hp, HEALTH, long, 19.0, 19.0),
+                (Vital::Mp, SPIRIT, long * 0.8, 16.0, 17.0),
             ] {
                 let bar = kit.gauge(colour, 1.0);
                 hud.spawn(Node {
@@ -451,15 +516,16 @@ fn vitals(commands: &mut Commands, kit: &mut Kit, narrow: bool) {
                 })
                 .with_children(|row| {
                     row.spawn((
-                        gauge,
+                        vital,
                         bar,
+                        Foreseen::default(),
                         Node {
                             width: Val::Px(width),
                             height: Val::Px(height),
                             ..default()
                         },
                     ));
-                    row.spawn((line, kit.words("", size, TEXT)));
+                    row.spawn((vital, kit.words("", size, TEXT)));
                 });
             }
             hud.spawn(Node {
@@ -467,26 +533,7 @@ fn vitals(commands: &mut Commands, kit: &mut Kit, narrow: bool) {
                 column_gap: Val::Px(20.0),
                 ..default()
             })
-            .with_children(|row| {
-                for (icon, colour, line, tip) in [
-                    ("coin", GOLD, Line::Gold, "钱财，集市上用得着"),
-                    ("item", JADE, Line::Potions, "灵药，战斗中能救急"),
-                ] {
-                    row.spawn((
-                        Interaction::default(),
-                        Tooltip(tip.into()),
-                        Node {
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(6.0),
-                            ..default()
-                        },
-                    ))
-                    .with_children(|purse| {
-                        purse.spawn(kit.icon(icon, 25.0, colour));
-                        purse.spawn((line, kit.words("", 19.0, TEXT)));
-                    });
-                }
-            });
+            .with_children(|below| row(below, kit));
         });
 }
 
@@ -749,9 +796,8 @@ pub(super) fn update(
     inventory: Res<InventoryOpen>,
     atlas: Res<Atlas>,
     mut roots: Query<&mut Visibility, (With<HudRoot>, Without<Done>)>,
-    mut gauges: Query<(&Gauge, &mut Level)>,
+    mut plate: Plate,
     mut lines: Query<(&Line, &mut Text, &mut Node), Without<Errand>>,
-    mut rings: Query<&mut Tone, With<Ring>>,
     mut ticks: Query<(&Done, &mut Visibility), Without<HudRoot>>,
     mut errands: Query<(&mut Node, &mut Tooltip), With<Errand>>,
 ) {
@@ -766,24 +812,9 @@ pub(super) fn update(
             Visibility::Inherited
         });
     }
-    let part = |now: i32, max: i32| (now as f32 / max.max(1) as f32).clamp(0.0, 1.0);
-    for (gauge, mut level) in &mut gauges {
-        level.set_if_neq(Level(match gauge {
-            Gauge::Hp => part(stats.hp, stats.max_hp),
-            Gauge::Mp => part(stats.mp, stats.max_mp),
-        }));
-    }
-    for mut tone in &mut rings {
-        tone.set_if_neq(Tone(if part(stats.hp, stats.max_hp) < 0.3 {
-            VERMILION
-        } else {
-            PAPER
-        }));
-    }
+    plate.show(&stats, stats.hp);
     for (line, mut text, mut node) in &mut lines {
         let now = match line {
-            Line::Hp => format!("{}/{}", stats.hp, stats.max_hp),
-            Line::Mp => format!("{}/{}", stats.mp, stats.max_mp),
             Line::Gold => stats.gold.to_string(),
             Line::Potions => stats.potions.to_string(),
             Line::Task if scene.gate_open() => "此地事了，沿路离开".into(),
@@ -936,6 +967,7 @@ pub(super) fn point_out(
 pub(super) fn pin(
     footing: Footing,
     scale: Res<UiScale>,
+    canvas: Res<Canvas>,
     cameras: Query<(&Camera, &Transform, &Projection), With<PlaceCamera>>,
     fixed: Query<(&ComputedNode, &UiGlobalTransform), With<HudRoot>>,
     mut labels: Query<(&Pinned, &mut Node, &ComputedNode), Without<HudRoot>>,
@@ -944,11 +976,9 @@ pub(super) fn pin(
     else {
         return;
     };
-    let Some(size) = camera.logical_viewport_size() else {
+    let Some(lens) = view::Lens::new(place.frame, camera, transform, projection, &scale) else {
         return;
     };
-    let per_metre = size.y / view::visible_height(projection);
-    let eye = place.frame.plane(transform.translation);
     let taken: Vec<Rect> = fixed
         .iter()
         .map(|(node, at)| {
@@ -957,10 +987,9 @@ pub(super) fn pin(
         })
         .collect();
     for (pinned, mut node, computed) in &mut labels {
-        let spot = (place.frame.plane(pinned.at) - eye) * per_metre;
-        let screen = Vec2::new(size.x / 2.0 + spot.x, size.y / 2.0 - spot.y) / scale.0;
+        let screen = lens.spot(pinned.at);
         let own = computed.size() * computed.inverse_scale_factor();
-        let limit = size / scale.0 - own - 6.0;
+        let limit = canvas.0 - own - 6.0;
         let left = (screen.x - own.x / 2.0).clamp(6.0, limit.x.max(6.0));
         let mut top = (screen.y - own.y - pinned.lift).max(6.0);
         for piece in &taken {

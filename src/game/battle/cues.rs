@@ -4,8 +4,9 @@
 use bevy::prelude::*;
 
 use super::{
-    BattleState, EnemyIntent, EnemyStatuses, Phase, PlayerAction, arena,
+    BattleState, CLOSING, EnemyIntent, EnemyStatuses, Phase, PlayerAction, arena,
     feel::{self, BattleFeel, BattleStreakState, ENEMY_CONTACT_FRACTION, Target, Weight},
+    ui::moments,
 };
 use crate::game::{
     PlayerStats,
@@ -22,8 +23,8 @@ use crate::game::{
 const HERO: f32 = -0.25;
 const ENEMY: f32 = 0.25;
 
-/// Seconds that are left of a won fight when the beaten enemy is gone and the music may cheer.
-const CHEER: f32 = 0.3;
+/// Seconds that are left of a won fight when the mark of victory comes down and the music cheers.
+const CHEER: f32 = CLOSING - moments::STAMPED;
 
 /// When wards and blessings that strike nobody are complete, in seconds.
 const WARDED: f32 = 0.35;
@@ -43,7 +44,7 @@ pub(super) struct Seen {
     menu: usize,
     skills: bool,
     skill: usize,
-    message: String,
+    refused: u32,
     breaks: u32,
     counters: u32,
     true_form: bool,
@@ -69,7 +70,7 @@ impl Seen {
             menu: state.menu_index,
             skills: state.skill_menu,
             skill: state.skill_cursor,
-            message: state.message.clone(),
+            refused: state.refused,
             breaks: state.tactics.breaks,
             counters: state.tactics.counters,
             true_form: state.boss_phase2,
@@ -267,11 +268,6 @@ pub(super) fn listen(
 
 /// Moving about in the command menu.
 fn choose(state: &BattleState, was: &Seen, sound: &mut Sound) {
-    // a command that cannot be given puts other words there; advice only adds a line
-    let refused = !state
-        .message
-        .strip_prefix(&was.message)
-        .is_some_and(|added| added.is_empty() || added.starts_with('\n'));
     if state.skill_menu != was.skills {
         sound.play(if state.skill_menu {
             "page"
@@ -280,7 +276,7 @@ fn choose(state: &BattleState, was: &Seen, sound: &mut Sound) {
         });
     } else if (state.menu_index, state.skill_cursor) != (was.menu, was.skill) {
         sound.play("ui_move");
-    } else if refused {
+    } else if state.refused > was.refused {
         sound.play("ui_cancel");
     }
 }

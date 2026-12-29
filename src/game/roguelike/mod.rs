@@ -1069,9 +1069,9 @@ impl RunChapterVow {
 
     pub fn boss_line(self) -> &'static str {
         match self {
-            Self::Heart => "同行牵挂先一步护住心脉，首领攻势被压低。",
-            Self::Resolve => "本卷决断化成破势剑意，首领气血先被削开。",
-            Self::Twin => "道心与情缘同时回应，首领气血与攻势都被压住一线。",
+            Self::Heart => "有人惦记着你，它的杀气弱了几分。",
+            Self::Resolve => "你心意已决，剑未出鞘先伤了它。",
+            Self::Twin => "心里有人，手中有剑，它先怯了几分。",
         }
     }
 

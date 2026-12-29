@@ -57,6 +57,19 @@ pub enum Host {
 pub(super) struct Strides {
     pub hero: Vec3,
     pub foe: Vec3,
+    /// From [`blows::Site::foe_feet`] to the foe's place on this shape of screen.
+    pub moved: Vec3,
+}
+
+impl Strides {
+    /// Where one of the two sites is on this screen.
+    pub fn site(&self, feet: Vec3) -> Vec3 {
+        if feet == blows::Site::foe_feet() {
+            feet + self.moved
+        } else {
+            feet
+        }
+    }
 }
 
 /// Seconds in which an effect fades that is told to leave.
@@ -155,7 +168,8 @@ pub(super) fn play(
             Some(Host::Foe) => strides.foe,
         };
         let cue = Cue {
-            to: effect.cue.to + gone,
+            from: strides.site(effect.cue.from),
+            to: strides.site(effect.cue.to) + gone,
             ..effect.cue
         };
         canvas.level(0.0);

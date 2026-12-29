@@ -1,5 +1,5 @@
 {
- "about": "Pictures of the interface, painted by tools/ui/art.py. kind: draft (only painted over by another), card (whole picture), icon and mask (black ink on white, kept as white with alpha and tinted in the game), cut (an object on a plain ground, which is removed). size: as painted. out: size in the game, 0 = in proportion. seeds: how many are painted to choose from; pick: the chosen one. over: the raw picture, name.seed, that this one paints over.",
+ "about": "Pictures of the interface, painted by tools/ui/art.py. kind: draft (only painted over by another), card (whole picture), icon and mask (black ink on white, kept as white with alpha and tinted in the game), cut (an object on a plain ground, which is removed). size: as painted. out: size in the game, 0 = in proportion. seeds: how many are painted to choose from; pick: the chosen one. trim: the part of its height that is cut off at the top. over: the raw picture, name.seed, that this one paints over.",
  "art": {
   "cards/sword_tassel": {
    "kind": "card",
@@ -699,6 +699,71 @@
    "prompt": "One bold simple pictogram of three slanted parallel strokes, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
    "seeds": 3,
    "pick": 3
+  },
+  "icons/charge": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of three thick curved strokes that whirl inwards to one solid round dot in the middle, like a gathering storm, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 3
+  },
+  "icons/heavy": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one huge clenched fist seen from the front, punching straight down, with three short thick impact strokes below the knuckles, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 3
+  },
+  "icons/curse": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one wide open demon eye with a narrow slit pupil and three flames rising from its upper lid, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 4
+  },
+  "icons/drain": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one thick whirlpool spiral that pulls a single drop of water into its middle from above, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 3
+  },
+  "icons/broken": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of a round shield that has burst into four separate pieces, with wide white cracks between the pieces, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 4
+  },
+  "icons/counter": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one thick arrow that turns back on itself in a half circle, its head shaped like the point of a sword, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 4
+  },
+  "icons/drop": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of one single plump drop of ink, pointed at the top and round at the bottom, completely filled with black, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 3
+  },
+  "icons/miasma": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of a skull with two large round eye holes that hangs in poisonous mist, its lower half dissolves into two thick curling wisps of smoke, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4,
+   "pick": 1,
+   "trim": 0.094
   },
   "icons/exit": {
    "kind": "icon",

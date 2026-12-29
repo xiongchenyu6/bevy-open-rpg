@@ -185,11 +185,12 @@ fn read_gain(text: &str) -> Option<Gain> {
     gain_of(name, n.parse().ok()?)
 }
 
-const ALL_LESSONS: [BattleLesson; 4] = [
+const ALL_LESSONS: [BattleLesson; 5] = [
     BattleLesson::Charge,
     BattleLesson::Heavy,
     BattleLesson::Counter,
     BattleLesson::Break,
+    BattleLesson::Haze,
 ];
 
 fn lesson_to_id(lesson: BattleLesson) -> usize {

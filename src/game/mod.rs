@@ -32,11 +32,7 @@ impl Plugin for GamePlugin {
                 UiMaterialPlugin::<ui::vista::Vista>::default(),
             ))
             .init_resource::<ui::Canvas>()
-            .add_systems(Update, (ui::scale_to_viewport, ui::show_tooltips))
-            .add_systems(
-                PostUpdate,
-                ui::follow_contact_shadows.before(bevy::transform::TransformSystems::Propagate),
-            );
+            .add_systems(Update, (ui::scale_to_viewport, ui::show_tooltips));
 
         // Load the font here (AssetServer already exists, since DefaultPlugins
         // is added first) so `GameFont` is present before the initial

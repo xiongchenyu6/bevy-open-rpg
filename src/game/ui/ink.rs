@@ -2,9 +2,10 @@
 //!
 //! A painted piece is one node with a [`Paint`]: a mask made with a real brush (`assets/ui/ink`), a
 //! colour, and sometimes a picture that shows inside it. [`Drawn`] lets it appear the way a brush
-//! would draw it, [`Level`] makes it a gauge, [`Tone`] eases it to another colour.
+//! would draw it, [`Level`] makes it a gauge, [`Tone`] eases it to another colour, [`Drying`] takes it away.
 
 use bevy::{
+    asset::AssetEventSystems,
     ecs::system::SystemParam,
     prelude::*,
     reflect::TypePath,
@@ -54,7 +55,7 @@ impl Brush {
             Self::Line => ("ui/ink/line.webp", 30.0, 1.0),
             Self::Band => ("ui/ink/band.webp", 1.0, 0.0),
             Self::Blot => ("ui/ink/blot.webp", 1.0, 0.0),
-            Self::Enso => ("ui/ink/enso.webp", 1.0, 0.0),
+            Self::Enso => ("ui/ink/enso.webp", 1.0, 5.0),
             Self::Splash => ("ui/ink/splash.webp", 1.0, 0.0),
             Self::Fade => ("ui/ink/fade.webp", 1.0, 0.0),
         }
@@ -102,6 +103,7 @@ pub struct Drawn {
     wait: f32,
     secs: f32,
     done: f32,
+    away: bool,
 }
 
 impl Drawn {
@@ -110,6 +112,26 @@ impl Drawn {
             wait,
             secs,
             done: 0.0,
+            away: false,
+        }
+    }
+
+    /// Dries away. A piece that was still being painted goes on from there.
+    fn away(before: Option<&Self>, secs: f32) -> Self {
+        Self {
+            wait: 0.0,
+            secs,
+            done: before.map_or(0.0, |drawn| 1.0 - drawn.shown()),
+            away: true,
+        }
+    }
+
+    /// How much of the piece there is.
+    fn shown(&self) -> f32 {
+        if self.away {
+            1.0 - self.done
+        } else {
+            self.done
         }
     }
 
@@ -118,10 +140,10 @@ impl Drawn {
     fn next(&mut self, secs: f32, ready: bool) -> f32 {
         if self.wait > 0.0 {
             self.wait -= secs;
-        } else if ready {
+        } else if ready || self.away {
             self.done = (self.done + secs / self.secs.max(0.001)).min(1.0);
         }
-        self.done
+        self.shown()
     }
 }
 
@@ -129,9 +151,41 @@ impl Drawn {
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Level(pub f32);
 
+/// What a gauge is about to lose, at least and at most. That part of it breathes.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Foreseen {
+    pub least: f32,
+    pub most: f32,
+}
+
 /// The colour that a painted piece, a text or an icon eases to.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Tone(pub Color);
+
+/// Holds the [`Tone`] of the same piece back for so many seconds.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct After(pub f32);
+
+/// Dries away with everything in it and is gone. Nothing in it can be pressed any more.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Drying {
+    secs: f32,
+    age: f32,
+}
+
+impl Drying {
+    pub fn within(secs: f32) -> Self {
+        Self { secs, age: 0.0 }
+    }
+}
+
+/// The way the brush goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Facing {
+    #[default]
+    Right,
+    Left,
+}
 
 /// Everything needed to put pieces of a screen together.
 #[derive(SystemParam)]
@@ -147,6 +201,7 @@ impl Kit<'_> {
         brush: Brush,
         colour: Color,
         picture: Option<Handle<Image>>,
+        facing: Facing,
     ) -> MaterialNode<Paint> {
         let (mask, own, way) = brush.form();
         MaterialNode(self.paints.add(Paint {
@@ -155,7 +210,7 @@ impl Kit<'_> {
                 empty: LinearRgba::NONE,
                 lost: LinearRgba::NONE,
                 form: Vec4::new(1.0, 1.0, 1.0, own),
-                way: Vec4::new(way, 0.0, 0.0, 0.0),
+                way: Vec4::new(way, facing as u8 as f32, 1.0, 1.0),
                 part: Vec4::new(0.0, 0.0, 1.0, 1.0),
             },
             mask: Some(self.assets.load(mask)),
@@ -164,12 +219,21 @@ impl Kit<'_> {
     }
 
     pub fn paint(&mut self, brush: Brush, colour: Color) -> MaterialNode<Paint> {
-        self.lay(brush, colour, None)
+        self.paint_facing(Facing::Right, brush, colour)
     }
 
-    /// A picture on a brushed ground.
+    pub fn paint_facing(
+        &mut self,
+        facing: Facing,
+        brush: Brush,
+        colour: Color,
+    ) -> MaterialNode<Paint> {
+        self.lay(brush, colour, None, facing)
+    }
+
+    /// A picture on a brushed ground, which it fills whatever its proportions are.
     pub fn picture(&mut self, brush: Brush, picture: Handle<Image>) -> MaterialNode<Paint> {
-        self.lay(brush, Color::WHITE, Some(picture))
+        self.lay(brush, Color::WHITE, Some(picture), Facing::Right)
     }
 
     /// A part of a picture on a brushed ground: its corner and its size in fractions of the whole.
@@ -188,7 +252,17 @@ impl Kit<'_> {
 
     /// A stroke that empties from right to left.
     pub fn gauge(&mut self, colour: Color, level: f32) -> impl Bundle + use<> {
-        let node = self.lay(Brush::Stroke, colour, None);
+        self.gauge_facing(Facing::Right, colour, level)
+    }
+
+    /// A stroke that empties towards the side where it began.
+    pub fn gauge_facing(
+        &mut self,
+        facing: Facing,
+        colour: Color,
+        level: f32,
+    ) -> impl Bundle + use<> {
+        let node = self.lay(Brush::Stroke, colour, None, facing);
         if let Some(mut paint) = self.paints.get_mut(&node.0) {
             paint.pigment.empty = super::INK.with_alpha(0.72).into();
             paint.pigment.lost = super::PAPER.into();
@@ -197,9 +271,21 @@ impl Kit<'_> {
         (node, Level(level))
     }
 
+    /// A patch that fills from below.
+    pub fn well(&mut self, colour: Color, level: f32) -> impl Bundle + use<> {
+        let node = self.lay(Brush::Blot, colour, None, Facing::Right);
+        if let Some(mut paint) = self.paints.get_mut(&node.0) {
+            paint.pigment.empty = super::INK.with_alpha(0.90).into();
+            paint.pigment.lost = paint.pigment.empty;
+            paint.pigment.form = Vec4::new(1.0, level, level, paint.pigment.form.w);
+            paint.pigment.way.x = 6.0;
+        }
+        (node, Level(level))
+    }
+
     /// Ink over the whole screen that spreads from the middle.
     pub fn flood(&mut self, colour: Color, drawn: f32) -> MaterialNode<Paint> {
-        let node = self.lay(Brush::Blot, colour, None);
+        let node = self.lay(Brush::Blot, colour, None, Facing::Right);
         if let Some(mut paint) = self.paints.get_mut(&node.0) {
             paint.pigment.way.x = 2.0;
             paint.pigment.form.x = drawn;
@@ -227,12 +313,17 @@ impl Kit<'_> {
 
     /// A picture painted on the paper of a scroll. What it leaves white is the paper.
     pub fn washed(&mut self, picture: Handle<Image>) -> MaterialNode<Paint> {
-        self.lay(Brush::Blot, super::SCROLL_PAPER, Some(picture))
+        self.lay(
+            Brush::Blot,
+            super::SCROLL_PAPER,
+            Some(picture),
+            Facing::Right,
+        )
     }
 
     /// Letters of `assets/ui/ink` that know in which order they were written.
     pub fn written(&mut self, letters: &str, colour: Color) -> MaterialNode<Paint> {
-        let node = self.lay(Brush::Blot, colour, None);
+        let node = self.lay(Brush::Blot, colour, None, Facing::Right);
         if let Some(mut paint) = self.paints.get_mut(&node.0) {
             paint.pigment.way.x = 3.0;
             paint.mask = Some(self.assets.load(format!("ui/ink/{letters}.webp")));
@@ -289,7 +380,7 @@ fn draw(
     let dt = time.delta_secs();
     let mut show = |entity, drawn: &mut Drawn, ready| {
         let now = drawn.next(dt, ready);
-        if now == 1.0 {
+        if drawn.done == 1.0 {
             commands.entity(entity).remove::<Drawn>();
         }
         now
@@ -308,20 +399,28 @@ fn draw(
 fn fill(
     time: Res<Time>,
     mut paints: ResMut<Assets<Paint>>,
-    gauges: Query<(&Level, &MaterialNode<Paint>)>,
+    gauges: Query<(Ref<Level>, Option<&Foreseen>, &MaterialNode<Paint>)>,
 ) {
     let dt = time.delta_secs();
-    for (level, node) in &gauges {
-        let settled = paints
-            .get(&node.0)
-            .is_none_or(|p| p.pigment.form.y == level.0 && p.pigment.form.z == level.0);
+    for (level, foreseen, node) in &gauges {
+        let loss = foreseen.copied().unwrap_or_default();
+        let after = Vec2::splat(level.0) - Vec2::new(loss.least, loss.most);
+        let settled = paints.get(&node.0).is_none_or(|p| {
+            let Pigment { form, way, .. } = p.pigment;
+            form.yz() == Vec2::splat(level.0) && way.zw() == after
+        });
         if settled {
             continue;
         }
         let Some(mut paint) = paints.get_mut(&node.0) else {
             continue;
         };
+        (paint.pigment.way.z, paint.pigment.way.w) = after.into();
         let form = &mut paint.pigment.form;
+        if level.is_added() {
+            // it has not lost anything yet
+            (form.y, form.z) = (level.0, level.0);
+        }
         form.y += (level.0 - form.y) * (1.0 - (-dt * 16.0).exp());
         if (form.y - level.0).abs() < 0.002 {
             form.y = level.0;
@@ -349,12 +448,21 @@ fn ease(now: Color, goal: Color, by: f32) -> Option<Color> {
     })
 }
 
+fn wait(time: Res<Time>, mut commands: Commands, mut held: Query<(Entity, &mut After)>) {
+    for (entity, mut after) in &mut held {
+        after.0 -= time.delta_secs();
+        if after.0 <= 0.0 {
+            commands.entity(entity).remove::<After>();
+        }
+    }
+}
+
 fn tone(
     time: Res<Time>,
     mut paints: ResMut<Assets<Paint>>,
-    pieces: Query<(&Tone, &MaterialNode<Paint>)>,
-    mut texts: Query<(&Tone, &mut TextColor)>,
-    mut icons: Query<(&Tone, &mut ImageNode)>,
+    pieces: Query<(&Tone, &MaterialNode<Paint>), Without<After>>,
+    mut texts: Query<(&Tone, &mut TextColor), Without<After>>,
+    mut icons: Query<(&Tone, &mut ImageNode), Without<After>>,
 ) {
     let by = 1.0 - (-time.delta_secs() * 14.0).exp();
     for (tone, node) in &pieces {
@@ -373,6 +481,32 @@ fn tone(
     for (tone, mut icon) in &mut icons {
         if let Some(next) = ease(icon.color, tone.0, by) {
             icon.color = next;
+        }
+    }
+}
+
+fn dry(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut groups: Query<(Entity, &mut Drying)>,
+    inside: Query<&Children>,
+    painted: Query<Option<&Drawn>, With<MaterialNode<Paint>>>,
+) {
+    for (root, mut drying) in &mut groups {
+        if drying.age == 0.0 {
+            for piece in std::iter::once(root).chain(inside.iter_descendants(root)) {
+                let mut entity = commands.entity(piece);
+                entity.remove::<(Interaction, After)>();
+                if let Ok(drawn) = painted.get(piece) {
+                    entity.insert(Drawn::away(drawn, drying.secs));
+                } else {
+                    entity.insert(Tone(Color::NONE));
+                }
+            }
+        }
+        drying.age += time.delta_secs();
+        if drying.age >= drying.secs {
+            commands.entity(root).despawn();
         }
     }
 }
@@ -413,6 +547,24 @@ impl Plugin for InkPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(UiMaterialPlugin::<Paint>::default())
             .add_systems(Startup, stock_up)
-            .add_systems(PostUpdate, (draw, fill, tone));
+            .add_systems(
+                PostUpdate,
+                (dry, wait, (draw, fill, tone))
+                    .chain()
+                    .before(AssetEventSystems),
+            );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_piece_that_dries_while_it_is_being_painted_goes_on_from_there() {
+        let mut drawn = Drawn::after(0.0, 1.0);
+        drawn.next(0.4, true);
+        let mut away = Drawn::away(Some(&drawn), 1.0);
+        assert!((away.next(0.1, false) - 0.3).abs() < 1e-5);
     }
 }

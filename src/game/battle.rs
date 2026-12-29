@@ -1,24 +1,30 @@
 use bevy::prelude::*;
-use bevy::sprite::Text2dShadow;
 mod arena;
 mod cues;
 mod feel;
+mod formation;
 mod impact_post;
+mod rules;
 #[cfg(test)]
 mod sim_tests;
 mod tactics;
 mod ui;
 pub(crate) use feel::BattleFeel;
 use feel::{Contact, Target};
-use tactics::{EnemyStyle, StrikeKind, Tactics};
+use rules::{Command, Deed, Dice};
+use tactics::{EnemyStyle, Tactics};
+use ui::numbers::{self, Kind};
 
-use super::core::{GameFont, Intent, PlayerStats, Rng};
+use super::core::{Intent, PlayerStats, Rng};
 use super::journey::{BossKind, Companion};
-use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
+use super::roguelike::{
+    FightRank, RunBattleMods, RunCampTactic, RunChapterVow, RunOutcome, RunState,
+};
 use super::roguelike::{
     cast::{Unseen, close_place},
+    narrative::Gain,
     scene::RunSceneState,
-    skill::Element,
+    skill::{self, Element, SkillStatus},
 };
 use super::state::AppState;
 use super::vfx::{
@@ -26,8 +32,6 @@ use super::vfx::{
     status::{self, MIASMA_MAX, StatusBurstKind, StatusVfxState},
 };
 use super::world::{Person, WorldSet};
-
-const MENU: [&str; 6] = ["攻击", "御守", "仙术", "绝技", "物品", "逃跑"];
 
 // ---------------------------------------------------------------------------
 // Data
@@ -63,29 +67,21 @@ pub enum Opening {
     Ambush,
     /// The enemy ran the party down.
     Caught,
+    /// A chest came to life. It bites only somebody who did not expect it.
+    Chest { bites: bool },
 }
 
 /// What the way the sides met does to the start. Returns the hero's momentum.
-fn open_fight(
-    opening: Opening,
-    enemy: &mut EnemyInstance,
-    stats: &mut PlayerStats,
-    message: &mut String,
-) -> u32 {
+fn open_fight(opening: Opening, enemy: &mut EnemyInstance, stats: &mut PlayerStats) -> u32 {
     match opening {
-        Opening::Even => 0,
+        Opening::Even | Opening::Chest { bites: false } => 0,
         Opening::Ambush => {
             let hurt = (enemy.max_hp * 12 / 100).max(1);
             enemy.hp = (enemy.hp - hurt).max(1);
-            message.push_str(&format!(
-                "\n【先手】趁它尚未察觉，先伤它 {hurt} 点，并攒下 1 层气势。"
-            ));
             1
         }
-        Opening::Caught => {
-            let hurt = (stats.max_hp * 6 / 100).max(1).min(stats.hp - 1);
-            stats.hp -= hurt;
-            message.push_str(&format!("\n【遭袭】被它追上，先挨了一下，气血 -{hurt}。"));
+        Opening::Caught | Opening::Chest { bites: true } => {
+            stats.hp -= (stats.max_hp * 6 / 100).max(1).min(stats.hp - 1);
             0
         }
     }
@@ -398,6 +394,7 @@ pub enum BattleLesson {
     Heavy,
     Counter,
     Break,
+    Haze,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -418,17 +415,14 @@ enum EnemyIntent {
 }
 
 impl EnemyIntent {
-    fn describe(self) -> &'static str {
-        match self {
-            EnemyIntent::Charge => "蓄力 · 下手强袭；现在施压可打断",
-            EnemyIntent::Brace => "架甲反击 · 普攻减半；仙术可穿透",
-            EnemyIntent::Special => "秘法将至 · 御守反击 / 破势打断",
-            EnemyIntent::Strike => "意图：张爪欲击",
-            EnemyIntent::Heavy => "重击将至 · 御守反击或击破架势",
-            EnemyIntent::Gather => "凝气回息 · 恢复气血，这回合不攻击",
-            EnemyIntent::Drain => "意图：虚影缠绕，欲摄灵力",
-            EnemyIntent::Spread => "吐瘴 · 瘴气又浓一层，母根借它回气；破势可驱散，风火能吹薄",
-        }
+    /// Whether the hero is hit.
+    fn strikes(self) -> bool {
+        !matches!(self, Self::Charge | Self::Gather | Self::Spread)
+    }
+
+    /// Whether it had better be met with a guard, which turns it into a counter.
+    fn heavy(self) -> bool {
+        matches!(self, Self::Heavy | Self::Special)
     }
 }
 
@@ -437,17 +431,25 @@ const MOMENTUM_MAX: u32 = 3;
 /// An announced blow taken without a guard is what loses fights.
 const HEAVY_FORCE: f32 = 2.8;
 const SPECIAL_FORCE: f32 = 1.7;
-/// Hit points each layer of it takes every round, guard or not.
+/// Health that each layer of the haze takes every round, guard or not.
 const MIASMA_BITE: i32 = 3;
-/// Hit points the root draws from each layer when it breathes out more.
+/// Health that the root draws from each layer when it breathes out more.
 const MIASMA_FEED: i32 = 4;
 /// How thick it stands when the root takes on its second form.
 const MIASMA_START: u8 = 2;
-/// 御守回合回复的灵力。
-const GUARD_MP_RESTORE: i32 = 4;
 
+/// What sets an elite apart from others of its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Affix {
+    Fierce,
+    Scaled,
+    Bloodthirsty,
+}
+
+#[derive(Clone, Debug)]
 struct EnemyInstance {
     name: String,
+    affix: Option<Affix>,
     /// Portrait in `assets/faces`.
     face: &'static str,
     weak: [Element; 2],
@@ -458,7 +460,16 @@ struct EnemyInstance {
     gold: u32,
 }
 
-#[derive(Resource)]
+/// What the picture cannot say, for the line at the top of the screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum News {
+    /// A sentence as a storyteller would put it.
+    Told(String),
+    /// The name of a blow, called out while it is struck.
+    Called(&'static str, Target),
+}
+
+#[derive(Resource, Clone)]
 struct BattleState {
     enemy: EnemyInstance,
     encounter_kind: EncounterKind,
@@ -497,9 +508,40 @@ struct BattleState {
     player_shield: i32,
     /// 中毒/灼烧/冰冻/震慑的统一状态结算。
     statuses: EnemyStatuses,
-    message: String,
+    /// Said since the interface last listened.
+    news: Vec<News>,
+    /// What a beginner may need to know this turn.
+    lesson: Option<BattleLesson>,
+    /// How often he asked for something that he cannot do.
+    refused: u32,
+    /// What the victory brought at once.
+    spoils: Vec<Gain>,
     run_camp_tactic: Option<RunCampTactic>,
 }
+
+impl BattleState {
+    fn tell(&mut self, line: impl Into<String>) {
+        self.news.push(News::Told(line.into()));
+    }
+
+    /// The command that is chosen; `None` while that is the list of arts, still closed.
+    fn chosen(&self, run: &RunState) -> Option<Command> {
+        Some(match (self.skill_menu, self.menu_index) {
+            (true, _) => Command::Art(*run.skills.get(self.skill_cursor)?),
+            (_, 0) => Command::Attack,
+            (_, 1) => Command::Guard,
+            (_, ARTS) => return None,
+            (_, 3) => Command::GreatArt,
+            (_, 4) => Command::Elixir,
+            _ => Command::Flee,
+        })
+    }
+}
+
+/// Attack, guard, arts, great art, elixir, flee.
+const COMMANDS: usize = 6;
+/// The one that opens the learned arts.
+const ARTS: usize = 2;
 
 /// Read-only battle state for deterministic traversal and accessibility
 /// drivers. Inputs still pass through the normal command menu.
@@ -527,40 +569,6 @@ pub struct BattleAutomationView {
     pub burn_turns: u8,
     pub frozen: bool,
     pub stunned: bool,
-}
-
-// ---------------------------------------------------------------------------
-// Components
-// ---------------------------------------------------------------------------
-
-fn delayed_visibility(delay: f32) -> Visibility {
-    if delay > 0.0 {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    }
-}
-
-#[derive(Component)]
-struct FloatingCombatText {
-    age: f32,
-    duration: f32,
-    velocity: Vec2,
-    gravity: f32,
-    color: Color,
-    /// Extra scale on the first frames; bigger for critical numbers.
-    pop: f32,
-}
-
-/// One floating battle label. `delay` hides it until the visible contact.
-struct FloatText {
-    label: String,
-    pos: Vec3,
-    color: Color,
-    velocity: Vec2,
-    size: f32,
-    delay: f32,
-    pop: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -593,6 +601,10 @@ struct EnemyTurnResult {
     miasma_damage: i32,
     burn_damage: i32,
     control: Option<StatusBurstKind>,
+    /// Spirit that the hero loses.
+    drained: i32,
+    /// Health that the foe wins back.
+    healed: i32,
 }
 
 pub const ENEMY_POS: Vec3 = Vec3::new(300.0, 72.0, 1.0);
@@ -601,11 +613,10 @@ pub struct BattlePlugin;
 
 impl Plugin for BattlePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(impact_post::BattleImpactPostPlugin)
+        app.add_plugins((impact_post::BattleImpactPostPlugin, ui::BattleUiPlugin))
             .init_resource::<BattleAutomationView>()
             .init_resource::<BattleFeel>()
             .init_resource::<feel::BattleStreakState>()
-            .insert_resource(feel::BattleLanguage::detect_runtime())
             .add_systems(
                 OnEnter(AppState::Battle),
                 (
@@ -628,23 +639,20 @@ impl Plugin for BattlePlugin {
             .add_systems(
                 Update,
                 (
-                    ui::menu_pointer_input,
+                    ui::commands::point,
                     feel::advance,
                     battle_input,
                     battle_tick,
                     feel::observe,
                     arena::line_up,
                     ApplyDeferred,
+                    arena::regroup,
                     arena::perform,
                     cues::listen,
                     spawn_contact_impact_juice,
                     sync_status_vfx_state,
-                    update_tactical_feedback,
-                    update_floating_combat_text,
                     feel::shake_camera,
                     battle_lessons,
-                    ui::update,
-                    ui::update_sensory_hud,
                     sync_battle_automation_view,
                 )
                     .chain()
@@ -674,8 +682,6 @@ impl Plugin for BattlePlugin {
 
 fn spawn_battle(
     mut commands: Commands,
-    font: Res<GameFont>,
-    asset_server: Res<AssetServer>,
     mut rng: ResMut<Rng>,
     mut stats: ResMut<PlayerStats>,
     mut vfx_status: ResMut<StatusVfxState>,
@@ -702,56 +708,54 @@ fn spawn_battle(
     let mut enemy = scaled_enemy(def, mods.as_deref(), &mut rng);
 
     let run_camp_tactic = run.take_camp_tactic();
-    let mut message = format!("一只 {} 拦住了去路！", enemy.name);
-    apply_run_chapter_vow_to_boss(&run, kind, &mut enemy, &mut message);
-    apply_run_route_guidance_to_boss(&run, kind, &mut stats, &mut enemy, &mut message);
+    let mut lines: Vec<String> = Vec::new();
+    match opening {
+        Opening::Ambush => lines.push("趁它还没察觉，你先给了它一剑。".into()),
+        Opening::Caught => lines.push("没能甩开它，先挨了一下。".into()),
+        Opening::Chest { .. } => lines.push("箱盖自己张开，露出两排牙。".into()),
+        // a boss needs no announcement
+        Opening::Even if matches!(kind, EncounterKind::Boss(_)) => {}
+        Opening::Even => lines.push(format!("{}拦住了去路。", enemy.name)),
+    }
+    let mut say = |line: &str| lines.push(line.into());
+    if let Some(vow) = apply_run_chapter_vow_to_boss(&run, kind, &mut enemy) {
+        say(vow.boss_line());
+    }
+    let (hp, mp) = (stats.hp, stats.mp);
+    if apply_run_route_guidance_to_boss(&run, kind, &mut stats, &mut enemy) {
+        say("你照应过的人送了药，还说了它的习性。");
+    }
 
-    let momentum = open_fight(opening, &mut enemy, &mut stats, &mut message);
+    let rested = stats.hp;
+    let momentum = open_fight(opening, &mut enemy, &mut stats);
+    let wound = rested - stats.hp;
+    let ambushed = enemy.max_hp - enemy.hp;
 
     // Relic effects that trigger at battle start.
     let strike = run.opening_strike();
     if strike > 0 {
         enemy.hp = (enemy.hp - strike).max(1);
-        message.push_str(&format!(
-            "\n【雷泽鼓】开战惊雷落下，敌人受了 {strike} 点伤！"
-        ));
+        say("雷泽鼓一响，惊雷劈在它身上。");
     }
     let debuff = run.enemy_atk_debuff();
     if debuff > 0 {
         enemy.atk = (enemy.atk - debuff).max(1);
-        message.push_str(&format!("\n【阴阳镜】镜光一晃，敌人攻势弱了 {debuff} 分。"));
+        say("阴阳镜一晃，它的力气弱了几分。");
     }
-    let start_heal = run.battle_start_heal();
-    if start_heal > 0 && stats.hp < stats.max_hp {
-        let healed = start_heal.min(stats.max_hp - stats.hp);
-        stats.hp += healed;
-        message.push_str(&format!("\n【息壤袋】土息养身，回复 {healed} 点气血。"));
-    }
-    let shield = run.bond_shield();
-    if shield > 0 && stats.hp < stats.max_hp {
-        let healed = shield.min(stats.max_hp - stats.hp);
-        stats.hp += healed;
-        message.push_str(&format!(
-            "\n【情缘·灵息罩】灵儿抢先布下灵息，回复 {healed} 点气血。"
-        ));
-    }
-    let tithe_mp = run.hex_battle_start_mp_loss();
-    if tithe_mp > 0 {
-        stats.mp = (stats.mp - tithe_mp).max(0);
-        message.push_str(&format!("\n【血偿纹】妖血索价，先失 {tithe_mp} 点灵力。"));
-    }
+    stats.heal(run.battle_start_heal() + run.bond_shield());
+    stats.mp = (stats.mp - run.hex_battle_start_mp_loss()).max(0);
     if let Some(tactic) = run_camp_tactic {
-        message.push_str(&format!(
-            "\n【营策】{}生效：{}",
-            tactic.name(),
-            tactic.battle_line()
-        ));
-        if let Some(healed) = apply_run_camp_start_heal(tactic, &mut stats) {
-            message.push_str(&format!("\n【营策】火边余息护身，回复 {healed} 点气血。"));
-        }
-        if let Some(restored) = apply_run_camp_start_mana(tactic, &mut stats) {
-            message.push_str(&format!("\n【营策】灵纹回稳，回复 {restored} 点灵力。"));
-        }
+        stats.heal(run_camp_start_heal_amount(tactic));
+        stats.restore(run_camp_start_mana_amount(tactic));
+    }
+    for (on, kind, amount) in [
+        (Target::Enemy, Kind::Blow, ambushed),
+        (Target::Enemy, Kind::Art, strike),
+        (Target::Hero, Kind::Wound, wound),
+        (Target::Hero, Kind::Heal, stats.hp + wound - hp),
+        (Target::Hero, Kind::Spirit, stats.mp - mp),
+    ] {
+        numbers::write(&mut commands, on, kind, amount, 0.0);
     }
 
     let boss_heal_budget = if matches!(kind, EncounterKind::Boss(_)) {
@@ -760,7 +764,10 @@ fn spawn_battle(
         0
     };
     commands.insert_resource(BattleState {
-        message,
+        news: lines.into_iter().map(News::Told).collect(),
+        lesson: None,
+        refused: 0,
+        spoils: Vec::new(),
         enemy,
         encounter_kind: kind,
         phase: Phase::Menu,
@@ -793,22 +800,18 @@ fn spawn_battle(
         momentum,
         run_camp_tactic,
     });
-
-    ui::spawn(&mut commands, &font, &asset_server, def.weak);
 }
 
+/// What was vowed in this chapter weighs on its boss.
 fn apply_run_chapter_vow_to_boss(
     run: &RunState,
     kind: EncounterKind,
     enemy: &mut EnemyInstance,
-    message: &mut String,
-) {
+) -> Option<RunChapterVow> {
     if !matches!(kind, EncounterKind::Boss(_)) {
-        return;
+        return None;
     }
-    let Some(vow) = run.current_chapter_vow() else {
-        return;
-    };
+    let vow = run.current_chapter_vow()?;
     let hp_mul = vow.boss_hp_multiplier();
     let atk_mul = vow.boss_atk_multiplier();
     if hp_mul < 1.0 {
@@ -818,21 +821,18 @@ fn apply_run_chapter_vow_to_boss(
     if atk_mul < 1.0 {
         enemy.atk = ((enemy.atk as f32 * atk_mul).round() as i32).max(1);
     }
-    message.push_str(&format!("\n【本卷誓记·{}】{}", vow.name(), vow.boss_line()));
+    Some(vow)
 }
 
+/// Whether locals whom the party helped on the way come to help against the boss.
 fn apply_run_route_guidance_to_boss(
     run: &RunState,
     kind: EncounterKind,
     stats: &mut PlayerStats,
     enemy: &mut EnemyInstance,
-    message: &mut String,
-) {
-    if !matches!(kind, EncounterKind::Boss(_)) {
-        return;
-    }
-    if run.route_boss_preparation_rank() == 0 {
-        return;
+) -> bool {
+    if !matches!(kind, EncounterKind::Boss(_)) || run.route_boss_preparation_rank() == 0 {
+        return false;
     }
 
     let hp_mul = run.route_boss_hp_multiplier();
@@ -846,28 +846,11 @@ fn apply_run_route_guidance_to_boss(
     }
 
     let (hp_pct, mp) = run.route_boss_restore();
-    let heal = if hp_pct > 0 && stats.hp < stats.max_hp {
-        let amount = (stats.max_hp * hp_pct / 100).max(1);
-        let healed = amount.min(stats.max_hp - stats.hp);
-        stats.hp += healed;
-        healed
-    } else {
-        0
-    };
-    let restored = if mp > 0 && stats.mp < stats.max_mp {
-        let restored = mp.min(stats.max_mp - stats.mp);
-        stats.mp += restored;
-        restored
-    } else {
-        0
-    };
-
-    let mut line = String::from("\n受过你照应的乡人赶来送行，说了这妖物的习性");
-    if heal > 0 || restored > 0 {
-        line.push_str(&format!("，一碗热汤让你气血 +{heal}、灵力 +{restored}"));
+    if hp_pct > 0 {
+        stats.heal((stats.max_hp * hp_pct / 100).max(1));
     }
-    line.push('。');
-    message.push_str(&line);
+    stats.restore(mp);
+    true
 }
 
 pub fn encounter_pool(zone: EncounterZone) -> &'static [usize] {
@@ -887,6 +870,7 @@ pub fn encounter_pool(zone: EncounterZone) -> &'static [usize] {
 fn scaled_enemy(def: &EnemyDef, mods: Option<&RunBattleMods>, rng: &mut Rng) -> EnemyInstance {
     let mut enemy = EnemyInstance {
         name: def.name.into(),
+        affix: None,
         face: def.model,
         weak: def.weak,
         hp: def.max_hp,
@@ -903,22 +887,21 @@ fn scaled_enemy(def: &EnemyDef, mods: Option<&RunBattleMods>, rng: &mut Rng) -> 
         enemy.hp = enemy.max_hp;
         enemy.atk = (enemy.atk as f32 * mods.atk_mul).round() as i32;
         if mods.rank == FightRank::Elite {
-            let affix = match rng.range(0, 2) {
+            enemy.affix = Some(match rng.range(0, 2) {
                 0 => {
                     enemy.atk = (enemy.atk as f32 * 1.25).round() as i32;
-                    "狂暴"
+                    Affix::Fierce
                 }
                 1 => {
                     enemy.def += 3;
-                    "坚鳞"
+                    Affix::Scaled
                 }
                 _ => {
                     enemy.max_hp = (enemy.max_hp as f32 * 1.25).round() as i32;
                     enemy.hp = enemy.max_hp;
-                    "嗜血"
+                    Affix::Bloodthirsty
                 }
-            };
-            enemy.name = format!("精英 · {affix} · {}", enemy.name);
+            });
         }
     }
 
@@ -942,20 +925,6 @@ fn initial_intent(def: &EnemyDef, kind: EncounterKind) -> EnemyIntent {
     }
 }
 
-fn tactical_damage(
-    state: &mut BattleState,
-    damage: i32,
-    kind: StrikeKind,
-    element: Option<Element>,
-) -> i32 {
-    let weak = element.is_some_and(|e| state.enemy.weak.contains(&e));
-    let hit = state.tactics.hit(damage, kind, state.intent, weak);
-    if weak {
-        state.miasma = state.miasma.saturating_sub(1);
-    }
-    hit.damage
-}
-
 // ---------------------------------------------------------------------------
 // Input (player's turn only)
 // ---------------------------------------------------------------------------
@@ -963,7 +932,6 @@ fn tactical_damage(
 fn battle_input(
     mut commands: Commands,
     intent: Res<Intent>,
-    font: Res<GameFont>,
     mut state: ResMut<BattleState>,
     mut stats: ResMut<PlayerStats>,
     mut rng: ResMut<Rng>,
@@ -972,310 +940,115 @@ fn battle_input(
     if state.phase != Phase::Menu {
         return;
     }
-
-    // 二十式仙术秘卷子菜单：2列×3行空间导航(↑↓按列走，←→跨列切)且保持全槽可达。
+    let way = i32::from(intent.right || intent.down) - i32::from(intent.left || intent.up);
+    let step = |at: usize, count: usize| (at as i32 + way).rem_euclid(count.max(1) as i32) as usize;
     if state.skill_menu {
-        let skills = &run.skills;
-        let total = skills.len() + 1; // 末位是「返回」
-        if intent.left || intent.right {
-            let page = if state.skill_cursor < skills.len() {
-                state.skill_cursor / 5
-            } else {
-                skills.len().saturating_sub(1) / 5
-            };
-            let slot = if state.skill_cursor >= skills.len() {
-                5
-            } else {
-                state.skill_cursor % 5
-            };
-            let peer_slot = (slot + 3) % 6;
-            let candidate = if peer_slot == 5 {
-                skills.len()
-            } else {
-                page * 5 + peer_slot
-            };
-            state.skill_cursor = if candidate < skills.len() || peer_slot == 5 {
-                candidate
-            } else {
-                skills.len()
-            };
-        }
-        if intent.up {
-            state.skill_cursor = (state.skill_cursor + total - 1) % total;
-        }
-        if intent.down {
-            state.skill_cursor = (state.skill_cursor + 1) % total;
-        }
+        state.skill_cursor = step(state.skill_cursor, run.skills.len());
         if intent.cancel {
             state.skill_menu = false;
             return;
         }
-        if !intent.confirm {
-            return;
-        }
-        if state.skill_cursor >= skills.len() {
-            state.skill_menu = false;
-            return;
-        }
-        let id = skills[state.skill_cursor];
-        let cast = cast_skill(
-            &mut commands,
-            &font,
-            &mut state,
-            &mut stats,
-            &run,
-            &mut rng,
-            id,
-        );
-        // 灵力不足也退回主菜单，不困在技谱里。
-        state.skill_menu = false;
-        if cast {
-            start_player_acting(&mut state, PlayerAction::Spell);
-        }
-        return;
+    } else {
+        state.menu_index = step(state.menu_index, COMMANDS);
     }
-
-    let relic_attack = run.attack_bonus();
-    let relic_spell = run.spell_bonus();
-    let relic_potion = run.potion_bonus();
-    let relic_flee = run.flee_always();
-    let hunter_mul = run.hunter_multiplier(run.current_fight.unwrap_or(FightRank::Normal));
-    let run_camp_tactic = state.run_camp_tactic;
-
-    // 2×3 列优先网格(左列 0/1/2,右列 3/4/5):←→横向切对列，↑↓沿列上下走并顺滑衔接全部6格。
-    if intent.left || intent.right {
-        state.menu_index = (state.menu_index + 3) % MENU.len();
-    }
-    if intent.up {
-        state.menu_index = (state.menu_index + MENU.len() - 1) % MENU.len();
-    }
-    if intent.down {
-        state.menu_index = (state.menu_index + 1) % MENU.len();
-    }
-
     if !intent.confirm {
         return;
     }
+    let Some(command) = state.chosen(&run) else {
+        state.skill_menu = !run.skills.is_empty();
+        state.refused += u32::from(run.skills.is_empty());
+        return;
+    };
+    if rules::refusal(command, &state, &stats, &run).is_some() {
+        state.refused += 1;
+        return;
+    }
+    let deed = rules::act(command, &mut state, &mut stats, &run, &mut *rng);
+    state.skill_menu = false;
+    state.lesson = None;
+    if deed.away {
+        state.phase = Phase::Fled;
+        state.phase_duration = CLOSING;
+        state.timer = CLOSING;
+        state.player_action = Some(PlayerAction::Flee);
+        return;
+    }
+    if let Command::Art(id) = command {
+        state.spell_contact_secs = vfx::contact_secs(skill::skill(id).vfx);
+    }
+    start_player_acting(&mut state, command.action());
+    show_deed(&mut commands, &state, command, &deed);
+}
 
-    match state.menu_index {
-        0 => {
-            // 攻击
-            let hex_atk = run.hex_atk_delta(stats.hp, stats.max_hp);
-            let base = (stats.atk + hex_atk - state.enemy.def + rng.range(-2, 3)).max(1);
-            let run_camp_damage = run_camp_damage_bonus(run_camp_tactic, PlayerAction::Attack);
-            let first_mul = if !state.hex_first_hit_used {
-                run.hex_first_strike_mul()
-            } else {
-                1.0
-            };
-            state.hex_first_hit_used = true;
-            let dmg = (((base + run_camp_damage + relic_attack) as f32) * hunter_mul * first_mul)
-                .round() as i32;
-            let dmg = tactical_damage(&mut state, dmg, StrikeKind::Sword, None);
-            state.enemy.hp -= dmg;
-            state.message = format!(
-                "李逍遥 挥剑而上，对 {} 造成 {} 点伤害！",
-                state.enemy.name, dmg
-            );
-            if first_mul > 1.0 {
-                state.message.push_str("\n【雷引纹】首击引雷，伤害加半！");
-            }
-            if relic_attack > 0 {
-                state
-                    .message
-                    .push_str(&format!("\n【青锋剑穗】剑势更利，伤害 +{relic_attack}。"));
-            }
-            append_run_camp_damage_line(&mut state.message, run_camp_tactic, run_camp_damage);
-            if let Some(line) = mirror_backlash(&state, &mut stats, dmg) {
-                state.message.push_str(&line);
-            }
-            let contact = Contact::of(&state, PlayerAction::Attack);
-            spawn_damage_text(
-                &mut commands,
-                &font,
-                ENEMY_POS + Vec3::new(96.0, 72.0, 0.0),
-                dmg,
-                contact,
-            );
-            sword_sister_joins(
-                &mut commands,
-                &font,
-                &mut state,
-                &stats,
-                &run,
-                &mut rng,
-                contact,
-            );
-            state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
-            start_player_acting(&mut state, PlayerAction::Attack);
-        }
-        1 => {
-            // 御守：本回合卸去大半来势，顺势回灵。
-            state.guarding = true;
-            state.guard_block = run.hex_guard_block();
-            let restore = run.guard_mp_restore();
-            let run_camp_restore = run_camp_guard_mp_bonus(run_camp_tactic);
-            let hex_mp = run.hex_guard_mp_delta();
-            let total_restore = (restore + run_camp_restore + hex_mp).max(0);
-            let before_mp = stats.mp;
-            stats.mp = (stats.mp + total_restore).min(stats.max_mp);
-            let restored = stats.mp - before_mp;
-            if run.hex_guard_momentum() {
-                state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
-            }
-            state.message =
-                format!("李逍遥 剑交左手，凝神御守——气随息回，恢复 {restored} 点灵力。");
-            if restore > GUARD_MP_RESTORE {
-                state
-                    .message
-                    .push_str("\n【道心·御守精进】身形如渊渟岳峙。");
-            }
-            if run_camp_restore > 0 {
-                state.message.push_str(&format!(
-                    "\n【营策】{}加持御守；本次实际恢复 {restored} 点灵力。",
-                    run_camp_tactic.map(RunCampTactic::name).unwrap_or("凝灵")
-                ));
-            }
-            start_player_acting(&mut state, PlayerAction::Guard);
+/// Puts into the picture what a command did.
+fn show_deed(commands: &mut Commands, state: &BattleState, command: Command, deed: &Deed) {
+    let contact = Contact::of(state, command.action());
+    let hit = state.tactics.last_hit;
+    match command {
+        Command::Guard => {
             commands.spawn(blows::guard());
         }
-        2 => {
-            // 仙术：展开已习得的秘卷。
-            state.skill_menu = true;
-            state.skill_cursor = 0;
+        Command::Elixir => {
+            commands.spawn(blows::blessing(vfx::skills::JADE, 0.0));
         }
-        3 => {
-            // 绝技·剑气爆发：气势够层时的一锤定音(妖契纹只需 2 层)。
-            let burst_need = run.hex_burst_cost();
-            if state.momentum < burst_need {
-                state.message = format!(
-                    "气势未足({}/{burst_need})——连续攻击或施术蓄满气势，方可施展绝技。",
-                    state.momentum
-                );
-            } else {
-                let base = (stats.atk * 2 - state.enemy.def + rng.range(2, 9)).max(3);
-                let burst_mul = run.resolve_burst_mul();
-                let run_camp_damage = run_camp_damage_bonus(run_camp_tactic, PlayerAction::Combo);
-                let dmg = (((base + relic_attack + relic_spell + run_camp_damage) as f32)
-                    * hunter_mul
-                    * burst_mul)
-                    .round() as i32;
-                let dmg = tactical_damage(&mut state, dmg, StrikeKind::Burst, None);
-                state.enemy.hp -= dmg;
-                state.momentum = 0;
-                state.message = format!(
-                    "李逍遥 气势鼎盛，施展绝技·剑气爆发！剑光如潮水倾泻，造成 {dmg} 点伤害！"
-                );
-                if burst_mul > 1.0 {
-                    state.message.push_str("\n【道心·剑意如磐】绝技威力更盛！");
-                }
-                append_run_camp_damage_line(&mut state.message, run_camp_tactic, run_camp_damage);
-                let self_hurt = run.hex_burst_self_hurt();
-                if self_hurt > 0 {
-                    stats.hp = (stats.hp - self_hurt).max(1);
-                    state
-                        .message
-                        .push_str(&format!("\n【妖契纹】剑气反啮，自伤 {self_hurt} 点。"));
-                }
-                if let Some(line) = mirror_backlash(&state, &mut stats, dmg) {
-                    state.message.push_str(&line);
-                }
-                let contact = Contact::of(&state, PlayerAction::Combo);
-                commands.spawn(blows::ultimate(contact.delay));
-                spawn_damage_text(
-                    &mut commands,
-                    &font,
-                    ENEMY_POS + Vec3::new(118.0, 84.0, 0.0),
-                    dmg,
-                    contact,
-                );
-                sword_sister_joins(
-                    &mut commands,
-                    &font,
-                    &mut state,
-                    &stats,
-                    &run,
-                    &mut rng,
-                    contact,
-                );
-                start_player_acting(&mut state, PlayerAction::Combo);
-            }
+        Command::GreatArt => {
+            commands.spawn(blows::ultimate(contact.delay));
         }
-        4 => {
-            // 物品：药水
-            if stats.potions == 0 {
-                state.message = "药水已经用完了！".into();
-            } else {
-                stats.potions -= 1;
-                let before = stats.hp;
-                let hex_potion = run.hex_potion_delta();
-                stats.hp = (stats.hp
-                    + (PlayerStats::POTION_HEAL + relic_potion + hex_potion).max(5))
-                .min(stats.max_hp);
-                let healed = stats.hp - before;
-                state.message = format!("李逍遥 饮下药水，恢复了 {} 点气血。", healed);
-                commands.spawn(blows::blessing(vfx::skills::JADE, 0.0));
-                spawn_heal_text(
-                    &mut commands,
-                    &font,
-                    HERO_POS + Vec3::new(10.0, 100.0, 0.0),
-                    healed,
-                );
-                start_player_acting(&mut state, PlayerAction::Item);
-            }
+        Command::Art(id) => {
+            commands.spawn(vfx::skills::skill(
+                skill::skill(id).vfx,
+                blows::Site::hero_feet(),
+                blows::Site::foe_feet(),
+            ));
         }
-        _ => {
-            // 逃跑(首领战避无可避)
-            if run.current_fight == Some(FightRank::Boss) {
-                state.message = "此战避无可避——首领拦住了所有退路！".into();
-                return;
-            }
-            if relic_flee || rng.chance(0.5) {
-                state.message = if relic_flee {
-                    "【云袖】袖里乾坤一转，李逍遥 从容抽身而去。".into()
-                } else {
-                    "李逍遥 觑得空隙，抽身逃走了……".into()
-                };
-                state.phase = Phase::Fled;
-                state.timer = 1.4;
-                state.player_action = Some(PlayerAction::Flee);
-            } else {
-                state.message = "逃跑失败，妖兽紧追不舍！".into();
-                start_player_acting(&mut state, PlayerAction::Flee);
-            }
-        }
+        Command::Attack | Command::Flee => {}
+    }
+    let kind = match command {
+        _ if contact.crit => Kind::Crit,
+        _ if hit.resisted => Kind::Guarded,
+        _ if deed.weak => Kind::Weak,
+        Command::GreatArt => Kind::Crit,
+        Command::Art(_) => Kind::Art,
+        _ => Kind::Blow,
+    };
+    if deed.blow > 0 {
+        numbers::write(commands, Target::Enemy, kind, deed.blow, contact.delay);
+    }
+    if hit.broke {
+        numbers::write(commands, Target::Enemy, Kind::Break, 1, contact.delay);
+    }
+    if let Some(extra) = deed.follow {
+        let delay = contact.followup().delay;
+        commands.spawn(blows::cut(delay, -0.55, 330.0, vfx::skills::MOON));
+        numbers::write(commands, Target::Enemy, Kind::Follow, extra, delay);
+    }
+    for (kind, amount) in [
+        (Kind::Wound, deed.recoil),
+        (Kind::Heal, deed.healed),
+        (Kind::Spirit, deed.restored),
+    ] {
+        numbers::write(commands, Target::Hero, kind, amount, contact.delay);
     }
 }
 
+/// What a beginner needs to know now, one thing in a turn and each once in a run.
 fn battle_lessons(mut state: ResMut<BattleState>, mut run: ResMut<RunState>) {
-    if state.phase != Phase::Menu {
+    if state.phase != Phase::Menu || state.lesson.is_some() {
         return;
     }
-    let lesson = if state.tactics.riposte {
-        Some((
-            BattleLesson::Counter,
-            "反击已就绪：现在攻击，伤害 +50%；调息或吃药会放弃机会。",
-        ))
-    } else if state.tactics.exposed {
-        Some((
-            BattleLesson::Break,
-            "架势已破：下一次进攻伤害 +50%，抓住这次追击。",
-        ))
-    } else if matches!(state.intent, EnemyIntent::Heavy | EnemyIntent::Special) {
-        Some((BattleLesson::Heavy, "重击将至：选择御守可卸力并准备反击。"))
-    } else if state.intent == EnemyIntent::Charge {
-        Some((
-            BattleLesson::Charge,
-            "敌人正在蓄力：这一回合不会攻击，可以挥剑施压；下一回合留意御守。",
-        ))
-    } else {
-        None
-    };
-    if let Some((lesson, line)) = lesson {
-        if !run.battle_lessons_seen.contains(&lesson) {
-            run.battle_lessons_seen.push(lesson);
-            state.message.push_str(&format!("\n【战斗提示】{line}"));
-        }
+    let now = [
+        (state.miasma > 0, BattleLesson::Haze),
+        (state.tactics.riposte, BattleLesson::Counter),
+        (state.tactics.exposed, BattleLesson::Break),
+        (state.intent.heavy(), BattleLesson::Heavy),
+        (state.intent == EnemyIntent::Charge, BattleLesson::Charge),
+    ];
+    let new = now
+        .into_iter()
+        .find(|(holds, lesson)| *holds && !run.battle_lessons_seen.contains(lesson));
+    if let Some((_, lesson)) = new {
+        run.battle_lessons_seen.push(lesson);
+        state.lesson = Some(lesson);
     }
 }
 
@@ -1291,7 +1064,7 @@ fn sync_battle_automation_view(
         skill_cursor: state.skill_cursor,
         enemy_hp: state.enemy.hp.max(0),
         enemy_max_hp: state.enemy.max_hp,
-        enemy_heavy_intent: matches!(state.intent, EnemyIntent::Heavy | EnemyIntent::Special),
+        enemy_heavy_intent: state.intent.heavy(),
         enemy_charging: state.intent == EnemyIntent::Charge,
         enemy_bracing: state.intent == EnemyIntent::Brace,
         pressure: state.tactics.pressure,
@@ -1339,119 +1112,21 @@ fn start_player_acting(state: &mut BattleState, action: PlayerAction) {
     }
     state.timer = state.phase_duration;
     state.player_action = Some(action);
-    if matches!(
-        action,
-        PlayerAction::Guard | PlayerAction::Item | PlayerAction::Flee
-    ) {
-        state.tactics.wait();
-    }
-    if !state.tactics.notice.is_empty() {
-        state.message.push('\n');
-        state
-            .message
-            .push_str(&std::mem::take(&mut state.tactics.notice));
-    }
-}
-
-const DAMAGE_POP: f32 = 0.45;
-const CRIT_POP: f32 = 0.95;
-
-/// Deterministic fan scatter in `[-1.0, 1.0]` so stacked damage numbers spread cleanly.
-fn damage_fan_scatter(amount: i32, pos: Vec3, crit: bool) -> f32 {
-    let seed = (amount as u32).wrapping_mul(2_654_435_761)
-        ^ (pos.x.to_bits().rotate_left(7))
-        ^ (pos.y.to_bits().rotate_right(5))
-        ^ if crit { 0x9E37_79B9 } else { 0 };
-    ((seed >> 24) as f32 / 255.0) * 2.0 - 1.0
-}
-
-/// Damage number shown at `contact`: ballistic crit-pop with fan scatter,
-/// gravity arc, overshoot pop scale, and late snap-fade.
-fn spawn_damage_text(
-    commands: &mut Commands,
-    font: &GameFont,
-    pos: Vec3,
-    amount: i32,
-    contact: Contact,
-) {
-    let fan = damage_fan_scatter(amount, pos, contact.crit);
-    let scatter_pos = pos + Vec3::new(fan * 18.0, 6.0, 0.0);
-    let text = if contact.crit {
-        FloatText {
-            label: format!("{amount}!"),
-            pos: scatter_pos,
-            color: Color::srgb(1.0, 0.88, 0.32),
-            velocity: Vec2::new(14.0 + fan * 56.0, 158.0),
-            size: 52.0,
-            delay: contact.delay,
-            pop: CRIT_POP,
-        }
-    } else {
-        FloatText {
-            label: format!("-{amount}"),
-            pos: scatter_pos,
-            color: Color::srgb(1.0, 0.44, 0.32),
-            velocity: Vec2::new(10.0 + fan * 42.0, 144.0),
-            size: 36.0,
-            delay: contact.delay,
-            pop: DAMAGE_POP,
-        }
-    };
-    spawn_floating_combat_text(commands, font, text);
-}
-
-fn spawn_heal_text(commands: &mut Commands, font: &GameFont, pos: Vec3, amount: i32) {
-    spawn_floating_combat_text(
-        commands,
-        font,
-        FloatText {
-            label: format!("+{amount}"),
-            pos,
-            color: Color::srgb(0.48, 1.0, 0.62),
-            velocity: Vec2::new(-4.0, 70.0),
-            size: 30.0,
-            delay: 0.0,
-            pop: 0.0,
-        },
-    );
-}
-
-fn spawn_floating_combat_text(commands: &mut Commands, font: &GameFont, text: FloatText) {
-    let gravity = if text.pop > 0.0 {
-        225.0 + text.pop * 55.0
-    } else {
-        0.0
-    };
-    commands.spawn((
-        FloatingCombatText {
-            age: -text.delay,
-            duration: 0.96,
-            velocity: text.velocity,
-            gravity,
-            color: text.color,
-            pop: text.pop,
-        },
-        Text2d::new(text.label),
-        font.text_font(text.size),
-        TextColor(text.color),
-        Text2dShadow {
-            offset: Vec2::new(2.0, -2.0),
-            color: Color::srgba(0.04, 0.02, 0.02, 0.85),
-        },
-        Transform::from_xyz(text.pos.x, text.pos.y, 4.2),
-        delayed_visibility(text.delay),
-        DespawnOnExit(AppState::Battle),
-    ));
 }
 
 // ---------------------------------------------------------------------------
 // Phase machine for timed (non-menu) phases
 // ---------------------------------------------------------------------------
 
+/// Seconds between the end of a fight and the next screen.
+const CLOSING: f32 = 1.0;
+/// Whoever presses after this goes on at once.
+const SEEN: f32 = 0.25;
+
 fn battle_tick(
     mut commands: Commands,
     feel: Res<BattleFeel>,
-    font: Res<GameFont>,
+    intent: Res<Intent>,
     mut state: ResMut<BattleState>,
     mut stats: ResMut<PlayerStats>,
     encounter: Option<Res<PendingEncounter>>,
@@ -1466,172 +1141,116 @@ fn battle_tick(
 
     // Hit-stop freezes the phase clock, so actors hold on the contact frame.
     state.timer -= feel.dt();
+    let over = matches!(state.phase, Phase::Won | Phase::Lost | Phase::Fled);
+    if over && (intent.confirm || intent.cancel) && state.timer < CLOSING - SEEN {
+        state.timer = 0.0;
+    }
     if state.timer > 0.0 {
         return;
     }
 
     match state.phase {
-        Phase::PlayerActing => {
-            if state.enemy.hp <= 0 {
-                let boss = matches!(
-                    encounter.as_ref().map(|encounter| encounter.kind),
-                    Some(EncounterKind::Boss(_))
-                );
-                // Gold and relic heals here; the Reward screen (via Phase::Won)
-                // does the rest.
-                run.fights_won += 1;
-                let gold = ((battle_gold_reward(state.enemy.gold, boss) as f32
-                    * run.gold_multiplier()
-                    * run.hex_gold_mul())
-                .round() as u32)
-                    + run.hex_win_gold();
-                stats.gold += gold;
-                state.message = format!("{} 被击败了！拾得 {} 文钱。", state.enemy.name, gold);
-                let breath = (stats.max_mp / 4).min(stats.max_mp - stats.mp);
-                if breath > 0 {
-                    stats.mp += breath;
-                    state
-                        .message
-                        .push_str(&format!("\n收剑调息，恢复 {breath} 点灵力。"));
-                }
-                let tithe = run.hex_kill_heal();
-                if tithe > 0 && stats.hp < stats.max_hp {
-                    let healed = tithe.min(stats.max_hp - stats.hp);
-                    stats.hp += healed;
-                    state
-                        .message
-                        .push_str(&format!("\n【血偿纹】饮下妖血，回复 {healed} 点气血。"));
-                }
-                let burn = run.hex_battle_end_hp_loss();
-                if burn > 0 {
-                    stats.hp = (stats.hp - burn).max(1);
-                    state
-                        .message
-                        .push_str(&format!("\n【燃魂纹】魂火灼身，失去 {burn} 点气血。"));
-                }
-                let heal = run.on_kill_heal();
-                if heal > 0 && stats.hp < stats.max_hp {
-                    let healed = heal.min(stats.max_hp - stats.hp);
-                    stats.hp += healed;
-                    state
-                        .message
-                        .push_str(&format!("\n【嗜血珠】吸纳妖气，回复 {healed} 点气血。"));
-                }
-                let mana = run.on_kill_mana();
-                if mana > 0 && stats.mp < stats.max_mp {
-                    let restored = mana.min(stats.max_mp - stats.mp);
-                    stats.mp += restored;
-                    state
-                        .message
-                        .push_str(&format!("\n【引魂灯】灯芯一亮，回复 {restored} 点灵力。"));
-                }
-                state.phase = Phase::Won;
-                state.timer = 1.2;
-            } else {
-                // Boss 半血：先声夺人的变身回合(不出手),再入真身机制。
-                if let EncounterKind::Boss(boss) = state.encounter_kind
-                    && !state.boss_phase2
-                    && state.enemy.hp * 2 <= state.enemy.max_hp
-                {
-                    state.boss_phase2 = true;
-                    // 终章水影读你这一世的道心与情缘，决定用哪种方式压垮你。
-                    state.eclipse_heart = run.qingyuan > run.daoxin;
-                    let heart = state.eclipse_heart;
-                    state.message = boss_phase2_transform(boss, &mut state.enemy, heart);
-                    if boss == BossKind::MiasmaRoot {
-                        state.miasma = MIASMA_START;
-                    }
-                    state.enemy_turns += 1;
-                    state.intent = EnemyIntent::Strike;
-                    state.intent = next_intent(&state, &mut rng);
-                    state.guarding = false;
-                    state.tactics.wait();
-                    state.executing_intent = EnemyIntent::Gather;
-                    state.enemy_attacked = false;
-                    state.phase = Phase::EnemyActing;
-                    state.phase_duration = 0.72;
-                    state.timer = state.phase_duration;
-                    state.player_action = None;
-                    return;
-                }
-                let turn = begin_enemy_turn(
-                    &mut state,
-                    &mut stats,
-                    &mut rng,
-                    run.incoming_reduction(),
-                    run.strong_hit_guard(),
-                    run.guard_keep_pct(),
-                    run.hex_enemy_first_hit_bonus(),
-                );
-                spawn_enemy_turn_result_vfx(
-                    &mut commands,
-                    &font,
-                    turn,
-                    state.phase_duration * feel::ENEMY_CONTACT_FRACTION,
-                );
+        Phase::PlayerActing if state.enemy.hp <= 0 => {
+            // Gold and what the relics take from the fallen; the Reward screen does the rest.
+            let boss = matches!(
+                encounter.as_ref().map(|encounter| encounter.kind),
+                Some(EncounterKind::Boss(_))
+            );
+            run.fights_won += 1;
+            let gold = ((battle_gold_reward(state.enemy.gold, boss) as f32
+                * run.gold_multiplier()
+                * run.hex_gold_mul())
+            .round() as u32)
+                + run.hex_win_gold();
+            stats.gold += gold;
+            let before = stats.hp;
+            // he sheathes the sword and breathes out
+            let quarter = stats.max_mp / 4;
+            let breath = stats.restore(quarter);
+            stats.heal(run.hex_kill_heal());
+            let burn = run.hex_battle_end_hp_loss();
+            if burn > 0 {
+                stats.hp = (stats.hp - burn).max(1);
             }
+            stats.heal(run.on_kill_heal());
+            let mana = breath + stats.restore(run.on_kill_mana());
+            state.spoils = [
+                Gain::Gold(gold as i32),
+                Gain::Hp(stats.hp - before),
+                Gain::Mp(mana),
+            ]
+            .into_iter()
+            .filter(|gain| !matches!(gain, Gain::Hp(0) | Gain::Mp(0)))
+            .collect();
+            state.phase = Phase::Won;
+            state.timer = CLOSING;
         }
-        Phase::EnemyActing => {
-            if state.enemy.hp <= 0 && stats.hp > 0 {
-                state.phase = Phase::PlayerActing;
-                state.timer = 0.0;
+        Phase::PlayerActing => {
+            // Boss 半血：先声夺人的变身回合(不出手),再入真身机制。
+            if let Some(boss) = rules::changes_form(&state) {
+                state.boss_phase2 = true;
+                // 终章水影读你这一世的道心与情缘，决定用哪种方式压垮你。
+                state.eclipse_heart = run.qingyuan > run.daoxin;
+                let heart = state.eclipse_heart;
+                let cry = boss_phase2_transform(boss, &mut state.enemy, heart);
+                state.tell(cry);
+                if boss == BossKind::MiasmaRoot {
+                    state.miasma = MIASMA_START;
+                }
+                state.enemy_turns += 1;
+                state.intent = EnemyIntent::Strike;
+                state.intent = next_intent(&state);
+                state.guarding = false;
+                state.tactics.wait();
+                state.executing_intent = EnemyIntent::Gather;
+                state.enemy_attacked = false;
+                state.phase = Phase::EnemyActing;
+                state.phase_duration = 0.72;
+                state.timer = state.phase_duration;
                 state.player_action = None;
                 return;
             }
-            if stats.hp <= 0 {
-                // 檀木符：一次原地复活。
-                if run.try_revive() {
-                    stats.hp = stats.max_hp / 2;
-                    state.message =
-                        "【檀木符】符纸燃尽，一缕暖意把你从鬼门关拽了回来！\n你的回合，请选择行动。"
-                            .into();
-                    state.phase = Phase::Menu;
-                    state.player_action = None;
-                    return;
-                }
-                stats.hp = 0;
-                state.message = "李逍遥 力竭倒地……此世轮回，到此为止。".into();
-                state.phase = Phase::Lost;
-                state.timer = 1.6;
-            } else {
-                let regen = run.bond_regen() + run.hex_enemy_turn_regen();
-                if regen > 0 && stats.hp > 0 && stats.hp < stats.max_hp {
-                    let healed = regen.min(stats.max_hp - stats.hp);
-                    stats.hp += healed;
-                    spawn_heal_text(
-                        &mut commands,
-                        &font,
-                        HERO_POS + Vec3::new(-24.0, 96.0, 0.0),
-                        healed,
-                    );
-                }
-                let heal = companion_support(&run, &mut stats);
-                let restored = spirit_witch_support(&run, &mut stats);
-                state.message.push('\n');
-                state
-                    .message
-                    .push_str(&party_support_message(heal, restored));
-                if let Some(heal) = heal {
-                    commands.spawn(blows::blessing(vfx::skills::WATER, 0.0));
-                    spawn_heal_text(
-                        &mut commands,
-                        &font,
-                        HERO_POS + Vec3::new(12.0, 106.0, 0.0),
-                        heal,
-                    );
-                }
-                if let Some(restored) = restored {
-                    commands.spawn(blows::blessing(vfx::skills::WOOD, 0.3));
-                    spawn_heal_text(
-                        &mut commands,
-                        &font,
-                        HERO_POS + Vec3::new(74.0, 88.0, 0.0),
-                        restored,
-                    );
-                }
+            let turn = rules::foe_turn(&mut state, &mut stats, &run, &mut *rng);
+            show_foe_turn(&mut commands, &state, turn);
+        }
+        Phase::EnemyActing if state.enemy.hp <= 0 && stats.hp > 0 => {
+            state.phase = Phase::PlayerActing;
+            state.timer = 0.0;
+            state.player_action = None;
+        }
+        Phase::EnemyActing if stats.hp <= 0 => {
+            // 檀木符：一次原地复活。
+            if run.try_revive() {
+                stats.hp = stats.max_hp / 2;
+                state.tell("檀木符烧成了灰，把你拉回人间。");
+                numbers::write(&mut commands, Target::Hero, Kind::Heal, stats.hp, 0.0);
                 state.phase = Phase::Menu;
                 state.player_action = None;
+                return;
             }
+            stats.hp = 0;
+            state.tell("眼前的颜色，一点点褪去了……");
+            state.phase = Phase::Lost;
+            state.timer = CLOSING;
+        }
+        Phase::EnemyActing => {
+            let regen = stats.heal(run.bond_regen() + run.hex_enemy_turn_regen());
+            let healed = companion_support(&run, &mut stats);
+            let restored = spirit_witch_support(&run, &mut stats);
+            if healed.is_some() {
+                commands.spawn(blows::blessing(vfx::skills::WATER, 0.0));
+            }
+            if restored.is_some() {
+                commands.spawn(blows::blessing(vfx::skills::WOOD, 0.3));
+            }
+            for (kind, amount) in [
+                (Kind::Heal, regen + healed.unwrap_or(0)),
+                (Kind::Spirit, restored.unwrap_or(0)),
+            ] {
+                numbers::write(&mut commands, Target::Hero, kind, amount, 0.0);
+            }
+            state.phase = Phase::Menu;
+            state.player_action = None;
         }
         Phase::Won => {
             commands.remove_resource::<PendingEncounter>();
@@ -1663,74 +1282,39 @@ fn battle_tick(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_enemy_turn_result_vfx(
-    commands: &mut Commands,
-    font: &GameFont,
-    result: EnemyTurnResult,
-    contact_delay: f32,
-) {
-    if result.poison_damage > 0 {
-        commands.spawn(status::burst(StatusBurstKind::Poison));
-        spawn_floating_combat_text(
-            commands,
-            font,
-            FloatText {
-                label: format!("毒 -{}", result.poison_damage),
-                pos: ENEMY_POS + Vec3::new(82.0, 98.0, 0.0),
-                color: Color::srgb(0.56, 1.0, 0.22),
-                velocity: Vec2::new(8.0, 84.0),
-                size: 31.0,
-                delay: 0.0,
-                pop: DAMAGE_POP,
-            },
-        );
+/// Puts into the picture what the foe's turn did.
+fn show_foe_turn(commands: &mut Commands, state: &BattleState, turn: EnemyTurnResult) {
+    let contact = state.phase_duration * feel::ENEMY_CONTACT_FRACTION;
+    for (burst, kind, amount) in [
+        (StatusBurstKind::Poison, Kind::Poison, turn.poison_damage),
+        (StatusBurstKind::Burn, Kind::Burn, turn.burn_damage),
+    ] {
+        if amount > 0 {
+            commands.spawn(status::burst(burst));
+            numbers::write(commands, Target::Enemy, kind, amount, 0.0);
+        }
     }
-    if result.burn_damage > 0 {
-        commands.spawn(status::burst(StatusBurstKind::Burn));
-        spawn_floating_combat_text(
-            commands,
-            font,
-            FloatText {
-                label: format!("火 -{}", result.burn_damage),
-                pos: ENEMY_POS + Vec3::new(118.0, 72.0, 0.0),
-                color: Color::srgb(1.0, 0.48, 0.10),
-                velocity: Vec2::new(-5.0, 88.0),
-                size: 31.0,
-                delay: 0.0,
-                pop: DAMAGE_POP,
-            },
-        );
+    if turn.miasma_damage > 0 {
+        commands.spawn(status::choke(contact));
+        let bite = turn.miasma_damage;
+        numbers::write(commands, Target::Hero, Kind::Miasma, bite, contact);
     }
-    if result.miasma_damage > 0 {
-        commands.spawn(status::choke(contact_delay));
-        spawn_floating_combat_text(
-            commands,
-            font,
-            FloatText {
-                label: format!("瘴 -{}", result.miasma_damage),
-                pos: HERO_POS + Vec3::new(-62.0, 104.0, 0.0),
-                color: Color::srgb(0.66, 0.86, 0.36),
-                velocity: Vec2::new(-8.0, 80.0),
-                size: 31.0,
-                delay: contact_delay,
-                pop: DAMAGE_POP,
-            },
-        );
-    }
-    if let Some(control) = result.control {
+    if let Some(control) = turn.control {
         commands.spawn(status::burst(control));
     }
-    if let Some(attack) = result.attack
-        && attack.damage > 0
-    {
-        spawn_damage_text(
-            commands,
-            font,
-            HERO_POS + Vec3::new(34.0, 116.0, 0.0),
-            attack.damage,
-            Contact::at(contact_delay),
-        );
+    if let Some(attack) = turn.attack {
+        let kind = if state.guarded || attack.damage == 0 {
+            Kind::Guarded
+        } else {
+            Kind::Wound
+        };
+        numbers::write(commands, Target::Hero, kind, attack.damage, contact);
+    }
+    for (on, kind, amount) in [
+        (Target::Hero, Kind::Spirit, -turn.drained),
+        (Target::Enemy, Kind::Heal, turn.healed),
+    ] {
+        numbers::write(commands, on, kind, amount, contact);
     }
 }
 
@@ -1746,35 +1330,14 @@ fn companion_support(run: &RunState, stats: &mut PlayerStats) -> Option<i32> {
     if !run.party_companions().contains(&Companion::Linger) || stats.hp >= stats.max_hp {
         return None;
     }
-
-    let heal = linger_heal(run).min(stats.max_hp - stats.hp);
-    stats.hp += heal;
-    Some(heal)
+    Some(stats.heal(linger_heal(run)))
 }
 
 fn spirit_witch_support(run: &RunState, stats: &mut PlayerStats) -> Option<i32> {
     if !run.party_companions().contains(&Companion::SpiritWitch) || stats.mp >= stats.max_mp {
         return None;
     }
-
-    let restore = BELL_MANA.min(stats.max_mp - stats.mp);
-    stats.mp += restore;
-    Some(restore)
-}
-
-fn party_support_message(heal: Option<i32>, restored: Option<i32>) -> String {
-    match (heal, restored) {
-        (Some(heal), Some(restored)) => format!(
-            "赵灵儿 以灵息护住你，恢复 {heal} 点气血。\n南瑶 叩响袖中铜铃，回稳 {restored} 点灵力。\n你的回合，请选择行动。"
-        ),
-        (Some(heal), None) => {
-            format!("赵灵儿 以灵息护住你，恢复 {heal} 点气血。\n你的回合，请选择行动。")
-        }
-        (None, Some(restored)) => {
-            format!("南瑶 叩响袖中铜铃，回稳 {restored} 点灵力。\n你的回合，请选择行动。")
-        }
-        (None, None) => "你的回合，请选择行动。".into(),
-    }
+    Some(stats.restore(BELL_MANA))
 }
 
 fn battle_gold_reward(enemy_gold: u32, boss: bool) -> u32 {
@@ -1809,26 +1372,6 @@ pub fn run_camp_start_mana_amount(tactic: RunCampTactic) -> i32 {
     }
 }
 
-fn apply_run_camp_start_heal(tactic: RunCampTactic, stats: &mut PlayerStats) -> Option<i32> {
-    let amount = run_camp_start_heal_amount(tactic);
-    if amount <= 0 || stats.hp >= stats.max_hp {
-        return None;
-    }
-    let healed = amount.min(stats.max_hp - stats.hp);
-    stats.hp += healed;
-    Some(healed)
-}
-
-fn apply_run_camp_start_mana(tactic: RunCampTactic, stats: &mut PlayerStats) -> Option<i32> {
-    let amount = run_camp_start_mana_amount(tactic);
-    if amount <= 0 || stats.mp >= stats.max_mp {
-        return None;
-    }
-    let restored = amount.min(stats.max_mp - stats.mp);
-    stats.mp += restored;
-    Some(restored)
-}
-
 fn run_camp_guard_mp_bonus(tactic: Option<RunCampTactic>) -> i32 {
     match tactic {
         Some(RunCampTactic::SpiritFocus) => 2,
@@ -1836,62 +1379,24 @@ fn run_camp_guard_mp_bonus(tactic: Option<RunCampTactic>) -> i32 {
     }
 }
 
-fn append_run_camp_damage_line(message: &mut String, tactic: Option<RunCampTactic>, damage: i32) {
-    if damage <= 0 {
-        return;
-    }
-
-    if let Some(tactic) = tactic {
-        message.push_str(&format!(
-            "\n【营策】{}追加 {damage} 点威力。",
-            tactic.name()
-        ));
-    }
-}
-
-/// 林月衡 is on the foe's heels whenever the hero has hurt it.
-fn sword_sister_joins(
-    commands: &mut Commands,
-    font: &GameFont,
-    state: &mut BattleState,
-    stats: &PlayerStats,
-    run: &RunState,
-    rng: &mut Rng,
-    contact: Contact,
-) {
-    let Some(extra) = sword_sister_followup(run, stats, &mut state.enemy, rng) else {
-        return;
-    };
-    state
-        .message
-        .push_str(&format!("\n林月衡 补上一剑，追加 {extra} 点伤害！"));
-    let followup = contact.followup();
-    commands.spawn(blows::cut(followup.delay, -0.55, 330.0, vfx::skills::MOON));
-    spawn_damage_text(
-        commands,
-        font,
-        ENEMY_POS + Vec3::new(144.0, 46.0, 0.0),
-        extra,
-        followup,
-    );
-}
-
 fn sword_sister_followup(
     run: &RunState,
     stats: &PlayerStats,
     enemy: &mut EnemyInstance,
-    rng: &mut Rng,
+    dice: &mut impl Dice,
 ) -> Option<i32> {
     if !run.party_companions().contains(&Companion::SwordSister) || enemy.hp <= 0 {
         return None;
     }
 
-    let dmg = (stats.atk / 2 + 1 + run.daoxin.max(0) / 4 + rng.range(0, 4) - enemy.def / 2).max(2);
+    let dmg = (stats.atk / 2 + 1 + run.daoxin.max(0) / 4 + dice.range(0, 4) - enemy.def / 2).max(2);
     enemy.hp -= dmg;
     Some(dmg)
 }
 
-fn apply_skill_status(state: &mut BattleState, status: SkillStatus, rng: &mut Rng) -> String {
+fn apply_skill_status(state: &mut BattleState, status: SkillStatus, dice: &mut impl Dice) {
+    let shaken_off = state.statuses.control_immunity > 0
+        && matches!(state.encounter_kind, EncounterKind::Boss(_));
     // a boss is not so easily held
     let steadfast = if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
         0.5
@@ -1904,10 +1409,6 @@ fn apply_skill_status(state: &mut BattleState, status: SkillStatus, rng: &mut Rn
             poison.damage = poison.damage.max(damage);
             poison.stacks = (poison.stacks + 1).min(3);
             poison.turns = turns.max(poison.turns);
-            format!(
-                "\n【中毒】毒息缠身：每层 {} 点，当前 {} 层，持续 {} 回合。",
-                poison.damage, poison.stacks, poison.turns
-            )
         }
         SkillStatus::Burn { damage, turns } => {
             let burn = &mut state.statuses.burn;
@@ -1919,71 +1420,47 @@ fn apply_skill_status(state: &mut BattleState, status: SkillStatus, rng: &mut Rn
                 burn.turns = turns.min(5);
                 burn.stacks = 1;
             }
-            format!(
-                "\n【灼烧】妖火附体：行动后 {} 点，持续 {} 回合。",
-                burn.damage, burn.turns
-            )
         }
-        SkillStatus::Freeze { chance } => {
-            if state.statuses.control_immunity > 0
-                && matches!(state.encounter_kind, EncounterKind::Boss(_))
-            {
-                "\n【抗冻】首领震碎寒意，本回合不会再次被冻结。".to_string()
-            } else if rng.chance(chance * steadfast) {
-                state.statuses.frozen = true;
-                "\n【冰冻】寒晶封住妖物，下一次行动将被跳过。".to_string()
-            } else {
-                "\n寒晶掠过，妖物没有被完全冻住。".to_string()
-            }
+        SkillStatus::Freeze { .. } if shaken_off => state.tell("它早有防备，冻不住第二次。"),
+        SkillStatus::Freeze { chance } if dice.chance(chance * steadfast) => {
+            state.statuses.frozen = true;
         }
-        SkillStatus::Stun { chance } => {
-            if state.statuses.control_immunity > 0
-                && matches!(state.encounter_kind, EncounterKind::Boss(_))
-            {
-                "\n【抗震】首领已有防备，本回合不会再次被震慑。".to_string()
-            } else if rng.chance(chance * steadfast) {
-                state.statuses.stunned = true;
-                "\n【震慑】雷意锁住妖物，下一次行动将被跳过。".to_string()
-            } else {
-                "\n雷光散去，妖物勉强稳住了身形。".to_string()
-            }
+        SkillStatus::Freeze { .. } => state.tell("寒气散了，没能冻住它。"),
+        SkillStatus::Stun { .. } if shaken_off => state.tell("它早有防备，震不住第二次。"),
+        SkillStatus::Stun { chance } if dice.chance(chance * steadfast) => {
+            state.statuses.stunned = true;
         }
+        SkillStatus::Stun { .. } => state.tell("雷光散尽，它还站得稳。"),
     }
 }
 
 fn begin_enemy_turn(
     state: &mut BattleState,
     stats: &mut PlayerStats,
-    rng: &mut Rng,
+    dice: &mut impl Dice,
     relic_guard: i32,
     strong_guard: i32,
     guard_keep: i32,
     enemy_first_bonus: i32,
 ) -> EnemyTurnResult {
     let turn_index = state.enemy_turns;
+    state.news.clear();
     state.executing_intent = state.intent;
     state.enemy_attacked = false;
     state.enemy_turns += 1;
     let guarding = state.guarding;
     state.guarding = false;
     state.guarded = guarding;
+    state.phase = Phase::EnemyActing;
+    state.player_action = None;
 
     // 中毒先于敌方行动结算，因此致死时可以直接阻止这一手。
     let poison_damage = tick_poison(state);
-    let poison_note = (poison_damage > 0)
-        .then(|| format!("【中毒】毒息在行动前发作，造成 {poison_damage} 点伤害。"));
     if state.enemy.hp <= 0 {
-        state.message = format!(
-            "{}\n{} 毒发倒下，未能出手。",
-            poison_note.as_deref().unwrap_or("【中毒】"),
-            state.enemy.name
-        );
+        state.tell("毒发了，它没能再出手。");
         state.intent = EnemyIntent::Strike;
-        state.intent = next_intent(state, rng);
-        state.phase = Phase::EnemyActing;
-        state.phase_duration = 0.34;
-        state.timer = state.phase_duration;
-        state.player_action = None;
+        state.intent = next_intent(state);
+        last(state, 0.34);
         return EnemyTurnResult {
             poison_damage,
             ..default()
@@ -1993,41 +1470,27 @@ fn begin_enemy_turn(
     // 冰冻与震慑都跳过行动；灼烧仍在这个回合结束时结算。
     let control = if state.statuses.frozen {
         state.statuses.frozen = false;
-        if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
-            state.statuses.control_immunity = 1;
-        }
         Some(StatusBurstKind::Freeze)
     } else if state.statuses.stunned {
         state.statuses.stunned = false;
-        if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
-            state.statuses.control_immunity = 1;
-        }
         Some(StatusBurstKind::Stun)
     } else {
         None
     };
     if let Some(control) = control {
-        let label = if control == StatusBurstKind::Freeze {
-            "冰封碎裂"
-        } else {
-            "雷意震慑"
-        };
-        state.message = poison_note.unwrap_or_default();
-        if !state.message.is_empty() {
-            state.message.push('\n');
+        if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
+            state.statuses.control_immunity = 1;
         }
-        state.message.push_str(&format!(
-            "{} 被{label}困住，这一回合动弹不得！",
-            state.enemy.name
-        ));
+        state.tell(if control == StatusBurstKind::Freeze {
+            "它冻得动弹不得。"
+        } else {
+            "它被雷震得动弹不得。"
+        });
         let miasma_damage = miasma_bite(state, stats);
         let burn_damage = tick_burn(state);
         state.intent = EnemyIntent::Strike;
-        state.intent = next_intent(state, rng);
-        state.phase = Phase::EnemyActing;
-        state.phase_duration = 0.34;
-        state.timer = state.phase_duration;
-        state.player_action = None;
+        state.intent = next_intent(state);
+        last(state, 0.34);
         return EnemyTurnResult {
             poison_damage,
             burn_damage,
@@ -2038,22 +1501,17 @@ fn begin_enemy_turn(
     }
 
     if state.tactics.cancel_action(state.intent) {
-        state.message = format!(
-            "【破势】{} 架势崩解，预告的行动被打断！下一击可追击。",
-            state.enemy.name
-        );
-        if std::mem::take(&mut state.miasma) > 0 {
-            state.message.push_str("\n瘴气失了根源，一时散尽。");
-        }
-        prepend_status_note(&mut state.message, poison_note.as_deref());
+        let cleared = std::mem::take(&mut state.miasma) > 0;
+        state.tell(if cleared {
+            "架势散了，瘴气也跟着散了。"
+        } else {
+            "架势散了，它这一手落了空。"
+        });
         let burn_damage = tick_burn(state);
         age_control_immunity(state);
         state.intent = EnemyIntent::Strike;
-        state.intent = next_intent(state, rng);
-        state.phase = Phase::EnemyActing;
-        state.phase_duration = 0.42;
-        state.timer = state.phase_duration;
-        state.player_action = None;
+        state.intent = next_intent(state);
+        last(state, 0.42);
         return EnemyTurnResult {
             poison_damage,
             burn_damage,
@@ -2061,78 +1519,46 @@ fn begin_enemy_turn(
         };
     }
 
-    if let EncounterKind::Boss(boss) = state.encounter_kind {
-        if let Some(result) = begin_boss_special_turn(
+    if let EncounterKind::Boss(boss) = state.encounter_kind
+        && let Some(mut turn) = begin_boss_special_turn(
             boss,
-            turn_index,
             state,
             stats,
-            rng,
+            dice,
             guarding,
             guard_keep,
             relic_guard,
             strong_guard,
-        ) {
-            state.enemy_attacked = true;
-            if guarding {
-                state.tactics.successful_guard(EnemyIntent::Special);
-                state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
-                state
-                    .message
-                    .push_str("\n【借势】御守秘法，反击已就绪，气势 +1。");
-            }
-            prepend_status_note(&mut state.message, poison_note.as_deref());
-            let miasma_damage = miasma_bite(state, stats);
-            let burn_damage = tick_burn(state);
-            age_control_immunity(state);
-            state.intent = EnemyIntent::Strike;
-            state.intent = next_intent(state, rng);
-            return EnemyTurnResult {
-                attack: Some(result),
-                poison_damage,
-                miasma_damage,
-                burn_damage,
-                control: None,
-            };
+        )
+    {
+        state.enemy_attacked = true;
+        if guarding {
+            state.tactics.successful_guard(EnemyIntent::Special);
+            state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
         }
+        turn.poison_damage = poison_damage;
+        turn.miasma_damage = miasma_bite(state, stats);
+        turn.burn_damage = tick_burn(state);
+        age_control_immunity(state);
+        state.intent = EnemyIntent::Strike;
+        state.intent = next_intent(state);
+        last(state, 0.72);
+        return turn;
     }
 
     let intent = state.intent;
+    let mut drained = 0;
+    let mut healed = 0;
     let (dmg, strong) = if intent == EnemyIntent::Charge {
-        state.message = format!(
-            "{} 蓄势未发；下一手将释放{}，现在可以施压打断！",
-            state.enemy.name,
-            if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
-                "秘法"
-            } else {
-                "重击"
-            }
-        );
         (0, false)
     } else if intent == EnemyIntent::Gather {
         // 凝气回合不攻击；首领回复消耗本战有限的再生余力。
         let requested = (state.enemy.max_hp / 12).max(3);
-        let heal = heal_enemy(state, requested);
-        state.message = format!(
-            "{} 凝气回息，恢复 {heal} 点气血，重新稳住了呼吸。",
-            state.enemy.name
-        );
-        if guarding {
-            state.message.push_str("\n御守落空——妖物这一手并未出击。");
-        }
+        healed = heal_enemy(state, requested);
         (0, false)
     } else if intent == EnemyIntent::Spread {
         state.miasma = (state.miasma + 1).min(MIASMA_MAX);
-        let fed = heal_enemy(state, i32::from(state.miasma) * MIASMA_FEED);
-        state.message = format!("{} 喷吐瘴气，毒雾又浓了一层！", state.enemy.name);
-        if fed > 0 {
-            state
-                .message
-                .push_str(&format!("它吸瘴回气，恢复 {fed} 点气血。"));
-        }
-        if guarding {
-            state.message.push_str("\n瘴气无孔不入，御守也挡不住。");
-        }
+        healed = heal_enemy(state, i32::from(state.miasma) * MIASMA_FEED);
         (0, false)
     } else {
         let (mult, strong) = match intent {
@@ -2151,90 +1577,45 @@ fn begin_enemy_turn(
             0
         };
         let raw = ((state.enemy.atk as f32 * mult) as i32 + first_bonus - stats.def
-            + rng.range(-2, 4))
+            + dice.range(-2, 4))
         .max(1);
         let camp_blocked = run_camp_guard_block(state.run_camp_tactic, raw);
         let strong_cut = if strong { strong_guard } else { 0 };
         let mut dmg = (raw - camp_blocked - relic_guard - strong_cut).max(0);
-        let mut guard_note = String::new();
         if guarding {
-            let absorbed = dmg - (dmg * guard_keep / 100 - state.guard_block).max(0);
-            dmg -= absorbed;
-            guard_note = format!("\n李逍遥 御守卸力，挡下 {absorbed} 点伤害！");
+            dmg = (dmg * guard_keep / 100 - state.guard_block).max(0);
         }
         if guarding && strong {
             state.tactics.successful_guard(intent);
             state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
-            guard_note.push_str("\n【借势】重击被卸开，反击已就绪，气势 +1。");
         }
-        state.message = match intent {
-            EnemyIntent::Brace => format!(
-                "{} 架甲反击，造成 {dmg} 点伤害，并回稳 1 点架势。",
-                state.enemy.name
-            ),
-            EnemyIntent::Heavy => format!(
-                "{} 蓄力已足，一记重击轰然落下！造成 {dmg} 点伤害！",
-                state.enemy.name
-            ),
-            EnemyIntent::Drain => {
-                let drained = 3.min(stats.mp);
-                stats.mp -= drained;
-                format!(
-                    "{} 虚影缠身，造成 {dmg} 点伤害，并摄走 {drained} 点灵力！",
-                    state.enemy.name
-                )
-            }
-            _ => format!(
-                "{} 张牙舞爪，对 李逍遥 造成 {dmg} 点伤害！",
-                state.enemy.name
-            ),
-        };
-        append_run_camp_guard_line(&mut state.message, state.run_camp_tactic, camp_blocked);
-        append_relic_guard_line(&mut state.message, relic_guard);
-        state.message.push_str(&guard_note);
+        if intent == EnemyIntent::Drain {
+            drained = 3.min(stats.mp);
+        }
         (dmg, strong)
     };
     let dmg = absorb_with_shield(state, dmg);
     stats.hp -= dmg;
+    stats.mp -= drained;
     if state.boss_phase2 {
         match state.encounter_kind {
-            EncounterKind::Boss(BossKind::MiasmaRoot) => {
-                let heal = heal_enemy(state, 6);
-                if heal > 0 {
-                    state
-                        .message
-                        .push_str(&format!("\n根须自大地汲取生机，回复 {heal} 点气血。"));
-                }
-            }
+            EncounterKind::Boss(BossKind::MiasmaRoot) => healed += heal_enemy(state, 6),
             EncounterKind::Boss(BossKind::DreamEclipse) if state.eclipse_heart => {
-                let heal = heal_enemy(state, 4);
-                if heal > 0 {
-                    state
-                        .message
-                        .push_str(&format!("\n旧梦潮水抚过伤口，水影回复 {heal} 点气血。"));
-                }
+                healed += heal_enemy(state, 4);
             }
             EncounterKind::Boss(BossKind::MoonWraith) if dmg > 0 => {
-                let drained = 2.min(stats.mp);
-                if drained > 0 {
-                    stats.mp -= drained;
-                    state
-                        .message
-                        .push_str(&format!("\n月魄真形拂过，又摄走 {drained} 点灵力。"));
-                }
+                let more = 2.min(stats.mp);
+                stats.mp -= more;
+                drained += more;
             }
             _ => {}
         }
     }
-    prepend_status_note(&mut state.message, poison_note.as_deref());
     let miasma_damage = miasma_bite(state, stats);
     let burn_damage = tick_burn(state);
     age_control_immunity(state);
-    state.intent = next_intent(state, rng);
-    state.phase = Phase::EnemyActing;
-    state.phase_duration = if state.enemy_attacked { 0.60 } else { 0.34 };
-    state.timer = state.phase_duration;
-    state.player_action = None;
+    state.intent = next_intent(state);
+    last(state, if state.enemy_attacked { 0.60 } else { 0.34 });
     EnemyTurnResult {
         attack: state.enemy_attacked.then_some(EnemyAttackResult {
             damage: dmg,
@@ -2244,18 +1625,21 @@ fn begin_enemy_turn(
         miasma_damage,
         burn_damage,
         control: None,
+        drained,
+        healed,
     }
 }
 
-/// The haze eats at the party every round, guard and shield or not.
-fn miasma_bite(state: &mut BattleState, stats: &mut PlayerStats) -> i32 {
-    let bite = MIASMA_BITE * state.miasma as i32;
-    if bite > 0 {
-        stats.hp -= bite;
-        state
-            .message
-            .push_str(&format!("\n【瘴气】毒雾蚀体，失去 {bite} 点气血。"));
-    }
+/// How long the phase that just began takes.
+fn last(state: &mut BattleState, secs: f32) {
+    state.phase_duration = secs;
+    state.timer = secs;
+}
+
+/// The haze eats at him every round, guard and ward or not. Returns what it took.
+fn miasma_bite(state: &BattleState, stats: &mut PlayerStats) -> i32 {
+    let bite = MIASMA_BITE * i32::from(state.miasma);
+    stats.hp -= bite;
     bite
 }
 
@@ -2286,20 +1670,10 @@ fn tick_burn(state: &mut BattleState) -> i32 {
     let damage = burn.damage;
     state.enemy.hp -= damage;
     burn.turns -= 1;
-    state.message.push_str(&format!(
-        "\n【灼烧】妖火在行动后爆燃，造成 {damage} 点伤害。"
-    ));
     if burn.turns == 0 {
         *burn = TimedDamageStatus::default();
     }
     damage
-}
-
-fn prepend_status_note(message: &mut String, note: Option<&str>) {
-    let Some(note) = note else {
-        return;
-    };
-    *message = format!("{note}\n{message}");
 }
 
 fn age_control_immunity(state: &mut BattleState) {
@@ -2331,15 +1705,12 @@ fn absorb_with_shield(state: &mut BattleState, dmg: i32) -> i32 {
     }
     let absorbed = state.player_shield.min(dmg);
     state.player_shield -= absorbed;
-    state
-        .message
-        .push_str(&format!("\n灵光护罩挡下 {absorbed} 点伤害。"));
     dmg - absorbed
 }
 
 /// 掷下一回合的意图；首领每逢秘法回合提前亮出重击预警，
 /// 二阶段真身还会扭曲意图池(雷麟连环蓄力、月魄嗜灵)。
-fn next_intent(state: &BattleState, _rng: &mut Rng) -> EnemyIntent {
+fn next_intent(state: &BattleState) -> EnemyIntent {
     if state.intent == EnemyIntent::Charge {
         return if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
             EnemyIntent::Special
@@ -2371,192 +1742,139 @@ fn boss_special_cadence(boss: BossKind, phase2: bool) -> u32 {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn begin_boss_special_turn(
     boss: BossKind,
-    _turn_index: u32,
     state: &mut BattleState,
     stats: &mut PlayerStats,
-    rng: &mut Rng,
+    dice: &mut impl Dice,
     guarding: bool,
     guard_keep: i32,
     relic_guard: i32,
     strong_guard: i32,
-) -> Option<EnemyAttackResult> {
+) -> Option<EnemyTurnResult> {
     if state.intent != EnemyIntent::Special {
         return None;
     }
-
-    let (raw, message, mp_drain, enemy_heal) = boss_special_attack(boss, state, stats, rng);
+    let (raw, name, mp_drain, enemy_heal) = boss_special_attack(boss, state, stats, dice);
+    state.news.push(News::Called(name, Target::Enemy));
     let raw = (raw as f32 * SPECIAL_FORCE) as i32;
     let camp_blocked = run_camp_guard_block(state.run_camp_tactic, raw);
     let mut dmg = (raw - camp_blocked - relic_guard - strong_guard).max(0);
-    let mut guard_note = String::new();
     if guarding {
-        let absorbed = dmg - (dmg * guard_keep / 100 - state.guard_block).max(0);
-        dmg -= absorbed;
-        guard_note = format!("\n李逍遥 御守卸力，挡下 {absorbed} 点伤害！");
+        dmg = (dmg * guard_keep / 100 - state.guard_block).max(0);
     }
-    state.message = message.to_string();
     let dmg = absorb_with_shield(state, dmg);
-    let shield_note = state
-        .message
-        .strip_prefix(message)
-        .unwrap_or("")
-        .to_string();
     stats.hp -= dmg;
-    if mp_drain > 0 {
-        stats.mp = (stats.mp - mp_drain).max(0);
-    }
-    let enemy_heal = heal_enemy(state, enemy_heal);
-
-    state.message = format!("{message}造成 {dmg} 点伤害！{shield_note}");
-    append_relic_guard_line(&mut state.message, relic_guard + strong_guard);
-    append_run_camp_guard_line(&mut state.message, state.run_camp_tactic, camp_blocked);
-    state.message.push_str(&guard_note);
-    if mp_drain > 0 {
-        state
-            .message
-            .push_str(&format!("\n【首领】灵力被扰乱，失去 {mp_drain} 点灵力。"));
-    }
-    if enemy_heal > 0 {
-        state.message.push_str(&format!(
-            "\n【首领】{} 回稳 {enemy_heal} 点气血。",
-            state.enemy.name
-        ));
-    }
-
-    state.phase = Phase::EnemyActing;
-    state.phase_duration = 0.72;
-    state.timer = state.phase_duration;
-    state.player_action = None;
-    Some(EnemyAttackResult {
-        damage: dmg,
-        strong: true,
+    let drained = mp_drain.min(stats.mp);
+    stats.mp -= drained;
+    Some(EnemyTurnResult {
+        attack: Some(EnemyAttackResult {
+            damage: dmg,
+            strong: true,
+        }),
+        drained,
+        healed: heal_enemy(state, enemy_heal),
+        ..default()
     })
 }
 
-/// 照影国师二阶段：玩家武力攻击被镜界照回两成。
-fn mirror_backlash(state: &BattleState, stats: &mut PlayerStats, dmg: i32) -> Option<String> {
-    if dmg <= 0 {
-        return None;
-    }
-    if !state.boss_phase2
+/// 照影国师二阶段：玩家武力攻击被镜界照回两成。返回反噬的气血。
+fn mirror_backlash(state: &BattleState, stats: &mut PlayerStats, dmg: i32) -> i32 {
+    if dmg <= 0
+        || !state.boss_phase2
         || state.encounter_kind != EncounterKind::Boss(BossKind::MirrorMinister)
-        || dmg <= 0
     {
-        return None;
+        return 0;
     }
-    let backlash = (dmg / 5).max(1);
-    stats.hp = (stats.hp - backlash).max(1);
-    Some(format!(
-        "\n【镜界】剑影被铜镜照回，你受到 {backlash} 点反噬。"
-    ))
+    let before = stats.hp;
+    stats.hp = (stats.hp - (dmg / 5).max(1)).max(1);
+    before - stats.hp
 }
 
-/// Boss 二阶段变身：属性调整 + 宣言文案。每个 boss 的真身机制不同，
+/// Boss 二阶段变身：属性调整，返回它喊的那一句。每个 boss 的真身机制不同，
 /// 与 `next_intent` / `mirror_backlash` / 秘术节奏配合。
-fn boss_phase2_transform(boss: BossKind, enemy: &mut EnemyInstance, eclipse_heart: bool) -> String {
+fn boss_phase2_transform(
+    boss: BossKind,
+    enemy: &mut EnemyInstance,
+    eclipse_heart: bool,
+) -> &'static str {
     match boss {
         BossKind::MountainFiend => {
             enemy.atk += 3;
-            format!(
-                "{} 扯断身上赤绳，山火般的妖气沿石阶炸开！\n(攻击提升，秘法回合会重踏地脉)",
-                enemy.name
-            )
+            "「一身饭菜味……本王今晚就拿你下饭！」"
         }
         BossKind::MoonWraith => {
             enemy.atk += 2;
-            format!(
-                "{} 仰首长啸，月轮倒悬——妖身化作半透明的月魄真形！\n(攻击提升，此后招招摄取灵力)",
-                enemy.name
-            )
+            "「你不过来……那我过去。」"
         }
         BossKind::RiverDemon => {
             enemy.atk += 6;
             enemy.def = (enemy.def - 2).max(0);
-            format!(
-                "{} 怒啸破浪，鳞甲尽张——狂化之下攻势滔天，破绽亦现！\n(攻击大幅提升，防御下降)",
-                enemy.name
-            )
+            "「推船……不记得！我只记得饿！」"
         }
-        BossKind::MiasmaRoot => format!(
-            "{} 的根须疯长，瘴气从地底涌出！\n(瘴气一回合浓过一回合，御守挡不住；击破架势可驱散，风、火各吹薄一层)",
-            enemy.name
-        ),
-        BossKind::MirrorMinister => format!(
-            "{} 袖中铜镜升空，镜界铺展——你的剑影会被照回来！\n(攻击将遭镜光反噬)",
-            enemy.name
-        ),
+        BossKind::MiasmaRoot => "「吸吧，吸吧……这雾里全是我的根。」",
+        BossKind::MirrorMinister => "「看看镜子里的你，剑正指着谁？」",
         BossKind::ThunderQilin => {
             enemy.atk += 3;
-            format!(
-                "{} 踏出雷劫连环的第一步，周身电弧不熄！\n(蓄力重击将接连不断——看准御守！)",
-                enemy.name
-            )
+            "雷麟昂首长鸣，雷一道接一道落下来。"
         }
+        BossKind::DreamEclipse if eclipse_heart => "「逍遥哥哥，别打了……」",
         BossKind::DreamEclipse => {
-            if eclipse_heart {
-                format!(
-                    "{} 水面一晃，竟化作灵儿的眉眼：「逍遥哥哥，别打了……」\n(以情乱心：招招摄灵，水影以有限余力自愈——稳住心神，耗尽它的旧梦)",
-                    enemy.name
-                )
-            } else {
-                enemy.atk += 2;
-                format!(
-                    "{} 举起一柄与你一模一样的剑，剑势如渊：「你的道，不过如此。」\n(以剑势压人：蓄力重击连绵不绝，秘法更密)",
-                    enemy.name
-                )
-            }
+            enemy.atk += 2;
+            "「收剑吧……回去，把盘子端完。」"
         }
     }
 }
 
+/// Raw damage of a boss's own blow, what it is called, the spirit it takes and the health it gives the boss.
 fn boss_special_attack(
     boss: BossKind,
     state: &BattleState,
     stats: &PlayerStats,
-    rng: &mut Rng,
+    dice: &mut impl Dice,
 ) -> (i32, &'static str, i32, i32) {
+    let atk = state.enemy.atk;
     match boss {
         BossKind::MountainFiend => (
-            (state.enemy.atk + 5 - stats.def / 2 + rng.range(0, 4)).max(2),
-            "赤鬼山妖 重踏破庙石阶，碎石与妖火一并砸下，",
+            (atk + 5 - stats.def / 2 + dice.range(0, 4)).max(2),
+            "碎石妖火",
             0,
             0,
         ),
         BossKind::MoonWraith => (
-            (state.enemy.atk + 5 - stats.def / 2 + rng.range(0, 4)).max(2),
-            "月魄妖 施展月影噬灵，冷光穿过护体灵息，",
+            (atk + 5 - stats.def / 2 + dice.range(0, 4)).max(2),
+            "月影噬灵",
             3,
             0,
         ),
         BossKind::RiverDemon => (
-            (state.enemy.atk + 7 - stats.def / 2 + rng.range(0, 5)).max(3),
-            "河魇蛟 掀起逆浪压船，水势卷向众人，",
+            (atk + 7 - stats.def / 2 + dice.range(0, 5)).max(3),
+            "逆浪压船",
             0,
             0,
         ),
         BossKind::MiasmaRoot => (
-            (state.enemy.atk + 4 - stats.def / 3 + rng.range(0, 4)).max(2),
-            "瘴母根 喷出瘴雨毒雾，藤影从脚下缠上来，",
+            (atk + 4 - stats.def / 3 + dice.range(0, 4)).max(2),
+            "瘴雨藤影",
             2,
             0,
         ),
         BossKind::MirrorMinister => (
-            (state.enemy.atk + 6 - stats.def / 2 + rng.range(0, 5)).max(3),
-            "照影国师 开镜反照，剑影与心影同时刺回，",
+            (atk + 6 - stats.def / 2 + dice.range(0, 5)).max(3),
+            "开镜反照",
             4,
             0,
         ),
         BossKind::ThunderQilin => (
-            (state.enemy.atk + 14 - stats.def / 2 + rng.range(1, 6)).max(4),
-            "雷麟 踏碎雷图腾，电光沿地脉炸开，",
+            (atk + 14 - stats.def / 2 + dice.range(1, 6)).max(4),
+            "雷踏九霄",
             0,
             0,
         ),
         BossKind::DreamEclipse => (
-            (state.enemy.atk + 7 - stats.def / 2 + rng.range(0, 6)).max(4),
-            "宿命水影 拨动旧梦潮声，水光倒卷成刃，",
+            (atk + 7 - stats.def / 2 + dice.range(0, 6)).max(4),
+            "旧梦潮声",
             3,
             10,
         ),
@@ -2573,76 +1891,13 @@ pub fn run_camp_guard_block(tactic: Option<RunCampTactic>, remaining_damage: i32
     block.min(remaining_damage.saturating_sub(1))
 }
 
-fn append_run_camp_guard_line(message: &mut String, tactic: Option<RunCampTactic>, blocked: i32) {
-    if blocked <= 0 {
-        return;
-    }
-
-    if let Some(tactic) = tactic {
-        message.push_str(&format!(
-            "\n【营策】{}挡下 {blocked} 点伤害。",
-            tactic.name()
-        ));
-    }
-}
-
-fn append_relic_guard_line(message: &mut String, blocked: i32) {
-    if blocked <= 0 {
-        return;
-    }
-    message.push_str(&format!("\n【龟灵甲】护住要害，减免 {blocked} 点伤害。"));
-}
-
-fn update_tactical_feedback(
-    mut commands: Commands,
-    font: Res<GameFont>,
-    state: Res<BattleState>,
-    mut seen: Local<(u32, u32)>,
-) {
-    if state.tactics.breaks < seen.0 || state.tactics.counters < seen.1 {
-        *seen = (0, 0);
-    }
-    if state.tactics.breaks > seen.0 {
-        spawn_floating_combat_text(
-            &mut commands,
-            &font,
-            FloatText {
-                label: "破势！".into(),
-                pos: ENEMY_POS + Vec3::new(-32.0, 100.0, 3.0),
-                color: super::ui::GOLD,
-                velocity: Vec2::new(0.0, 55.0),
-                size: 38.0,
-                delay: state
-                    .player_action
-                    .map_or(0.0, |action| feel::contact_delay(&state, action)),
-                pop: CRIT_POP,
-            },
-        );
-    }
-    if state.tactics.counters > seen.1 {
-        spawn_floating_combat_text(
-            &mut commands,
-            &font,
-            FloatText {
-                label: "反击就绪".into(),
-                pos: HERO_POS + Vec3::new(0.0, 80.0, 3.0),
-                color: super::ui::GOLD,
-                velocity: Vec2::new(0.0, 45.0),
-                size: 26.0,
-                delay: 0.0,
-                pop: 0.0,
-            },
-        );
-    }
-    *seen = (state.tactics.breaks, state.tactics.counters);
-}
-
 /// Marks and dust of every blow on the frame it lands.
 fn spawn_contact_impact_juice(
     mut commands: Commands,
     mut feel: ResMut<BattleFeel>,
     mut streak: ResMut<feel::BattleStreakState>,
     mut shock: ResMut<impact_post::Shock>,
+    strides: Res<vfx::Strides>,
     state: Res<BattleState>,
 ) {
     use vfx::skills::{BLOOD, GOLD, STEEL};
@@ -2660,7 +1915,17 @@ fn spawn_contact_impact_juice(
             }
         };
         if heavy || impact.kill {
-            shock.strike(at, impact.kill || impact.weight == feel::Weight::Crit);
+            shock.strike(
+                strides.site(at),
+                impact.kill || impact.weight == feel::Weight::Crit,
+            );
+        }
+        // the haze hurts without a blow
+        if impact.target == Target::Hero
+            && state.phase == Phase::EnemyActing
+            && !state.enemy_attacked
+        {
+            continue;
         }
         // spells, the ultimate and afflictions leave marks of their own
         let sword = state.phase != Phase::EnemyActing
@@ -2683,80 +1948,6 @@ fn spawn_contact_impact_juice(
         }
     }
 }
-
-fn update_floating_combat_text(
-    feel: Res<BattleFeel>,
-    mut commands: Commands,
-    mut texts: Query<(
-        Entity,
-        &mut FloatingCombatText,
-        &mut Transform,
-        &mut TextColor,
-        &mut Text2dShadow,
-        &mut Visibility,
-    )>,
-) {
-    let dt = feel.dt();
-    for (entity, mut floating, mut transform, mut color, mut shadow, mut visibility) in &mut texts {
-        floating.age += dt;
-        if floating.age < -feel::CONTACT_EPSILON_SECS {
-            continue;
-        }
-        floating.age = floating.age.max(0.0);
-        visibility.set_if_neq(Visibility::Inherited);
-        floating.velocity.y -= floating.gravity * dt;
-        transform.translation.x += floating.velocity.x * dt;
-        transform.translation.y += floating.velocity.y * dt;
-        transform.scale = Vec3::splat(float_text_scale(floating.pop, floating.age));
-
-        let p = (floating.age / floating.duration).clamp(0.0, 1.0);
-        let fade = float_text_alpha(p);
-        *color = TextColor(floating.color.with_alpha(floating.color.alpha() * fade));
-        shadow.color.set_alpha(0.85 * fade);
-
-        if floating.age >= floating.duration {
-            commands.entity(entity).despawn();
-        }
-    }
-}
-
-/// Ballistic overshoot pop: snaps past `1.0 + pop * 1.18` in 45ms, then
-/// settles elastically back to `1.0` within 0.22s.
-fn float_text_scale(pop: f32, age: f32) -> f32 {
-    if pop <= 0.0 {
-        return 1.0;
-    }
-    let age = age.max(0.0);
-    if age < 0.045 {
-        let u = age / 0.045;
-        1.0 + pop * 1.18 * (1.0 - (1.0 - u).powi(3))
-    } else if age < 0.22 {
-        let u = (age - 0.045) / 0.175;
-        let settle = (1.0 - u).powi(2);
-        let rebound = (u * std::f32::consts::PI * 1.5).cos();
-        (1.0 + pop * 1.18 * settle * (0.78 + 0.22 * rebound)).max(0.92)
-    } else {
-        1.0
-    }
-}
-
-/// Late snap-fade: damage numbers remain fully crisp through 72% of their arc,
-/// then snap cleanly out in the final 28%.
-fn float_text_alpha(progress: f32) -> f32 {
-    let p = progress.clamp(0.0, 1.0);
-    if p <= 0.72 {
-        1.0
-    } else if p >= 1.0 {
-        0.0
-    } else {
-        let u = (p - 0.72) / 0.28;
-        (1.0 - u * u).clamp(0.0, 1.0)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// UI refresh
-// ---------------------------------------------------------------------------
 
 fn sync_status_vfx_state(
     state: Res<BattleState>,
@@ -2782,186 +1973,8 @@ fn sync_status_vfx_state(
 // 二十式仙术秘卷：逐招结算与独立特效
 // ---------------------------------------------------------------------------
 
-use super::roguelike::skill::{self, SkillKind, SkillStatus};
-
 pub fn skill_cost(id: skill::SkillId, run: &RunState) -> i32 {
     (skill::skill(id).cost + run.spell_cost_delta() + run.hex_spell_cost_delta()).max(2)
-}
-
-/// Apply offensive bonuses once per cast, including multi-hit skills.
-fn skill_hit_damage(
-    state: &mut BattleState,
-    run: &RunState,
-    raw: i32,
-    kind: StrikeKind,
-    element: Element,
-) -> i32 {
-    let camp = run_camp_damage_bonus(state.run_camp_tactic, PlayerAction::Spell);
-    let multiplier = run.hunter_multiplier(run.current_fight.unwrap_or(FightRank::Normal));
-    let damage = ((raw + run.spell_bonus() + camp) as f32 * multiplier).round() as i32;
-    tactical_damage(state, damage, kind, Some(element))
-}
-
-fn spawn_skill_damage_text(
-    commands: &mut Commands,
-    font: &GameFont,
-    state: &BattleState,
-    amount: i32,
-) {
-    spawn_damage_text(
-        commands,
-        font,
-        ENEMY_POS + Vec3::new(104.0, 76.0, 0.0),
-        amount,
-        Contact::of(&state, PlayerAction::Spell),
-    );
-}
-
-/// 施放一式技能：扣灵、结算、叠气势。返回 false 表示灵力不足未施放。
-#[allow(clippy::too_many_arguments)]
-fn cast_skill(
-    commands: &mut Commands,
-    font: &GameFont,
-    state: &mut BattleState,
-    stats: &mut PlayerStats,
-    run: &super::roguelike::RunState,
-    rng: &mut Rng,
-    id: skill::SkillId,
-) -> bool {
-    let def = skill::skill(id);
-    let cost = skill_cost(id, run);
-    if stats.mp < cost {
-        state.message = format!("灵力不足，施展不出「{}」(需 {cost} 灵)。", def.name());
-        return false;
-    }
-    stats.mp -= cost;
-    state.spell_contact_secs = vfx::contact_secs(def.vfx);
-    let hex_spell = run.hex_spell_bonus();
-    let base = (def.force(stats) + hex_spell + rng.range(-2, 3)).max(1);
-    let name = def.name();
-    let strike_kind = if matches!(
-        def.kind,
-        SkillKind::Bind | SkillKind::Flurry | SkillKind::Stun
-    ) {
-        StrikeKind::Breaker
-    } else {
-        StrikeKind::Spell
-    };
-    let before_hp = state.enemy.hp;
-    match def.kind {
-        SkillKind::Slash | SkillKind::Burst => {
-            let dmg = (base - state.enemy.def / 2).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
-            state.enemy.hp -= dmg;
-            state.message = format!("「{name}」剑气迸发，造成 {dmg} 点元素伤害！");
-            spawn_skill_damage_text(commands, font, state, dmg);
-        }
-        SkillKind::Corrode => {
-            let dmg = (base - state.enemy.def / 3).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
-            state.enemy.hp -= dmg;
-            state.message = format!("「{name}」蚀入妖躯，造成 {dmg} 点伤害！");
-            spawn_skill_damage_text(commands, font, state, dmg);
-        }
-        SkillKind::Bind => {
-            let dmg = (base - state.enemy.def / 3).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
-            state.enemy.hp -= dmg;
-            state.enemy.def = (state.enemy.def - 3).max(0);
-            state.message = format!("「{name}」缠住妖物，造成 {dmg} 点伤害并削去 3 点防御！");
-            spawn_skill_damage_text(commands, font, state, dmg);
-        }
-        SkillKind::Drain => {
-            let dmg = (base - state.enemy.def / 2).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
-            state.enemy.hp -= dmg;
-            let heal = (dmg / 2).min(stats.max_hp - stats.hp).max(0);
-            stats.hp += heal;
-            state.message = format!("「{name}」摄取精魄，造成 {dmg} 点伤害，吸回 {heal} 点气血！");
-            spawn_skill_damage_text(commands, font, state, dmg);
-            if heal > 0 {
-                spawn_heal_text(commands, font, HERO_POS + Vec3::new(10.0, 100.0, 0.0), heal);
-            }
-        }
-        SkillKind::Flurry => {
-            let hits = rng.range(2, 3);
-            let mut total = 0;
-            for _ in 0..hits {
-                total += (base - state.enemy.def / 2 + rng.range(-1, 2)).max(1);
-            }
-            let total = skill_hit_damage(state, run, total, strike_kind, def.element);
-            state.enemy.hp -= total;
-            state.message = format!("「{name}」连绵 {hits} 段，共造成 {total} 点伤害！");
-            spawn_skill_damage_text(commands, font, state, total);
-        }
-        SkillKind::Ward => {
-            state.tactics.wait();
-            state.player_shield = state.player_shield.max(base);
-            state.message = format!("「{name}」结成 {base} 点灵光护罩，先于气血抵伤。");
-        }
-        SkillKind::Mend => {
-            state.tactics.wait();
-            let heal = base.min(stats.max_hp - stats.hp).max(0);
-            stats.hp += heal;
-            state.message = format!("「{name}」灵息回环，恢复 {heal} 点气血。");
-            if heal > 0 {
-                spawn_heal_text(commands, font, HERO_POS + Vec3::new(10.0, 100.0, 0.0), heal);
-            }
-        }
-        SkillKind::Stun => {
-            let dmg = (base - state.enemy.def / 3).max(2);
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
-            state.enemy.hp -= dmg;
-            state.message = format!("「{name}」轰然震荡，造成 {dmg} 点伤害！");
-            spawn_skill_damage_text(commands, font, state, dmg);
-        }
-        SkillKind::Execute => {
-            let low = state.enemy.hp * 10 < state.enemy.max_hp * 3;
-            let mut dmg = (base - state.enemy.def / 2).max(2);
-            if low {
-                dmg *= 2;
-            }
-            let dmg = skill_hit_damage(state, run, dmg, strike_kind, def.element);
-            state.enemy.hp -= dmg;
-            state.message = if low {
-                format!("「{name}」诛机已现——{dmg} 点致命一击！")
-            } else {
-                format!("「{name}」落下，造成 {dmg} 点伤害。")
-            };
-            spawn_skill_damage_text(commands, font, state, dmg);
-        }
-    }
-    if !def.protects() {
-        let camp_damage = run_camp_damage_bonus(state.run_camp_tactic, PlayerAction::Spell);
-        append_run_camp_damage_line(&mut state.message, state.run_camp_tactic, camp_damage);
-        let bonus = run.spell_bonus();
-        if bonus > 0 {
-            state
-                .message
-                .push_str(&format!("\n【御剑心诀】法宝助术，伤害 +{bonus}。"));
-        }
-    }
-    if state.enemy.hp > 0
-        && let Some(status) = def.affliction(stats)
-    {
-        let status_line = apply_skill_status(state, status, rng);
-        state.message.push_str(&status_line);
-    }
-    commands.spawn(vfx::skills::skill(
-        def.vfx,
-        blows::Site::hero_feet(),
-        blows::Site::foe_feet(),
-    ));
-    state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
-    let dealt = (before_hp - state.enemy.hp).max(0);
-    if let Some(line) = mirror_backlash(state, stats, dealt) {
-        state.message.push_str(&line);
-    }
-    if dealt > 0 {
-        let contact = Contact::of(state, PlayerAction::Spell);
-        sword_sister_joins(commands, font, state, stats, run, rng, contact);
-    }
-    true
 }
 
 #[cfg(test)]
@@ -2970,18 +1983,23 @@ mod tests {
     use crate::game::roguelike::RunChapterVow;
     use crate::game::roguelike::graph::NodeKind;
 
+    pub(super) fn foe(name: &str, max_hp: i32, atk: i32, def: i32) -> EnemyInstance {
+        EnemyInstance {
+            affix: None,
+            face: "hero",
+            weak: [Element::Dark; 2],
+            name: name.into(),
+            hp: max_hp,
+            max_hp,
+            atk,
+            def,
+            gold: 0,
+        }
+    }
+
     pub(super) fn status_test_state(encounter_kind: EncounterKind) -> BattleState {
         BattleState {
-            enemy: EnemyInstance {
-                face: "hero",
-                weak: [Element::Dark; 2],
-                name: "试炼妖".into(),
-                hp: 100,
-                max_hp: 100,
-                atk: 8,
-                def: 2,
-                gold: 0,
-            },
+            enemy: foe("试炼妖", 100, 8, 2),
             encounter_kind,
             phase: Phase::PlayerActing,
             timer: 0.0,
@@ -3007,9 +2025,23 @@ mod tests {
             skill_cursor: 0,
             player_shield: 0,
             statuses: EnemyStatuses::default(),
-            message: String::new(),
+            news: Vec::new(),
+            lesson: None,
+            refused: 0,
+            spoils: Vec::new(),
             run_camp_tactic: None,
         }
+    }
+
+    fn told(state: &BattleState) -> String {
+        state
+            .news
+            .iter()
+            .map(|news| match news {
+                News::Told(line) => line.as_str(),
+                News::Called(name, _) => name,
+            })
+            .collect()
     }
 
     #[test]
@@ -3055,7 +2087,7 @@ mod tests {
         assert_eq!(turn.burn_damage, 0);
         assert!(turn.attack.is_none());
         assert_eq!(stats.hp, hp_before);
-        assert!(state.message.contains("未能出手"));
+        assert!(told(&state).contains("没能再出手"));
     }
 
     #[test]
@@ -3077,7 +2109,6 @@ mod tests {
         assert!(stats.hp < player_before);
         assert_eq!(turn.burn_damage, 4);
         assert_eq!(state.enemy.hp, enemy_before - 4);
-        assert!(state.message.contains("行动后爆燃"));
     }
 
     #[test]
@@ -3093,9 +2124,8 @@ mod tests {
         assert_eq!(frozen_turn.control, Some(StatusBurstKind::Freeze));
         assert_eq!(state.statuses.control_immunity, 1);
 
-        let resisted =
-            apply_skill_status(&mut state, SkillStatus::Freeze { chance: 2.0 }, &mut rng);
-        assert!(resisted.contains("抗冻"));
+        apply_skill_status(&mut state, SkillStatus::Freeze { chance: 2.0 }, &mut rng);
+        assert!(told(&state).contains("早有防备"));
         assert!(!state.statuses.frozen);
 
         state.phase = Phase::PlayerActing;
@@ -3118,7 +2148,7 @@ mod tests {
     }
 
     /// A run past the first meeting, so Linger travels along.
-    fn run_with_linger() -> RunState {
+    pub(super) fn run_with_linger() -> RunState {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
         crate::game::roguelike::event::settle_story(
@@ -3135,16 +2165,7 @@ mod tests {
     }
 
     fn trial_enemy() -> EnemyInstance {
-        EnemyInstance {
-            face: "hero",
-            weak: [Element::Dark; 2],
-            name: "试炼妖".into(),
-            hp: 40,
-            max_hp: 40,
-            atk: 1,
-            def: 4,
-            gold: 0,
-        }
+        foe("试炼妖", 40, 1, 4)
     }
 
     #[test]
@@ -3183,17 +2204,6 @@ mod tests {
         assert_eq!(spirit_witch_support(&run, &mut stats), Some(4));
         assert_eq!(spirit_witch_support(&run, &mut stats), Some(2));
         assert_eq!(spirit_witch_support(&run, &mut stats), None);
-    }
-
-    #[test]
-    fn support_message_names_who_helped() {
-        let both = party_support_message(Some(5), Some(4));
-        assert!(both.contains("赵灵儿") && both.contains("恢复 5 点气血"));
-        assert!(both.contains("南瑶 叩响袖中铜铃，回稳 4 点灵力"));
-        let witch = party_support_message(None, Some(2));
-        assert!(!witch.contains("赵灵儿"));
-        assert!(witch.contains("南瑶 叩响袖中铜铃，回稳 2 点灵力"));
-        assert_eq!(party_support_message(None, None), "你的回合，请选择行动。");
     }
 
     #[test]
@@ -3239,65 +2249,25 @@ mod tests {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
         run.record_chapter_vow(0, RunChapterVow::Heart);
-        let mut enemy = EnemyInstance {
-            face: "hero",
-            weak: [Element::Dark; 2],
-            name: "赤鬼山妖".into(),
-            hp: 100,
-            max_hp: 100,
-            atk: 30,
-            def: 6,
-            gold: 0,
-        };
-        let mut message = "一只赤鬼山妖拦住了去路！".to_string();
-
-        apply_run_chapter_vow_to_boss(
+        let mut enemy = foe("赤鬼山妖", 100, 30, 6);
+        let vow = apply_run_chapter_vow_to_boss(
             &run,
             EncounterKind::Boss(BossKind::MountainFiend),
             &mut enemy,
-            &mut message,
         );
-
-        assert_eq!(enemy.max_hp, 100);
-        assert_eq!(enemy.atk, 27);
-        assert!(message.contains("本卷誓记·护心誓"));
+        assert_eq!(vow, Some(RunChapterVow::Heart));
+        assert_eq!((enemy.max_hp, enemy.atk), (100, 27));
 
         run.next_chapter(&mut rng);
         run.record_chapter_vow(1, RunChapterVow::Resolve);
-        let mut boss = EnemyInstance {
-            face: "hero",
-            weak: [Element::Dark; 2],
-            name: "月魄妖".into(),
-            hp: 100,
-            max_hp: 100,
-            atk: 30,
-            def: 7,
-            gold: 0,
-        };
-        let mut boss_message = String::new();
-        apply_run_chapter_vow_to_boss(
-            &run,
-            EncounterKind::Boss(BossKind::MoonWraith),
-            &mut boss,
-            &mut boss_message,
-        );
-        assert_eq!(boss.max_hp, 92);
-        assert_eq!(boss.hp, 92);
-        assert_eq!(boss.atk, 30);
+        let mut boss = foe("月魄妖", 100, 30, 7);
+        apply_run_chapter_vow_to_boss(&run, EncounterKind::Boss(BossKind::MoonWraith), &mut boss);
+        assert_eq!((boss.hp, boss.max_hp, boss.atk), (92, 92, 30));
 
-        let mut random = EnemyInstance {
-            face: "hero",
-            weak: [Element::Dark; 2],
-            name: "路边妖".into(),
-            hp: 100,
-            max_hp: 100,
-            atk: 30,
-            def: 4,
-            gold: 0,
-        };
-        apply_run_chapter_vow_to_boss(&run, EncounterKind::Random, &mut random, &mut boss_message);
-        assert_eq!(random.max_hp, 100);
-        assert_eq!(random.atk, 30);
+        let mut random = foe("路边妖", 100, 30, 4);
+        let vow = apply_run_chapter_vow_to_boss(&run, EncounterKind::Random, &mut random);
+        assert_eq!(vow, None);
+        assert_eq!((random.max_hp, random.atk), (100, 30));
     }
 
     #[test]
@@ -3318,32 +2288,15 @@ mod tests {
             max_mp: 20,
             ..Default::default()
         };
-        let mut enemy = EnemyInstance {
-            face: "hero",
-            weak: [Element::Dark; 2],
-            name: "赤鬼山妖".into(),
-            hp: 100,
-            max_hp: 100,
-            atk: 50,
-            def: 6,
-            gold: 0,
-        };
-        let mut message = "一只 赤鬼山妖 拦住了去路！".to_string();
-
-        apply_run_route_guidance_to_boss(
+        let mut enemy = foe("赤鬼山妖", 100, 50, 6);
+        assert!(apply_run_route_guidance_to_boss(
             &run,
             EncounterKind::Boss(BossKind::MountainFiend),
             &mut stats,
             &mut enemy,
-            &mut message,
-        );
-
-        assert_eq!(enemy.max_hp, 100);
-        assert_eq!(enemy.hp, 100);
-        assert_eq!(enemy.atk, 48);
-        assert_eq!(stats.hp, 48);
-        assert_eq!(stats.mp, 7);
-        assert!(message.contains("气血 +8、灵力 +4"));
+        ));
+        assert_eq!((enemy.hp, enemy.max_hp, enemy.atk), (100, 100, 48));
+        assert_eq!((stats.hp, stats.mp), (48, 7));
 
         run.stage = 2;
         assert!(run.accept_route_commission(NodeKind::Rest));
@@ -3356,54 +2309,24 @@ mod tests {
             max_mp: 20,
             ..Default::default()
         };
-        let mut enemy = EnemyInstance {
-            face: "hero",
-            weak: [Element::Dark; 2],
-            name: "赤鬼山妖".into(),
-            hp: 100,
-            max_hp: 100,
-            atk: 50,
-            def: 6,
-            gold: 0,
-        };
-        let mut message = String::new();
-
-        apply_run_route_guidance_to_boss(
+        let mut enemy = foe("赤鬼山妖", 100, 50, 6);
+        assert!(apply_run_route_guidance_to_boss(
             &run,
             EncounterKind::Boss(BossKind::MountainFiend),
             &mut stats,
             &mut enemy,
-            &mut message,
-        );
+        ));
+        assert_eq!((enemy.hp, enemy.max_hp, enemy.atk), (96, 96, 46));
+        assert_eq!((stats.hp, stats.mp), (52, 11));
 
-        assert_eq!(enemy.max_hp, 96);
-        assert_eq!(enemy.hp, 96);
-        assert_eq!(enemy.atk, 46);
-        assert_eq!(stats.hp, 52);
-        assert_eq!(stats.mp, 11);
-        assert!(message.contains("气血 +12、灵力 +8"));
-
-        let mut random_enemy = EnemyInstance {
-            face: "hero",
-            weak: [Element::Dark; 2],
-            name: "路边妖".into(),
-            hp: 100,
-            max_hp: 100,
-            atk: 50,
-            def: 4,
-            gold: 0,
-        };
-        let mut random_message = String::new();
-        apply_run_route_guidance_to_boss(
+        let mut random_enemy = foe("路边妖", 100, 50, 4);
+        assert!(!apply_run_route_guidance_to_boss(
             &run,
             EncounterKind::Random,
             &mut stats,
             &mut random_enemy,
-            &mut random_message,
-        );
-        assert_eq!(random_enemy.max_hp, 100);
-        assert_eq!(random_enemy.atk, 50);
-        assert!(random_message.is_empty());
+        ));
+        assert_eq!((random_enemy.max_hp, random_enemy.atk), (100, 50));
     }
 
     #[test]
@@ -3462,7 +2385,8 @@ mod tests {
         assert!(!attack.strong);
         assert_eq!(stats.hp, before - attack.damage);
         assert!(matches!(state.phase, Phase::EnemyActing));
-        assert!(state.message.contains("造成"));
+        // the picture and the number say it all
+        assert_eq!(told(&state), "");
     }
 
     #[test]
@@ -3478,11 +2402,30 @@ mod tests {
         let attack = turn.attack.expect("boss special should attack");
 
         assert!(attack.strong);
-        assert!(state.message.contains("月影噬灵"));
-        assert!(state.message.contains("失去 3 点灵力"));
-        assert_eq!(stats.mp, 7);
+        assert_eq!(told(&state), "月影噬灵");
+        assert_eq!((turn.drained, stats.mp), (3, 7));
         assert_eq!(stats.hp, before_hp - attack.damage);
         assert_eq!(state.enemy_turns, 1);
+    }
+
+    #[test]
+    fn one_lesson_at_a_time_and_each_only_once() {
+        let mut state = status_test_state(EncounterKind::Boss(BossKind::MiasmaRoot));
+        state.phase = Phase::Menu;
+        (state.miasma, state.intent) = (2, EnemyIntent::Heavy);
+        let mut app = App::new();
+        app.insert_resource(state)
+            .insert_resource(RunState::new(&mut Rng::default()))
+            .add_systems(Update, battle_lessons);
+        let mut taught = || {
+            app.update();
+            app.update();
+            let mut state = app.world_mut().resource_mut::<BattleState>();
+            state.lesson.take()
+        };
+        assert_eq!(taught(), Some(BattleLesson::Haze));
+        assert_eq!(taught(), Some(BattleLesson::Heavy));
+        assert_eq!(taught(), None);
     }
 
     #[test]
@@ -3502,9 +2445,9 @@ mod tests {
             assert_eq!(turn(&mut state, &mut stats), layers * MIASMA_BITE);
             assert_eq!(before - stats.hp, layers * MIASMA_BITE);
         }
-        tactical_damage(&mut state, 5, StrikeKind::Spell, Some(Element::Ice));
-        assert_eq!(state.miasma, 2);
-        tactical_damage(&mut state, 5, StrikeKind::Spell, Some(Element::Wind));
+        for element in [Element::Ice, Element::Wind] {
+            rules::strike(&mut state, 5, tactics::StrikeKind::Spell, Some(element));
+        }
         assert_eq!(state.miasma, 1);
         state.tactics.broken = true;
         assert_eq!(turn(&mut state, &mut stats), 0);
@@ -3523,29 +2466,28 @@ mod tests {
         let attack = turn.attack.expect("boss special should attack");
 
         assert!(attack.strong);
-        assert!(state.message.contains("旧梦潮声"));
-        assert!(state.message.contains("回稳 10 点气血"));
-        assert_eq!(state.enemy.hp, 70);
+        assert_eq!(told(&state), "旧梦潮声");
+        assert_eq!((turn.healed, state.enemy.hp), (10, 70));
     }
 
+    /// Everything that the fight can say outside of a conversation, one sentence each.
     #[test]
-    fn ballistic_crit_pop_overshoots_then_settles_with_late_snap_fade() {
-        let start = float_text_scale(CRIT_POP, 0.0);
-        let peak = float_text_scale(CRIT_POP, 0.045);
-        let settled = float_text_scale(CRIT_POP, 0.25);
-        assert!(peak > 1.0 + CRIT_POP, "crit pop should overshoot: {peak}");
-        assert!(peak > start);
-        assert!((settled - 1.0).abs() < 1e-5);
-        assert_eq!(float_text_scale(0.0, 0.045), 1.0);
-        // Late snap-fade stays fully legible until 72% of flight then drops quickly.
-        assert_eq!(float_text_alpha(0.0), 1.0);
-        assert_eq!(float_text_alpha(0.70), 1.0);
-        assert!(float_text_alpha(0.90) < 0.65);
-        assert_eq!(float_text_alpha(1.0), 0.0);
-        // Fan scatter produces distinct lateral velocities across hits.
-        let a = damage_fan_scatter(24, ENEMY_POS, false);
-        let b = damage_fan_scatter(39, ENEMY_POS, true);
-        assert!((-1.0..=1.0).contains(&a) && (-1.0..=1.0).contains(&b));
-        assert_ne!(a, b);
+    fn a_boss_that_changes_says_one_short_line() {
+        for boss in [
+            BossKind::MountainFiend,
+            BossKind::MoonWraith,
+            BossKind::RiverDemon,
+            BossKind::MiasmaRoot,
+            BossKind::MirrorMinister,
+            BossKind::ThunderQilin,
+            BossKind::DreamEclipse,
+        ] {
+            for heart in [false, true] {
+                let mut enemy = foe("妖", 100, 10, 5);
+                let cry = boss_phase2_transform(boss, &mut enemy, heart);
+                assert!(cry.chars().count() <= 26, "{cry}");
+                assert!(!cry.contains(['【', '】', '+', '%']), "{cry}");
+            }
+        }
     }
 }

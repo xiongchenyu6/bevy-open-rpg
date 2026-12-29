@@ -1,5 +1,6 @@
 use super::super::{
-    BossKind, ENEMIES, EncounterKind, boss_def, feel::HitCue, tests::status_test_state,
+    BattleLesson, BossKind, ENEMIES, EncounterKind, boss_def, feel::HitCue,
+    tests::status_test_state,
 };
 use super::*;
 use crate::game::{
@@ -107,9 +108,9 @@ fn moving_in_the_menu_ticks_and_a_refused_command_sounds_refused() {
     assert_eq!(names(&hear(&mut app, |s| s.menu_index = 1)), ["ui_move"]);
     assert_eq!(names(&hear(&mut app, |s| s.skill_menu = true)), ["page"]);
     assert_eq!(names(&hear(&mut app, |s| s.skill_cursor = 1)), ["ui_move"]);
-    let refused = hear(&mut app, |s| s.message = "灵力不足".into());
+    let refused = hear(&mut app, |s| s.refused += 1);
     assert_eq!(names(&refused), ["ui_cancel"]);
-    let advised = hear(&mut app, |s| s.message.push_str("\n【战斗提示】御守"));
+    let advised = hear(&mut app, |s| s.lesson = Some(BattleLesson::Heavy));
     assert_eq!(names(&advised), Vec::<&str>::new());
 }
 
@@ -315,19 +316,19 @@ fn an_enemy_cries_out_with_the_blow_that_kills_it_and_is_heard_hitting_the_groun
     assert_eq!(names(&companion), ["hit_light"], "it dies once");
     assert_eq!(names(&wait(&mut app, 0.5)), ["fall"]);
     assert!(wait(&mut app, 0.5).is_empty());
-    let won = hear(&mut app, |s| (s.phase, s.timer) = (Phase::Won, 1.2));
+    let won = hear(&mut app, |s| (s.phase, s.timer) = (Phase::Won, CLOSING));
     assert_eq!(names(&won), ["vanish"]);
 }
 
 #[test]
-fn an_enemy_that_dies_of_its_wounds_is_gone_before_the_music_cheers() {
+fn an_enemy_dies_of_its_wounds_and_the_music_cheers_with_the_mark_of_victory() {
     for (rank, depth, sting) in [
         (FightRank::Normal, 0.8, "victory"),
         (FightRank::Boss, 0.7, "triumph"),
     ] {
         let mut app = fight(&[]);
         app.world_mut().resource_mut::<RunState>().current_fight = Some(rank);
-        let cues = hear(&mut app, |s| (s.phase, s.timer) = (Phase::Won, 1.2));
+        let cues = hear(&mut app, |s| (s.phase, s.timer) = (Phase::Won, CLOSING));
         assert_eq!(names(&cues), ["vanish", "cry_ghost"]);
         assert_eq!(cues[1].pitch, depth);
         assert_eq!(names(&wait(&mut app, 0.7)), ["fall"]);
@@ -336,7 +337,7 @@ fn an_enemy_that_dies_of_its_wounds_is_gone_before_the_music_cheers() {
             app.world_mut().resource_mut::<Sound>().sting.take()
         };
         assert_eq!(
-            [0.6, 0.29, 0.27].map(&mut cheers),
+            [CHEER + 0.1, CHEER - 0.01, CHEER - 0.03].map(&mut cheers),
             [None, Some(sting), None]
         );
     }

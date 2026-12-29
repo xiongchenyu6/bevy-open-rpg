@@ -181,44 +181,8 @@ pub(crate) struct BattleFeel {
     seen_hp: Option<(i32, i32)>,
 }
 
-/// Active language for bilingual battle HUD callouts (defaults to Simplified Chinese).
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum BattleLanguage {
-    #[default]
-    Chinese,
-    English,
-}
-
-impl BattleLanguage {
-    pub(crate) fn detect_runtime() -> Self {
-        #[cfg(target_arch = "wasm32")]
-        {
-            if let Some(window) = web_sys::window()
-                && let Ok(doc) = js_sys::Reflect::get(window.as_ref(), &"document".into())
-                && let Ok(root) = js_sys::Reflect::get(&doc, &"documentElement".into())
-                && let Ok(lang) = js_sys::Reflect::get(&root, &"lang".into())
-                && lang
-                    .as_string()
-                    .is_some_and(|s| s.to_ascii_lowercase().starts_with("en"))
-            {
-                return Self::English;
-            }
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if std::env::var("LOVE_RPG_LANG")
-                .ok()
-                .is_some_and(|s| s.to_ascii_lowercase().starts_with("en"))
-            {
-                return Self::English;
-            }
-        }
-        Self::Chinese
-    }
-}
-
-/// Tracks consecutive battle hits for pitch-escalating contact SFX and the
-/// auto-hiding right-side hit-streak HUD badge. Reset on battle enter/exit.
+/// Tracks consecutive battle hits for pitch-escalating contact SFX and the count beside the foe's head.
+/// Reset on battle enter/exit.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub(crate) struct BattleStreakState {
     pub streak_hits: u32,
@@ -289,15 +253,6 @@ pub(super) fn wound(damage_flash: f32, low_hp_urgency: f32, elapsed_secs: f32) -
     (damage_flash.clamp(0.0, 1.0) * 0.85 + low_hp_urgency.clamp(0.0, 1.0) * beat * 0.65).min(1.0)
 }
 
-/// Overshoot pop scale for the Hit-Streak badge (`1.28x` at impact -> `1.0x`).
-pub(super) fn streak_badge_pop_scale(pop_secs: f32) -> f32 {
-    if pop_secs > 0.0 {
-        1.0 + (pop_secs / STREAK_POP_SECS).clamp(0.0, 1.0) * 0.28
-    } else {
-        1.0
-    }
-}
-
 impl BattleFeel {
     /// Seconds every battle animation, effect and phase timer should advance.
     pub(crate) fn dt(&self) -> f32 {
@@ -328,14 +283,10 @@ impl BattleFeel {
         self.shake_clock
     }
 
-    pub(super) fn spike_hurt_flash(&mut self, damage: i32, weight: Weight) {
-        let scaled = match weight {
-            Weight::Heavy | Weight::Crit => 1.0,
-            Weight::Light if damage <= 3 => 0.22,
-            _ if damage >= 14 => 1.0,
-            _ => (0.28 + damage.max(1) as f32 * 0.045).clamp(0.24, 0.92),
-        };
-        self.hurt_flash = self.hurt_flash.max(scaled);
+    /// The picture shows how much a blow really took, whatever it looked like.
+    pub(super) fn spike_hurt_flash(&mut self, damage: i32) {
+        let depth = (0.10 + damage.max(0) as f32 * 0.035).min(1.0);
+        self.hurt_flash = self.hurt_flash.max(depth);
     }
 
     pub(super) fn queue(&mut self, cue: HitCue) {
@@ -443,7 +394,7 @@ impl BattleFeel {
             self.zoom_punch = self.zoom_peak;
         }
         if cue.target == Target::Hero {
-            self.spike_hurt_flash(cue.damage, cue.weight);
+            self.spike_hurt_flash(cue.damage);
         }
         self.fired_impacts.push(FiredImpact {
             target: cue.target,
@@ -620,11 +571,13 @@ fn cues_for(
         }
     });
     let hero_cue = (hero_lost > 0).then(|| {
+        let landing = (state.phase_duration * ENEMY_CONTACT_FRACTION - elapsed).max(0.0);
         let (weight, delay) = if state.phase == Phase::EnemyActing && state.enemy_attacked {
-            (
-                enemy_hit_weight(state.executing_intent, hero_lost, hero_max_hp),
-                (state.phase_duration * ENEMY_CONTACT_FRACTION - elapsed).max(0.0),
-            )
+            let weight = enemy_hit_weight(state.executing_intent, hero_lost, hero_max_hp);
+            (weight, landing)
+        } else if state.phase == Phase::EnemyActing {
+            // the haze closes around him while the foe moves
+            (Weight::Light, landing)
         } else if player_strike {
             // Mirror backlash and self-inflicted costs land with the blow.
             (Weight::Light, player_delay)
@@ -684,16 +637,11 @@ pub(super) fn shake_camera(feel: Res<BattleFeel>, mut cameras: Query<&mut PlaceC
 pub(super) fn reset(
     mut feel: ResMut<BattleFeel>,
     mut streak: Option<ResMut<BattleStreakState>>,
-    #[cfg(target_arch = "wasm32")] mut language: Option<ResMut<BattleLanguage>>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
     feel.clear();
     if let Some(streak) = streak.as_deref_mut() {
         streak.clear();
-    }
-    #[cfg(target_arch = "wasm32")]
-    if let Some(lang) = language.as_deref_mut() {
-        *lang = BattleLanguage::detect_runtime();
     }
     for mut camera in &mut cameras {
         camera.shake = Vec2::ZERO;
@@ -950,6 +898,11 @@ mod tests {
         let [enemy, _] = cues_for(&state, 80, 100, (100, 80), 0.0);
         let enemy = enemy.unwrap();
         assert_eq!((enemy.weight, enemy.delay), (Weight::Light, 0.0));
+
+        // The haze closes in while the foe moves.
+        let [_, hero] = cues_for(&state, 74, 100, (94, 80), 0.0);
+        let hero = hero.unwrap();
+        assert_eq!((hero.weight, hero.delay), (Weight::Light, 0.36));
     }
 
     #[test]
@@ -1040,9 +993,8 @@ mod tests {
             assert!((streak.last_contact_pitch - pitch).abs() < 1e-6);
             assert!(streak.pop_secs > 0.0);
         }
-        assert!((streak_badge_pop_scale(streak.pop_secs) - 1.28).abs() < 1e-4);
         streak.tick(STREAK_POP_SECS + 0.05);
-        assert_eq!(streak_badge_pop_scale(streak.pop_secs), 1.0);
+        assert_eq!(streak.pop_secs, 0.0);
         assert_eq!(streak.streak_hits, 10);
 
         // Expiring the streak timer resets streak hits and contact pitch cleanly.
@@ -1068,7 +1020,7 @@ mod tests {
         feel.queue(HitCue {
             target: Target::Hero,
             weight: Weight::Heavy,
-            damage: 18,
+            damage: 26,
             kill: false,
             delay: 0.0,
         });

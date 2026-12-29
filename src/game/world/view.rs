@@ -2,7 +2,7 @@
 
 use bevy::{camera::ScalingMode, core_pipeline::tonemapping::Tonemapping, prelude::*};
 
-use super::{Place, WorldSet, painting::Scenery};
+use super::{Place, WorldSet, painting::Scenery, place::Frame};
 
 /// Metres visible from top to bottom at zoom 1.
 pub const HEIGHT: f32 = 8.6;
@@ -58,6 +58,18 @@ pub fn camera() -> impl Bundle {
     )
 }
 
+/// Metres visible from top to bottom at zoom 1. A tall window sees the same width as a wide one, not a
+/// keyhole.
+pub fn height_of(aspect: f32) -> f32 {
+    HEIGHT * (1.25 / aspect).max(1.0)
+}
+
+/// How far from the middle of a painting of this size the camera may look, when it shows `half` of a picture
+/// to each side.
+pub fn room(painting: Vec2, half: Vec2) -> Vec2 {
+    (painting / 2.0 - half - 0.4).max(Vec2::ZERO)
+}
+
 /// Metres the camera shows from top to bottom right now.
 pub fn visible_height(projection: &Projection) -> f32 {
     match projection {
@@ -66,6 +78,39 @@ pub fn visible_height(projection: &Projection) -> f32 {
             ..
         }) => *viewport_height,
         _ => HEIGHT,
+    }
+}
+
+/// From the location to the interface that is drawn over it.
+pub struct Lens {
+    frame: Frame,
+    eye: Vec2,
+    middle: Vec2,
+    /// Interface units to a metre of the picture.
+    pub metre: f32,
+}
+
+impl Lens {
+    pub fn new(
+        frame: Frame,
+        camera: &Camera,
+        eye: &Transform,
+        projection: &Projection,
+        scale: &UiScale,
+    ) -> Option<Self> {
+        let size = camera.logical_viewport_size()? / scale.0;
+        Some(Self {
+            frame,
+            eye: frame.plane(eye.translation),
+            middle: size * 0.5,
+            metre: size.y / visible_height(projection),
+        })
+    }
+
+    /// Where a point of the location is on the screen, from the upper left corner.
+    pub fn spot(&self, point: Vec3) -> Vec2 {
+        let away = (self.frame.plane(point) - self.eye) * self.metre;
+        self.middle + Vec2::new(away.x, -away.y)
     }
 }
 
@@ -107,8 +152,7 @@ fn follow(
         let aspect = camera
             .logical_viewport_size()
             .map_or(16.0 / 9.0, |s| s.x / s.y.max(1.0));
-        // a tall window sees the same width as a wide one, not a keyhole
-        let height = HEIGHT * (1.25 / aspect).max(1.0);
+        let height = height_of(aspect);
         let dt = time.delta_secs().min(0.05);
         c.zoom_now = if c.cut {
             c.zoom
@@ -116,7 +160,7 @@ fn follow(
             c.zoom_now + (c.zoom - c.zoom_now) * (1.0 - (-3.2 * dt).exp())
         };
         let half = Vec2::new(height * aspect, height) / (2.0 * c.zoom_now);
-        let room = (frame.size / 2.0 - half - 0.4).max(Vec2::ZERO);
+        let room = room(frame.size, half);
         let goal = frame.plane(c.target).clamp(-room, room);
         if c.cut {
             (c.at, c.speed, c.cut) = (goal, Vec2::ZERO, false);

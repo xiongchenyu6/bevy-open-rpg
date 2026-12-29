@@ -23,6 +23,19 @@ pub enum Element {
 }
 
 impl Element {
+    pub const ALL: [Self; 10] = [
+        Self::Fire,
+        Self::Ice,
+        Self::Thunder,
+        Self::Wind,
+        Self::Earth,
+        Self::Water,
+        Self::Wood,
+        Self::Light,
+        Self::Dark,
+        Self::Sword,
+    ];
+
     pub fn color(self) -> Color {
         match self {
             Element::Fire => Color::srgb(1.0, 0.28, 0.08),
