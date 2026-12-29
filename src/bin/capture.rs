@@ -709,6 +709,21 @@ fn main() {
         clear_intent(&mut app);
         app.update();
     }
+    // nobody can fight before the location is there
+    if *app.world().resource::<State<AppState>>().get() == AppState::Battle {
+        let begun = std::time::Instant::now();
+        let ready = |app: &App| app.world().get_resource::<Scenery>().is_some_and(|s| s.ready);
+        while !ready(&app) {
+            assert!(begun.elapsed().as_secs() < 60, "the location does not load");
+            std::thread::sleep(Duration::from_millis(5));
+            clear_intent(&mut app);
+            app.update();
+        }
+        for _ in 0..SETTLE {
+            clear_intent(&mut app);
+            app.update();
+        }
+    }
 
     if app.world().resource::<CaptureRunAudit>().0 {
         run_full_audit(&mut app, frames, &out, &handle);
