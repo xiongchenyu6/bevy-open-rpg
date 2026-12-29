@@ -940,6 +940,7 @@
    "out": [1536, 0],
    "prompt": "One long horizontal handscroll lying open between two vertical dark wooden rollers with carved round knobs at its left and right end, blank cream rice paper between them with a narrow border of dark teal silk along the top and bottom. Seen exactly from the front, flat and symmetrical, evenly lit, the whole object visible with a margin on all sides, isolated on a pure flat bright green chroma key background, no shadow, no text, no writing, no drawing on the paper.",
    "ground": "green",
+   "shadow": true,
    "seeds": 5,
    "pick": 3,
    "tone": [0.92, 0.885, 0.82]
