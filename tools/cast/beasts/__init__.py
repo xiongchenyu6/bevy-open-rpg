@@ -12,12 +12,14 @@ and, where needed:
   TONE      exponent on the skin's brightness; below 1 lifts the shadows
   GLOW      [dict(at, radius, colour, near)]: skin inside the ball that is near the colour shines by itself; see skin.py
   PAINT     (skin, mesh) -> skin: paints on the finished N x N x 4 skin, rows from below; alpha 1 is no glow, .1 all
+  UNWRAP    (body object): lays out the skin on the texture; chains.unwrap() makes few large pieces, 3 times as sharp
   MOUTH     opens closed lips, see cut_mouth
   VOXEL POWER SMOOTH WEIGHTS   how the skin follows the bones
+  BACKS     (centres) -> mask of the faces that get a back of their own where a move shows their inside, which the game does not draw
 """
 import importlib
 
-KEYS = "HEIGHT BONES CLIPS YAW FACES DROP ADD TONE GLOW PAINT MOUTH VOXEL POWER SMOOTH WEIGHTS".split()
+KEYS = "HEIGHT BONES CLIPS YAW FACES DROP ADD TONE GLOW PAINT UNWRAP MOUTH VOXEL POWER SMOOTH WEIGHTS BACKS".split()
 
 
 def load(name):

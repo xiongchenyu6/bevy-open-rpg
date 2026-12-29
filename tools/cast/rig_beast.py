@@ -75,8 +75,10 @@ def prep(raw):
     bm.to_mesh(me); bm.free(); print("FILLED", len(new))
     # unwrap again, so the whole texture goes to visible skin
     wide = me.uv_layers[0].name; me.uv_layers.new(name="fresh"); me.uv_layers["fresh"].active = True; only(body)
-    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.003, area_weight=.2, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.uv.select_all(action="SELECT"); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=.004, rotate=True); bpy.ops.object.mode_set(mode="OBJECT")
+    if "unwrap" in spec: spec["unwrap"](body)
+    else:
+        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.003, area_weight=.2, correct_aspect=True, scale_to_bounds=False)
+        bpy.ops.uv.select_all(action="SELECT"); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=.004, rotate=True); bpy.ops.object.mode_set(mode="OBJECT")
     def old(nt):
         u, t = nt.nodes.new("ShaderNodeUVMap"), nt.nodes.new("ShaderNodeTexImage"); u.uv_map = wide; t.image = painted; t.interpolation = "Cubic"; nt.links.new(u.outputs[0], t.inputs[0])
         own, mix = nt.nodes.new("ShaderNodeVertexColor"), nt.nodes.new("ShaderNodeMix"); own.layer_name = "paint"; mix.data_type = "RGBA"; link = nt.links.new; link(own.outputs[1], mix.inputs[0]); link(t.outputs[0], mix.inputs[6]); link(own.outputs[0], mix.inputs[7]); return mix.outputs[2]
@@ -95,7 +97,8 @@ def prep(raw):
 
 
 def cut_mouth(me, m):
-    """Opens the closed lips along a plane: the skin is cut from the hinge forward, both sides get a dark lining and teeth. Returns each vertex's share of the jaw."""
+    """Opens the closed lips along a plane: the skin is cut from the hinge forward, both sides get a dark lining and teeth, and the jaw a tongue if `tongue` names its colour (`gloss`: its colour where it is wet).
+    `depth`: how light the lining is at the lips and at the back. Returns each vertex's share of the jaw."""
     P, H = np.array(m["at"], float), np.array(m["hinge"], float); up = np.array(m.get("up", (0, 0, 1)), float); up /= np.linalg.norm(up); fwd = np.array(m.get("forward", (0, -1, 0)), float); fwd = fwd - up * (fwd @ up); fwd /= np.linalg.norm(fwd); side = np.cross(up, fwd); half, deep = m.get("half", .3), m["chin"]
     inside = lambda p, slack=0.0: (p - H) @ fwd > -slack and abs((p - H) @ side) < half and -deep < (p - P) @ up < deep
     # two free spots of the atlas for lining and teeth
@@ -103,9 +106,10 @@ def cut_mouth(me, m):
     for p in me.polygons:
         t = xy[list(p.loop_indices)] * N; a, b = np.floor(t.min(0)).astype(int) - 2, np.ceil(t.max(0)).astype(int) + 3; used[max(a[1], 0):b[1], max(a[0], 0):b[0]] = True
     c = np.pad(used.cumsum(0).cumsum(1), ((1, 0), (1, 0))); w = next(w for w in (48, 36, 26, 18, 12) if (c[w:, w:] - c[:-w, w:] - c[w:, :-w] + c[:-w, :-w] == 0).any()); free = np.argwhere(c[w:, w:] - c[:-w, w:] - c[w:, :-w] + c[:-w, :-w] == 0); r, q = free[0]
-    img = bpy.data.images.load(work + "/skin.png"); img.alpha_mode = "CHANNEL_PACKED"; px = np.array(img.pixels[:], np.float32).reshape(N, N, 4); g = np.linspace(0, 1, w)[None, :, None]; half_w = w // 2
-    px[r:r + half_w, q:q + w, :3] = np.array([.05, .02, .03]) * (1 - g) + np.array(m.get("lining", (.42, .07, .09))) * g; px[r + half_w:r + w, q:q + w, :3] = np.array([.55, .47, .36]) * (1 - g) + np.array([.96, .93, .82]) * g
-    out = bpy.data.images.new("mouth", N, N, alpha=True); out.alpha_mode = "CHANNEL_PACKED"; out.pixels = px.ravel(); out.filepath_raw = work + "/skin_mouth.png"; out.file_format = "PNG"; out.save(); spot = lambda kind, t: ((q + 2 + t * (w - 4)) / N, (r + (.25 if kind == "lining" else .75) * w) / N)
+    img = bpy.data.images.load(work + "/skin.png"); img.alpha_mode = "CHANNEL_PACKED"; px = np.array(img.pixels[:], np.float32).reshape(N, N, 4); g = np.linspace(0, 1, w)[None, :, None]; paint = {"lining": ((.05, .02, .03), m.get("lining", (.42, .07, .09))), "teeth": ((.55, .47, .36), (.96, .93, .82)), **({"tongue": (np.array(m["tongue"]) * .3, m["tongue"])} if "tongue" in m else {})}; kinds = list(paint)
+    for i, (dark, light) in enumerate(paint.values()): px[r + i * w // len(kinds):r + (i + 1) * w // len(kinds), q:q + w, :3] = np.array(dark) * (1 - g) + np.array(light) * g
+    if "gloss" in m: i = kinds.index("tongue"); wet = px[r + i * w // len(kinds):r + (i + 1) * w // len(kinds), q:q + w, :3]; wet += (np.array(m["gloss"]) - wet) * np.clip((g - .74) / .14, 0, 1)
+    out = bpy.data.images.new("mouth", N, N, alpha=True); out.alpha_mode = "CHANNEL_PACKED"; out.pixels = px.ravel(); out.filepath_raw = work + "/skin_mouth.png"; out.file_format = "PNG"; out.save(); spot = lambda kind, t: ((q + 2 + t * (w - 4)) / N, (r + (kinds.index(kind) + .5) / len(kinds) * w) / N)
     bm = bmesh.new(); bm.from_mesh(me); uv = bm.loops.layers.uv.active; tag = bm.verts.layers.float.new("jaw"); V = lambda v: np.array(v.co); mid_of = lambda f: np.array(f.calc_center_median())
     faces = [f for f in bm.faces if inside(mid_of(f), .03)]; geom = list({*faces, *(e for f in faces for e in f.edges), *(v for f in faces for v in f.verts)})
     cut = {e for e in bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(P), plane_no=Vector(up), dist=1e-6)["geom_cut"] if isinstance(e, bmesh.types.BMEdge)}
@@ -152,8 +156,18 @@ def cut_mouth(me, m):
             for k in run + ([None] if ends[0] is not ends[1] else []):
                 a, b = k.verts if k else ends; f = bm.faces.new((a, b, mid)); n = np.cross(V(b) - V(a), V(mid) - V(a)); f.smooth = True
                 if n @ up * s > 0: f.normal_flip()
-                for l in f.loops: l[uv].uv = spot("lining", .9 if l.vert is mid else .1)
+                for l in f.loops: l[uv].uv = spot("lining", m.get("depth", (.1, .9))[l.vert is mid])
             if m.get("teeth", True): teeth.append((s, pts, C))
+            if s < 0 and "tongue" in m:  # rests on the lower jaw, broad and hollow along the middle, its tip a little raised
+                f, x = (np.array([V(v) for v in pts]) - H).dot(np.stack([fwd, side], 1)).T; reach, rows = f.max(), []
+                for u in np.linspace(0, 1, 9):
+                    ahead = reach * (.05 + .77 * u); half_t = .56 * abs(x[abs(f - ahead) < .2 * reach]).max() * (1 - u ** 4 * .8) ** .5; top = (P - H) @ up - span * (.05 * (1 - u) ** 1.5 + .008); rows.append([(bm.verts.new(H + fwd * (ahead - .10 * reach * u * c * c) + side * half_t * c + up * (top - .07 * span * (1 - h) - .025 * span * h * math.exp(-(c / .3) ** 2))), .12 + .8 * h * (.35 + .65 * u)) for c, h in ((math.cos(a), math.sin(a) ** .7) for a in np.linspace(0, math.pi, 9))])
+                    for v, _ in rows[-1]: t = min(max(ahead / m.get("fade", .08), 0), 1); v[tag] = t * t * (3 - 2 * t)
+                for a, b in zip(rows, rows[1:]):
+                    for quad in zip(a, a[1:], b[1:], b):
+                        fc = bm.faces.new([v for v, _ in quad]); fc.smooth = True; fc.normal_update()
+                        if np.array(fc.normal) @ up < 0: fc.normal_flip()
+                        for l in fc.loops: l[uv].uv = spot("tongue", dict(quad)[l.vert])
     for s, pts, C in teeth:
         P2 = np.array([V(v) for v in pts]); f, x = (P2 - H) @ fwd, (P2 - H) @ side; reach = f.max(); n = m.get("teeth_n", 5)
         for sg in (-1, 1):
@@ -174,13 +188,28 @@ def cut_mouth(me, m):
     jaw = np.array([v[tag] for v in bm.verts]); bm.verts.layers.float.remove(tag); bm.to_mesh(me); bm.free(); print("MOUTH", len(teeth), "rims", int((jaw > .5).sum()), "jaw verts"); return jaw
 
 
+def backs(ob, body):
+    """The game draws a skin from outside only. Where a move shows more than 2 cm2 of a face from inside, as when feathers part, the face gets a second one on the same corners that looks the other way."""
+    sc, me = bpy.context.scene, body.data; me.calc_loop_triangles(); tri = [t.vertices[:] for t in me.loop_triangles]; F, of = np.array(tri), [t.polygon_index for t in me.loop_triangles]; may = spec["backs"](coords(me)[F].mean(1)); pick = set()
+    eyes = [np.array((math.sin(math.radians(a)) * math.cos(e), -math.cos(math.radians(a)) * math.cos(e), math.sin(e))) for a, e in ((0, .6), (40, .6), (-40, .6), (90, .35), (-90, .35), (140, .5), (-140, .5))]
+    for t in ob.animation_data.nla_tracks:
+        t.is_solo = True
+        for i in range(9):
+            sc.frame_set(round(t.strips[0].frame_end * i / 8)); now = body.evaluated_get(bpy.context.evaluated_depsgraph_get()); P = coords(now.to_mesh()); now.to_mesh_clear(); T = P[F]; n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]) * 5e3; mid = T.mean(1); tree = BVHTree.FromPolygons(P.tolist(), tri)
+            for d in eyes:
+                for f in np.nonzero(may & (n @ d < -2))[0]:
+                    if tree.ray_cast(Vector(mid[f] + d * 1e-3), Vector(d))[0] is None: may[f] = False; pick.add(of[f])
+        t.is_solo = False
+    bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); new = bmesh.ops.duplicate(bm, geom=[bm.faces[i] for i in sorted(pick)])["geom"]; bmesh.ops.reverse_faces(bm, faces=[f for f in new if isinstance(f, bmesh.types.BMFace)]); bm.to_mesh(me); bm.free(); print("RIGGED backs for", len(pick), "faces, now", len(me.polygons))
+
+
 def rig(outdir):
     bpy.ops.wm.open_mainfile(filepath=work + "/prep.blend"); sc = bpy.context.scene; body = bpy.data.objects["Body"]; me = body.data; me.materials.clear(); R = motion.Rig(spec["bones"]); jaw = cut_mouth(me, spec["mouth"]) if "mouth" in spec else None; co = coords(me); size = float(np.ptp(co, 0).max())
     # weights on a copy welded across the seams of the unwrap
     _, first, back = np.unique(np.round(co / (1e-4 * size)).astype(np.int64), axis=0, return_index=True, return_inverse=True); back = back.ravel(); me.calc_loop_triangles(); tri = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", tri); tri = back[tri.reshape(-1, 3)]; tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
     B = [b for b in R.names if b not in ("root", "jaw")]; job = work + "/skin.npz"
     np.savez(job, v=co[first], f=tri, a=np.array([R.H[b] for b in B]), b=np.array([R.T[b] for b in B]), voxel=size * spec.get("voxel", .008), power=spec.get("power", 4.0), smooth=spec.get("smooth", 4), cap=-1, cap_z=0)
-    subprocess.run([PY, GA + "/tools/skin_weights.py", job, job + ".out.npz"], check=True, env=ENV); W = np.load(job + ".out.npz")["w"][back]
+    subprocess.run([PY, os.path.join(os.path.dirname(os.path.abspath(__file__)), "people", "weights.py"), job, job + ".out.npz"], check=True, env=ENV); W = np.load(job + ".out.npz")["w"][back]
     if jaw is not None: B.append("jaw"); W = np.hstack([W * (1 - jaw[:, None]), jaw[:, None]])
     if "weights" in spec: W = spec["weights"](co, W, B, *([tri, back] if spec["weights"].__code__.co_argcount == 5 else []))  # a fourth and fifth parameter get the faces of the welded skin and each vertex's place in it
     keep = np.argsort(-W, 1)[:, :4]; Z = np.zeros_like(W); np.put_along_axis(Z, keep, np.take_along_axis(W, keep, 1), 1); W = Z / Z.sum(1, keepdims=True)
@@ -207,6 +236,7 @@ def rig(outdir):
                 if n in pose.size: pb.scale = Vector(np.abs(M[n].T @ np.array(pose.size[n]))); pb.keyframe_insert("scale", frame=f)
         act.use_fake_user = True; t = ob.animation_data.nla_tracks.new(); t.name = clip; t.strips.new(clip, 0, act); ob.animation_data.action = None
         for pb in ob.pose.bones: pb.scale = (1, 1, 1); pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0)
+    if "backs" in spec: backs(ob, body)
     out = f"{outdir}/{name}.glb"; bpy.ops.object.select_all(action="DESELECT"); ob.select_set(True); body.select_set(True)
     bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_format="GLB", export_materials="NONE", export_animation_mode="NLA_TRACKS", export_force_sampling=True, export_yup=True, export_skins=True)
     subprocess.run([PY, "-c", "import cv2,sys; cv2.imwrite(sys.argv[2], cv2.imread(sys.argv[1], cv2.IMREAD_UNCHANGED), [cv2.IMWRITE_WEBP_QUALITY, 90])", work + ("/skin_mouth.png" if jaw is not None else "/skin.png"), f"{outdir}/{name}.webp"], check=True, env=ENV); print("RIGGED", out, os.path.getsize(out))
