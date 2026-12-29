@@ -47,8 +47,8 @@ seals / breakthroughs.
   route beat), plus `JOURNEY_INTROS` (one-shot authored scene and party lines
   shown when each generated stage opens); `RunCampTactic` + `RunState`
   camp-scene tracking (`营火照应` plus one next-battle tactic: 调息/剑守/灵护/凝灵);
-  `RunBattleMods` + `battle_mods_for` (normal / elite ×1.4/×1.15 / boss chapter-growing
-  HP/attack multipliers (0.72/0.68 plus 0.13 per cleared chapter)); `CHAPTER_CLEAR_REWARDS` (Boss-earned 章印, chapter
+  `RunBattleMods` + `battle_mods_for` (health and attack grow with the chapter, ×1.4/×1.15 more for an elite; a
+  boss has numbers of its own); `CHAPTER_CLEAR_REWARDS` (Boss-earned 章印, chapter
   epilogue line, and per-chapter stat gains replacing levels).
 - **`graph.rs`** — `NodeKind` marker kinds:
   Fight战/Elite袭/Event遇/Story缘/Rest歇/Market市/Puzzle机/Boss魔 plus
@@ -160,51 +160,38 @@ game fills any window) and the capture binary wire those separately. While in
 clamped to the bordered map (`scene::zoom_camera_in/out`, `camera_follow`).
 
 ### `battle.rs` — `BattlePlugin`
-- `battle/impact_post.rs` (`BattleImpactPostPlugin`) drives the unified `Core2d`
-  `FullscreenMaterial` optical post-processing pass (`assets/shaders/battle_impact_post.wgsl`)
-  attached only during `AppState::Battle`: on a heavy blow the picture is ink on paper for
-  75 ms and a ripple runs over the ground (`Shock::strike`); red soaks in from the edges of the
-  picture after a blow to the hero and beats while HP is low (`feel::wound`). The UI lies above it.
-- `battle/feel.rs` owns combat feel (`BattleFeel`). Rules still resolve when a
-  command is confirmed; `feel::observe` turns each frame's actual HP loss into a
-  contact cue (weight Light/Normal/Heavy/Crit, delay to the visible contact), so
-  guards, heals and failed casts give no hit feedback. `BattleFeel::advance`
-  integrates hit-stop exactly per frame and exposes `dt()`, the battle clock
-  used by the phase timer, actor motion, float text and the effects of `vfx`.
-  It also owns the capped, rate-limited camera shake, hit flash/squash/recoil
-  poses, and HP hidden until contact (`pending_damage`). Tuning is constants at
-  the top of the file. `feel::reset` runs on battle enter and exit.
-- `ENEMIES[9]` zone pools + 7 boss defs, each with a distinct generated
-  `creatures/boss_*.png` cutout; `PendingEncounter{zone, kind}` is the
-  entry API.
-- **Decision layer**: every enemy telegraphs its next move (`EnemyIntent`:
-  Strike / Heavy 1.8× / Gather heal+def / Drain mp-steal, shown in the enemy
-  info line; boss special turns telegraph as Heavy). The 6-item menu adds
-  御守 (guard: −65% damage this turn, +4 mp). Attack/spell build 气势
-  momentum (max 3, shown as ●●○); at full stacks
-  绝技·剑气爆发 (~2× atk) spends it.
-- **Boss phase 2**: at half HP every boss takes a transform turn
-  (`boss_phase2_transform`, enemy line tagged ·真身) and gains a signature
-  mechanic — MoonWraith drains mp per hit, RiverDemon rages (+atk/−def),
-  MiasmaRoot regenerates each turn, MirrorMinister reflects 20% of player
-  strikes (`mirror_backlash`), ThunderQilin chains Heavy intents,
-  DreamEclipse casts specials every 2 turns (`boss_special_cadence`).
-- **Curated skill resolution**: `仙术·秘卷` lists up to five
-  learned skills per page from the 20-entry catalog. Poison ticks before the
-  enemy action and can prevent it; freeze/stun then skip the action; burn ticks
-  after it. Poison stacks to three, burn grows/extends to five turns, and a
-  boss gains one turn of freeze immunity after breaking free.
-- `RunState` (required) and `RunBattleMods` feed every battle: enemy stat scaling & elite naming at spawn;
-  relic modifiers in `battle_input` (attack/spell bonuses, spell-cost delta,
-  potion bonus, guaranteed flee, elite/boss ×1.25 hunter multiplier), consumed
-  run camp tactics (opening HP/MP recovery, damage bonuses, mitigation, and HUD
-  summary), run-party companions for battle UI/support/追击/回灵, and
-  `begin_enemy_turn` (flat damage reduction); boss spawns read the
-  current chapter's `本卷誓记` (`护心誓` lowers attack, `破势誓` lowers max HP,
-  `同心誓` lightly lowers both); 雷泽鼓 opening strike; 1.6×
-  message-timer tempo; victory grants gold + 嗜血珠 on-kill
-  heal → `Reward`; defeat tries 檀木符 revive else → `Ending`; flee →
-  `RunScene` (blocked in boss fights).
+
+A fight begins with `PendingEncounter { zone, kind, foe }` and runs through the phases `Menu`, `PlayerActing`,
+`EnemyActing` and at the end `Won`, `Lost` or `Fled`. The rules only change `BattleState`; the location acts it out
+and the screen tells what the picture cannot. `RunState` and `RunBattleMods` shape every fight (relics, hexes, camp,
+companions, the vow of the chapter); the numbers of the foes and of the seven bosses with their second forms stand at
+the head of the file and in `boss_phase2_transform`, `boss_special_attack` and `next_intent`. The haze of the
+miasma root is `BattleState::miasma`, up to five layers that bite past every guard; a blow of an element it fears
+takes one away, a broken stance all of them.
+
+- `rules.rs` — what a command does (`act`), what the foe's turn does (`foe_turn`), and what both would do (`foresee`,
+  `answer`). A forecast is the same code on a copy of the fight, once with bad and once with good dice (`Dice`: the
+  run's `Rng`, or `Loaded`). A new rule therefore needs no second place where the screen learns of it.
+- `tactics.rs` — the rhythm of the foes (`EnemyStyle` gives the next `EnemyIntent`) and the stance: blows add pressure,
+  at `EnemyDef.stance` (6 to 12) it breaks, the foe misses its turn and the next blow hurts half as much again. Who
+  guards against a heavy blow may counter it.
+- `formation.rs` — where everyone stands and how close the camera is, worked out from the outlines of the figures
+  (`body_of`) and from the room that the interface leaves free (`ui/layout.rs`), for lying, low and upright screens.
+- `arena.rs` — acts the fight out in the location: who steps forward, strikes, staggers and falls. `Sight` tells the
+  interface where the two are on the screen, and where there is room for a sign.
+- `feel.rs` — contact timing. `observe` turns each loss of health into a cue (weight, delay to the visible contact);
+  health and marks on the screen change with that contact (`pending_damage`), not with the rule. `dt()` is the clock of
+  the fight, which hit-stop holds; shake, flash and poses come from here. Tuning is constants at the top of the file.
+- `impact_post.rs` — one pass over the finished picture (`shaders/battle_impact_post.wgsl`): ink on paper for an instant
+  after a heavy blow, ripples, red from the edges when the hero bleeds, colours that run out when he falls.
+- `ui/` — the screen: `layout.rs` (where the parts are on every shape of screen), `sides.rs` (the hero's plate, the
+  foe's facing it with health, stance and weak spots, the companions, all afflictions), `intent.rs` (the foe's next move
+  over its head with what it takes, crossed out when the chosen command prevents it), `commands.rs` (six commands or
+  the arts in their place, the strip that says what would come of the chosen one, the lessons of the first fight),
+  `news.rs` (one line at the top), `moments.rs` (a boss steps up, victory, defeat) and `numbers.rs`.
+- `sim_tests.rs`, `playtest.rs` — whole fights and journeys through the real systems without a picture. The sweeps are
+  `#[ignore]`d tests; `scripts/balance.sh` plays them and prints who wins how often. They use fixed seeds, so a change
+  that leaves the rules alone leaves the tables alone.
 
 ### `vfx/` — `VfxPlugin`
 
@@ -251,7 +238,8 @@ xorshift `Rng` (drives all run randomness).
 - 地图: 方向键/WASD 移动 · 空格与身旁标记互动 · 清完标记走「门」过图 · M 舆图
 - ESC: 打开/关闭行囊(主角、属性、法宝、道心/情缘)
 - 对话/选项: 上/下 选择 · 空格 确认
-- 战斗: 上/下 选指令 · 空格/Enter 确认(攻击/御守/仙术/绝技/物品/逃跑)
+- 战斗: 方向键选指令(出剑/御守/仙术/绝技/灵药/脱身),空格/Enter 使出;1–6 直接使出,仙术里是 1–8;Esc 从仙术退回;
+  鼠标指到即选、点击使出,手指先点选、再点使出
 - 标题/奖励/结局: 上/下 + 空格
 
 ## Verification
@@ -267,6 +255,11 @@ xorshift `Rng` (drives all run randomness).
   20 skills through the battle menu (`CAPTURE_SKILL=3,7` picks some) and keeps the frames of each cast; `rogue-contact` casts eight differently timed skills through the real battle menu to check that damage lands with the visible hit; `rogue-status` uses the real battle menu
   and turn loop to prove poison, burn, freeze and stun. An unknown preset name panics
   with the list of valid ones.
+- The states of the battle screen: `battle-menu`, `battle-arts`, `battle-intents`, `battle-drain`, `battle-special`,
+  `battle-break`, `battle-great`, `battle-ills`, `battle-wounded`, `battle-boss`, `battle-change`, `battle-haze`,
+  `battle-won`, `battle-lost`, `battle-lessons`, and `battle` for a whole fight. `CAPTURE_FOE=<model>`,
+  `CAPTURE_PARTY=<0..3>` and `CAPTURE_STAGE=<chapter>.<stage>` say who meets where, `CAPTURE_SIZE` how the screen is
+  shaped.
 - Terrain regression: `scripts/terrain_harness.sh <out>` runs the terrain
   category tests and captures a centered mixed-terrain RunScene.
 - Map regression: `scripts/map_harness.sh <out>` checks all 15 biome topologies,
@@ -291,7 +284,7 @@ xorshift `Rng` (drives all run randomness).
 
 - `title_bg.png`, `reward_bg.png`, `ending_bg.png` — full-screen backdrops.
 - `chapter2..7_art.png` and `anim/chapter2..7_sheet.png` — chapter-card stills and
-  32-frame atlases; chapter 1 shows `backgrounds/battle-village.png`.
+  32-frame atlases.
 - `assets/tiles/ai_*_wall.png`, `ground-*.png`, `water_surface.png` — terrain sources
   that `grid.rs` picks by `MapKind`.
 - `assets/ui/skins/` — 15 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
@@ -305,20 +298,10 @@ xorshift `Rng` (drives all run randomness).
 
 - `game/ui.rs` owns the 9-slice carved-lacquer/brass/cinnabar container builders
   (`lacquer_panel`, `card_frame`, `slot_socket`, `header_plaque`, `cinnabar_button`),
-  ink/gold palette, clipped vital bars, soft contact shadows and automatic `UiScale`
+  ink/gold palette, clipped vital bars and automatic `UiScale`
   for the camera viewport (`AppState::Title` retains pure-Node `panel` so WebGPU's
   `ReadGate` only fetches core font + `title_bg.png`). `ui::Tooltip` on a node with
-  `Interaction` names an icon-only element in one shared panel while hovered/pressed;
-  `ui::vignette` is the screen-edge darkening used by the run map and battle.
-- `game/battle/ui.rs` leaves the center combat arena open: top 9-slice boss/intent
-  plaque with framed live `EnemyPortraitImg`, sculpted glossy HP/Pressure gauges,
-  and 4 graphical status ailment chips (`StatusChip`: poison/burn/freeze/stun);
-  auto-hiding floating action toast (`BattleMessageBox`); bottom-left party vitals
-  plaque with shield badge (`ShieldBadgePanel`), companion assist portrait strip
-  (`CompanionChip`), and active camp tactic chip; and bottom-right 2×3 sculpted
-  talisman command deck with `[1]–[6]` shortcut seals, 5-tier rarity spell frames,
-  and glowing Celestial `绝技` ready frame. `SkillPage` retains the current
-  five-spell page when Return is selected.
+  `Interaction` names an icon-only element in one shared panel while hovered/pressed.
 - `game/ui_scroll.rs` scrolls the active inventory/ending with wheel, PageUp,
   PageDown, Home and End. Every item/epilogue stays accessible inside a bounded
   viewport; content is not removed to make the panel fit.
@@ -326,10 +309,6 @@ xorshift `Rng` (drives all run randomness).
   chips (`HudMarkerChip`), 1-line compass direction, and a contextual bottom-center
   cinnabar prompt (`HudInteractBadge`) when standing beside an interactive marker or
   unlocked portal.
-- Battle scenery is eight coherent painted perspective environments under
-  `assets/backgrounds/battle-*.png`, selected by `EncounterZone`. A single
-  generated enemy body avoids overlapping animated body slices. Hero/party
-  feet have soft shadows; player attacks have anticipation/recovery and recoil.
 - Proof options: `CAPTURE_SIZE=960x540` exercises viewport scaling;
   `CAPTURE_UI_AUDIT=1` asserts visible command/reward buttons stay on screen
   and writes `ui-audit.txt`. `rogue-polish-inventory` supplies all 22 relics,
@@ -338,28 +317,6 @@ xorshift `Rng` (drives all run randomness).
 
 Full UI regression: `nix develop --command bash scripts/ui_polish_harness.sh <out>` runs formatting, compile/test/build, real party combat, map, dialogue, full inventory/ending scrolls, status/20-skill VFX and a 960×540 capture. It creates a 15-second 30-fps clip plus raw frames and UI bounds reports.
 
-
-## Tactical combat (2026-10-07)
-
-- `battle/tactics.rs` owns four enemy rhythms, pressure limits (6 normally,
-  7 armored, 8 boss), one-action breaks, exposed followups and guard ripostes.
-  Damage modifiers are applied before HP and float text; support never pressures.
-- `battle.rs` owns honest Charge→Heavy/Special intent execution, actual enemy
-  attack flags, per-action duration, contact-distance sword movement and shared
-  `scaled_enemy` construction. Heavy/signature guards grant one counter and
-  momentum. Break/controls cancel armed charges; no fake flinch on no-attack beats.
-- `battle/ui.rs` presents pressure, opportunities and actionable descriptions.
-- `battle/sim_tests.rs` runs production `battle_input`/`battle_tick` in a CPU-only
-  ECS app with manual time, actual skill/menu navigation and only visual assets
-  substituted. It preserves internal ECS entities when collecting visual spawns.
-- `battle_mods_for` grows boss HP/ATK with chapters; first-chapter multipliers
-  remain 0.72/0.68, increasing by 0.13 each subsequent chapter.
-- `rogue-tactics` capture logs real outcomes to `tactics-trace.csv` and requires
-  at least one break and one guarded counter. Full-run audit navigates affordable
-  learned skills rather than blindly confirming slot zero.
-- `scripts/combat_harness.sh <out>` runs standard checks, 1,536-fight policy
-  sweep, 15-second footage/scaled UI and all41-stage audit. Latest proof is
-  `screenshots/result/24/`; 204 tests passed, zero sweep timeouts, full-run PASS.
 
 ### Narrative continuity
 
@@ -402,11 +359,10 @@ Full-run audit reports terminal dialogue/menu/marker state and writes an actual
 `battle::skill_cost` (base cost + relic modifier + hex surcharge) is shared by
 input, UI, inventory and capture. Loading a save without skills grants 剑芒
 (`SkillId::SwordGleam`), so the spell command always has something to cast.
-`skill_hit_damage` applies relic/camp bonuses once to a completed offensive
-cast (including multi-hit totals), then the existing hunter and tactical
-modifiers. Wards/heals do not get damage-only relic/camp bonuses. Real-input
-regressions cover spell relic +9, pendant mana charges, multi-hit camp totals,
-and normal/elite/boss hunter behavior.
+An art takes its strength from the hero: `SkillDef::force` and `SkillDef::affliction` are shares of his
+attack, for wards and healing of his health. Bonuses of relics and camp count once
+per cast, however many hits it has, and never for wards and healing; then come the
+hunter's bonus and what `tactics.rs` makes of the blow.
 
 ## Player experience verification
 
@@ -419,9 +375,7 @@ See `docs/playtests/player-review-2026-10-07.md` for observations and limitation
 `battle/playtest.rs` exercises 96 continuous imperfect-strategy journeys with
 persistent resources and real battle/reward input. It excludes overworld rewards,
 and reports deaths/timeouts rather than calling its results human experience.
-Learned skills gain +2 power per chapter from chapter four, capped at +12 (+2/+4/+8/+12 from chapters four through seven). Boss
-healing consumes a shared budget of 25% maximum HP, including passive/special
-healing, preventing the observed Miasma Root stalemate. `rogue-audit` measures
+Boss healing consumes a shared budget of 25% maximum HP, whatever heals it, so that no fight goes on for ever. `rogue-audit` measures
 accelerated battle/dialogue/exploration frames separately; none is human playtime.
 
 
@@ -436,8 +390,7 @@ Blocked movement displays a throttled obstacle/water hint without trapping input
 `rogue-place-tour` captures normal intent-driven movement/dialogue/combat on the
 revealed first location; `route-map-1` through15 cover all biomes.
 
-Late bosses cap attack growth at1.20 in chapters six/seven, while HP/earlier
-chapters remain unchanged. Fixed-loot and actual-story-reward imperfect journeys
+Fixed-loot and actual-story-reward imperfect journeys
 are separate measurements: the latter resolves genuine mixed story choices and
 applies real relic/camp/companion effects. Neither measures human enjoyment.
 

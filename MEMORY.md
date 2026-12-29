@@ -27,7 +27,6 @@ Things that were expensive to discover and that the code does not show.
   that prevents double pay.
 - Relic and camp damage apply once per cast, not per hit of a flurry, and never to wards or heals.
 - Without the shared budget on boss healing, 39 of 96 simulated journeys timed out.
-- Chapter 1 has no cinematic: its card uses `backgrounds/battle-village.png`.
 
 ## Web and input
 
