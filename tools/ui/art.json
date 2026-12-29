@@ -694,6 +694,13 @@
    "prompt": "One bold simple pictogram of one single plump drop of ink, pointed at the top and round at the bottom, completely filled with black, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
    "seeds": 4
   },
+  "icons/miasma": {
+   "kind": "icon",
+   "size": "512x512",
+   "out": [128, 128],
+   "prompt": "One bold simple pictogram of a skull with two large round eye holes that hangs in poisonous mist, its lower half dissolves into two thick curling wisps of smoke, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 4
+  },
   "icons/exit": {
    "kind": "icon",
    "size": "512x512",
