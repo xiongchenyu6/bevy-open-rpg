@@ -47,14 +47,6 @@ pub(super) struct PageText;
 #[derive(Component)]
 pub(super) struct BattleMessageBox;
 #[derive(Component)]
-pub(super) struct DamageVignetteOverlay;
-#[derive(Component)]
-pub(super) struct DamageVignetteEdge;
-#[derive(Component)]
-pub(super) struct ChromaticOverlayRoot;
-#[derive(Component)]
-pub(super) struct ChromaticEdge(bool);
-#[derive(Component)]
 pub(super) struct HitStreakBadgeRoot;
 #[derive(Component)]
 pub(super) struct HitStreakBadgeText;
@@ -737,114 +729,6 @@ pub(super) fn spawn(commands: &mut Commands, font: &GameFont, assets: &AssetServ
                         }
                     });
                 });
-        });
-
-    // Full-screen crimson damage flash & low-HP (<35%) heartbeat vignette overlay.
-    // Hidden by default and despawned on battle exit; never blocks pointer input.
-    commands
-        .spawn((
-            DamageVignetteOverlay,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(0.0),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                bottom: Val::Px(0.0),
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                border: UiRect::all(Val::Px(8.0)),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            BorderColor::all(Color::NONE),
-            GlobalZIndex(40),
-            Visibility::Hidden,
-            scope(),
-        ))
-        .with_children(|root| {
-            let edges = [
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(0.0),
-                    left: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    height: Val::Px(28.0),
-                    ..default()
-                },
-                Node {
-                    position_type: PositionType::Absolute,
-                    bottom: Val::Px(0.0),
-                    left: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    height: Val::Px(28.0),
-                    ..default()
-                },
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(0.0),
-                    bottom: Val::Px(0.0),
-                    left: Val::Px(0.0),
-                    width: Val::Px(32.0),
-                    ..default()
-                },
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(0.0),
-                    bottom: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    width: Val::Px(32.0),
-                    ..default()
-                },
-            ];
-            for edge_node in edges {
-                root.spawn((DamageVignetteEdge, edge_node, BackgroundColor(Color::NONE)));
-            }
-        });
-
-    // Brief chromatic RGB split fringe & impact screen flash overlay.
-    commands
-        .spawn((
-            ChromaticOverlayRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(0.0),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                bottom: Val::Px(0.0),
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            GlobalZIndex(45),
-            Visibility::Hidden,
-            scope(),
-        ))
-        .with_children(|root| {
-            root.spawn((
-                ChromaticEdge(false),
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(0.0),
-                    bottom: Val::Px(0.0),
-                    left: Val::Px(0.0),
-                    width: Val::Px(6.0),
-                    ..default()
-                },
-                BackgroundColor(Color::NONE),
-            ));
-            root.spawn((
-                ChromaticEdge(true),
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(0.0),
-                    bottom: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    width: Val::Px(6.0),
-                    ..default()
-                },
-                BackgroundColor(Color::NONE),
-            ));
         });
 
     // Auto-hiding right-side bilingual Hit-Streak HUD badge (`Visibility::Hidden` below 3 hits).
@@ -1578,136 +1462,15 @@ pub(super) fn format_hit_streak_badge(
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn update_sensory_hud(
-    feel: Res<BattleFeel>,
     streak: Res<feel::BattleStreakState>,
     language: Res<feel::BattleLanguage>,
-    stats: Res<PlayerStats>,
-    mut vignette_root: Query<
-        (&mut Visibility, &mut BackgroundColor, &mut BorderColor),
-        (
-            With<DamageVignetteOverlay>,
-            Without<DamageVignetteEdge>,
-            Without<ChromaticOverlayRoot>,
-            Without<ChromaticEdge>,
-            Without<HitStreakBadgeRoot>,
-        ),
-    >,
-    mut vignette_edges: Query<
-        &mut BackgroundColor,
-        (
-            With<DamageVignetteEdge>,
-            Without<DamageVignetteOverlay>,
-            Without<ChromaticOverlayRoot>,
-            Without<ChromaticEdge>,
-            Without<HitStreakBadgeRoot>,
-        ),
-    >,
-    mut chroma_root: Query<
-        (&mut Visibility, &mut BackgroundColor),
-        (
-            With<ChromaticOverlayRoot>,
-            Without<DamageVignetteOverlay>,
-            Without<DamageVignetteEdge>,
-            Without<ChromaticEdge>,
-            Without<HitStreakBadgeRoot>,
-        ),
-    >,
-    mut chroma_edges: Query<
-        (&ChromaticEdge, &mut Node, &mut BackgroundColor),
-        (
-            With<ChromaticEdge>,
-            Without<DamageVignetteOverlay>,
-            Without<DamageVignetteEdge>,
-            Without<ChromaticOverlayRoot>,
-            Without<HitStreakBadgeRoot>,
-        ),
-    >,
     mut streak_root: Query<
         (&mut Visibility, &mut BorderColor, &mut UiTransform),
-        (
-            With<HitStreakBadgeRoot>,
-            Without<DamageVignetteOverlay>,
-            Without<ChromaticOverlayRoot>,
-        ),
+        With<HitStreakBadgeRoot>,
     >,
     mut streak_text: Query<(&mut Text, &mut TextColor), With<HitStreakBadgeText>>,
 ) {
-    let displayed_hp = (stats.hp + feel.pending_damage(Target::Hero)).min(stats.max_hp);
-    let low_hp = feel::low_hp_ratio(displayed_hp, stats.max_hp);
-    let (crimson, tint) =
-        feel::damage_vignette_params(feel.damage_vignette(), low_hp, feel.clock());
-    let vig_visible = crimson > 0.005;
-    let tint_srgba = tint.to_srgba();
-    for (mut vis, mut bg, mut border) in &mut vignette_root {
-        *vis = if vig_visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-        bg.0 = if vig_visible {
-            Color::srgba(
-                tint_srgba.red,
-                tint_srgba.green,
-                tint_srgba.blue,
-                (crimson * 0.045).clamp(0.0, 0.06),
-            )
-        } else {
-            Color::NONE
-        };
-        *border = BorderColor::all(if vig_visible {
-            Color::srgba(
-                tint_srgba.red,
-                tint_srgba.green,
-                tint_srgba.blue,
-                (crimson * 0.68).clamp(0.0, 0.72),
-            )
-        } else {
-            Color::NONE
-        });
-    }
-    for mut edge_bg in &mut vignette_edges {
-        edge_bg.0 = if vig_visible {
-            Color::srgba(
-                tint_srgba.red,
-                tint_srgba.green,
-                tint_srgba.blue,
-                (crimson * 0.34).clamp(0.0, 0.38),
-            )
-        } else {
-            Color::NONE
-        };
-    }
-
-    let chroma_norm = (feel::impact_chroma_intensity(feel.chroma_pulse()) / 0.032).clamp(0.0, 1.0);
-    let chroma_visible = chroma_norm > 0.005;
-    for (mut vis, mut bg) in &mut chroma_root {
-        *vis = if chroma_visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-        bg.0 = if chroma_visible {
-            Color::srgba(1.0, 0.96, 0.92, chroma_norm * 0.12)
-        } else {
-            Color::NONE
-        };
-    }
-    let fringe_px = 4.0 + chroma_norm * 14.0;
-    for (edge, mut node, mut bg) in &mut chroma_edges {
-        node.width = Val::Px(fringe_px);
-        bg.0 = if chroma_visible {
-            if edge.0 {
-                Color::srgba(1.0, 0.18, 0.38, chroma_norm * 0.42)
-            } else {
-                Color::srgba(0.14, 0.88, 1.0, chroma_norm * 0.42)
-            }
-        } else {
-            Color::NONE
-        };
-    }
-
     let show_streak = streak.streak_hits >= 3;
     let pop = feel::streak_badge_pop_scale(streak.pop_secs);
     let (label, fg, border_color) = format_hit_streak_badge(streak.streak_hits, *language);
@@ -1889,31 +1652,12 @@ mod tests {
     }
 
     #[test]
-    fn hit_streak_badge_hides_below_three_respects_language_tiers_and_overlays_clear() {
+    fn hit_streak_badge_hides_below_three_and_respects_language_and_tiers() {
         let mut app = App::new();
-        app.insert_resource(BattleFeel::default())
-            .insert_resource(feel::BattleStreakState::default())
+        app.insert_resource(feel::BattleStreakState::default())
             .insert_resource(feel::BattleLanguage::Chinese)
-            .insert_resource(PlayerStats::default())
             .add_systems(Update, update_sensory_hud);
 
-        let vig = app
-            .world_mut()
-            .spawn((
-                DamageVignetteOverlay,
-                Visibility::Visible,
-                BackgroundColor(Color::NONE),
-                BorderColor::all(Color::NONE),
-            ))
-            .id();
-        let chroma = app
-            .world_mut()
-            .spawn((
-                ChromaticOverlayRoot,
-                Visibility::Visible,
-                BackgroundColor(Color::NONE),
-            ))
-            .id();
         let badge = app
             .world_mut()
             .spawn((
@@ -1928,16 +1672,7 @@ mod tests {
             .spawn((HitStreakBadgeText, Text::new(""), TextColor(Color::WHITE)))
             .id();
 
-        // At rest (0 hits, full HP): overlays and streak badge all hide cleanly.
         app.update();
-        assert_eq!(
-            *app.world().get::<Visibility>(vig).unwrap(),
-            Visibility::Hidden
-        );
-        assert_eq!(
-            *app.world().get::<Visibility>(chroma).unwrap(),
-            Visibility::Hidden
-        );
         assert_eq!(
             *app.world().get::<Visibility>(badge).unwrap(),
             Visibility::Hidden
@@ -1991,20 +1726,5 @@ mod tests {
         );
         let tier3_color = app.world().get::<TextColor>(badge_text).unwrap().0;
         assert_ne!(tier2_color, tier3_color);
-
-        // Low HP (< 35%) + chromatic pulse show both full-screen overlays.
-        app.world_mut().resource_mut::<PlayerStats>().hp = 16;
-        app.world_mut()
-            .resource_mut::<BattleFeel>()
-            .spike_chroma(0.025);
-        app.update();
-        assert_eq!(
-            *app.world().get::<Visibility>(vig).unwrap(),
-            Visibility::Visible
-        );
-        assert_eq!(
-            *app.world().get::<Visibility>(chroma).unwrap(),
-            Visibility::Visible
-        );
     }
 }

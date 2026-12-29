@@ -1,5 +1,5 @@
-//! What a heavy blow does to the picture itself: for an instant it is only ink and paper, and the air
-//! ripples outwards from the victim.
+//! What a blow does to the picture itself. A heavy one leaves only ink and paper for an instant, and the air
+//! ripples outwards from the victim; when the hero bleeds, red soaks in from the edges of the paper.
 
 use bevy::{
     core_pipeline::{
@@ -16,7 +16,9 @@ use bevy::{
     shader::ShaderRef,
 };
 
+use super::feel::{self, BattleFeel, Target};
 use crate::game::{
+    PlayerStats,
     state::AppState,
     vfx::canvas::{UP, seen},
 };
@@ -30,7 +32,7 @@ const RIPPLE_SECS: f32 = 0.42;
 pub struct ShockView {
     /// Where it hit in the picture (0..1), the picture's aspect, how much is ink and paper.
     at: Vec4,
-    /// Radius of the ripple in picture heights, its strength.
+    /// Radius of the ripple in picture heights, its strength, how far red has soaked in (0..1).
     ripple: Vec4,
 }
 
@@ -77,10 +79,10 @@ impl Shock {
         };
     }
 
-    fn view(&self, uv: Vec2, aspect: f32) -> ShockView {
+    fn view(&self, uv: Vec2, aspect: f32, wound: f32) -> ShockView {
         let ink = (1.0 - self.age / INK_SECS).clamp(0.0, 1.0).sqrt() * self.force;
         let k = (self.age / RIPPLE_SECS).min(1.0);
-        if k >= 1.0 {
+        if k >= 1.0 && wound <= 0.0 {
             return ShockView::default();
         }
         ShockView {
@@ -88,7 +90,7 @@ impl Shock {
             ripple: Vec4::new(
                 0.06 + 0.62 * (1.0 - (1.0 - k).powi(2)),
                 self.force * (1.0 - k).powi(2) * 0.011,
-                0.0,
+                wound,
                 0.0,
             ),
         }
@@ -131,9 +133,17 @@ fn detach(mut commands: Commands, cameras: Query<Entity, With<Camera2d>>) {
 
 fn follow(
     time: Res<Time>,
+    feel: Res<BattleFeel>,
+    stats: Res<PlayerStats>,
     mut shock: ResMut<Shock>,
     mut cameras: Query<(&Camera, &Transform, &Projection, &mut ShockView)>,
 ) {
+    let hp = (stats.hp + feel.pending_damage(Target::Hero)).min(stats.max_hp);
+    let wound = feel::wound(
+        feel.hurt_flash(),
+        feel::low_hp_ratio(hp, stats.max_hp),
+        feel.clock(),
+    );
     for (camera, transform, projection, mut view) in &mut cameras {
         let Projection::Orthographic(flat) = projection else {
             continue;
@@ -143,7 +153,8 @@ fn follow(
         let aspect = camera
             .logical_viewport_size()
             .map_or(16.0 / 9.0, |s| s.x / s.y.max(1.0));
-        view.set_if_neq(shock.view(Vec2::new(0.5 + from.x, 0.5 - from.y), aspect));
+        let at = Vec2::new(0.5 + from.x, 0.5 - from.y);
+        view.set_if_neq(shock.view(at, aspect, wound));
     }
     shock.age += time.delta_secs();
 }
@@ -155,12 +166,18 @@ mod tests {
     #[test]
     fn a_shock_is_over_within_half_a_second_and_leaves_the_picture_alone() {
         let mut shock = Shock::default();
-        assert_eq!(shock.view(Vec2::ZERO, 1.6), ShockView::default());
+        assert_eq!(shock.view(Vec2::ZERO, 1.6, 0.0), ShockView::default());
         shock.strike(Vec3::ZERO, true);
-        assert!(shock.view(Vec2::ZERO, 1.6).at.w > 0.5);
+        assert!(shock.view(Vec2::ZERO, 1.6, 0.0).at.w > 0.5);
         shock.age = INK_SECS;
-        assert_eq!(shock.view(Vec2::ZERO, 1.6).at.w, 0.0);
+        assert_eq!(shock.view(Vec2::ZERO, 1.6, 0.0).at.w, 0.0);
         shock.age = 0.5;
-        assert_eq!(shock.view(Vec2::ZERO, 1.6), ShockView::default());
+        assert_eq!(shock.view(Vec2::ZERO, 1.6, 0.0), ShockView::default());
+    }
+
+    #[test]
+    fn a_wound_shows_without_a_shock() {
+        let view = Shock::default().view(Vec2::ZERO, 1.6, 0.7);
+        assert_eq!((view.at.w, view.ripple.y, view.ripple.z), (0.0, 0.0, 0.7));
     }
 }
