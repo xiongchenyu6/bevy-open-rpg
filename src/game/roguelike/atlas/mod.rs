@@ -19,13 +19,13 @@ use bevy::{
 };
 
 use self::{
-    here::{Large, Leaf, Looking},
+    here::{Large, Leaf},
     journey::{Painting, Paints},
     paint::{Land, Trail, Vignette},
     plan::Plan,
 };
 pub use self::{
-    here::{grow, look, write},
+    here::{Looking, grow, look, write},
     journey::{draw, swell},
 };
 use super::{

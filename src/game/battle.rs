@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
 mod arena;
+mod cues;
 mod feel;
 mod impact_post;
 #[cfg(test)]
@@ -629,6 +630,7 @@ impl Plugin for BattlePlugin {
                     arena::line_up,
                     ApplyDeferred,
                     arena::perform,
+                    cues::listen,
                     spawn_contact_impact_juice,
                     sync_status_vfx_state,
                     update_tactical_feedback,
@@ -2621,7 +2623,7 @@ fn update_tactical_feedback(
     *seen = (state.tactics.breaks, state.tactics.counters);
 }
 
-/// Marks, dust and sound of every blow on the frame it lands.
+/// Marks and dust of every blow on the frame it lands.
 fn spawn_contact_impact_juice(
     mut commands: Commands,
     mut feel: ResMut<BattleFeel>,
@@ -2632,18 +2634,17 @@ fn spawn_contact_impact_juice(
     use vfx::skills::{BLOOD, GOLD, STEEL};
     for impact in feel.take_fired_impacts() {
         let heavy = impact.weight >= feel::Weight::Heavy;
-        let (at, side, paint, pitch) = match impact.target {
+        let (at, side, paint) = match impact.target {
             Target::Enemy => {
-                let (_hits, pitch) = streak.register_hit();
+                streak.register_hit();
                 let paint = if heavy { GOLD } else { STEEL };
-                (blows::Site::foe_feet(), 1.0, paint, pitch)
+                (blows::Site::foe_feet(), 1.0, paint)
             }
             Target::Hero => {
                 let paint = if state.guarded { STEEL } else { BLOOD };
-                (blows::Site::hero_feet(), -1.0, paint, 1.0)
+                (blows::Site::hero_feet(), -1.0, paint)
             }
         };
-        feel::dispatch_contact_sfx(impact, pitch);
         if heavy || impact.kill {
             shock.strike(at, impact.kill || impact.weight == feel::Weight::Crit);
         }

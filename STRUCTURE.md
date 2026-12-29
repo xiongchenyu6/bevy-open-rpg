@@ -13,7 +13,8 @@ seals / breakthroughs.
 
 - Bevy **0.19.1** (default features off; trimmed 2D feature set — see `Cargo.toml`).
   Audio (`bevy_audio`/alsa) and gamepad (`bevy_gilrs`/udev) are disabled to avoid
-  native system-lib build deps. Windowing is **Wayland only**. On NixOS-like
+  native system-lib build deps; the web build plays its sound through WebAudio (see
+  `sound.rs`). Windowing is **Wayland only**. On NixOS-like
   hosts, run inside `nix develop` / `direnv` so Wayland, libxkbcommon, and Vulkan
   runtime libraries are on `LD_LIBRARY_PATH`.
 - Package: `love-rpg`, edition 2024.
@@ -152,7 +153,7 @@ seals / breakthroughs.
 ### `mod.rs` — `GamePlugin`
 Registers the font, `AppState`, persistent
 resources (`PlayerStats`, `Rng`, `Intent`), and
-plugins: battle effects, battle, roguelike.
+plugins: battle effects, battle, roguelike, sound.
 Deliberately no camera/input — `DesktopInputPlugin` (keyboard → `Intent`
 incl. Esc→cancel; spawns `Camera2d` with `ScalingMode::Fixed` 1280×720 so the
 game fills any window) and the capture binary wire those separately. While in
@@ -230,6 +231,30 @@ stands in the location in 3D, so strokes pass behind and in front of people.
 place (`Strides`), for effects that stay with somebody (`Effect::staying_with`); `arena::shine` turns the
 brightest `Canvas::lights` into lights of the location.
 
+### `sound.rs` — `SoundPlugin`
+
+Decides what should be heard; `web/sound.js` plays it, native builds keep the last 256
+effects in `Sound::record` for tests.
+
+- `Sound::play(name)` returns a `Cue` to place: `.gain` (1 is the mixed level), `.pitch`,
+  `.pan`, `.after(seconds)`, `.landing(seconds)` (the loudest moment falls there). `sting`
+  plays a short piece over the music.
+- `score` composes the lasting `Scene` every frame from state, stage, weather, dialogue and
+  fight: `air` maps each location to its piece, beds and echo; the second layer of a fight's
+  piece joins against elites, true forms and at low HP. From the fourth chapter on the two
+  layers change places (`onslaught`, `siege`). The player is told only when it changes.
+- The watchers (`talk`, `panels`, `belongings`, `happenings`, `footsteps`, `thunder`) run in
+  `Last` and compare with the frame before, so rules and screens need not know about sound.
+  Steps come from the toe bones; `sound/ground.txt` says what lies under them.
+- `battle/cues.rs` is the same for a fight and runs between `feel::observe` and the hit
+  sparks: blows sound on the frame `BattleFeel` fires their contact, casts and swings are
+  timed to it. `strokes` lists what a skill's picture strikes besides that contact; `arena`
+  says what the enemy's blow looks like and when a felled body meets the ground. The effects
+  `swords` and `stars` are written to the beats of their pictures in `vfx/skills.rs`.
+- A new location needs a line in `air` and in `sound/ground.txt` (`tools/sound/surfaces.py`
+  writes it from the place's build data; run it again after changing walkable ground); a test
+  names what is missing.
+
 ### `core.rs` — shared types
 `TILE/MAP_W/MAP_H`, `tile_to_world`, `GameFont`, `Intent` (move/confirm/up/
 down abstraction driven by keyboard or capture scripts), `PlayerStats`,
@@ -287,6 +312,11 @@ xorshift `Rng` (drives all run randomness).
   wall time.
 - Chapter-start presets `rogue-ch2` to `rogue-ch7` begin a run directly at that
   chapter.
+- Sound: `tools/sound` holds scores, instruments and effects as Python (numpy, scipy, numba,
+  soundfile; ffmpeg). `fetch.py` gets the recordings (1 GB into `$SOUND_WORK/src`),
+  `build.py render [name...]` and `build.py ship` make `assets/sound`; `check.py rolls | balance |
+  seams | ranges | clashes | effects | beds | shipped` and `view.py` measure and draw the result.
+
 ## UI art (`assets/ui/`)
 
 - `title_bg.png`, `reward_bg.png`, `ending_bg.png` — full-screen backdrops.
@@ -514,12 +544,20 @@ one-key wtype mapping strategy. These tools never inspect/mutate game state.
   `WASM_REUSE_BASE_URL`, an exact verified published engine is reused for shell/art
   updates; changed compiled inputs rebuild normally. `tools/retain_web_releases.py`
   retains two previous immutable releases before the existing release→Pages flow.
+- `web/sound.js` (`window.loveSound`) opens WebAudio with the first real key press, click or
+  tap, plays the theme while the engine is loading, then loads `assets/sound` in the order it
+  is needed and never blocks: a missing file costs one console warning. Music on the road
+  rests for half a minute after every second round, so that the place is heard. Volumes and mute
+  live in the settings dialog and `love-rpg-sound` in localStorage. The download group `sound`
+  belongs to "download all", not to any chapter.
 - Mobile cards keep logical 44px targets and scroll when tall; short landscape
   map cameras show a closer view. Existing native dialogue/battle/reward buttons
   remain the decision controls. `ui_scroll.rs` handles touch dragging as well as
   desktop wheels/page keys. No parallel map-entry toolbar is added.
 - Verification: `python3 -m unittest discover -s tools -p 'test_*.py'`,
-  `tools/test_pwa_cache.cjs` (real Chromium worker/update/offline tests), and
+  `tools/test_pwa_cache.cjs` (real Chromium worker/update/offline tests),
+  `tools/test_sound.cjs` (loop seams, timing, keys, missing files, settings, measured on the
+  player's output; `TEST_BROWSER=firefox` or `webkit` tests it there), and
   `tools/test_web_game.cjs` (actual compiled WebGPU title/chapter/offline screenshots).
   Use `NODE_PATH` for Playwright and `CHROMIUM_EXECUTABLE_PATH` on Nix.
 - `roguelike/inventory_ui.rs` adapts inventory typography and panel bounds to

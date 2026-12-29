@@ -30,9 +30,10 @@ use super::super::{
 use super::PendingEncounter;
 use super::{
     BattleFeel, BattleState, ENEMY_POS, EncounterKind, EnemyIntent, HERO_POS, Phase, PlayerAction,
+    cues,
     feel::{self, FiredImpact, Target, Weight},
 };
-use crate::game::{PlayerStats, roguelike::RunState, world::map_of};
+use crate::game::{PlayerStats, roguelike::RunState, sound::Sound, world::map_of};
 
 /// Flat-camera units per metre.
 pub(super) const PX: f32 = 720.0 / view::HEIGHT * ZOOM;
@@ -112,7 +113,7 @@ fn blade_of(model: &str) -> Option<f32> {
 }
 
 /// Seconds from the victory to the moment the beaten foe begins to vanish. The fight closes after 1.2.
-const PARTING: f32 = 0.65;
+pub(super) const PARTING: f32 = 0.65;
 /// How much faster than recorded a body falls.
 const FALLING: f32 = 1.5;
 
@@ -200,13 +201,7 @@ impl Fighter {
     /// and falls when the fight is lost. Whoever dies of a wound while striking finishes the blow first.
     fn suffer(&mut self, hit: &FiredImpact, guarded: bool, motion: &mut Motion) -> Option<Effect> {
         if hit.kill && self.role == Role::Foe && self.act.is_none() {
-            let heavy = hit.weight >= Weight::Heavy;
-            let way = if heavy {
-                self.moves.thrown
-            } else {
-                self.moves.topple
-            };
-            return self.fall(way, motion);
+            return self.fall(self.way_down(hit.weight), motion);
         }
         if self.fallen || self.act.is_some_and(|a| !a.swung) {
             return None;
@@ -222,6 +217,15 @@ impl Fighter {
         None
     }
 
+    /// A heavy blow throws them off their feet, after any other they topple.
+    fn way_down(&self, weight: Weight) -> Blow {
+        if weight >= Weight::Heavy {
+            self.moves.thrown
+        } else {
+            self.moves.topple
+        }
+    }
+
     /// Goes down and stays there; the dust rises when the body hits the ground.
     fn fall(&mut self, way: Blow, motion: &mut Motion) -> Option<Effect> {
         if self.fallen {
@@ -234,6 +238,25 @@ impl Fighter {
             Role::Foe => Site::foe(lands),
             _ => Site::hero(lands),
         }))
+    }
+}
+
+/// Seconds until the body of somebody felled this moment hits the ground, and its girth, for the ear.
+/// `None` while they stand.
+pub(super) fn landing(
+    fighters: &Query<(&Fighter, &Person)>,
+    who: Target,
+    weight: Weight,
+) -> Option<(f32, f32)> {
+    let role = match who {
+        Target::Hero => Role::Hero,
+        Target::Enemy => Role::Foe,
+    };
+    match fighters.iter().find(|(f, _)| f.role == role) {
+        Some((f, person)) => f
+            .fallen
+            .then(|| (f.way_down(weight).strike / FALLING, person.girth)),
+        None => Some((0.6, 0.5)),
     }
 }
 
@@ -862,6 +885,7 @@ fn waiting(state: &BattleState, stats: &PlayerStats, fighter: &Fighter) -> &'sta
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn perform(
     mut commands: Commands,
+    mut sound: ResMut<Sound>,
     time: Res<Time>,
     feel: Res<BattleFeel>,
     state: Res<BattleState>,
@@ -921,9 +945,12 @@ pub(super) fn perform(
             if let (Phase::EnemyActing, Role::Foe, Some(act)) =
                 (state.phase, fighter.role, fighter.act)
                 && state.enemy_attacked
-                && let Some(kind) = assault_of(state.executing_intent, person.model, act.blow.clip)
             {
-                commands.spawn(blows::assault(kind, act.contact));
+                let kind = assault_of(state.executing_intent, person.model, act.blow.clip);
+                cues::assault(kind, act.contact - dt, &mut sound);
+                if let Some(kind) = kind {
+                    commands.spawn(blows::assault(kind, act.contact));
+                }
             }
             match (state.phase, fighter.role) {
                 (Phase::Won, Role::Foe) | (Phase::Lost, Role::Hero) => {
