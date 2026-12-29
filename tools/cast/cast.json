@@ -188,54 +188,63 @@
    "style": "demon",
    "height": 2.05,
    "text": "A spectral swordsman demon: tall gaunt figure in a tattered black hooded robe with blood-red lining, a cracked white theatrical mask with one red brush mark for a face, clawed iron gauntlets, ragged smoky black hem.",
+   "glow": [{"at": [-0.031, null, 1.525], "radius": 0.012, "paint": [1, 0.2, 0.15]}, {"at": [0.034, null, 1.528], "radius": 0.012, "paint": [1, 0.2, 0.15]}],
    "pick": 0
   },
   "stone_guardian": {
    "style": "demon",
    "height": 2.35,
    "text": "A massive temple guardian golem of mossy carved stone blocks with a fierce stone lion face, thick arms and legs, stone armour plates with swirl carvings, moss and small ferns in the cracks, amber light glowing from the seams.",
+   "glow": [{"at": [-0.05, null, 1.545], "radius": 0.015, "paint": [1, 0.74, 0.3]}, {"at": [0.045, null, 1.546], "radius": 0.015, "paint": [1, 0.74, 0.3]}],
    "pick": 0
   },
   "lotus_spirit": {
    "style": "demon",
    "height": 1.95,
    "text": "A river lotus demon queen: pale aqua skin, stern face with glowing pink eyes, long hair like dark water weeds under a crown made of one open pink lotus; high-collared armour-like robe of overlapping dark green lotus leaves that covers the whole body from neck to feet, wide sleeves of layered pink lotus petals, skirt of ragged lotus leaves and hanging roots.",
+   "glow": [{"at": [-0.034, null, 1.49], "radius": 0.02, "colour": [0.9, 0.45, 0.78], "near": 0.42}, {"at": [0.034, null, 1.49], "radius": 0.02, "colour": [0.9, 0.45, 0.78], "near": 0.42}],
    "pick": 3
   },
   "blood_mantis": {
    "style": "demon",
    "height": 2.15,
    "text": "An upright mantis warrior demon: black chitin armour with crimson edges, triangular insect head with glowing red compound eyes and long antennae, forearms shaped as long serrated scythes, folded crimson membrane wings on the back, armoured legs.",
+   "glow": [{"at": [-0.038, null, 1.427], "radius": 0.045, "colour": [0.97, 0.15, 0.2], "near": 0.5}, {"at": [0.04, null, 1.425], "radius": 0.045, "colour": [0.97, 0.15, 0.2], "near": 0.5}],
    "pick": 0
   },
   "mountain_fiend": {
    "style": "demon",
    "height": 2.7,
    "text": "A hulking red-skinned mountain ogre: black curved horns, tusks, wild black mane and beard; spiked dark green iron shoulder armour and belly plate, tiger-skin loincloth, huge fists with iron bracers, bare clawed feet.",
+   "glow": [{"at": [-0.034, null, 1.703], "radius": 0.012, "paint": [1, 0.7, 0.2]}, {"at": [0.035, null, 1.703], "radius": 0.012, "paint": [1, 0.7, 0.2]}],
    "pick": 1
   },
   "moon_wraith": {
    "style": "demon",
    "height": 2.3,
    "text": "A pale moon demoness queen: cold severe face, violet slit eyes, extremely long black hair, tall crescent-moon crown of silver; high-collared layered court gown in violet and white that covers the whole body from neck to floor, serpent-scale pattern, broad stiff shoulders, very long wide sleeves with ragged ends, pale violet glow at the hem.",
+   "glow": [{"at": [-0.032, null, 1.534], "radius": 0.013, "paint": [0.8, 0.62, 1]}, {"at": [0.034, null, 1.534], "radius": 0.013, "paint": [0.8, 0.62, 1]}],
    "pick": 3
   },
   "miasma_root": {
    "style": "demon",
    "height": 2.8,
    "text": "A plague tree demon: humanoid body of twisted black roots, chest hollow glowing crimson, head a mass of thick crimson root tendrils with one glowing eye, heavy root legs, shelf fungus on the shoulders, dripping dark sap.",
+   "glow": [{"at": [0, null, 1.1], "radius": 0.16, "colour": [0.93, 0.22, 0.28], "near": 0.42}, {"at": [0, null, 1.32], "radius": 0.12, "colour": [0.93, 0.25, 0.3], "near": 0.42}, {"at": [-0.004, null, 1.632], "radius": 0.02, "paint": [1, 0.42, 0.2]}, {"at": [-0.063, null, 1.603], "radius": 0.014, "paint": [1, 0.45, 0.2]}, {"at": [0.055, null, 1.603], "radius": 0.014, "paint": [1, 0.45, 0.2]}],
    "pick": 0
   },
   "mirror_minister": {
    "style": "demon",
    "height": 2.25,
    "text": "A sinister imperial grand preceptor: tall and gaunt, green-bronze theatrical mask with gold eyes, tall gold crown; black and bronze court robe with round bronze mirrors on chest and shoulders, very wide sleeves, long metal nails.",
+   "glow": [{"at": [-0.036, null, 1.543], "radius": 0.02, "colour": [0.85, 0.7, 0.15], "near": 0.5}, {"at": [0.038, null, 1.543], "radius": 0.02, "colour": [0.85, 0.7, 0.15], "near": 0.5}],
    "pick": 0
   },
   "dream_eclipse": {
    "style": "demon",
    "height": 2.75,
    "text": "A horned lord of drowned dreams: white skull mask with branching antlers, black hole of an eclipse with a silver ring on the chest, long robe of dark indigo water and ink that ends in ragged waves, long thin clawed hands, silver star points on the shoulders.",
+   "glow": [{"at": [-0.157, null, 1.37], "radius": 0.05, "colour": [0.88, 0.9, 0.96], "near": 0.4}, {"at": [0.151, null, 1.374], "radius": 0.05, "colour": [0.88, 0.9, 0.96], "near": 0.4}, {"at": [0.017, null, 1.256], "radius": 0.09, "colour": [0.78, 0.88, 0.97], "near": 0.42}, {"at": [-0.03, null, 1.522], "radius": 0.014, "paint": [0.45, 0.8, 1]}, {"at": [0.039, null, 1.524], "radius": 0.014, "paint": [0.45, 0.8, 1]}],
    "pick": 0
   },
   "water_serpent": {

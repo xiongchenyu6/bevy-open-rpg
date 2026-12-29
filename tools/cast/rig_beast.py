@@ -10,7 +10,7 @@ import bmesh, bpy, numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import beasts
+import beasts, skin
 from beasts import motion
 GA = os.environ.get("GAMES_ART", os.path.expanduser("~/.cache/games-art")); PY = GA + "/venv/bin/python"
 ENV = {**os.environ, "SSL_CERT_FILE": "/etc/ssl/certs/ca-bundle.crt"}; ENV.pop("PYTHONPATH", None); ENV.pop("PYTHONHOME", None)
@@ -31,15 +31,10 @@ def plain(me, build):
 
 
 def finish(img, me):
-    """Brightness of the skin, and its glow: alpha 1 is none, .1 shines fully (0 would lose the colour in WebP)."""
-    N = img.size[0]; px = np.array(img.pixels[:], np.float32).reshape(N, N, 4); rgb = px[..., :3] ** spec.get("tone", 1.0); px[..., :3] = rgb; px[..., 3] = 1; uvs = np.array([u.uv[:] for u in me.uv_layers.active.data]) * N; g = np.zeros((N, N), np.float32)
-    for spot in spec.get("glow", []):
-        inside = np.zeros((N, N), bool)
-        for p in me.polygons:
-            if (p.center - Vector(spot["at"])).length > spot["radius"]: continue
-            t = uvs[list(p.loop_indices)]; a, b = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0), np.minimum(np.ceil(t.max(0)).astype(int) + 2, N); y, x = np.mgrid[a[1]:b[1], a[0]:b[0]] + .5; d = lambda i, j: (t[j][0] - t[i][0]) * (y - t[i][1]) - (t[j][1] - t[i][1]) * (x - t[i][0]); w = np.stack([d(0, 1), d(1, 2), d(2, 0)]) * np.sign((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0])); inside[a[1]:b[1], a[0]:b[0]] |= (w > -1.5).all(0)
-        far = np.linalg.norm(rgb - np.array(spot["colour"]), axis=2) / spot.get("near", .35); g = np.maximum(g, inside * np.clip(2 - 2 * far, 0, 1))
-    px[..., 3] = 1 - .9 * g; img.pixels = px.ravel(); print("GLOW %.2f %%" % (100 * float((g > .5).mean())))
+    """Brightness of the skin, and its glow."""
+    N = img.size[0]; px = np.array(img.pixels[:], np.float32).reshape(N, N, 4); px[..., :3] **= spec.get("tone", 1.0); px[..., :3], px[..., 3] = skin.glow(px[..., :3], me, spec.get("glow", []))
+    if "paint" in spec: px = spec["paint"](px, me)
+    img.pixels = px.ravel()
 
 
 def prep(raw):
@@ -55,7 +50,7 @@ def prep(raw):
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5 * spec["height"]); bm.to_mesh(me); bm.free()  # the file splits vertices along texture seams
     if "drop" in spec:
         c, n = np.array([p.center for p in me.polygons]), np.array([p.normal for p in me.polygons]); bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(spec["drop"](c, n))[0]], context="FACES"); bm.to_mesh(me); bm.free()
-    skin = next(n.image for n in me.materials[0].node_tree.nodes if n.type == "TEX_IMAGE" and any(l.to_socket.name == "Base Color" for l in n.outputs[0].links))
+    painted = next(n.image for n in me.materials[0].node_tree.nodes if n.type == "TEX_IMAGE" and any(l.to_socket.name == "Base Color" for l in n.outputs[0].links))
     # faces nobody can see
     tree = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons]); dirs = []
     for i in range(60):
@@ -83,7 +78,7 @@ def prep(raw):
     bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.003, area_weight=.2, correct_aspect=True, scale_to_bounds=False)
     bpy.ops.uv.select_all(action="SELECT"); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=.004, rotate=True); bpy.ops.object.mode_set(mode="OBJECT")
     def old(nt):
-        u, t = nt.nodes.new("ShaderNodeUVMap"), nt.nodes.new("ShaderNodeTexImage"); u.uv_map = wide; t.image = skin; t.interpolation = "Cubic"; nt.links.new(u.outputs[0], t.inputs[0])
+        u, t = nt.nodes.new("ShaderNodeUVMap"), nt.nodes.new("ShaderNodeTexImage"); u.uv_map = wide; t.image = painted; t.interpolation = "Cubic"; nt.links.new(u.outputs[0], t.inputs[0])
         own, mix = nt.nodes.new("ShaderNodeVertexColor"), nt.nodes.new("ShaderNodeMix"); own.layer_name = "paint"; mix.data_type = "RGBA"; link = nt.links.new; link(own.outputs[1], mix.inputs[0]); link(t.outputs[0], mix.inputs[6]); link(own.outputs[0], mix.inputs[7]); return mix.outputs[2]
     nt = plain(me, old); new = bpy.data.images.new("packed", 2048, 2048, alpha=True); new.alpha_mode = "CHANNEL_PACKED"; node = nt.nodes.new("ShaderNodeTexImage"); node.image = new; nt.nodes.active = node; me.uv_layers["fresh"].active_render = True
     sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = 4; bpy.ops.object.bake(type="EMIT", margin=10, use_clear=True); me.uv_layers.remove(me.uv_layers[wide])
@@ -187,7 +182,7 @@ def rig(outdir):
     np.savez(job, v=co[first], f=tri, a=np.array([R.H[b] for b in B]), b=np.array([R.T[b] for b in B]), voxel=size * spec.get("voxel", .008), power=spec.get("power", 4.0), smooth=spec.get("smooth", 4), cap=-1, cap_z=0)
     subprocess.run([PY, GA + "/tools/skin_weights.py", job, job + ".out.npz"], check=True, env=ENV); W = np.load(job + ".out.npz")["w"][back]
     if jaw is not None: B.append("jaw"); W = np.hstack([W * (1 - jaw[:, None]), jaw[:, None]])
-    if "weights" in spec: W = spec["weights"](co, W, B)
+    if "weights" in spec: W = spec["weights"](co, W, B, *([tri, back] if spec["weights"].__code__.co_argcount == 5 else []))  # a fourth and fifth parameter get the faces of the welded skin and each vertex's place in it
     keep = np.argsort(-W, 1)[:, :4]; Z = np.zeros_like(W); np.put_along_axis(Z, keep, np.take_along_axis(W, keep, 1), 1); W = Z / Z.sum(1, keepdims=True)
     arm = bpy.data.armatures.new("Armature"); ob = bpy.data.objects.new("Armature", arm); sc.collection.objects.link(ob); only(ob); bpy.ops.object.mode_set(mode="EDIT")
     for n in R.names:

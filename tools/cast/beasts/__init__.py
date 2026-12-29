@@ -10,13 +10,14 @@ and, where needed:
   DROP      (centres, normals) -> mask of the faces to throw away
   ADD       (bmesh, colour layer of the loops) adds geometry of its own, painted by vertex colour with alpha 1
   TONE      exponent on the skin's brightness; below 1 lifts the shadows
-  GLOW      [dict(at, radius, colour, near)]: skin inside the ball that is near the colour shines by itself (kept in the alpha channel)
+  GLOW      [dict(at, radius, colour, near)]: skin inside the ball that is near the colour shines by itself; see skin.py
+  PAINT     (skin, mesh) -> skin: paints on the finished N x N x 4 skin, rows from below; alpha 1 is no glow, .1 all
   MOUTH     opens closed lips, see cut_mouth
   VOXEL POWER SMOOTH WEIGHTS   how the skin follows the bones
 """
 import importlib
 
-KEYS = "HEIGHT BONES CLIPS YAW FACES DROP ADD TONE GLOW MOUTH VOXEL POWER SMOOTH WEIGHTS".split()
+KEYS = "HEIGHT BONES CLIPS YAW FACES DROP ADD TONE GLOW PAINT MOUTH VOXEL POWER SMOOTH WEIGHTS".split()
 
 
 def load(name):

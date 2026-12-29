@@ -166,8 +166,12 @@ const TALONS: Moves = Moves {
 };
 const WRAITH: Moves = Moves {
     ready: "float",
-    strike: [blow("claw", 0.58), blow("blast", 0.15), blow("claw", 0.58)],
-    heavy: blow("throw", 0.35),
+    strike: [
+        blow("blast", 0.15),
+        blow("throw", 0.35),
+        blow("cast_out", 0.22),
+    ],
+    heavy: blow("slam", 0.67),
     cast: blow("cast_in", 0.50),
     ..SPIRIT
 };

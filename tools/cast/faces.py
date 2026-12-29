@@ -7,9 +7,9 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sheets, out, only = sys.argv[
 cast = json.load(open(os.path.join(HERE, "cast.json")))["cast"]
 LOOK = ("Painted game character portrait, head and shoulders close-up filling the frame, three-quarter view turned slightly to the {side}, {face}, "
         "exactly the same person, hair, headwear, clothes and colours as in the reference image. Ink outlines with rich painterly brushwork, soft warm lantern light from one side and cool moonlit edge light, "
-        "plain very dark blue-green ink wash background, no text, no border.")
+        "the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no white paper, no torn edges, no text, no border.")
 BEAST = ("Painted game creature portrait, close-up of the head and neck filling the frame, exactly the same creature, colours and markings as in the reference image, menacing, "
-         "ink outlines with rich painterly brushwork, dramatic side light and cool edge light, plain very dark blue-green ink wash background, no text, no border.")
+         "ink outlines with rich painterly brushwork, dramatic side light and cool edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no white paper, no torn edges, no text, no border.")
 FACE = {"hero": "a confident roguish half-smile", "linger": "a gentle calm expression", "yueheng": "a proud lively look", "nanyao": "a cool curious look", "aunt": "a warm scolding smile", "lantern_girl": "a bright child's smile, big round eyes", "merchant": "a hearty trader's grin"}
 for name, c in cast.items():
     path = f"{out}/{name}.png"
