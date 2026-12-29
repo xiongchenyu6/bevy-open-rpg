@@ -994,7 +994,7 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
     ],
     &[
         JourneyIntro {
-            scene_line: "南诏旧王城泡在浅水里，城墙被日头晒得发白。城门两边的砖上，密密地刻满了名字。",
+            scene_line: "南诏旧王城一半泡在浅水里，城墙被日头晒得发白。城门两边的砖上，密密地刻满了名字。",
             party_line: "赵灵儿：笔迹都不一样，有些还是新刻的。谁应了水里那个声音，它就学会谁，墙上就多一个名字。",
         },
         JourneyIntro {

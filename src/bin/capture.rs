@@ -1305,7 +1305,9 @@ fn open_told(app: &mut App, what: &str) {
     run.card_shown = what != "card";
     run.boss = run.chapter_def().bosses[0];
     let mut markers = stage_markers(&mut run, stage_at(chapter, stage), &mut Rng(7));
-    markers.retain(|marker| marker.kind == kind);
+    if !matches!(what, "card" | "opening") {
+        markers.retain(|marker| marker.kind == kind);
+    }
     for marker in &mut markers {
         marker.cleared = matches!(what, "after" | "cord");
     }

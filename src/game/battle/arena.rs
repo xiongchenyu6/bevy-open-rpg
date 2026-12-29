@@ -1526,11 +1526,9 @@ mod tests {
         ];
         let (mut wrong, mut fights) = (Vec::new(), 0);
         for entry in std::fs::read_dir(root).unwrap().flatten() {
-            // PLACES-PENDING
-            let Ok(bytes) = std::fs::read(entry.path().join("ground.place")) else {
-                continue;
-            };
             let name = entry.file_name().to_string_lossy().into_owned();
+            let bytes = std::fs::read(entry.path().join("ground.place"))
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
             let place = Place::from_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
             for spot in ["fight1", "fight2", "elite", "chest", "boss"] {
                 let Some(anchor) = place.anchor(spot, 0.4) else {

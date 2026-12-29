@@ -459,19 +459,22 @@ fn a_mimic_stays_a_mimic_until_it_is_beaten() {
     assert!(scene(&app).markers[0].cleared && !scene(&app).mimic_awake);
 }
 
+fn shipped(place: &str) -> Place {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("assets/places")
+        .join(place)
+        .join("ground.place");
+    let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+    Place::from_bytes(&bytes).unwrap_or_else(|error| panic!("{place}: {error}"))
+}
+
 /// The shipped locations: everything a stage puts somewhere can be walked to.
 #[test]
 fn every_spot_of_every_location_can_be_reached() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
     let mut wrong = Vec::new();
     for (chapter, stages) in STAGES.iter().enumerate() {
         for (index, stage) in stages.iter().enumerate() {
-            // PLACES-PENDING
-            let Ok(bytes) = std::fs::read(root.join(stage.place).join("ground.place")) else {
-                continue;
-            };
-            let place = Place::from_bytes(&bytes)
-                .unwrap_or_else(|error| panic!("{}: {error}", stage.place));
+            let place = shipped(stage.place);
             let mut run = RunState::new(&mut Rng(7));
             (run.chapter, run.stage) = (chapter, index);
             let mut needed: Vec<String> = (1..60)
@@ -514,13 +517,8 @@ fn every_spot_of_every_location_can_be_reached() {
 /// The shipped locations: from anything to anything else, a click leads there and uses what was clicked.
 #[test]
 fn a_click_leads_to_anything_in_any_location() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
     let walks = |chapter: usize, index: usize, stage: &Stage| -> Vec<String> {
-        // PLACES-PENDING
-        let Ok(bytes) = std::fs::read(root.join(stage.place).join("ground.place")) else {
-            return Vec::new();
-        };
-        let place = Place::from_bytes(&bytes).unwrap();
+        let place = shipped(stage.place);
         let mut run = RunState::new(&mut Rng(7));
         (run.chapter, run.stage) = (chapter, index);
         // one roll with everything the stage can hold
