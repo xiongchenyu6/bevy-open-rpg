@@ -31,10 +31,6 @@ pub enum DialogueSource {
     },
     Rest,
     Market,
-    /// A route mechanism with an authored decision.
-    Puzzle {
-        index: usize,
-    },
     /// Optional local errand offered by a visible Guide marker.
     RouteCommission {
         target: NodeKind,
@@ -60,10 +56,6 @@ pub struct RunDialogue {
     /// The local errand completes after this overlay is actually resolved.
     pub pending_commission: Option<(MapKind, NodeKind)>,
     pub choice_error: Option<String>,
-    pub puzzle_answer: Option<usize>,
-    pub puzzle_hint: Option<&'static str>,
-    pub puzzle_solved_line: Option<&'static str>,
-    pub puzzle_cleared_after: Option<usize>,
     /// Brief keyboard anti-misfire window right when prose advances into choices.
     pub choice_guard_secs: f32,
 }
@@ -214,9 +206,6 @@ impl RunDialogue {
         if let Some(error) = &self.choice_error {
             return error.clone();
         }
-        if let DialogueSource::Puzzle { index } = self.source {
-            return super::puzzle::choice_preview(index, self.selected);
-        }
         let kind = match self.source {
             DialogueSource::Event(index) => Some(NarrativeKind::Event(index)),
             DialogueSource::Story { chapter, roll } => Some(NarrativeKind::Story(chapter, roll)),
@@ -361,10 +350,6 @@ pub(crate) fn resolve_choice(
     run: &mut RunState,
     rng: &mut Rng,
 ) {
-    if matches!(dialogue.source, DialogueSource::Puzzle { .. }) {
-        super::puzzle::resolve_choice(dialogue, pick, stats, run, rng);
-        return;
-    }
     let kind_and_cost = match dialogue.source {
         DialogueSource::Event(index) => Some((
             NarrativeKind::Event(index),
@@ -385,7 +370,7 @@ pub(crate) fn resolve_choice(
             dialogue.resolved = true;
             dialogue.options.clear();
             dialogue.idx += 1;
-            super::scene::settle_route_commission(dialogue, stats, run);
+            super::commission::settle_route_commission(dialogue, stats, run);
             return;
         }
         match cost.pay(stats) {
@@ -500,7 +485,7 @@ pub(crate) fn resolve_choice(
                 tactic.battle_line()
             ));
             dialogue.lines.push(result_line);
-            super::scene::settle_route_commission(dialogue, stats, run);
+            super::commission::settle_route_commission(dialogue, stats, run);
             dialogue.resolved = true;
             dialogue.options.clear();
             dialogue.idx += 1;
@@ -551,7 +536,7 @@ pub(crate) fn resolve_choice(
                     let mut exit_lines =
                         vec!["摊主们拱手相送：「剑客慢走，前路顺风。」".to_string()];
                     let before_len = dialogue.lines.len();
-                    super::scene::settle_route_commission(dialogue, stats, run);
+                    super::commission::settle_route_commission(dialogue, stats, run);
                     exit_lines.extend(dialogue.lines.drain(before_len..));
                     dialogue.lines.push(exit_lines.join("\n"));
                     dialogue.resolved = true;
@@ -592,7 +577,7 @@ pub(crate) fn resolve_choice(
             dialogue.idx += 1;
             return;
         }
-        DialogueSource::Plain | DialogueSource::Puzzle { .. } => return,
+        DialogueSource::Plain => return,
     };
 
     // Consolidate outcome prose and mechanical receipts into one readable result page
@@ -647,7 +632,7 @@ pub(crate) fn resolve_choice(
         }
     }
     let before_commission = dialogue.lines.len();
-    super::scene::settle_route_commission(dialogue, stats, run);
+    super::commission::settle_route_commission(dialogue, stats, run);
     page_parts.extend(dialogue.lines.drain(before_commission..));
     dialogue.lines.push(page_parts.join("\n"));
     dialogue.resolved = true;

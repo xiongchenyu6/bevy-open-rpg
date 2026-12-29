@@ -3,17 +3,24 @@ use super::{
     CHAPTER_COUNT, Grade, Relic, RunState,
     event::RunDialogue,
     hex::HexMark,
-    scene::{InventoryOpen, InventoryUi},
+    hud::task_line,
+    scene::RunSceneState,
     skill::{self, SkillId},
 };
 use crate::game::{
-    animation::{self, AnimationAssets, AnimationClip},
     core::{GameFont, Intent, PlayerStats},
+    journey::Companion,
     state::AppState,
     ui as theme,
-    journey::Companion,
 };
 use bevy::prelude::*;
+
+/// Whether the bag is open.
+#[derive(Resource, Default)]
+pub struct InventoryOpen(pub bool);
+
+#[derive(Component)]
+pub struct InventoryUi;
 
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub struct InventoryTab(pub usize);
@@ -693,69 +700,77 @@ fn bag_entry_meta(
 }
 
 #[allow(clippy::too_many_arguments)]
+pub fn toggle(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut intent: ResMut<Intent>,
+    mut inventory: ResMut<InventoryOpen>,
+    tab: Res<InventoryTab>,
+    dialogue: Res<RunDialogue>,
+    font: Res<GameFont>,
+    stats: Res<PlayerStats>,
+    run: Option<Res<RunState>>,
+    scene: Option<Res<RunSceneState>>,
+    open_ui: Query<Entity, With<InventoryUi>>,
+) {
+    if !intent.cancel || dialogue.active {
+        return;
+    }
+    intent.cancel = false;
+    let (Some(run), Some(scene)) = (run, scene) else {
+        return;
+    };
+    inventory.0 = !inventory.0;
+    if inventory.0 {
+        spawn_codex(
+            &mut commands,
+            &assets,
+            &font,
+            &stats,
+            &run,
+            task_line(&run, &scene),
+            tab.0,
+        );
+    } else {
+        for entity in &open_ui {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_codex(
     commands: &mut Commands,
     assets: &AssetServer,
-    anims: &AnimationAssets,
     font: &GameFont,
     stats: &PlayerStats,
     run: &RunState,
     task_status: String,
-    cam: Vec3,
     active_tab: usize,
 ) {
     commands.insert_resource(BagFilter(0));
     let tab_idx = active_tab.min(3);
 
-    // 1. World-space deep midnight backdrop + Astral Moon-Wheel Stage + Hero & Party Companions
+    // 1. The party stands on the left, in the place itself; the pages darken only their own side
     commands.spawn((
         InventoryUi,
-        Sprite::from_color(
-            Color::srgba(0.012, 0.024, 0.042, 0.96),
-            Vec2::new(2600.0, 1500.0),
-        ),
-        Transform::from_xyz(cam.x, cam.y, 40.0),
-        DespawnOnExit(AppState::RunScene),
-    ));
-
-    let stage_x = cam.x - 250.0;
-    let stage_y = cam.y + 52.0;
-    commands.spawn((
-        InventoryUi,
-        Sprite {
-            image: assets.load("ui/char_stage_halo.png"),
-            custom_size: Some(Vec2::splat(320.0)),
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
             ..default()
         },
-        Transform::from_xyz(stage_x, stage_y, 44.0),
+        BackgroundGradient::from(LinearGradient::to_right(vec![
+            ColorStop::percent(Color::srgba(0.01, 0.02, 0.035, 0.12), 0.0),
+            ColorStop::percent(Color::srgba(0.01, 0.02, 0.035, 0.30), 34.0),
+            ColorStop::percent(Color::srgba(0.01, 0.02, 0.035, 0.90), 52.0),
+            ColorStop::percent(Color::srgba(0.01, 0.02, 0.035, 0.94), 100.0),
+        ])),
+        GlobalZIndex(20),
         DespawnOnExit(AppState::RunScene),
     ));
 
     let party = run.party_companions();
-    let companion_offsets = [(-90.0, -6.0, 48.5), (90.0, -6.0, 48.6), (0.0, 26.0, 47.8)];
-    for (slot, companion) in party.iter().copied().enumerate() {
-        let (dx, dy, z) = companion_offsets[slot.min(2)];
-        let ent = animation::spawn_animated_sprite(
-            commands,
-            anims,
-            AnimationClip::CompanionIdle(companion),
-            Vec3::new(stage_x + dx, stage_y + dy, z),
-            Vec2::splat(170.0),
-            AppState::RunScene,
-        );
-        commands.entity(ent).insert(InventoryUi);
-    }
-
-    let doll = animation::spawn_animated_sprite(
-        commands,
-        anims,
-        AnimationClip::HeroIdle,
-        Vec3::new(stage_x, stage_y - 4.0, 50.0),
-        Vec2::splat(220.0),
-        AppState::RunScene,
-    );
-    commands.entity(doll).insert(InventoryUi);
-
     let mut top_relics = run.relics.clone();
     top_relics.sort_by_key(|r| std::cmp::Reverse(r.grade()));
 

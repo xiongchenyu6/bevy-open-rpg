@@ -7,27 +7,30 @@
 //!
 //! [`RunState`] holds the run and exists from the title screen to the ending.
 
-use bevy::{prelude::*, sprite_render::Material2dPlugin};
+use bevy::prelude::*;
 
 pub mod atlas_ui;
+pub mod cast;
+pub mod commission;
 pub mod content;
 pub mod dialogue_ui;
 pub mod event;
 pub mod graph;
-pub mod grid;
 pub mod hex;
-mod inventory_ui;
+pub mod hud;
+pub mod inventory_ui;
 pub mod narrative;
 pub mod puzzle;
 pub mod save;
 pub mod scene;
 pub mod screens;
 pub mod skill;
+pub mod stages;
 
 use super::battle::{EncounterKind, EncounterZone};
 use super::core::Rng;
-use super::state::AppState;
 use super::journey::{BossKind, Companion, MapKind};
+use super::state::AppState;
 use graph::NodeKind;
 
 // ---------------------------------------------------------------------------
@@ -407,11 +410,11 @@ pub const JOURNEY_MAPS: [&[MapKind]; CHAPTER_COUNT] = [
         MapKind::RiverTown,
     ],
     &[
+        MapKind::PlagueVillage,
         MapKind::PlagueShrinePath,
         MapKind::PlagueVillage,
         MapKind::PlagueShrinePath,
-        MapKind::RiverReedBed,
-        MapKind::PlagueShrinePath,
+        MapKind::PlagueVillage,
     ],
     &[
         MapKind::Capital,
@@ -1187,7 +1190,8 @@ pub struct RunState {
     /// Totals for the ending screen.
     pub fights_won: u32,
     pub battle_lessons_seen: Vec<crate::game::battle::BattleLesson>,
-    pub last_enemy_image: Option<&'static str>,
+    /// The last ordinary enemy met.
+    pub last_foe: Option<usize>,
     pub puzzle_mistakes: u32,
     /// One-shot revive from 檀木符 has been consumed.
     pub revive_used: bool,
@@ -1238,7 +1242,7 @@ impl RunState {
             outcome: None,
             fights_won: 0,
             battle_lessons_seen: Vec::new(),
-            last_enemy_image: None,
+            last_foe: None,
             puzzle_mistakes: 0,
             revive_used: false,
             hexes: Vec::new(),
@@ -1479,8 +1483,14 @@ impl RunState {
         }
     }
 
-    pub fn grass_encounter_chance(&self, base: f32) -> f32 {
-        (base * self.route_guidance_multiplier()).clamp(0.0, 1.0)
+    /// How much of an enemy's sight reaches the party, 0..1.
+    pub fn stealth(&self) -> f32 {
+        self.route_guidance_multiplier()
+            * if self.has_hex(hex::HexMark::MistWalk) {
+                0.5
+            } else {
+                1.0
+            }
     }
 
     pub fn route_guidance_label(&self) -> &'static str {
@@ -1499,7 +1509,7 @@ impl RunState {
             format!("{} 本卷路人签 {}", self.route_guidance_label(), contacts)
         } else {
             format!(
-                "{} 本卷路人签 {} · 草地遇敌-{}%",
+                "{} 本卷路人签 {} · 妖物察觉-{}%",
                 self.route_guidance_label(),
                 contacts,
                 reduction
@@ -1852,68 +1862,43 @@ impl RunState {
         pick
     }
 
-    /// Pick a random encounter zone for this chapter.
-    pub fn roll_zone(&self, rng: &mut Rng) -> EncounterZone {
-        let zones = self.chapter_def().zones;
-        zones[rng.range(0, zones.len() as i32 - 1) as usize]
-    }
-
-    /// Authored side stories get an encounter at their chapter milestone.
-    /// Drawing opens a scene; only resolving its choice advances the chain.
-    pub fn draw_chain_or_event(&mut self, rng: &mut Rng) -> usize {
+    /// The side story whose next meeting is due, if any.
+    pub fn side_story(&self) -> Option<usize> {
         use content as c;
-        if self.fox_stage == 0 && self.chapter == 0 {
-            return c::EV_FOX1;
+        let warm = self.fox_kind > 0;
+        match (self.fox_stage, self.chapter) {
+            (0, 0) => return Some(c::EV_FOX1),
+            (1, 2..) => {
+                return Some(if warm {
+                    c::EV_FOX2_WARM
+                } else {
+                    c::EV_FOX2_COLD
+                });
+            }
+            (2, 5..) => {
+                return Some(if warm {
+                    c::EV_FOX3_WARM
+                } else {
+                    c::EV_FOX3_COLD
+                });
+            }
+            _ => {}
         }
-        if self.fox_stage == 1 && self.chapter >= 2 {
-            return if self.fox_kind > 0 {
-                c::EV_FOX2_WARM
-            } else {
-                c::EV_FOX2_COLD
-            };
+        match (self.qin_stage, self.chapter) {
+            (0, 2..=4) => Some(c::EV_QIN1),
+            (1, 6..) => Some(c::EV_QIN2),
+            _ => None,
         }
-        if self.fox_stage == 2 && self.chapter >= 5 {
-            return if self.fox_kind > 0 {
-                c::EV_FOX3_WARM
-            } else {
-                c::EV_FOX3_COLD
-            };
-        }
-        if self.qin_stage == 0 && (2..=4).contains(&self.chapter) {
-            return c::EV_QIN1;
-        }
-        if self.qin_stage == 1 && self.chapter >= 6 {
-            return c::EV_QIN2;
-        }
-        self.draw_event(rng)
     }
 
-    /// Draw only events belonging to this map. Exhaustion permits a remembered
-    /// encounter, whose reward ledger prevents a second payout.
-    pub fn draw_event(&mut self, rng: &mut Rng) -> usize {
-        let eligible: Vec<usize> = (0..content::CHAIN_START)
-            .filter(|i| narrative::event_eligible(*i, self.journey_map()))
-            .collect();
-        let unseen: Vec<usize> = eligible
-            .iter()
-            .copied()
-            .filter(|i| !self.seen_events.contains(i))
-            .collect();
-        let pool = if unseen.is_empty() {
-            &eligible
-        } else {
-            &unseen
-        };
-        let index = pool[rng.range(0, pool.len() as i32 - 1) as usize];
+    pub fn see_event(&mut self, index: usize) {
         if !self.seen_events.contains(&index) {
             self.seen_events.push(index);
         }
-        index
     }
 
-    /// Main-story scenes follow authored chronology; terrain RNG must never
-    /// move a farewell or revelation ahead of its setup.
-    pub fn draw_story(&mut self, _rng: &mut Rng) -> usize {
+    /// The chapter's next story, in the order of the stages they belong to.
+    pub fn draw_story(&mut self) -> usize {
         let chapter = self.chapter.min(CHAPTER_COUNT - 1);
         let count = content::story_count(chapter);
         let index = (0..count)
@@ -2113,18 +2098,13 @@ impl RunState {
         }
     }
 
-    /// 草丛遇敌是否减半(雾行)。
-    pub fn hex_grass_halved(&self) -> bool {
-        self.has_hex(hex::HexMark::MistWalk)
-    }
-
     /// 法宝掉率是否减半(星孤)。
     pub fn hex_relic_drop_halved(&self) -> bool {
         self.has_hex(hex::HexMark::LoneStar)
     }
 
-    /// 瘴气毒格免疫(断因)。
-    pub fn hex_hazard_immune(&self) -> bool {
+    /// 被妖物追上也不失先机(断因)。
+    pub fn hex_never_caught(&self) -> bool {
         self.has_hex(hex::HexMark::SeveredFate)
     }
 
@@ -2440,13 +2420,13 @@ pub struct RoguelikePlugin;
 
 impl Plugin for RoguelikePlugin {
     fn build(&self, app: &mut App) {
-        let grid_assets = grid::GridAssets::load(app.world().resource::<AssetServer>());
-        app.add_plugins(Material2dPlugin::<grid::TerrainMaterial>::default())
-            .insert_resource(grid_assets)
+        app.add_plugins(hud::HudPlugin)
+            .add_message::<scene::Notice>()
+            .add_message::<scene::Happening>()
             .init_resource::<event::RunDialogue>()
             .init_resource::<screens::RewardChoices>()
             .init_resource::<screens::TitleMenuState>()
-            .init_resource::<scene::InventoryOpen>()
+            .init_resource::<inventory_ui::InventoryOpen>()
             .init_resource::<inventory_ui::InventoryTab>()
             .init_resource::<inventory_ui::BagFilter>()
             .init_resource::<atlas_ui::AtlasOpen>()
@@ -2468,42 +2448,51 @@ impl Plugin for RoguelikePlugin {
                 OnEnter(AppState::RunScene),
                 (
                     atlas_ui::cleanup_atlas_on_enter,
-                    scene::zoom_camera_in,
-                    scene::spawn_run_scene,
+                    cast::open_place,
+                    ApplyDeferred,
+                    hud::spawn,
                 )
                     .chain(),
             )
-            .add_systems(OnExit(AppState::RunScene), scene::zoom_camera_out)
+            .add_systems(OnExit(AppState::RunScene), cast::close_place)
             .add_systems(
                 Update,
                 (
-                    dialogue_ui::pointer_input,
-                    event::run_dialogue_input,
-                    scene::clear_chapter_art,
-                    scene::open_journey_intro,
-                    atlas_ui::interact,
-                    inventory_ui::interact,
-                    scene::inventory_toggle,
-                    inventory_ui::layout,
-                    scene::run_scene_movement,
-                    scene::update_run_fog,
-                    atlas_ui::update_minimap_texture,
-                    scene::animate_chapter_art,
-                    scene::animate_hero,
-                    scene::sync_run_party_followers,
-                    scene::camera_follow,
-                    scene::update_architecture_depth,
                     (
-                        scene::animate_marker_glyph,
-                        scene::animate_scene_atmosphere,
-                        scene::animate_scene_float_text,
+                        dialogue_ui::pointer_input,
+                        event::run_dialogue_input,
+                        scene::place_stage,
+                        scene::open_journey_intro.run_if(hud::curtain_up),
+                        atlas_ui::interact,
+                        inventory_ui::interact,
+                        inventory_ui::toggle,
+                        inventory_ui::layout,
                     )
                         .chain(),
-                    scene::update_run_hud,
-                    dialogue_ui::update,
+                    (scene::point, scene::walk, scene::watch)
+                        .chain()
+                        .run_if(hud::curtain_up),
+                    (
+                        cast::enter,
+                        ApplyDeferred,
+                        cast::follow_hero,
+                        cast::animate_others,
+                        cast::light_parts,
+                        cast::frame_scene,
+                    )
+                        .chain(),
+                    (
+                        hud::update,
+                        hud::move_dots,
+                        hud::point_out,
+                        hud::lift_veil,
+                        dialogue_ui::update,
+                    )
+                        .chain(),
                     save::autosave_run_checkpoint,
                 )
                     .chain()
+                    .in_set(super::world::WorldSet::Act)
                     .run_if(in_state(AppState::RunScene)),
             )
             .add_systems(OnEnter(AppState::Reward), screens::spawn_reward)
@@ -2721,7 +2710,7 @@ mod tests {
             let count = content::story_count(chapter);
             let mut drawn = Vec::new();
             for _ in 0..count {
-                let index = run.draw_story(&mut rng);
+                let index = run.draw_story();
                 assert!(index < count);
                 assert!(
                     !drawn.contains(&index),
@@ -2735,7 +2724,7 @@ mod tests {
                 format!("{count}/{count}")
             );
 
-            let repeated = run.draw_story(&mut rng);
+            let repeated = run.draw_story();
             assert!(repeated < count);
             assert_eq!(
                 run.current_story_memory_summary(),
@@ -2755,9 +2744,9 @@ mod tests {
                 run.chapter = chapter;
                 let count = content::story_count(chapter);
                 for expected in 0..count {
-                    assert_eq!(run.draw_story(&mut rng), expected);
+                    assert_eq!(run.draw_story(), expected);
                 }
-                assert_eq!(run.draw_story(&mut rng), count - 1);
+                assert_eq!(run.draw_story(), count - 1);
                 assert_eq!(
                     run.current_story_memory_summary(),
                     format!("{count}/{count}")
@@ -2800,7 +2789,7 @@ mod tests {
     #[test]
     fn story_content_portraits_match_scene_speakers() {
         assert_eq!(
-            content::story_portrait(5, 1),
+            content::story_portrait(5, 2),
             content::PORTRAIT_SPIRIT_WITCH
         );
         assert_eq!(
@@ -2875,7 +2864,7 @@ mod tests {
         assert_eq!(run.route_contacts_helped, 1);
         assert_eq!(run.route_commission_state_label(), "已回执");
         assert_eq!(run.chapter_route_contacts(), 1);
-        assert!(run.route_guidance_summary().contains("草地遇敌-8%"));
+        assert!(run.route_guidance_summary().contains("妖物察觉-8%"));
         assert!(run.record_camp_scene());
         assert!(!run.record_camp_scene());
         run.set_camp_tactic(RunCampTactic::SwordGuard);
@@ -3011,15 +3000,14 @@ mod tests {
     }
 
     #[test]
-    fn route_commission_receipts_reduce_current_chapter_grass_pressure() {
+    fn route_commission_receipts_make_the_party_harder_to_notice() {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
 
-        let base = 0.08;
         assert_eq!(run.chapter_route_contacts(), 0);
         assert_eq!(run.route_guidance_label(), "未稳");
         assert_eq!(run.route_guidance_hud_label(), None);
-        assert!((run.grass_encounter_chance(base) - base).abs() < 0.0001);
+        assert!((run.stealth() - 1.0).abs() < 0.0001);
 
         assert!(run.accept_route_commission(NodeKind::Story));
         assert!(run.complete_route_commission(NodeKind::Story));
@@ -3027,28 +3015,28 @@ mod tests {
         assert_eq!(run.route_guidance_label(), "风声初稳");
         assert!(
             run.route_guidance_hud_label()
-                .is_some_and(|line| line.contains("草地遇敌-8%"))
+                .is_some_and(|line| line.contains("妖物察觉-8%"))
         );
-        assert!((run.grass_encounter_chance(base) - 0.0736).abs() < 0.0001);
+        assert!((run.stealth() - 0.92).abs() < 0.0001);
 
         run.stage = 1;
         assert!(run.accept_route_commission(NodeKind::Event));
         assert!(run.complete_route_commission(NodeKind::Event));
         assert_eq!(run.chapter_route_contacts(), 2);
         assert_eq!(run.route_guidance_label(), "乡路半稳");
-        assert!((run.grass_encounter_chance(base) - 0.0672).abs() < 0.0001);
+        assert!((run.stealth() - 0.84).abs() < 0.0001);
 
         run.stage = 2;
         assert!(run.accept_route_commission(NodeKind::Rest));
         assert!(run.complete_route_commission(NodeKind::Rest));
         assert_eq!(run.chapter_route_contacts(), 3);
         assert_eq!(run.route_guidance_label(), "熟路照应");
-        assert!((run.grass_encounter_chance(base) - 0.0608).abs() < 0.0001);
+        assert!((run.stealth() - 0.76).abs() < 0.0001);
 
         run.next_chapter(&mut rng);
         assert_eq!(run.chapter_route_contacts(), 0);
         assert_eq!(run.route_guidance_label(), "未稳");
-        assert!((run.grass_encounter_chance(base) - base).abs() < 0.0001);
+        assert!((run.stealth() - 1.0).abs() < 0.0001);
     }
 
     #[test]
@@ -3099,20 +3087,18 @@ mod tests {
     fn fox_chain_advances_only_after_resolved_choices() {
         let mut rng = Rng::default();
         let mut run = RunState::new(&mut rng);
-        assert_eq!(run.draw_chain_or_event(&mut rng), content::EV_FOX1);
+        assert_eq!(run.side_story(), Some(content::EV_FOX1));
         assert_eq!(run.fox_stage, 0);
         run.resolve_chain(content::EV_FOX1, 0, true);
         run.chapter = 2;
-        assert_eq!(run.draw_chain_or_event(&mut rng), content::EV_FOX2_WARM);
+        assert_eq!(run.side_story(), Some(content::EV_FOX2_WARM));
         assert_eq!(run.fox_stage, 1);
         run.resolve_chain(content::EV_FOX2_WARM, 0, true);
         run.chapter = 5;
-        assert_eq!(run.draw_chain_or_event(&mut rng), content::EV_FOX3_WARM);
+        assert_eq!(run.side_story(), Some(content::EV_FOX3_WARM));
         run.resolve_chain(content::EV_FOX3_WARM, 0, true);
         assert_eq!(run.fox_stage, 3);
-        for _ in 0..64 {
-            assert!(run.draw_event(&mut rng) < content::CHAIN_START);
-        }
+        assert_eq!(run.side_story(), None);
     }
 
     /// 妖纹抽取不重复,效果聚合正确叠加。
@@ -3129,8 +3115,8 @@ mod tests {
         // 全部持有时的聚合:磐心-2 + 燃魂+3 + 星孤(法宝<3)+6 + 血怒(半血)+5。
         assert_eq!(run.hex_atk_delta(10, 100), 12);
         assert_eq!(run.hex_burst_cost(), 2);
-        assert!(run.hex_grass_halved());
-        assert!(run.hex_hazard_immune());
+        assert_eq!(run.stealth(), 0.5);
+        assert!(run.hex_never_caught());
     }
 
     #[test]
@@ -3139,9 +3125,9 @@ mod tests {
         let mut run = RunState::new(&mut rng);
         run.resolve_chain(content::EV_FOX1, 1, true);
         run.chapter = 2;
-        assert_eq!(run.draw_chain_or_event(&mut rng), content::EV_FOX2_COLD);
+        assert_eq!(run.side_story(), Some(content::EV_FOX2_COLD));
         run.resolve_chain(content::EV_FOX2_COLD, 1, true);
         run.chapter = 5;
-        assert_eq!(run.draw_chain_or_event(&mut rng), content::EV_FOX3_COLD);
+        assert_eq!(run.side_story(), Some(content::EV_FOX3_COLD));
     }
 }

@@ -94,14 +94,14 @@ fn narrative_fox_second_chance_changes_final_encounter_and_receipt() {
     d.open_event(content::EV_FOX1);
     resolve_choice(&mut d, 1, &mut stats, &mut run, &mut rng);
     run.chapter = 2;
-    assert_eq!(run.draw_chain_or_event(&mut rng), content::EV_FOX2_COLD);
+    assert_eq!(run.side_story(), Some(content::EV_FOX2_COLD));
     d.open_event(content::EV_FOX2_COLD);
     let before = stats.potions;
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert_eq!(stats.potions, before - 1);
     assert_eq!(run.fox_kind, 2);
     run.chapter = 5;
-    assert_eq!(run.draw_chain_or_event(&mut rng), content::EV_FOX3_WARM);
+    assert_eq!(run.side_story(), Some(content::EV_FOX3_WARM));
     d.open_event(content::EV_FOX3_WARM);
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(run.has_relic(Relic::BreathSoil));
@@ -122,7 +122,7 @@ fn narrative_qin_patron_and_listener_receive_different_reunion_skills() {
         resolve_choice(&mut d, first, &mut stats, &mut run, &mut rng);
         assert_eq!(stats.gold, if first == 0 { 80 } else { 100 });
         run.chapter = 6;
-        assert_eq!(run.draw_chain_or_event(&mut rng), content::EV_QIN2);
+        assert_eq!(run.side_story(), Some(content::EV_QIN2));
         d.open_event(content::EV_QIN2);
         assert!(
             d.choice_preview(Some(&run))
@@ -250,28 +250,6 @@ fn narrative_market_commission_completes_only_after_goodbye() {
     assert!(run.is_route_commission_completed());
     assert_eq!(stats.gold, 95);
     assert!(d.resolved);
-}
-
-#[test]
-fn narrative_chapter_seeds_keep_random_events_in_their_geography() {
-    for seed in 1..=64 {
-        let mut rng = Rng(seed);
-        let mut run = RunState::new(&mut rng);
-        for chapter in 0..super::super::CHAPTER_COUNT {
-            run.chapter = chapter;
-            for stage in 0..run.stage_count() {
-                run.stage = stage;
-                for _ in 0..30 {
-                    let index = run.draw_event(&mut rng);
-                    assert!(narrative::event_eligible(index, run.journey_map()));
-                    if matches!(run.journey_map(), MapKind::Cave | MapKind::MoonEchoCorridor) {
-                        assert_ne!(index, 20, "capital notice in a cave");
-                        assert_ne!(index, 10, "river crossing in a cave");
-                    }
-                }
-            }
-        }
-    }
 }
 
 #[test]

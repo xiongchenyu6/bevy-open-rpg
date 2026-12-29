@@ -21,10 +21,19 @@ pub struct Ground {
 
 impl Ground {
     /// `raw` is height in centimetres above -8 m (u16) for every cell, then clearance in 2 cm units (u8).
-    pub fn new([width, depth]: [usize; 2], cell: f32, origin: Vec2, raw: &[u8]) -> Result<Self, String> {
+    pub fn new(
+        [width, depth]: [usize; 2],
+        cell: f32,
+        origin: Vec2,
+        raw: &[u8],
+    ) -> Result<Self, String> {
         let n = width * depth;
         if raw.len() != n * 3 {
-            return Err(format!("grid {width}x{depth} needs {} bytes, got {}", n * 3, raw.len()));
+            return Err(format!(
+                "grid {width}x{depth} needs {} bytes, got {}",
+                n * 3,
+                raw.len()
+            ));
         }
         let (height, clear) = raw.split_at(n * 2);
         Ok(Self {
@@ -32,7 +41,10 @@ impl Ground {
             depth,
             cell,
             origin,
-            height: height.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]]) as f32 * 0.01 - 8.0).collect(),
+            height: height
+                .chunks_exact(2)
+                .map(|b| u16::from_le_bytes([b[0], b[1]]) as f32 * 0.01 - 8.0)
+                .collect(),
             clear: clear.iter().map(|b| *b as f32 * 0.02).collect(),
         })
     }
@@ -45,14 +57,20 @@ impl Ground {
 
     /// Metres to the nearest edge; 0 where nobody can stand.
     pub fn clearance(&self, p: Vec2) -> f32 {
-        let Some((x, y, f)) = self.corner(p) else { return 0.0 };
+        let Some((x, y, f)) = self.corner(p) else {
+            return 0.0;
+        };
         let at = |dx, dy| self.clear[(y + dy) * self.width + x + dx];
-        at(0, 0).lerp(at(1, 0), f.x).lerp(at(0, 1).lerp(at(1, 1), f.x), f.y)
+        at(0, 0)
+            .lerp(at(1, 0), f.x)
+            .lerp(at(0, 1).lerp(at(1, 1), f.x), f.y)
     }
 
     /// Height to stand at. Cells nobody can stand on are left out, so edges do not dip.
     pub fn height(&self, p: Vec2) -> f32 {
-        let Some((x, y, f)) = self.corner(p) else { return 0.0 };
+        let Some((x, y, f)) = self.corner(p) else {
+            return 0.0;
+        };
         let (mut sum, mut weight) = (0.0, 0.0);
         for (dx, dy, w) in [
             (0, 0, (1.0 - f.x) * (1.0 - f.y)),
@@ -116,7 +134,8 @@ impl Ground {
     }
 
     fn centre_of(&self, i: usize) -> Vec2 {
-        self.origin + (Vec2::new((i % self.width) as f32, (i / self.width) as f32) + 0.5) * self.cell
+        self.origin
+            + (Vec2::new((i % self.width) as f32, (i / self.width) as f32) + 0.5) * self.cell
     }
 
     /// Closest spot to `p` where a body of `radius` fits, within 6 m.
@@ -141,7 +160,10 @@ impl Ground {
 
     /// Shortest comfortable path for a body of `radius`, as the corners to walk to. The start is left out.
     pub fn path(&self, from: Vec2, to: Vec2, radius: f32) -> Option<Vec<Vec2>> {
-        let (from, to) = (self.nearest_open(from, radius)?, self.nearest_open(to, radius)?);
+        let (from, to) = (
+            self.nearest_open(from, radius)?,
+            self.nearest_open(to, radius)?,
+        );
         if self.clear_line(from, to, radius) {
             return Some(vec![to]);
         }
@@ -150,7 +172,10 @@ impl Ground {
         let mut came = vec![u32::MAX; self.clear.len()];
         let mut open = BinaryHeap::new();
         let guess = |i: usize| {
-            let (dx, dy) = ((i % self.width).abs_diff(goal % self.width), (i / self.width).abs_diff(goal / self.width));
+            let (dx, dy) = (
+                (i % self.width).abs_diff(goal % self.width),
+                (i / self.width).abs_diff(goal / self.width),
+            );
             (10 * dx.max(dy) + 4 * dx.min(dy)) as u32
         };
         cost[start] = 0;
@@ -163,9 +188,16 @@ impl Ground {
                 continue;
             }
             let (x, y) = ((i % self.width) as i32, (i / self.width) as i32);
-            for (dx, dy, step) in
-                [(1, 0, 10), (-1, 0, 10), (0, 1, 10), (0, -1, 10), (1, 1, 14), (1, -1, 14), (-1, 1, 14), (-1, -1, 14)]
-            {
+            for (dx, dy, step) in [
+                (1, 0, 10),
+                (-1, 0, 10),
+                (0, 1, 10),
+                (0, -1, 10),
+                (1, 1, 14),
+                (1, -1, 14),
+                (-1, 1, 14),
+                (-1, -1, 14),
+            ] {
                 let (nx, ny) = (x + dx, y + dy);
                 if nx < 0 || ny < 0 || nx >= self.width as i32 || ny >= self.depth as i32 {
                     continue;
@@ -200,7 +232,9 @@ impl Ground {
             let mut next = at + 1;
             let mut stride = 32;
             while stride > 0 {
-                if next + stride < cells.len() && self.clear_line(cells[at], cells[next + stride], radius) {
+                if next + stride < cells.len()
+                    && self.clear_line(cells[at], cells[next + stride], radius)
+                {
                     next += stride;
                 } else {
                     stride /= 2;
@@ -232,7 +266,10 @@ mod tests {
                     for wy in 46..50usize {
                         for wx in 0..n {
                             if wall(wx, wy) {
-                                d = d.min(((wx.abs_diff(x).pow(2) + wy.abs_diff(y).pow(2)) as f32).sqrt() * cell);
+                                d = d.min(
+                                    ((wx.abs_diff(x).pow(2) + wy.abs_diff(y).pow(2)) as f32).sqrt()
+                                        * cell,
+                                );
                             }
                         }
                     }
@@ -273,7 +310,9 @@ mod tests {
     #[test]
     fn the_path_uses_the_gap() {
         let g = walled();
-        let path = g.path(Vec2::new(2.0, 2.0), Vec2::new(2.0, 10.0), 0.3).unwrap();
+        let path = g
+            .path(Vec2::new(2.0, 2.0), Vec2::new(2.0, 10.0), 0.3)
+            .unwrap();
         let mut at = Vec2::new(2.0, 2.0);
         for p in &path {
             assert!(g.clear_line(at, *p, 0.28), "{at} -> {p}");

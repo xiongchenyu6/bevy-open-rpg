@@ -46,35 +46,72 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let place = args.first().expect("which place?").clone();
     let out = args.get(1).expect("which output directory?").clone();
-    let options: HashMap<&str, &str> = args.iter().skip(2).filter_map(|a| a.split_once('=')).collect();
-    let number = |name: &str, default: f32| options.get(name).map_or(default, |v| v.parse().expect(name));
-    let list = |name: &str| {
-        options.get(name).map_or(Vec::new(), |v| v.split(',').filter(|v| !v.is_empty()).map(String::from).collect::<Vec<_>>())
+    let options: HashMap<&str, &str> = args
+        .iter()
+        .skip(2)
+        .filter_map(|a| a.split_once('='))
+        .collect();
+    let number = |name: &str, default: f32| {
+        options
+            .get(name)
+            .map_or(default, |v| v.parse().expect(name))
     };
-    let size = options.get("size").and_then(|s| s.split_once('x')).map_or(UVec2::new(1920, 1080), |(w, h)| {
-        UVec2::new(w.parse().expect("width"), h.parse().expect("height"))
-    });
+    let list = |name: &str| {
+        options.get(name).map_or(Vec::new(), |v| {
+            v.split(',')
+                .filter(|v| !v.is_empty())
+                .map(String::from)
+                .collect::<Vec<_>>()
+        })
+    };
+    let size = options
+        .get("size")
+        .and_then(|s| s.split_once('x'))
+        .map_or(UVec2::new(1920, 1080), |(w, h)| {
+            UVec2::new(w.parse().expect("width"), h.parse().expect("height"))
+        });
     std::fs::create_dir_all(&out).expect("output directory");
 
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
-            .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
-            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
-            .set(AssetPlugin { meta_check: bevy::asset::AssetMetaCheck::Never, ..default() })
+            .set(WindowPlugin {
+                primary_window: None,
+                exit_condition: ExitCondition::DontExit,
+                ..default()
+            })
+            .set(RenderPlugin {
+                synchronous_pipeline_compilation: true,
+                ..default()
+            })
+            .set(AssetPlugin {
+                meta_check: bevy::asset::AssetMetaCheck::Never,
+                ..default()
+            })
             .disable::<WinitPlugin>(),
     )
-    .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 30.0)))
+    .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+        1.0 / 30.0,
+    )))
     .add_plugins(WorldPlugin)
-    .insert_resource(Options { walk: list("walk"), cast: list("cast"), zoom: number("zoom", 1.0) })
+    .insert_resource(Options {
+        walk: list("walk"),
+        cast: list("cast"),
+        zoom: number("zoom", 1.0),
+    })
     .add_systems(Update, (enter, walk).chain().in_set(WorldSet::Act));
 
-    let mut image =
-        Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
+    let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     image.asset_usage = RenderAssetUsages::default();
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(image);
-    let picture: &'static str = Box::leak(options.get("picture").unwrap_or(&"night").to_string().into_boxed_str());
+    let picture: &'static str = Box::leak(
+        options
+            .get("picture")
+            .unwrap_or(&"night")
+            .to_string()
+            .into_boxed_str(),
+    );
     let mood = Mood {
         picture,
         rain: number("rain", 0.0),
@@ -87,7 +124,8 @@ fn main() {
     };
     let scenery = painting::load(app.world().resource::<AssetServer>(), &place, mood);
     app.insert_resource(scenery);
-    app.world_mut().spawn((view::camera(), RenderTarget::Image(target.clone().into())));
+    app.world_mut()
+        .spawn((view::camera(), RenderTarget::Image(target.clone().into())));
 
     while app.plugins_state() == PluginsState::Adding {
         bevy::tasks::tick_global_task_pools_on_main_thread();
@@ -99,7 +137,10 @@ fn main() {
     while !settled(app.world_mut()) {
         app.update();
         std::thread::sleep(Duration::from_millis(5));
-        assert!(started.elapsed().as_secs() < 90, "the place never finished loading");
+        assert!(
+            started.elapsed().as_secs() < 90,
+            "the place never finished loading"
+        );
     }
     println!("loaded in {:.1}s", started.elapsed().as_secs_f32());
     let (frames, every) = (number("frames", 60.0) as u32, number("every", 30.0) as u32);
@@ -112,7 +153,10 @@ fn main() {
         }
         app.update();
     }
-    println!("{:.1} ms a frame", started.elapsed().as_secs_f32() * 1000.0 / frames.max(1) as f32);
+    println!(
+        "{:.1} ms a frame",
+        started.elapsed().as_secs_f32() * 1000.0 / frames.max(1) as f32
+    );
     for _ in 0..12 {
         app.update();
         std::thread::sleep(Duration::from_millis(30));
@@ -137,28 +181,60 @@ fn enter(
     mut cameras: Query<&mut PlaceCamera>,
     mut done: Local<bool>,
 ) {
-    let Some(place) = places.get(&scenery.place).filter(|_| scenery.ready && !*done) else { return };
+    let Some(place) = places
+        .get(&scenery.place)
+        .filter(|_| scenery.ready && !*done)
+    else {
+        return;
+    };
     *done = true;
     let first = options.walk.first().map_or("start", String::as_str);
-    let spot = |name: &str| place.anchor(name, 0.3).unwrap_or_else(|| panic!("no spot called {name}: {:?}", place.anchors.keys()));
+    let spot = |name: &str| {
+        place
+            .anchor(name, 0.3)
+            .unwrap_or_else(|| panic!("no spot called {name}: {:?}", place.anchors.keys()))
+    };
     let start = spot(first);
     for mut camera in &mut cameras {
         camera.target = place.stand(start.at);
         camera.zoom = options.zoom;
     }
     for (i, name) in options.cast.iter().enumerate() {
-        let side = Vec2::from_angle(start.facing).perp() * (i as f32 - (options.cast.len() - 1) as f32 / 2.0) * 0.95;
-        let at = place.ground.nearest_open(start.at + side, 0.3).unwrap_or(start.at);
+        let side = Vec2::from_angle(start.facing).perp()
+            * (i as f32 - (options.cast.len() - 1) as f32 / 2.0)
+            * 0.95;
+        let at = place
+            .ground
+            .nearest_open(start.at + side, 0.3)
+            .unwrap_or(start.at);
         let model: &'static str = Box::leak(name.clone().into_boxed_str());
-        let person = people::spawn(&mut commands, &assets, Person::human(model), place.stand(at), start.facing);
+        let person = people::spawn(
+            &mut commands,
+            &assets,
+            Person::human(model),
+            place.stand(at),
+            start.facing,
+        );
         let mut stops = Vec::new();
         let mut from = at;
         for name in options.walk.iter().skip(1) {
-            let to = place.ground.nearest_open(spot(name).at + side, 0.3).unwrap_or(spot(name).at);
-            stops.extend(place.ground.path(from, to, 0.3).unwrap_or_else(|| panic!("no way to {name}")));
+            let to = place
+                .ground
+                .nearest_open(spot(name).at + side, 0.3)
+                .unwrap_or(spot(name).at);
+            stops.extend(
+                place
+                    .ground
+                    .path(from, to, 0.3)
+                    .unwrap_or_else(|| panic!("no way to {name}")),
+            );
             from = to;
         }
-        commands.entity(person).insert(Walker { stops, at, facing: start.facing });
+        commands.entity(person).insert(Walker {
+            stops,
+            at,
+            facing: start.facing,
+        });
     }
 }
 
@@ -169,7 +245,9 @@ fn walk(
     mut walkers: Query<(&mut Walker, &mut Transform, &mut Motion)>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
-    let Some(place) = places.get(&scenery.place) else { return };
+    let Some(place) = places.get(&scenery.place) else {
+        return;
+    };
     let mut middle = Vec3::ZERO;
     let count = walkers.iter().count();
     for (mut w, mut transform, mut motion) in &mut walkers {
@@ -181,7 +259,9 @@ fn walk(
                 w.stops.remove(0);
             }
             w.at = place.ground.slide(w.at, way.clamp_length_max(step), 0.28);
-            let turn = (way.to_angle() - w.facing + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+            let turn = (way.to_angle() - w.facing + std::f32::consts::PI)
+                .rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI;
             w.facing += turn * (1.0 - (-10.0 * time.delta_secs()).exp());
             motion.idle = "run_light";
         } else {

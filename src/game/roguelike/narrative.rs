@@ -3,7 +3,6 @@ use super::ALL_RELICS;
 use super::content::{Effect, Outcome};
 use super::{RunState, skill};
 use crate::game::core::{PlayerStats, Rng};
-use crate::game::journey::MapKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cost {
@@ -128,27 +127,6 @@ pub fn choice_preview(
     }
 
     text
-}
-
-/// Geography is authored. A city notice or river crossing cannot randomly
-/// materialize deep inside a cave, and the final waterway has its own pool.
-pub fn event_eligible(index: usize, map: MapKind) -> bool {
-    let allowed: &[usize] = match map {
-        MapKind::Village | MapKind::Bamboo => &[0, 1, 2, 6, 7, 11, 12, 13, 15, 16, 17, 18, 21],
-        MapKind::Cave | MapKind::MoonEchoCorridor => &[1, 3, 5, 6, 7, 8, 11, 15, 17, 18, 19],
-        MapKind::RiverTown | MapKind::RiverReedBed => &[0, 2, 4, 5, 6, 9, 10, 12, 13, 14, 19, 21],
-        MapKind::PlagueVillage | MapKind::PlagueShrinePath => {
-            &[2, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 21]
-        }
-        MapKind::Capital | MapKind::CapitalMansion | MapKind::MansionMirrorGallery => {
-            &[0, 2, 3, 4, 6, 9, 12, 13, 14, 19, 20]
-        }
-        MapKind::SouthernRoad | MapKind::ThunderDrumPath => {
-            &[0, 1, 5, 7, 8, 9, 11, 15, 16, 17, 18, 21]
-        }
-        MapKind::FinalSanctum | MapKind::DreamWaterway => &[1, 3, 5, 8, 15, 18, 19],
-    };
-    allowed.contains(&index)
 }
 
 impl RunState {

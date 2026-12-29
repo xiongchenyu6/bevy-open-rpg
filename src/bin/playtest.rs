@@ -70,6 +70,8 @@ fn main() {
             app.insert_resource(PendingEncounter {
                 zone: run.chapter_def().zones[0],
                 kind: encounter_kind_for(&run, NodeKind::Boss),
+                foe: 0,
+                opening: default(),
             });
             app.world_mut()
                 .resource_mut::<NextState<AppState>>()

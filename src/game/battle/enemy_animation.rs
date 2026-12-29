@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn motion_catalog_preserves_all_other_enemy_identities() {
-        use super::super::{BossKind, ENEMIES, EncounterZone, Rng, choose_enemy};
+        use super::super::{BossKind, ENEMIES, boss_def};
         assert!(motion_path_for(ENEMIES[0].image).is_some());
         for enemy in &ENEMIES[1..] {
             assert!(motion_path_for(enemy.image).is_none());
@@ -116,12 +116,7 @@ mod tests {
             BossKind::ThunderQilin,
             BossKind::DreamEclipse,
         ] {
-            let enemy = choose_enemy(
-                EncounterZone::Village,
-                EncounterKind::Boss(boss),
-                &mut Rng(12345),
-            );
-            assert!(motion_path_for(enemy.image).is_none());
+            assert!(motion_path_for(boss_def(boss).image).is_none());
         }
     }
 

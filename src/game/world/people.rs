@@ -38,7 +38,11 @@ pub struct Person {
 
 impl Person {
     pub const fn human(model: &'static str) -> Self {
-        Self { model, moves: "human", girth: 0.3 }
+        Self {
+            model,
+            moves: "human",
+            girth: 0.3,
+        }
     }
 }
 
@@ -59,7 +63,14 @@ pub struct PersonLook {
 
 impl Default for PersonLook {
     fn default() -> Self {
-        Self { flash: LinearRgba::WHITE, flash_amount: 0.0, dissolve: 0.0, hidden: 0.25, outline: 0.013, shadow: true }
+        Self {
+            flash: LinearRgba::WHITE,
+            flash_amount: 0.0,
+            dissolve: 0.0,
+            hidden: 0.25,
+            outline: 0.013,
+            shadow: true,
+        }
     }
 }
 
@@ -77,7 +88,14 @@ pub struct Motion {
 
 impl Motion {
     pub fn new(idle: &'static str) -> Self {
-        Self { idle, pace: 1.0, once: None, playing: None, fade: 0.22, restart: false }
+        Self {
+            idle,
+            pace: 1.0,
+            once: None,
+            playing: None,
+            fade: 0.22,
+            restart: false,
+        }
     }
 
     /// Plays `clip` one time, then returns to the repeating clip.
@@ -126,13 +144,23 @@ struct Dressed {
 }
 
 /// Puts a person into the location, feet at `at`, facing `facing` radians from +x of the map.
-pub fn spawn(commands: &mut Commands, assets: &AssetServer, person: Person, at: Vec3, facing: f32) -> Entity {
+pub fn spawn(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    person: Person,
+    at: Vec3,
+    facing: f32,
+) -> Entity {
     commands
         .spawn((
             person,
             PersonLook::default(),
             Motion::new("idle"),
-            WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(format!("people/{}.glb", person.model)))),
+            WorldAssetRoot(
+                assets.load(
+                    GltfAssetLabel::Scene(0).from_asset(format!("people/{}.glb", person.model)),
+                ),
+            ),
             Transform::from_translation(at).with_rotation(turned(facing)),
         ))
         .id()
@@ -222,10 +250,17 @@ impl Plugin for PeoplePlugin {
         app.add_plugins(MaterialPlugin::<InkMaterial>::default())
             .init_resource::<Libraries>()
             .add_observer(dress)
-            .add_systems(Update, (open_libraries, start, animate).chain().in_set(WorldSet::Show))
+            .add_systems(
+                Update,
+                (open_libraries, start, animate)
+                    .chain()
+                    .in_set(WorldSet::Show),
+            )
             .add_systems(
                 PostUpdate,
-                light.after(TransformSystems::Propagate).run_if(resource_exists::<Scenery>),
+                light
+                    .after(TransformSystems::Propagate)
+                    .run_if(resource_exists::<Scenery>),
             );
     }
 }
@@ -242,7 +277,9 @@ fn dress(
     meshes: Query<(&Mesh3d, Option<&SkinnedMesh>, &Transform)>,
     mut materials: ResMut<Assets<InkMaterial>>,
 ) {
-    let (Ok((person, at)), Some(scenery)) = (people.get(ready.entity), scenery) else { return };
+    let (Ok((person, at)), Some(scenery)) = (people.get(ready.entity), scenery) else {
+        return;
+    };
     let skin = InkMaterial {
         uniform: PersonUniform::default(),
         skin: assets.load(format!("people/{}.webp", person.model)),
@@ -250,7 +287,10 @@ fn dress(
         aux: scenery.aux.clone(),
         outline: false,
     };
-    let line = materials.add(InkMaterial { outline: true, ..skin.clone() });
+    let line = materials.add(InkMaterial {
+        outline: true,
+        ..skin.clone()
+    });
     let skin = materials.add(skin);
     let mut bones = HashMap::new();
     let mut open = vec![(ready.entity, Vec::<Name>::new())];
@@ -261,7 +301,10 @@ fn dress(
                 // clip targets are named from the armature down
                 if name.as_str() == "Armature" || !path.is_empty() {
                     path.push(name.clone());
-                    commands.entity(child).insert((AnimationTargetId::from_names(path.iter()), AnimatedBy(ready.entity)));
+                    commands.entity(child).insert((
+                        AnimationTargetId::from_names(path.iter()),
+                        AnimatedBy(ready.entity),
+                    ));
                     bones.insert(name.to_string(), child);
                 }
             }
@@ -285,8 +328,13 @@ fn dress(
             open.push((child, path));
         }
     }
-    let seed = (at.translation.x * 12.9 + at.translation.z * 78.2).sin().abs() * 60.0;
-    commands.entity(ready.entity).insert((Bones(bones), Dressed { skin, line, seed }));
+    let seed = (at.translation.x * 12.9 + at.translation.z * 78.2)
+        .sin()
+        .abs()
+        * 60.0;
+    commands
+        .entity(ready.entity)
+        .insert((Bones(bones), Dressed { skin, line, seed }));
 }
 
 /// Loads the clip library of everyone who needs one.
@@ -307,13 +355,19 @@ fn open_libraries(
         });
     }
     for library in libraries.0.values_mut().filter(|l| l.clips.is_empty()) {
-        let Some(file) = files.get(&library.file) else { continue };
+        let Some(file) = files.get(&library.file) else {
+            continue;
+        };
         let named: Vec<_> = file.named_animations.iter().collect();
-        let (graph, nodes) = AnimationGraph::from_clips(named.iter().map(|(_, clip)| (*clip).clone()));
+        let (graph, nodes) =
+            AnimationGraph::from_clips(named.iter().map(|(_, clip)| (*clip).clone()));
         library.graph = graphs.add(graph);
         for ((name, clip), node) in named.into_iter().zip(nodes) {
             library.clips.insert(name.to_string(), node);
-            library.length.insert(name.to_string(), clips.get(clip).map_or(1.0, AnimationClip::duration));
+            library.length.insert(
+                name.to_string(),
+                clips.get(clip).map_or(1.0, AnimationClip::duration),
+            );
         }
     }
 }
@@ -325,7 +379,13 @@ fn start(
     people: Query<(Entity, &Person), (With<Dressed>, Without<AnimationPlayer>)>,
 ) {
     for (entity, person) in &people {
-        let Some(library) = libraries.0.get(person.moves).filter(|l| !l.clips.is_empty()) else { continue };
+        let Some(library) = libraries
+            .0
+            .get(person.moves)
+            .filter(|l| !l.clips.is_empty())
+        else {
+            continue;
+        };
         commands.entity(entity).insert((
             AnimationPlayer::default(),
             AnimationTransitions::new(),
@@ -336,14 +396,23 @@ fn start(
 
 fn animate(
     libraries: Res<Libraries>,
-    mut people: Query<(&Person, &mut Motion, &mut AnimationPlayer, &mut AnimationTransitions)>,
+    mut people: Query<(
+        &Person,
+        &mut Motion,
+        &mut AnimationPlayer,
+        &mut AnimationTransitions,
+    )>,
 ) {
     for (person, mut motion, mut player, mut transitions) in &mut people {
-        let Some(library) = libraries.0.get(person.moves) else { continue };
+        let Some(library) = libraries.0.get(person.moves) else {
+            continue;
+        };
         let node = |clip: &str| library.clips.get(clip).copied();
         if let Some((clip, _)) = motion.once
             && !motion.restart
-            && node(clip).and_then(|n| player.animation(n)).is_none_or(|a| a.is_finished())
+            && node(clip)
+                .and_then(|n| player.animation(n))
+                .is_none_or(|a| a.is_finished())
         {
             motion.once = None;
             motion.fade = 0.22;
@@ -364,8 +433,17 @@ fn animate(
             let first = motion.playing.is_none();
             let fade = Duration::from_secs_f32(if first { 0.0 } else { motion.fade });
             // walking and running keep the same foot forward
-            let step = motion.playing.filter(|p| repeat == RepeatAnimation::Forever && is_gait(p) && is_gait(clip));
-            let phase = step.and_then(|p| Some(player.animation(library.clips.get(p).copied()?)?.seek_time() / library.length[p]));
+            let step = motion
+                .playing
+                .filter(|p| repeat == RepeatAnimation::Forever && is_gait(p) && is_gait(clip));
+            let phase = step.and_then(|p| {
+                Some(
+                    player
+                        .animation(library.clips.get(p).copied()?)?
+                        .seek_time()
+                        / library.length[p],
+                )
+            });
             let active = transitions.play(&mut player, node, fade);
             active.set_repeat(repeat).set_speed(speed);
             if let Some(phase) = phase {
@@ -394,20 +472,41 @@ fn light(
     people: Query<(&Person, &PersonLook, &Dressed, &GlobalTransform)>,
     glows: Query<(&Glow, &GlobalTransform)>,
 ) {
-    let Some(place) = places.get(&scenery.place).filter(|_| scenery.ready) else { return };
+    let Some(place) = places.get(&scenery.place).filter(|_| scenery.ready) else {
+        return;
+    };
     let mood = &scenery.mood;
     for (person, look, dressed, at) in &people {
         let feet = at.translation();
         let chest = feet + Vec3::Y * 1.1;
-        let ground = images.get(&scenery.light).map_or(Vec3::splat(0.2), |i| sample(i, place.frame.uv(feet)));
+        let ground = images
+            .get(&scenery.light)
+            .map_or(Vec3::splat(0.2), |i| sample(i, place.frame.uv(feet)));
         let lamp_colour = Vec3::new(mood.lamp.red, mood.lamp.green, mood.lamp.blue);
         let mut lamps: Vec<(f32, Vec4, Vec4)> = place
             .lamps
             .iter()
-            .map(|l| (l.position, if l.fire { 8.0 } else { 6.0 }, lamp_colour, mood.lamp_strength))
-            .chain(glows.iter().filter(|(g, _)| g.strength > 0.0).map(|(g, p)| {
-                (p.translation(), g.reach, Vec3::new(g.colour.red, g.colour.green, g.colour.blue), g.strength * 1.6)
-            }))
+            .map(|l| {
+                (
+                    l.position,
+                    if l.fire { 8.0 } else { 6.0 },
+                    lamp_colour,
+                    mood.lamp_strength,
+                )
+            })
+            .chain(
+                glows
+                    .iter()
+                    .filter(|(g, _)| g.strength > 0.0)
+                    .map(|(g, p)| {
+                        (
+                            p.translation(),
+                            g.reach,
+                            Vec3::new(g.colour.red, g.colour.green, g.colour.blue),
+                            g.strength * 1.6,
+                        )
+                    }),
+            )
             .filter_map(|(p, reach, colour, strength)| {
                 let d = p.distance(chest);
                 (d < reach).then(|| (d, p.extend(reach), colour.extend(strength)))
@@ -424,9 +523,16 @@ fn light(
             weather: mood.into(),
             feet: feet.extend(look.outline),
             ambient: (ground * mood.people).extend(1.0),
-            key: place.key.extend(mood.key_strength * mood.people),
+            key: place
+                .key(mood.picture)
+                .extend(mood.key_strength * mood.people),
             key_colour: Vec4::new(mood.key.red, mood.key.green, mood.key.blue, 0.55),
-            flash: Vec4::new(look.flash.red, look.flash.green, look.flash.blue, look.flash_amount),
+            flash: Vec4::new(
+                look.flash.red,
+                look.flash.green,
+                look.flash.blue,
+                look.flash_amount,
+            ),
             look: Vec4::new(look.hidden, look.dissolve, dressed.seed, scenery.fade),
             lamps: slots,
         };
@@ -436,7 +542,9 @@ fn light(
             }
         }
         if let Some(skin) = materials.get(&dressed.skin).map(|m| m.skin.clone())
-            && images.get(&skin).is_some_and(|i| i.texture_descriptor.mip_level_count == 1 && i.data.is_some())
+            && images
+                .get(&skin)
+                .is_some_and(|i| i.texture_descriptor.mip_level_count == 1 && i.data.is_some())
             && let Some(mut image) = images.get_mut(&skin)
         {
             add_mips(&mut image);
@@ -451,9 +559,14 @@ fn sample(image: &Image, uv: Vec2) -> Vec3 {
     let q = (uv * size - 0.5).clamp(Vec2::ZERO, size - 1.001);
     let (i, f) = (q.as_uvec2(), q.fract());
     let at = |dx: u32, dy: u32| {
-        let c = image.get_color_at(i.x + dx, i.y + dy).unwrap_or(Color::BLACK).to_linear();
+        let c = image
+            .get_color_at(i.x + dx, i.y + dy)
+            .unwrap_or(Color::BLACK)
+            .to_linear();
         // the file holds square roots
         Vec3::new(c.red, c.green, c.blue) * Vec3::new(c.red, c.green, c.blue)
     };
-    at(0, 0).lerp(at(1, 0), f.x).lerp(at(0, 1).lerp(at(1, 1), f.x), f.y)
+    at(0, 0)
+        .lerp(at(1, 0), f.x)
+        .lerp(at(0, 1).lerp(at(1, 1), f.x), f.y)
 }

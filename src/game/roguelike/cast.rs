@@ -1,0 +1,547 @@
+//! Puts a stage on screen: its location, the hero and companions, locals, enemies and finds.
+
+use std::collections::{HashMap, VecDeque};
+
+use bevy::{camera::RenderTarget, prelude::*};
+
+use super::super::{
+    battle,
+    journey::Companion,
+    state::AppState,
+    world::{
+        Motion, Person, PersonLook, PlaceCamera, map_of,
+        painting::{self, Glow, Scenery, SceneryPart},
+        people, view,
+    },
+};
+use super::{
+    RunState,
+    event::RunDialogue,
+    graph::NodeKind,
+    inventory_ui::InventoryOpen,
+    puzzle,
+    scene::{Footing, Happening, RunSceneState, turn},
+    stages::{event_actor, guide_actor, stage_at},
+};
+
+/// Metres a second at which each gait's feet stay planted.
+const WALKING: f32 = 0.92;
+const RUNNING: f32 = 4.4;
+const RUNNING_LIGHT: f32 = 3.12;
+/// Distance between people walking in line.
+const SPACING: f32 = 1.15;
+
+/// Skips pictures and models: for runs that nobody watches.
+#[derive(Resource)]
+pub struct Unseen;
+
+/// Who stands where. Exists while a stage's people are on screen.
+#[derive(Resource)]
+pub struct Cast {
+    hero: Entity,
+    party: Vec<Fellow>,
+    /// People, enemies and finds, by marker.
+    actors: HashMap<usize, Entity>,
+    /// Where the hero has been, newest first, 0.2 m apart.
+    trail: VecDeque<Vec2>,
+}
+
+struct Fellow {
+    who: Companion,
+    entity: Entity,
+    at: Vec2,
+    facing: f32,
+    pace: f32,
+}
+
+/// Belongs to the stage on screen and leaves with it.
+#[derive(Component)]
+pub struct OnStage;
+
+/// Looks at the hero when they come near, otherwise this way.
+#[derive(Component)]
+pub(super) struct Local {
+    facing: f32,
+}
+
+/// Fades out and is gone.
+#[derive(Component)]
+pub(super) struct Leaving;
+
+/// Light of a mechanism's part.
+#[derive(Component)]
+pub(super) struct PartLight(usize);
+
+fn companion_model(who: Companion) -> &'static str {
+    match who {
+        Companion::Linger => "linger",
+        Companion::SwordSister => "yueheng",
+        Companion::SpiritWitch => "nanyao",
+    }
+}
+
+/// Opens the stage's location. One that is already open stays.
+pub(super) fn open_place(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    run: Option<Res<RunState>>,
+    scenery: Option<Res<Scenery>>,
+    unseen: Option<Res<Unseen>>,
+    parts: Query<Entity, With<SceneryPart>>,
+    mut flat: Query<(Entity, &mut Camera, Option<&RenderTarget>), With<Camera2d>>,
+) {
+    let Some(run) = run else { return };
+    let stage = stage_at(run.chapter, run.stage);
+    if scenery.is_none_or(|s| s.name != stage.place || s.mood.picture != stage.mood.picture) {
+        for part in &parts {
+            commands.entity(part).despawn();
+        }
+        commands.insert_resource(if unseen.is_some() {
+            painting::load_ground(&assets, stage.place, stage.mood)
+        } else {
+            painting::load(&assets, stage.place, stage.mood)
+        });
+    }
+    if unseen.is_some() {
+        return;
+    }
+    // one camera at a time: the painting's replaces the flat one, menus included
+    let camera = commands
+        .spawn((OnStage, view::camera(), IsDefaultUiCamera))
+        .id();
+    for (entity, mut flat, target) in &mut flat {
+        flat.is_active = false;
+        commands.entity(entity).remove::<IsDefaultUiCamera>();
+        if let Some(target) = target {
+            commands.entity(camera).insert(target.clone());
+        }
+    }
+}
+
+pub(super) fn close_place(
+    mut commands: Commands,
+    everyone: Query<Entity, With<OnStage>>,
+    mut flat: Query<(Entity, &mut Camera), With<Camera2d>>,
+) {
+    for entity in &everyone {
+        commands.entity(entity).despawn();
+    }
+    for (entity, mut camera) in &mut flat {
+        camera.is_active = true;
+        commands.entity(entity).insert(IsDefaultUiCamera);
+    }
+    commands.remove_resource::<Cast>();
+}
+
+/// Places everyone once the location is known.
+pub(super) fn enter(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    footing: Footing,
+    run: Option<Res<RunState>>,
+    scene: Option<Res<RunSceneState>>,
+    cast: Option<Res<Cast>>,
+    unseen: Option<Res<Unseen>>,
+    mut cameras: Query<&mut PlaceCamera>,
+) {
+    let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
+        return;
+    };
+    let (Some(at), None, None) = (scene.at, cast, unseen) else {
+        return;
+    };
+    let stage = stage_at(run.chapter, run.stage);
+    let mut person = |who: Person, at: Vec2, facing: f32| {
+        let entity = people::spawn(&mut commands, &assets, who, place.stand(at), facing);
+        commands.entity(entity).insert(OnStage);
+        entity
+    };
+    let hero = person(Person::human("hero"), at, scene.facing);
+    let back = Vec2::from_angle(scene.facing + std::f32::consts::PI);
+    let trail: VecDeque<Vec2> = (0..24)
+        .map(|i| place.ground.slide(at, back * i as f32 * 0.2, 0.25))
+        .collect();
+    let party = run
+        .party_companions()
+        .iter()
+        .enumerate()
+        .map(|(i, who)| {
+            let spot = trail[((i + 1) as f32 * SPACING / 0.2) as usize % trail.len()];
+            let entity = person(Person::human(companion_model(*who)), spot, scene.facing);
+            Fellow {
+                who: *who,
+                entity,
+                at: spot,
+                facing: scene.facing,
+                pace: 0.0,
+            }
+        })
+        .collect();
+    let mut actors = HashMap::new();
+    let mut locals = Vec::new();
+    let mut chests = Vec::new();
+    for (i, marker) in scene.markers.iter().enumerate() {
+        let local = match marker.kind {
+            NodeKind::Fight | NodeKind::Elite if !marker.cleared => {
+                actors.insert(
+                    i,
+                    person(battle::foe_person(marker.content), marker.at, marker.facing),
+                );
+                continue;
+            }
+            NodeKind::Boss if !marker.cleared => {
+                actors.insert(
+                    i,
+                    person(battle::boss_person(run.boss), marker.at, marker.facing),
+                );
+                continue;
+            }
+            NodeKind::Chest => {
+                let who = Person {
+                    model: "chest",
+                    moves: "chest",
+                    girth: 0.4,
+                };
+                let entity = person(who, marker.at, marker.facing);
+                chests.push((entity, if marker.cleared { "opened" } else { "idle" }));
+                actors.insert(i, entity);
+                continue;
+            }
+            NodeKind::Story => stage.teller,
+            NodeKind::Event => event_actor(marker.content),
+            NodeKind::Market => Some("merchant"),
+            NodeKind::Guide => Some(guide_actor(scene.map)),
+            _ => None,
+        };
+        // Linger tells the first story herself, then she is in the party
+        let joined = run
+            .party_companions()
+            .iter()
+            .any(|c| Some(companion_model(*c)) == local);
+        if let Some(model) = local.filter(|_| !joined) {
+            let entity = person(Person::human(model), marker.at, marker.facing);
+            actors.insert(i, entity);
+            locals.push((entity, marker.facing, "idle"));
+        }
+    }
+    for (spot, model, clip) in stage.folk {
+        let Some(anchor) = place.anchor(spot, 0.3) else {
+            continue;
+        };
+        // beside whoever the spot belongs to
+        let side =
+            Vec2::from_angle(anchor.facing).perp() * 1.1 - Vec2::from_angle(anchor.facing) * 0.4;
+        let at = [side, side * -1.0]
+            .into_iter()
+            .map(|s| anchor.at + s)
+            .find(|p| place.ground.fits(*p, 0.3))
+            .unwrap_or(anchor.at + side);
+        let entity = person(
+            Person::human(model),
+            place.ground.nearest_open(at, 0.3).unwrap_or(at),
+            anchor.facing,
+        );
+        locals.push((entity, anchor.facing, clip));
+    }
+    for (entity, facing, clip) in locals {
+        commands
+            .entity(entity)
+            .insert((Local { facing }, Motion::new(clip)));
+    }
+    for (entity, clip) in chests {
+        commands.entity(entity).insert(Motion::new(clip));
+    }
+    if stage.puzzle {
+        for (part, spot) in scene.parts.iter().enumerate() {
+            commands.spawn((
+                OnStage,
+                PartLight(part),
+                Glow {
+                    colour: stage.mood.lamp,
+                    strength: 0.0,
+                    reach: 4.5,
+                },
+                Transform::from_translation(place.stand(*spot) + Vec3::Y * 1.1),
+            ));
+        }
+    }
+    for mut camera in &mut cameras {
+        camera.target = place.stand(at) + Vec3::Y * 0.9;
+        camera.cut = true;
+    }
+    commands.insert_resource(Cast {
+        hero,
+        party,
+        actors,
+        trail,
+    });
+}
+
+/// Gait for a speed: clip and how fast to play it.
+fn gait(speed: f32, robed: bool) -> (&'static str, f32) {
+    if speed < 0.12 {
+        ("idle", 1.0)
+    } else if speed < 2.0 {
+        (
+            if robed { "walk_light" } else { "walk" },
+            (speed / WALKING).max(0.6),
+        )
+    } else if robed {
+        ("run_light", speed / RUNNING_LIGHT)
+    } else {
+        ("run", speed / RUNNING)
+    }
+}
+
+/// Shows the hero and lets the companions come along.
+pub(super) fn follow_hero(
+    time: Res<Time>,
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    footing: Footing,
+    run: Option<Res<RunState>>,
+    scene: Option<Res<RunSceneState>>,
+    cast: Option<ResMut<Cast>>,
+    mut bodies: Query<(&mut Transform, &mut Motion)>,
+) {
+    let (Some(run), Some(scene), Some(place), Some(mut cast)) = (run, scene, footing.place(), cast)
+    else {
+        return;
+    };
+    let Some(at) = scene.at else { return };
+    let dt = time.delta_secs().max(1e-4);
+    let cast = &mut *cast;
+    if let Ok((mut transform, mut motion)) = bodies.get_mut(cast.hero) {
+        transform.translation = place.stand(at);
+        transform.rotation = people::turned(scene.facing);
+        (motion.idle, motion.pace) = gait(scene.velocity.length(), false);
+    }
+    while cast.trail[0].distance(at) >= 0.2 {
+        let next = cast.trail[0] + (at - cast.trail[0]).clamp_length_max(0.2);
+        cast.trail.push_front(next);
+        cast.trail.truncate(48);
+    }
+    // someone who joins steps out of the scene they were met in
+    for who in run.party_companions() {
+        if cast.party.iter().any(|f| f.who == *who) {
+            continue;
+        }
+        let met = scene.markers.iter().position(|m| m.kind == NodeKind::Story);
+        let actor = met.and_then(|i| Some((cast.actors.remove(&i)?, scene.markers[i].at)));
+        let (entity, at) = actor.unwrap_or_else(|| {
+            let person = Person::human(companion_model(*who));
+            (
+                people::spawn(
+                    &mut commands,
+                    &assets,
+                    person,
+                    place.stand(at),
+                    scene.facing,
+                ),
+                at,
+            )
+        });
+        commands.entity(entity).insert(OnStage).remove::<Local>();
+        cast.party.push(Fellow {
+            who: *who,
+            entity,
+            at,
+            facing: scene.facing,
+            pace: 0.0,
+        });
+    }
+    for i in 0..cast.party.len() {
+        let steps = ((i + 1) as f32 * SPACING / 0.2) as usize;
+        let goal = cast.trail[steps.min(cast.trail.len() - 1)];
+        let others: Vec<Vec2> = std::iter::once(at)
+            .chain(
+                cast.party
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .map(|(_, f)| f.at),
+            )
+            .collect();
+        let fellow = &mut cast.party[i];
+        let mut way = goal - fellow.at;
+        let resting = scene.velocity.length() < 0.3;
+        // near enough while everyone rests: stay, do not shuffle
+        if resting && (way.length() < 0.55 || fellow.pace < 0.1 && way.length() < 0.9) {
+            way = Vec2::ZERO;
+        }
+        let wanted = if way == Vec2::ZERO {
+            0.0
+        } else {
+            (way.length() * 3.2).clamp(0.7, 5.2)
+        };
+        fellow.pace += (wanted - fellow.pace) * (1.0 - (-9.0 * dt).exp());
+        if wanted == 0.0 && fellow.pace < 0.25 {
+            fellow.pace = 0.0;
+        }
+        let mut push = Vec2::ZERO;
+        for other in others {
+            let gap = fellow.at - other;
+            if gap.length() < 0.62 {
+                push += gap.normalize_or(Vec2::X) * (0.62 - gap.length()) * 4.0;
+            }
+        }
+        let before = fellow.at;
+        fellow.at = place.ground.slide(
+            before,
+            (way.normalize_or_zero() * fellow.pace + push) * dt,
+            0.24,
+        );
+        if fellow.at.distance(goal) > 6.0 {
+            fellow.at = place.ground.nearest_open(goal, 0.24).unwrap_or(goal);
+        }
+        let look = if fellow.pace > 0.3 {
+            way
+        } else {
+            at - fellow.at
+        };
+        if look.length() > 0.1 {
+            fellow.facing = turn(
+                fellow.facing,
+                look.to_angle(),
+                if fellow.pace > 0.3 { 11.0 } else { 3.0 },
+                dt,
+            );
+        }
+        if let Ok((mut transform, mut motion)) = bodies.get_mut(fellow.entity) {
+            transform.translation = place.stand(fellow.at);
+            transform.rotation = people::turned(fellow.facing);
+            (motion.idle, motion.pace) =
+                gait(fellow.pace.min(before.distance(fellow.at) / dt + 0.2), true);
+        }
+    }
+}
+
+/// Enemies move, locals look up, the beaten disappear.
+pub(super) fn animate_others(
+    time: Res<Time>,
+    mut commands: Commands,
+    footing: Footing,
+    scene: Option<Res<RunSceneState>>,
+    cast: Option<ResMut<Cast>>,
+    mut happenings: MessageReader<Happening>,
+    mut bodies: Query<(&mut Transform, &mut Motion, Option<&Local>)>,
+    mut leaving: Query<(Entity, &mut PersonLook), With<Leaving>>,
+) {
+    let (Some(scene), Some(place), Some(mut cast)) = (scene, footing.place(), cast) else {
+        return;
+    };
+    let dt = time.delta_secs();
+    for happening in happenings.read() {
+        let (index, clip) = match happening {
+            Happening::Spotted(index) => (index, "roar"),
+            Happening::Opened(index) => (index, "open"),
+            _ => continue,
+        };
+        if let Some(Ok((_, mut motion, _))) = cast.actors.get(index).map(|e| bodies.get_mut(*e)) {
+            motion.once(clip, 1.4);
+        }
+    }
+    let mut beaten = Vec::new();
+    for (index, entity) in &cast.actors {
+        let marker = &scene.markers[*index];
+        let Ok((mut transform, mut motion, local)) = bodies.get_mut(*entity) else {
+            continue;
+        };
+        if marker.is_foe() {
+            transform.translation = place.stand(marker.at);
+            transform.rotation = people::turned(marker.facing);
+            (motion.idle, motion.pace) = gait(marker.watch.pace, false);
+            if marker.watch.pace < 0.12 && marker.watch.alert > 0.0 {
+                motion.idle = "ready";
+            }
+            if marker.cleared {
+                beaten.push((*index, *entity));
+            }
+        } else if marker.kind == NodeKind::Chest {
+            motion.idle = if marker.cleared { "opened" } else { "idle" };
+        } else if let (Some(local), Some(hero)) = (local, scene.at) {
+            let to_hero = hero - map_of(transform.translation);
+            let look = if to_hero.length() < 3.0 {
+                to_hero.to_angle()
+            } else {
+                local.facing
+            };
+            let now = transform.rotation;
+            transform.rotation = now.slerp(people::turned(look), 1.0 - (-4.0 * dt).exp());
+        }
+    }
+    for (index, entity) in beaten {
+        cast.actors.remove(&index);
+        commands.entity(entity).insert(Leaving);
+    }
+    for (entity, mut look) in &mut leaving {
+        look.dissolve += dt / 0.9;
+        if look.dissolve >= 1.0 {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// Lit parts of the mechanism glow; all of them once it is solved.
+pub(super) fn light_parts(
+    time: Res<Time>,
+    scene: Option<Res<RunSceneState>>,
+    mut lights: Query<(&PartLight, &mut Glow)>,
+) {
+    let Some(scene) = scene else { return };
+    let solved = scene
+        .markers
+        .iter()
+        .any(|m| m.kind == NodeKind::Puzzle && m.cleared);
+    let answer = puzzle::riddle(scene.map).answer;
+    for (part, mut glow) in &mut lights {
+        let on = scene.touched.contains(&part.0) || solved && answer.contains(&part.0);
+        let goal = if on {
+            1.5 + (time.elapsed_secs() * 2.1).sin() * 0.15
+        } else {
+            0.0
+        };
+        glow.strength += (goal - glow.strength) * (1.0 - (-5.0 * time.delta_secs()).exp());
+    }
+}
+
+/// The camera keeps a little ahead of the hero, and leans in when people talk.
+pub(super) fn frame_scene(
+    footing: Footing,
+    scene: Option<Res<RunSceneState>>,
+    dialogue: Res<RunDialogue>,
+    inventory: Res<InventoryOpen>,
+    state: Res<State<AppState>>,
+    mut cameras: Query<&mut PlaceCamera>,
+) {
+    let (Some(scene), Some(place)) = (scene, footing.place()) else {
+        return;
+    };
+    let (Some(at), AppState::RunScene) = (scene.at, state.get()) else {
+        return;
+    };
+    for mut camera in &mut cameras {
+        let mut target = place.stand(at) + Vec3::Y * 0.9;
+        if dialogue.active {
+            let partner = scene
+                .target()
+                .map(|t| scene.position_of(t))
+                .filter(|p| p.distance(at) < 3.0);
+            if let Some(partner) = partner {
+                target = target.lerp(place.stand(partner) + Vec3::Y * 0.9, 0.5);
+            }
+            // the text covers the lower part of the screen
+            target -= place.frame.up * 1.5;
+            camera.zoom = 1.22;
+        } else if inventory.0 {
+            // the bag shows the party itself, left of its pages
+            target += place.frame.right * 1.75 - place.frame.up * 0.75;
+            camera.zoom = 2.1;
+        } else {
+            let ahead = scene.velocity * 0.28;
+            target += place.stand(at + ahead) - place.stand(at);
+            camera.zoom = 1.0;
+        }
+        camera.target = target;
+    }
+}

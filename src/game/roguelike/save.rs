@@ -1,8 +1,7 @@
 //! Lightweight, zero-dependency mid-run checkpoint persistence (御剑行 · 轮回存档).
 //!
 //! Saves and restores `PlayerStats`, `Rng`, `RunState`, and the active
-//! `RunSceneState` (including terrain, fog memory, cleared markers, and hero
-//! tile) so players can close the desktop window or refresh the browser mid-run
+//! `RunSceneState` (what the stage holds, what is done and where the hero is) so players can close the desktop window or refresh the browser mid-run
 //! and seamlessly resume from the Title screen (`继续轮回`).
 //!
 //! Permadeath is preserved: entering `AppState::Ending` (victory or defeat)
@@ -14,11 +13,10 @@ use bevy::prelude::*;
 use js_sys::wasm_bindgen::JsCast;
 
 use super::super::battle::BattleLesson;
-use super::super::core::{MAP_H, MAP_W, PlayerStats, Rng};
+use super::super::core::{PlayerStats, Rng};
 use super::super::journey::{BossKind, MapKind};
 use super::event::RunDialogue;
 use super::graph::NodeKind;
-use super::grid::{MapData, Tile};
 use super::hex::ALL_HEXES;
 use super::narrative::{NarrativeKind, NarrativeRecord};
 use super::scene::{RunSceneState, SceneMarker};
@@ -27,9 +25,9 @@ use super::{
     ALL_RELICS, CHAPTER_COUNT, RunCampTactic, RunChapterVow, RunRouteCommission, RunState,
 };
 
-const SAVE_HEADER: &str = "LOVE_RPG_SAVE_V2";
+const SAVE_HEADER: &str = "LOVE_RPG_SAVE_V3";
 #[cfg(target_arch = "wasm32")]
-const WEB_STORAGE_KEY: &str = "love-rpg-run-v2";
+const WEB_STORAGE_KEY: &str = "love-rpg-run-v3";
 
 pub struct SavedRun {
     pub stats: PlayerStats,
@@ -165,32 +163,6 @@ fn id_to_lesson(id: usize) -> Option<BattleLesson> {
     ALL_LESSONS.get(id).copied()
 }
 
-fn tile_to_char(tile: Tile) -> char {
-    match tile {
-        Tile::Path => '.',
-        Tile::Grass => ',',
-        Tile::Wall => '#',
-        Tile::Structure => 'S',
-        Tile::Bridge => '=',
-        Tile::Water => '~',
-        Tile::Npc => 'N',
-        Tile::Portal => '>',
-    }
-}
-
-fn char_to_tile(ch: char) -> Tile {
-    match ch {
-        ',' => Tile::Grass,
-        '#' => Tile::Wall,
-        'S' => Tile::Structure,
-        '=' => Tile::Bridge,
-        '~' => Tile::Water,
-        'N' => Tile::Npc,
-        '>' => Tile::Portal,
-        _ => Tile::Path,
-    }
-}
-
 fn escape_field(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
@@ -253,26 +225,6 @@ fn join_pairs(items: &[(usize, usize)]) -> String {
 }
 
 fn parse_pairs(s: &str) -> Vec<(usize, usize)> {
-    if s.trim().is_empty() {
-        return Vec::new();
-    }
-    s.split(',')
-        .filter_map(|part| {
-            let (a, b) = part.trim().split_once(':')?;
-            Some((a.parse().ok()?, b.parse().ok()?))
-        })
-        .collect()
-}
-
-fn join_i32_pairs(items: &[(i32, i32)]) -> String {
-    items
-        .iter()
-        .map(|(a, b)| format!("{a}:{b}"))
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
-fn parse_i32_pairs(s: &str) -> Vec<(i32, i32)> {
     if s.trim().is_empty() {
         return Vec::new();
     }
@@ -412,54 +364,32 @@ pub fn serialize_run(
         ));
     }
 
-    if let Some(scene) = scene
-        && scene.tiles.len() == MAP_H as usize
-        && scene.tiles.iter().all(|row| row.len() == MAP_W as usize)
-    {
+    if let Some(scene) = scene {
+        let at = scene
+            .at
+            .map_or("-".to_string(), |at| format!("{:.2}/{:.2}", at.x, at.y));
         lines.push(format!(
-            "scene_meta={},{},{},{},{},{}",
+            "scene_meta={},{at},{:.3},{},{}",
             map_to_id(scene.map),
-            scene.col,
-            scene.row,
-            u8::from(scene.facing_left),
+            scene.facing,
             u8::from(scene.intro_shown),
             u8::from(scene.mimic_awake)
         ));
-        let mut tile_str = String::with_capacity((MAP_W * MAP_H) as usize);
-        for row in &scene.tiles {
-            for &tile in row {
-                tile_str.push(tile_to_char(tile));
-            }
-        }
-        lines.push(format!("scene_tiles={tile_str}"));
-        if scene.revealed.len() == MAP_H as usize
-            && scene.revealed.iter().all(|row| row.len() == MAP_W as usize)
-        {
-            let mut rev_str = String::with_capacity((MAP_W * MAP_H) as usize);
-            for row in &scene.revealed {
-                for &cell in row {
-                    rev_str.push(if cell { '1' } else { '0' });
-                }
-            }
-            lines.push(format!("scene_revealed={rev_str}"));
-        }
-        let marker_str = scene
+        let markers: Vec<String> = scene
             .markers
             .iter()
             .map(|m| {
                 format!(
                     "{}:{}:{}:{}",
                     node_to_id(m.kind),
-                    m.col,
-                    m.row,
-                    u8::from(m.cleared)
+                    m.spot,
+                    u8::from(m.cleared),
+                    m.content
                 )
             })
-            .collect::<Vec<_>>()
-            .join(",");
-        lines.push(format!("scene_markers={marker_str}"));
-        lines.push(format!("scene_portals={}", join_i32_pairs(&scene.portals)));
-        lines.push(format!("scene_hazards={}", join_i32_pairs(&scene.hazards)));
+            .collect();
+        lines.push(format!("scene_markers={}", markers.join(",")));
+        lines.push(format!("scene_touched={}", join_usize(&scene.touched)));
     }
 
     lines.join("\n")
@@ -476,12 +406,7 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
     let mut run = RunState::new(&mut Rng(0x517C_C1B7_2722_0A95));
     run.skills.clear();
 
-    let mut scene_meta: Option<(MapKind, i32, i32, bool, bool, bool)> = None;
-    let mut scene_tiles: Option<Vec<Vec<Tile>>> = None;
-    let mut scene_revealed: Vec<Vec<bool>> = Vec::new();
-    let mut scene_markers: Vec<SceneMarker> = Vec::new();
-    let mut scene_portals: Vec<(i32, i32)> = Vec::new();
-    let mut scene_hazards: Vec<(i32, i32)> = Vec::new();
+    let mut scene: Option<RunSceneState> = None;
 
     for line in iter {
         let Some((key, val)) = line.split_once('=') else {
@@ -630,71 +555,36 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
             }
             "scene_meta" => {
                 let parts: Vec<&str> = val.split(',').collect();
-                if parts.len() == 6 {
-                    scene_meta = Some((
-                        id_to_map(parts[0].parse().ok()?)?,
-                        parts[1].parse().ok()?,
-                        parts[2].parse().ok()?,
-                        parts[3] == "1",
-                        parts[4] == "1",
-                        parts[5] == "1",
-                    ));
-                }
-            }
-            "scene_tiles" => {
-                let chars: Vec<char> = val.chars().collect();
-                if chars.len() == (MAP_W * MAP_H) as usize {
-                    let mut rows = Vec::with_capacity(MAP_H as usize);
-                    for r in 0..MAP_H as usize {
-                        let start = r * MAP_W as usize;
-                        let row = chars[start..start + MAP_W as usize]
-                            .iter()
-                            .copied()
-                            .map(char_to_tile)
-                            .collect();
-                        rows.push(row);
-                    }
-                    scene_tiles = Some(rows);
-                }
-            }
-            "scene_revealed" => {
-                let chars: Vec<char> = val.chars().collect();
-                if chars.len() == (MAP_W * MAP_H) as usize {
-                    let mut rows = Vec::with_capacity(MAP_H as usize);
-                    for r in 0..MAP_H as usize {
-                        let start = r * MAP_W as usize;
-                        let row = chars[start..start + MAP_W as usize]
-                            .iter()
-                            .map(|&c| c == '1')
-                            .collect();
-                        rows.push(row);
-                    }
-                    scene_revealed = rows;
-                }
+                let [map, at, facing, intro, mimic] = parts[..] else {
+                    continue;
+                };
+                let mut stage = RunSceneState::new(id_to_map(map.parse().ok()?)?, Vec::new());
+                stage.at = at
+                    .split_once('/')
+                    .and_then(|(x, y)| Some(Vec2::new(x.parse().ok()?, y.parse().ok()?)));
+                stage.facing = facing.parse().unwrap_or(0.0);
+                stage.intro_shown = intro == "1";
+                stage.mimic_awake = mimic == "1";
+                scene = Some(stage);
             }
             "scene_markers" => {
-                if !val.trim().is_empty() {
-                    for item in val.split(',') {
-                        let p: Vec<&str> = item.split(':').collect();
-                        if p.len() == 4
-                            && let (Some(kind), Ok(col), Ok(row)) = (
-                                p[0].parse().ok().and_then(id_to_node),
-                                p[1].parse(),
-                                p[2].parse(),
-                            )
-                        {
-                            scene_markers.push(SceneMarker {
-                                kind,
-                                col,
-                                row,
-                                cleared: p[3] == "1",
-                            });
-                        }
-                    }
+                let Some(scene) = &mut scene else { continue };
+                for item in val.split(',').filter(|item| !item.is_empty()) {
+                    let parts: Vec<&str> = item.split(':').collect();
+                    let [kind, spot, cleared, content] = parts[..] else {
+                        continue;
+                    };
+                    let kind = id_to_node(kind.parse().ok()?)?;
+                    let mut marker = SceneMarker::new(kind, spot, content.parse().ok()?);
+                    marker.cleared = cleared == "1";
+                    scene.markers.push(marker);
                 }
             }
-            "scene_portals" => scene_portals = parse_i32_pairs(val),
-            "scene_hazards" => scene_hazards = parse_i32_pairs(val),
+            "scene_touched" => {
+                if let Some(scene) = &mut scene {
+                    scene.touched = parse_usize_list(val);
+                }
+            }
             _ => {}
         }
     }
@@ -705,31 +595,6 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
     if run.skills.is_empty() {
         run.skills.push(SkillId::SwordGleam);
     }
-
-    let scene =
-        if let (Some((map_kind, col, row, facing_left, intro_shown, mimic_awake)), Some(tiles)) =
-            (scene_meta, scene_tiles)
-        {
-            let mut s = RunSceneState {
-                map: map_kind,
-                tiles: tiles.clone(),
-                revealed: scene_revealed,
-                col,
-                row,
-                facing_left,
-                markers: scene_markers,
-                portals: scene_portals,
-                hazards: scene_hazards,
-                intro_shown,
-                mimic_awake,
-                ..default()
-            };
-            let map = MapData::generated(map_kind, tiles);
-            super::scene::recompute_flow(&mut s, &map);
-            Some(s)
-        } else {
-            None
-        };
 
     Some(SavedRun {
         stats,
@@ -870,8 +735,11 @@ fn checkpoint_fingerprint(stats: &PlayerStats, run: &RunState, scene: &RunSceneS
     mix(run.route_puzzles_solved as u64);
     mix(u64::from(run.is_route_commission_active()));
     mix(u64::from(run.card_shown));
-    mix(scene.col as u64);
-    mix(scene.row as u64);
+    // a step of two metres is worth saving
+    let at = (scene.at.unwrap_or_default() / 2.0).round().as_ivec2();
+    mix(at.x as u64);
+    mix(at.y as u64);
+    mix(scene.touched.len() as u64);
     mix(u64::from(scene.intro_shown));
     mix(u64::from(scene.mimic_awake));
     let mut cleared_bits = 0u64;
@@ -961,36 +829,18 @@ mod tests {
         });
         run.active_camp_tactic = Some(RunCampTactic::LingerWard);
 
-        let tiles = MapData::build(MapKind::RiverTown).tiles;
-        let mut revealed = vec![vec![false; MAP_W as usize]; MAP_H as usize];
-        revealed[6][8] = true;
-        let scene = RunSceneState {
-            map: MapKind::RiverTown,
-            tiles,
-            revealed,
-            col: 8,
-            row: 6,
-            facing_left: true,
-            markers: vec![
-                SceneMarker {
-                    kind: NodeKind::Story,
-                    col: 9,
-                    row: 6,
-                    cleared: true,
-                },
-                SceneMarker {
-                    kind: NodeKind::Market,
-                    col: 12,
-                    row: 5,
-                    cleared: false,
-                },
+        let mut scene = RunSceneState::new(
+            MapKind::RiverTown,
+            vec![
+                SceneMarker::new(NodeKind::Story, "story", 1),
+                SceneMarker::new(NodeKind::Fight, "fight1", 5),
             ],
-            portals: vec![(27, 8)],
-            flow: Vec::new(),
-            hazards: vec![(14, 7)],
-            intro_shown: true,
-            ..default()
-        };
+        );
+        scene.at = Some(Vec2::new(-3.25, 8.5));
+        scene.facing = 1.5;
+        scene.intro_shown = true;
+        scene.markers[0].cleared = true;
+        scene.touched = vec![0, 2];
 
         let encoded = serialize_run(&stats, &rng, &run, Some(&scene));
         let restored = deserialize_run(&encoded).expect("valid round-trip save");
@@ -1014,12 +864,10 @@ mod tests {
         );
         let restored_scene = restored.scene.expect("scene restored");
         assert_eq!(restored_scene.map, MapKind::RiverTown);
-        assert_eq!((restored_scene.col, restored_scene.row), (8, 6));
-        assert!(restored_scene.facing_left);
-        assert!(restored_scene.revealed[6][8]);
-        assert!(restored_scene.markers[0].cleared);
-        assert!(!restored_scene.markers[1].cleared);
-        assert_eq!(restored_scene.portals, vec![(27, 8)]);
+        assert_eq!(restored_scene.at, scene.at);
+        assert_eq!(restored_scene.facing, 1.5);
+        assert_eq!(restored_scene.markers, scene.markers);
+        assert_eq!(restored_scene.touched, scene.touched);
     }
 
     #[test]

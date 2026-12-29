@@ -30,7 +30,7 @@ $('inventory').onclick=()=>{window.loveInput.cancel=true};
 const zone=$('move-zone'),stick=$('stick');let pointer,origin;
 function release(){pointer=undefined;window.loveInput.dx=window.loveInput.dy=0;stick.hidden=true;}
 zone.onpointerdown=e=>{if(pointer!==undefined)return;zone.dataset.used='true';e.preventDefault();pointer=e.pointerId;zone.setPointerCapture(pointer);origin={x:e.clientX,y:e.clientY};const r=zone.getBoundingClientRect();stick.style.left=(e.clientX-r.left)+'px';stick.style.top=(e.clientY-r.top)+'px';stick.hidden=false;};
-zone.onpointermove=e=>{if(e.pointerId!==pointer)return;e.preventDefault();const dx=e.clientX-origin.x,dy=e.clientY-origin.y;const mag=Math.hypot(dx,dy),scale=Math.min(1,30/Math.max(1,mag));stick.firstElementChild.style.transform=`translate(${dx*scale}px,${dy*scale}px)`;window.loveInput.dx=Math.abs(dx)>Math.abs(dy)&&mag>10?Math.sign(dx):0;window.loveInput.dy=Math.abs(dy)>=Math.abs(dx)&&mag>10?Math.sign(dy):0;};
+zone.onpointermove=e=>{if(e.pointerId!==pointer)return;e.preventDefault();const dx=e.clientX-origin.x,dy=e.clientY-origin.y;const mag=Math.hypot(dx,dy),scale=Math.min(1,30/Math.max(1,mag));stick.firstElementChild.style.transform=`translate(${dx*scale}px,${dy*scale}px)`;window.loveInput.dx=mag>10?Math.round(dx/mag):0;window.loveInput.dy=mag>10?Math.round(dy/mag):0;};
 zone.onpointerup=zone.onpointercancel=zone.onlostpointercapture=release;
 window.addEventListener('blur',release);document.addEventListener('visibilitychange',release);
 const mobile=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;

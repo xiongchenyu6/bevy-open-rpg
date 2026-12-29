@@ -106,6 +106,8 @@ fn simulation(def: &EnemyDef, kind: EncounterKind, chapter: usize, seed: u64) ->
         .insert_resource(PendingEncounter {
             zone: EncounterZone::Village,
             kind,
+            foe: 0,
+            opening: Opening::Even,
         })
         .insert_resource(GameFont(Handle::default()))
         .insert_resource(AnimationAssets::simulation())
@@ -1536,29 +1538,29 @@ fn real_death_revives_once_then_requests_ending_and_cleans_encounter() {
 }
 
 #[test]
-fn normal_enemy_selection_does_not_repeat_and_boss_selection_is_stable() {
+fn an_ordinary_enemy_does_not_come_twice_in_a_row() {
     let mut rng = Rng(12345);
     let mut previous = None;
     for _ in 0..64 {
-        let def = choose_enemy_without_repeat(
-            EncounterZone::Village,
-            EncounterKind::Random,
-            previous,
-            &mut rng,
-        );
-        assert_ne!(Some(def.image), previous);
-        previous = Some(def.image);
+        let foe = roll_foe(EncounterZone::Village, previous, &mut rng);
+        assert_ne!(Some(foe), previous);
+        previous = Some(foe);
     }
-    assert_eq!(
-        choose_enemy_without_repeat(
-            EncounterZone::Village,
-            EncounterKind::Boss(BossKind::MoonWraith),
-            Some(MOON_WRAITH_BOSS.image),
-            &mut rng
-        )
-        .image,
-        MOON_WRAITH_BOSS.image
-    );
+}
+
+#[test]
+fn how_the_sides_met_changes_the_start_of_the_fight() {
+    let start = |opening| {
+        let mut enemy = super::tests::status_test_state(EncounterKind::Random).enemy;
+        enemy.hp = enemy.max_hp;
+        let mut stats = PlayerStats::default();
+        let momentum = open_fight(opening, &mut enemy, &mut stats, &mut String::new());
+        (enemy.max_hp - enemy.hp, momentum, stats.max_hp - stats.hp)
+    };
+    assert_eq!(start(Opening::Even), (0, 0, 0));
+    let (ambush, caught) = (start(Opening::Ambush), start(Opening::Caught));
+    assert!(ambush.0 > 0 && ambush.1 == 1 && ambush.2 == 0);
+    assert!(caught.0 == 0 && caught.1 == 0 && caught.2 > 0);
 }
 
 #[test]
@@ -1754,21 +1756,13 @@ fn actual_full_mana_guard_reports_zero_with_or_without_camp_bonus() {
 
 /// A stage whose only marker is being fought for.
 fn stage_in_battle() -> RunSceneState {
-    use crate::game::{
-        core::{MAP_H, MAP_W},
-        roguelike::{graph::NodeKind, grid::Tile, scene::SceneMarker},
-    };
-    RunSceneState {
-        tiles: vec![vec![Tile::Path; MAP_W as usize]; MAP_H as usize],
-        markers: vec![SceneMarker {
-            kind: NodeKind::Fight,
-            col: 3,
-            row: 2,
-            cleared: false,
-        }],
-        battle_marker: Some(0),
-        ..default()
-    }
+    use crate::game::roguelike::{graph::NodeKind, scene::SceneMarker};
+    let mut scene = RunSceneState::new(
+        default(),
+        vec![SceneMarker::new(NodeKind::Fight, "fight1", 0)],
+    );
+    scene.battle_marker = Some(0);
+    scene
 }
 
 #[test]

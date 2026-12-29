@@ -34,6 +34,10 @@ impl Plugin for WorldPlugin {
         app.init_asset::<Place>()
             .init_asset_loader::<place::PlaceLoader>()
             .configure_sets(Update, (WorldSet::Act, WorldSet::Show).chain())
-            .add_plugins((painting::PaintingPlugin, people::PeoplePlugin, view::ViewPlugin));
+            .add_plugins((
+                painting::PaintingPlugin,
+                people::PeoplePlugin,
+                view::ViewPlugin,
+            ));
     }
 }

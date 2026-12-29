@@ -22,7 +22,7 @@ pub enum HexMark {
     StoneHeart,
     /// 血偿:击杀回复 6 气血;◇ 开战先失 2 灵力。
     BloodTithe,
-    /// 雾行:草丛遇敌率减半;◇ 战利钱财 -30%。
+    /// 雾行:妖物察觉距离减半;◇ 战利钱财 -30%。
     MistWalk,
     /// 雷引:每战首次攻击伤害 +50%;◇ 敌人首击伤害 +3。
     ThunderBrand,
@@ -36,7 +36,7 @@ pub enum HexMark {
     SoulBurn,
     /// 空杯:灵力上限 +8 且开战满灵;◇ 气血上限 -10。
     EmptyCup,
-    /// 断因:瘴气毒格不再伤你;◇ 灵泉治疗减半。
+    /// 断因:被妖物追上也不失先机;◇ 灵泉治疗减半。
     SeveredFate,
 }
 
@@ -104,14 +104,14 @@ impl HexMark {
             HexMark::DemonPact => "◆绝技只需2层气势 ◇绝技后自伤4",
             HexMark::StoneHeart => "◆御守再减伤8点 ◇攻击-2",
             HexMark::BloodTithe => "◆击杀回血6 ◇开战失2灵",
-            HexMark::MistWalk => "◆草丛遇敌减半 ◇战利钱财-30%",
+            HexMark::MistWalk => "◆妖物察觉距离减半 ◇战利钱财-30%",
             HexMark::ThunderBrand => "◆每战首击伤害+50% ◇敌首击+3",
             HexMark::LoneStar => "◆法宝<3件时攻+6 ◇法宝掉率减半",
             HexMark::MoonBite => "◆仙术伤害+6 ◇仙术费用+2",
             HexMark::Vinegrip => "◆敌回合后回2血 ◇药水回复-10",
             HexMark::SoulBurn => "◆攻与仙术+3 ◇战后失4血",
             HexMark::EmptyCup => "◆灵上限+8开战满灵 ◇气血上限-10",
-            HexMark::SeveredFate => "◆瘴毒不侵 ◇灵泉治疗减半",
+            HexMark::SeveredFate => "◆被追上也不失先机 ◇灵泉治疗减半",
         }
     }
 

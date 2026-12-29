@@ -1,0 +1,470 @@
+//! From `Intent` to what it changes, on a sketched location with a pond in the middle.
+
+use std::time::Duration;
+
+use bevy::state::app::StatesPlugin;
+
+use super::super::{atlas_ui::AtlasOpen, event, save, stages::STAGES};
+use super::*;
+use crate::game::{core::GameFont, world::painting::Scenery};
+
+const SPAWN: Vec2 = Vec2::new(4.0, 12.0);
+const SPOT: Vec2 = Vec2::new(4.0, 15.0);
+const EXIT: Vec2 = Vec2::new(20.0, 12.0);
+
+fn in_pond(p: Vec2) -> bool {
+    p.distance(Vec2::new(12.0, 12.0)) < 4.0
+}
+
+fn app(markers: Vec<SceneMarker>) -> App {
+    let mut app = App::new();
+    app.add_plugins(StatesPlugin).init_state::<AppState>();
+    let place = Place::sketch(
+        &[
+            ("spawn", SPAWN),
+            ("spot", SPOT),
+            ("exit", EXIT),
+            ("puzzle1", Vec2::new(3.0, 18.0)),
+            ("puzzle2", Vec2::new(6.5, 18.0)),
+            ("puzzle3", Vec2::new(10.0, 19.0)),
+        ],
+        in_pond,
+    );
+    let mut places = Assets::<Place>::default();
+    let handle = places.add(place);
+    let mut scene = RunSceneState::new(MapKind::MoonEchoCorridor, markers);
+    scene.intro_shown = true;
+    let mut rng = Rng(42);
+    let mut run = RunState::new(&mut rng);
+    run.accept_journey_task();
+    let mut time = Time::<()>::default();
+    time.advance_by(Duration::from_millis(33));
+    app.insert_resource(places)
+        .insert_resource(Scenery::bare("sketch", STAGES[0][0].mood, handle))
+        .insert_resource(scene)
+        .insert_resource(run)
+        .insert_resource(rng)
+        .insert_resource(time)
+        .insert_resource(GameFont(Handle::default()))
+        .insert_resource(PlayerStats::default())
+        .init_resource::<Intent>()
+        .init_resource::<InventoryOpen>()
+        .init_resource::<AtlasOpen>()
+        .init_resource::<RunDialogue>()
+        .add_message::<Notice>()
+        .add_message::<Happening>()
+        .add_systems(
+            Update,
+            (event::run_dialogue_input, place_stage, walk, watch).chain(),
+        );
+    app.update();
+    // the state machine is not run here: enemies only move while the stage is on
+    app.insert_resource(State::new(AppState::RunScene));
+    app
+}
+
+fn one(kind: NodeKind) -> App {
+    app(vec![SceneMarker::new(kind, "spot", 0)])
+}
+
+fn scene(app: &App) -> &RunSceneState {
+    app.world().resource()
+}
+
+fn stand(app: &mut App, at: Vec2) {
+    app.world_mut().resource_mut::<RunSceneState>().at = Some(at);
+}
+
+fn confirm(app: &mut App) {
+    app.insert_resource(NextState::<AppState>::Unchanged);
+    app.world_mut().resource_mut::<Intent>().confirm = true;
+    app.update();
+}
+
+fn hold(app: &mut App, dir: IVec2, frames: usize) {
+    for _ in 0..frames {
+        app.world_mut().resource_mut::<Intent>().move_dir = Some(dir);
+        app.update();
+    }
+}
+
+/// Lets a walk that was set off for play out.
+fn arrive(app: &mut App) {
+    for _ in 0..600 {
+        app.update();
+        if scene(app).route.is_empty() && scene(app).velocity == Vec2::ZERO {
+            return;
+        }
+    }
+    panic!("still walking after 20 s at {:?}", scene(app).at);
+}
+
+fn set_off(app: &mut App, to: Vec2, errand: Option<Target>) {
+    app.world_mut()
+        .resource_scope(|world, mut scene: Mut<RunSceneState>| {
+            let place = world
+                .resource::<Assets<Place>>()
+                .get(&world.resource::<Scenery>().place)
+                .expect("sketch");
+            assert!(scene.go(place, to, errand), "no way to {to}");
+        });
+}
+
+fn heading(app: &App) -> Option<AppState> {
+    match app.world().resource::<NextState<AppState>>() {
+        NextState::Pending(state) => Some(*state),
+        _ => None,
+    }
+}
+
+fn opening(app: &App) -> Opening {
+    app.world().resource::<PendingEncounter>().opening
+}
+
+fn finish(app: &mut App, won: bool) {
+    app.world_mut()
+        .resource_mut::<RunSceneState>()
+        .finish_battle(won);
+    app.insert_resource(NextState::<AppState>::Unchanged);
+}
+
+fn saved_and_restored(app: &App) -> RunSceneState {
+    let world = app.world();
+    let raw = save::serialize_run(
+        world.resource(),
+        world.resource(),
+        world.resource(),
+        world.get_resource(),
+    );
+    save::deserialize_run(&raw)
+        .expect("checkpoint loads")
+        .scene
+        .expect("checkpoint keeps the stage")
+}
+
+#[test]
+fn nobody_walks_on_water() {
+    let dirs = [
+        (1, 0),
+        (1, 1),
+        (0, 1),
+        (-1, 1),
+        (-1, 0),
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+    ];
+    let mut app = app(vec![]);
+    for start in [
+        Vec2::new(12.0, 5.0),
+        Vec2::new(5.0, 12.0),
+        Vec2::new(12.0, 19.0),
+        Vec2::new(18.0, 9.0),
+    ] {
+        for (x, y) in dirs {
+            stand(&mut app, start);
+            for _ in 0..90 {
+                hold(&mut app, IVec2::new(x, y), 1);
+                let at = scene(&app).at.unwrap();
+                assert!(!in_pond(at), "{at} is in the pond");
+            }
+        }
+    }
+}
+
+#[test]
+fn all_eight_directions_move_that_way_on_the_screen() {
+    let frame = Place::sketch(&[], |_| false).frame;
+    let mut app = app(vec![]);
+    for (x, y) in [
+        (1, 0),
+        (1, 1),
+        (0, 1),
+        (-1, 1),
+        (-1, 0),
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+    ] {
+        let start = Vec2::new(5.0, 18.0);
+        stand(&mut app, start);
+        app.world_mut().resource_mut::<RunSceneState>().velocity = Vec2::ZERO;
+        hold(&mut app, IVec2::new(x, y), 12);
+        let moved = scene(&app).at.unwrap() - start;
+        let seen = frame.plane(crate::game::world::world(moved, 0.0)) - frame.plane(Vec3::ZERO);
+        assert!(moved.length() > 0.8, "{x},{y} moved {moved}");
+        // down is positive in the intent, up in the picture
+        assert_eq!(
+            (seen.x.abs() > 0.05)
+                .then(|| seen.x.signum() as i32)
+                .unwrap_or(0),
+            x
+        );
+        assert_eq!(
+            (seen.y.abs() > 0.05)
+                .then(|| -seen.y.signum() as i32)
+                .unwrap_or(0),
+            y
+        );
+    }
+}
+
+#[test]
+fn a_click_across_the_pond_walks_around_it() {
+    let mut app = app(vec![]);
+    set_off(&mut app, Vec2::new(18.5, 12.0), None);
+    while !scene(&app).route.is_empty() {
+        app.update();
+        assert!(!in_pond(scene(&app).at.unwrap()));
+    }
+    assert!(scene(&app).at.unwrap().distance(Vec2::new(18.5, 12.0)) < 0.4);
+}
+
+#[test]
+fn walking_past_a_story_does_not_start_it_and_its_choice_is_recorded_once() {
+    let mut app = one(NodeKind::Story);
+    set_off(&mut app, SPOT + Vec2::X, None);
+    arrive(&mut app);
+    assert!(!app.world().resource::<RunDialogue>().active && !scene(&app).markers[0].cleared);
+    confirm(&mut app);
+    assert!(app.world().resource::<RunDialogue>().active && scene(&app).markers[0].cleared);
+    assert!(app.world().resource::<RunState>().narrative_log.is_empty());
+    let last = app.world().resource::<RunDialogue>().lines.len() - 1;
+    app.world_mut().resource_mut::<RunDialogue>().idx = last;
+    confirm(&mut app);
+    assert_eq!(app.world().resource::<RunState>().narrative_log.len(), 1);
+    assert!(app.world().resource::<RunDialogue>().resolved);
+}
+
+#[test]
+fn a_click_on_somebody_walks_up_and_talks() {
+    let mut app = one(NodeKind::Event);
+    set_off(&mut app, SPOT, Some(Target::Marker(0)));
+    arrive(&mut app);
+    assert!(app.world().resource::<RunDialogue>().active);
+    assert!(
+        scene(&app).at.unwrap().distance(SPOT) > 0.5,
+        "stops in front of them"
+    );
+}
+
+#[test]
+fn the_mechanism_resets_on_a_mistake_and_pays_once() {
+    let mut app = app(vec![SceneMarker::new(NodeKind::Puzzle, "puzzle1", 0)]);
+    app.world_mut()
+        .resource_mut::<RunState>()
+        .accept_route_commission(NodeKind::Puzzle);
+    let before = app.world().resource::<PlayerStats>().max_mp;
+    let touch = |app: &mut App, part: usize| {
+        let spot = scene(app).parts[part];
+        stand(app, spot);
+        confirm(app);
+    };
+    // the first touch reads the clues
+    touch(&mut app, 0);
+    assert!(app.world().resource::<RunDialogue>().active && scene(&app).touched.is_empty());
+    app.world_mut().resource_mut::<RunDialogue>().active = false;
+    touch(&mut app, 0);
+    assert_eq!(scene(&app).touched, [0]);
+    touch(&mut app, 2);
+    assert!(scene(&app).touched.is_empty() && !scene(&app).markers[0].cleared);
+    let run = app.world().resource::<RunState>();
+    assert_eq!(
+        (
+            run.puzzle_mistakes,
+            run.route_puzzles_solved,
+            run.route_contacts_helped
+        ),
+        (1, 0, 0)
+    );
+    for part in 0..3 {
+        touch(&mut app, part);
+    }
+    assert!(scene(&app).markers[0].cleared && scene(&app).gate_open());
+    for _ in 0..3 {
+        app.update();
+    }
+    let run = app.world().resource::<RunState>();
+    assert_eq!(
+        (run.route_puzzles_solved, run.route_contacts_helped),
+        (1, 1)
+    );
+    assert_eq!(app.world().resource::<PlayerStats>().max_mp, before + 3);
+}
+
+#[test]
+fn the_way_out_opens_once_the_required_things_are_done() {
+    let mut app = app(vec![
+        SceneMarker::new(NodeKind::Story, "spot", 0),
+        SceneMarker::new(NodeKind::Guide, "spot", 0),
+    ]);
+    stand(&mut app, EXIT);
+    app.update();
+    assert_eq!(
+        (heading(&app), app.world().resource::<RunState>().stage),
+        (None, 0)
+    );
+    assert_eq!(
+        app.world().resource::<Messages<Notice>>().len(),
+        1,
+        "says why, once"
+    );
+    app.update();
+    assert_eq!(app.world().resource::<Messages<Notice>>().len(), 1);
+    app.world_mut().resource_mut::<RunSceneState>().markers[0].cleared = true;
+    app.update();
+    let run = app.world().resource::<RunState>();
+    assert_eq!((run.stage, run.completed_journey_tasks.len()), (1, 1));
+    assert_eq!(heading(&app), Some(AppState::NodeMap));
+}
+
+#[test]
+fn a_fight_can_be_fled_and_fought_again() {
+    for kind in [NodeKind::Fight, NodeKind::Elite] {
+        let mut app = one(kind);
+        for won in [false, false, true] {
+            let foe = scene(&app).markers[0].at;
+            stand(&mut app, foe - Vec2::Y);
+            confirm(&mut app);
+            assert_eq!(heading(&app), Some(AppState::Battle), "{kind:?}");
+            assert!(
+                !saved_and_restored(&app).markers[0].cleared,
+                "saved mid-fight"
+            );
+            finish(&mut app, won);
+            assert_eq!(scene(&app).markers[0].cleared, won);
+        }
+    }
+}
+
+#[test]
+fn enemies_give_chase_and_catch_whoever_stands_still() {
+    let mut app = one(NodeKind::Fight);
+    app.world_mut().resource_mut::<RunState>().stage = 1;
+    stand(&mut app, SPOT + Vec2::new(3.0, 0.0));
+    let mut spotted = false;
+    for _ in 0..240 {
+        app.update();
+        spotted |= scene(&app).markers[0].watch.chasing;
+        if heading(&app).is_some() {
+            break;
+        }
+    }
+    assert!(spotted);
+    assert_eq!(
+        (heading(&app), opening(&app)),
+        (Some(AppState::Battle), Opening::Caught)
+    );
+    // it holds off after the hero has fled
+    finish(&mut app, false);
+    for _ in 0..60 {
+        app.update();
+        assert_eq!(heading(&app), None);
+    }
+}
+
+#[test]
+fn an_enemy_that_has_not_noticed_is_ambushed() {
+    let mut app = one(NodeKind::Fight);
+    app.world_mut().resource_mut::<RunState>().stage = 1;
+    // it faces +x: come from behind
+    stand(&mut app, SPOT - Vec2::X * 1.8);
+    confirm(&mut app);
+    assert_eq!(
+        (heading(&app), opening(&app)),
+        (Some(AppState::Battle), Opening::Ambush)
+    );
+}
+
+#[test]
+fn enemies_do_not_see_across_the_pond_or_leave_their_ground() {
+    let mut app = one(NodeKind::Fight);
+    app.world_mut().resource_mut::<RunState>().stage = 1;
+    stand(&mut app, Vec2::new(20.0, 8.0));
+    for _ in 0..900 {
+        app.update();
+        let foe = &scene(&app).markers[0];
+        assert!(!foe.watch.chasing && foe.at.distance(foe.home) < 3.0 && !in_pond(foe.at));
+    }
+}
+
+#[test]
+fn the_boss_waits_for_the_end_of_the_talk() {
+    let mut app = one(NodeKind::Boss);
+    stand(&mut app, SPOT - Vec2::Y);
+    confirm(&mut app);
+    assert!(app.world().resource::<RunDialogue>().active && heading(&app).is_none());
+    for _ in 0..20 {
+        if heading(&app).is_none() {
+            confirm(&mut app);
+        }
+    }
+    assert_eq!(
+        (heading(&app), scene(&app).battle_marker),
+        (Some(AppState::Battle), Some(0))
+    );
+}
+
+#[test]
+fn a_mimic_stays_a_mimic_until_it_is_beaten() {
+    let mut app = one(NodeKind::Chest);
+    let seed = (1..100)
+        .map(|n: u64| n.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        .find(|seed| Rng(*seed).unit() < 0.20)
+        .expect("one seed in five wakes the mimic");
+    app.insert_resource(Rng(seed));
+    stand(&mut app, SPOT - Vec2::Y);
+    for _ in 0..6 {
+        confirm(&mut app);
+        assert_eq!(heading(&app), Some(AppState::Battle));
+        finish(&mut app, false);
+        let restored = saved_and_restored(&app);
+        assert!(restored.mimic_awake && !restored.markers[0].cleared);
+    }
+    confirm(&mut app);
+    finish(&mut app, true);
+    assert!(scene(&app).markers[0].cleared && !scene(&app).mimic_awake);
+}
+
+/// The shipped locations: everything a stage puts somewhere can be walked to.
+#[test]
+fn every_spot_of_every_location_can_be_reached() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+    let mut wrong = Vec::new();
+    for (chapter, stages) in STAGES.iter().enumerate() {
+        for (index, stage) in stages.iter().enumerate() {
+            // PLACES-PENDING
+            let Ok(bytes) = std::fs::read(root.join(stage.place).join("ground.place")) else {
+                continue;
+            };
+            let place = Place::from_bytes(&bytes)
+                .unwrap_or_else(|error| panic!("{}: {error}", stage.place));
+            let mut run = RunState::new(&mut Rng(7));
+            (run.chapter, run.stage) = (chapter, index);
+            let mut needed: Vec<String> = (1..60)
+                .flat_map(|seed| stage_markers(&mut run, stage, &mut Rng(seed)))
+                .map(|m| m.spot)
+                .collect();
+            if !run.is_boss_stage() {
+                needed.push("exit".into());
+            }
+            if stage.puzzle {
+                needed.extend(puzzle::PARTS.map(String::from));
+            }
+            needed.sort();
+            needed.dedup();
+            let spawn = place
+                .anchor("spawn", BODY)
+                .unwrap_or_else(|| panic!("{}: no spawn", stage.place));
+            for spot in needed {
+                let there = place
+                    .anchor(&spot, BODY)
+                    .is_some_and(|a| place.ground.path(spawn.at, a.at, BODY).is_some());
+                if !there {
+                    wrong.push(format!("stage {chapter}-{index} {}: {spot}", stage.place));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

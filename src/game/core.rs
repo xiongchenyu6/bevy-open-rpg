@@ -1,22 +1,6 @@
 use bevy::prelude::*;
 
 // ---------------------------------------------------------------------------
-// World geometry constants
-// ---------------------------------------------------------------------------
-
-pub const TILE: f32 = 40.0;
-pub const MAP_W: i32 = 30;
-pub const MAP_H: i32 = 16;
-
-/// Convert a tile coordinate (col, row) into a centered world position.
-/// Row 0 is the top of the map.
-pub fn tile_to_world(col: i32, row: i32) -> Vec2 {
-    let x = (col as f32 - (MAP_W - 1) as f32 / 2.0) * TILE;
-    let y = ((MAP_H - 1) as f32 / 2.0 - row as f32) * TILE;
-    Vec2::new(x, y)
-}
-
-// ---------------------------------------------------------------------------
 // Shared font handle
 // ---------------------------------------------------------------------------
 
@@ -44,7 +28,7 @@ impl GameFont {
 #[derive(Resource, Default)]
 pub struct Intent {
     /// Currently-held movement direction (overworld), if any.
-    pub move_dir: Option<IVec2>,
+    pub move_dir: Option<IVec2>, // right and down are positive
     /// Edge: confirm / talk / advance-dialogue (one frame only).
     pub confirm: bool,
     /// Edge: menu cursor up.

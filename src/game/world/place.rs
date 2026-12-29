@@ -40,7 +40,11 @@ pub struct Frame {
 
 impl Frame {
     pub fn new(size: Vec2, centre: Vec3, elevation: f32) -> Self {
-        let (sin, cos, r) = (elevation.sin(), elevation.cos(), std::f32::consts::FRAC_1_SQRT_2);
+        let (sin, cos, r) = (
+            elevation.sin(),
+            elevation.cos(),
+            std::f32::consts::FRAC_1_SQRT_2,
+        );
         Self {
             size,
             centre,
@@ -98,8 +102,8 @@ pub struct Anchor {
 pub struct Place {
     pub frame: Frame,
     pub ground: Ground,
-    /// Direction towards the light that throws the shadows.
-    pub key: Vec3,
+    /// Direction towards the light that throws the shadows, for each picture.
+    pub keys: HashMap<String, Vec3>,
     pub lamps: Vec<Lamp>,
     pub anchors: HashMap<String, Anchor>,
 }
@@ -112,7 +116,7 @@ struct Header {
     grid: [usize; 2],
     cell: f32,
     origin: [f32; 2],
-    key: [f32; 3],
+    keys: HashMap<String, [f32; 3]>,
     lamps: Vec<(f32, f32, f32, String)>,
     anchors: HashMap<String, Vec<f32>>,
 }
@@ -132,11 +136,18 @@ impl Place {
         Ok(Self {
             frame: Frame::new(h.size.into(), bevy(h.centre), h.elevation),
             ground,
-            key: bevy(h.key).normalize(),
+            keys: h
+                .keys
+                .into_iter()
+                .map(|(picture, v)| (picture, bevy(v).normalize()))
+                .collect(),
             lamps: h
                 .lamps
                 .into_iter()
-                .map(|(x, y, z, kind)| Lamp { position: bevy([x, y, z]), fire: kind == "fire" })
+                .map(|(x, y, z, kind)| Lamp {
+                    position: bevy([x, y, z]),
+                    fire: kind == "fire",
+                })
                 .collect(),
             anchors: h
                 .anchors
@@ -156,11 +167,62 @@ impl Place {
     /// The anchor called `name`, moved onto ground where a body of `radius` fits.
     pub fn anchor(&self, name: &str, radius: f32) -> Option<Anchor> {
         let a = *self.anchors.get(name)?;
-        Some(Anchor { at: self.ground.nearest_open(a.at, radius)?, ..a })
+        Some(Anchor {
+            at: self.ground.nearest_open(a.at, radius)?,
+            ..a
+        })
+    }
+
+    /// Direction towards the light in `picture`.
+    pub fn key(&self, picture: &str) -> Vec3 {
+        self.keys
+            .get(picture)
+            .copied()
+            .unwrap_or(Vec3::new(-0.5, 0.7, 0.5).normalize())
     }
 
     pub fn stand(&self, at: Vec2) -> Vec3 {
         world(at, self.ground.height(at))
+    }
+}
+
+#[cfg(test)]
+impl Place {
+    /// Level ground 24 m square, dry except where `wet` says.
+    pub fn sketch(anchors: &[(&str, Vec2)], wet: impl Fn(Vec2) -> bool) -> Self {
+        const N: usize = 96;
+        const CELL: f32 = 0.25;
+        let spot = |i: usize| (Vec2::new((i % N) as f32, (i / N) as f32) + 0.5) * CELL;
+        let blocked: Vec<Vec2> = (0..N * N).map(spot).filter(|p| wet(*p)).collect();
+        let mut raw: Vec<u8> = (0..N * N).flat_map(|_| 800u16.to_le_bytes()).collect();
+        raw.extend((0..N * N).map(|i| {
+            let p = spot(i);
+            let shore = blocked
+                .iter()
+                .map(|b| (p.distance(*b) - CELL * 0.5).max(0.0))
+                .fold(5.0, f32::min);
+            let rim = p.min_element().min(N as f32 * CELL - p.max_element());
+            (shore.min(rim) / 0.02) as u8
+        }));
+        Self {
+            frame: Frame::new(Vec2::new(48.0, 30.0), Vec3::ZERO, 36f32.to_radians()),
+            ground: Ground::new([N, N], CELL, Vec2::ZERO, &raw).expect("a full grid"),
+            keys: HashMap::default(),
+            lamps: Vec::new(),
+            anchors: anchors
+                .iter()
+                .map(|(name, at)| {
+                    (
+                        name.to_string(),
+                        Anchor {
+                            at: *at,
+                            facing: 0.0,
+                            reach: 1.6,
+                        },
+                    )
+                })
+                .collect(),
+        }
     }
 }
 
@@ -172,7 +234,12 @@ impl AssetLoader for PlaceLoader {
     type Settings = ();
     type Error = std::io::Error;
 
-    async fn load(&self, reader: &mut dyn Reader, _: &(), _: &mut LoadContext<'_>) -> Result<Place, Self::Error> {
+    async fn load(
+        &self,
+        reader: &mut dyn Reader,
+        _: &(),
+        _: &mut LoadContext<'_>,
+    ) -> Result<Place, Self::Error> {
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).await?;
         Place::from_bytes(&bytes).map_err(std::io::Error::other)

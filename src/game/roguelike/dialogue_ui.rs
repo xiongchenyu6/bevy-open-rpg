@@ -153,11 +153,6 @@ fn source_tag_style(source: DialogueSource) -> (&'static str, Color, Color) {
             Color::srgba(0.10, 0.22, 0.34, 0.95),
             Color::srgb(0.58, 0.86, 1.0),
         ),
-        DialogueSource::Puzzle { .. } => (
-            "秘境机关",
-            Color::srgba(0.22, 0.12, 0.34, 0.95),
-            theme::VIOLET,
-        ),
         DialogueSource::RouteCommission { .. } => (
             "路途托付",
             Color::srgba(0.26, 0.20, 0.10, 0.95),
@@ -242,7 +237,6 @@ fn showcase_illustration(dialogue: &RunDialogue, layout: ModalLayout) -> Option<
         return Some(portrait);
     }
     match dialogue.source {
-        DialogueSource::Puzzle { .. } => Some("ui/cards/card_mechanism.png"),
         DialogueSource::Event(_) if layout == ModalLayout::EncounterTome => {
             Some("ui/cards/card_relic.png")
         }
@@ -297,7 +291,6 @@ fn icon_for_option(raw: &str, source: DialogueSource, index: usize) -> &'static 
             DialogueSource::Rest => "ui/icons/camp.png",
             DialogueSource::Market => "ui/icons/market.png",
             DialogueSource::Story { .. } => "ui/icons/story.png",
-            DialogueSource::Puzzle { .. } => "ui/icons/elem_light.png",
             _ => "ui/icons/event.png",
         }
     }

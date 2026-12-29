@@ -25,7 +25,15 @@ pub struct PlaceCamera {
 
 impl Default for PlaceCamera {
     fn default() -> Self {
-        Self { target: Vec3::ZERO, zoom: 1.0, cut: true, shake: Vec2::ZERO, at: Vec2::ZERO, speed: Vec2::ZERO, zoom_now: 1.0 }
+        Self {
+            target: Vec3::ZERO,
+            zoom: 1.0,
+            cut: true,
+            shake: Vec2::ZERO,
+            at: Vec2::ZERO,
+            speed: Vec2::ZERO,
+            zoom_now: 1.0,
+        }
     }
 }
 
@@ -34,7 +42,9 @@ pub fn camera() -> impl Bundle {
     (
         Camera3d::default(),
         Projection::from(OrthographicProjection {
-            scaling_mode: ScalingMode::FixedVertical { viewport_height: HEIGHT },
+            scaling_mode: ScalingMode::FixedVertical {
+                viewport_height: HEIGHT,
+            },
             near: 0.1,
             far: 260.0,
             ..OrthographicProjection::default_3d()
@@ -45,11 +55,27 @@ pub fn camera() -> impl Bundle {
     )
 }
 
+/// Metres the camera shows from top to bottom right now.
+pub fn visible_height(projection: &Projection) -> f32 {
+    match projection {
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: ScalingMode::FixedVertical { viewport_height },
+            ..
+        }) => *viewport_height,
+        _ => HEIGHT,
+    }
+}
+
 pub struct ViewPlugin;
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, follow.in_set(WorldSet::Show).run_if(resource_exists::<Scenery>));
+        app.add_systems(
+            Update,
+            follow
+                .in_set(WorldSet::Show)
+                .run_if(resource_exists::<Scenery>),
+        );
     }
 }
 
@@ -70,14 +96,22 @@ fn follow(
     places: Res<Assets<Place>>,
     mut cameras: Query<(&mut PlaceCamera, &mut Transform, &mut Projection, &Camera)>,
 ) {
-    let Some(place) = places.get(&scenery.place) else { return };
+    let Some(place) = places.get(&scenery.place) else {
+        return;
+    };
     let frame = place.frame;
     for (mut c, mut transform, mut projection, camera) in &mut cameras {
-        let aspect = camera.logical_viewport_size().map_or(16.0 / 9.0, |s| s.x / s.y.max(1.0));
+        let aspect = camera
+            .logical_viewport_size()
+            .map_or(16.0 / 9.0, |s| s.x / s.y.max(1.0));
         // a tall window sees the same width as a wide one, not a keyhole
         let height = HEIGHT * (1.25 / aspect).max(1.0);
         let dt = time.delta_secs().min(0.05);
-        c.zoom_now = if c.cut { c.zoom } else { c.zoom_now + (c.zoom - c.zoom_now) * (1.0 - (-3.2 * dt).exp()) };
+        c.zoom_now = if c.cut {
+            c.zoom
+        } else {
+            c.zoom_now + (c.zoom - c.zoom_now) * (1.0 - (-3.2 * dt).exp())
+        };
         let half = Vec2::new(height * aspect, height) / (2.0 * c.zoom_now);
         let room = (frame.size / 2.0 - half - 0.4).max(Vec2::ZERO);
         let goal = frame.plane(c.target).clamp(-room, room);
@@ -89,10 +123,13 @@ fn follow(
             (c.at, c.speed) = (at.clamp(-room, room), speed);
         }
         let plane = c.at + c.shake;
-        transform.translation = frame.centre + frame.right * plane.x + frame.up * plane.y - frame.view * DISTANCE;
+        transform.translation =
+            frame.centre + frame.right * plane.x + frame.up * plane.y - frame.view * DISTANCE;
         transform.rotation = frame.rotation();
         if let Projection::Orthographic(p) = &mut *projection {
-            p.scaling_mode = ScalingMode::FixedVertical { viewport_height: height / c.zoom_now };
+            p.scaling_mode = ScalingMode::FixedVertical {
+                viewport_height: height / c.zoom_now,
+            };
         }
     }
 }

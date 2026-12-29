@@ -155,7 +155,7 @@ pub struct Scenery {
     pub height: Handle<Image>,
     pub aux: Handle<Image>,
     pub light: Handle<Image>,
-    picture: Handle<Image>,
+    pub picture: Handle<Image>,
     material: Handle<PaintingMaterial>,
     pub ready: bool,
     /// 0 shows everything, 1 is black.
@@ -174,13 +174,48 @@ pub fn load(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
         name: name.into(),
         mood,
         place: assets.load(format!("{dir}/ground.place")),
-        height: assets.load_builder().with_settings(linear).load(format!("{dir}/height.webp")),
-        aux: assets.load_builder().with_settings(linear).load(format!("{dir}/aux.webp")),
-        light: assets.load_builder().with_settings(linear).load(format!("{dir}/{}.light.webp", mood.picture)),
+        height: assets
+            .load_builder()
+            .with_settings(linear)
+            .load(format!("{dir}/height.webp")),
+        aux: assets
+            .load_builder()
+            .with_settings(linear)
+            .load(format!("{dir}/aux.webp")),
+        light: assets
+            .load_builder()
+            .with_settings(linear)
+            .load(format!("{dir}/{}.light.webp", mood.picture)),
         picture: assets.load(format!("{dir}/{}.webp", mood.picture)),
         material: Handle::default(),
         ready: false,
         fade: 0.0,
+    }
+}
+
+/// The location without its pictures, for runs that nobody watches.
+pub fn load_ground(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
+    Scenery::bare(
+        name,
+        mood,
+        assets.load(format!("places/{name}/ground.place")),
+    )
+}
+
+impl Scenery {
+    pub fn bare(name: &str, mood: Mood, place: Handle<Place>) -> Self {
+        Self {
+            name: name.into(),
+            mood,
+            place,
+            height: Handle::default(),
+            aux: Handle::default(),
+            light: Handle::default(),
+            picture: Handle::default(),
+            material: Handle::default(),
+            ready: false,
+            fade: 0.0,
+        }
     }
 }
 
@@ -190,7 +225,11 @@ impl Plugin for PaintingPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<PaintingMaterial>::default())
             .insert_resource(DirectionalLightShadowMap { size: 2048 })
-            .add_systems(Update, open.before(WorldSet::Act).run_if(resource_exists::<Scenery>))
+            .add_systems(
+                Update,
+                open.before(WorldSet::Act)
+                    .run_if(resource_exists::<Scenery>),
+            )
             .add_systems(PostUpdate, paint.run_if(resource_exists::<Scenery>));
     }
 }
@@ -204,14 +243,21 @@ fn open(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<PaintingMaterial>>,
 ) {
-    if scenery.ready {
+    if scenery.ready || scenery.picture == Handle::default() {
         return;
     }
-    let files = [&scenery.picture, &scenery.height, &scenery.aux, &scenery.light];
+    let files = [
+        &scenery.picture,
+        &scenery.height,
+        &scenery.aux,
+        &scenery.light,
+    ];
     if !files.iter().all(|h| assets.is_loaded_with_dependencies(*h)) {
         return;
     }
-    let Some(place) = places.get(&scenery.place) else { return };
+    let Some(place) = places.get(&scenery.place) else {
+        return;
+    };
     if let Some(mut picture) = images.get_mut(&scenery.picture) {
         add_mips(&mut picture);
     }
@@ -225,7 +271,7 @@ fn open(
         uniform: PaintingUniform {
             frame: (&frame).into(),
             weather: m.into(),
-            key: place.key.extend(m.key_strength.sqrt()),
+            key: place.key(m.picture).extend(m.key_strength.sqrt()),
             shade: Vec4::new(m.shade.red, m.shade.green, m.shade.blue, 1.0),
             counts: UVec4::new(place.lamps.len().min(LAMPS) as u32, 0, 0, 0),
             lamps,
@@ -242,13 +288,18 @@ fn open(
         Name::new("painting"),
         Mesh3d(meshes.add(Rectangle::from_size(frame.size))),
         MeshMaterial3d(material.clone()),
-        Transform::from_translation(frame.centre + frame.view * 60.0).with_rotation(frame.rotation()),
+        Transform::from_translation(frame.centre + frame.view * 60.0)
+            .with_rotation(frame.rotation()),
         NotShadowCaster,
     ));
     commands.spawn((
         SceneryPart,
         Name::new("key light"),
-        DirectionalLight { shadow_maps_enabled: true, illuminance: 1.0, ..default() },
+        DirectionalLight {
+            shadow_maps_enabled: true,
+            illuminance: 1.0,
+            ..default()
+        },
         // the camera hangs 100 m back: one tight cascade around the ground it sees
         CascadeShadowConfigBuilder {
             num_cascades: 1,
@@ -258,7 +309,7 @@ fn open(
             ..default()
         }
         .build(),
-        Transform::default().looking_to(-place.key, Vec3::Y),
+        Transform::default().looking_to(-place.key(m.picture), Vec3::Y),
     ));
     scenery.material = material;
     scenery.ready = true;
@@ -271,20 +322,33 @@ fn paint(
     people: Query<(&Person, &PersonLook, &GlobalTransform)>,
     glows: Query<(&Glow, &GlobalTransform)>,
 ) {
-    let Some(mut material) = materials.get_mut(&scenery.material) else { return };
+    let Some(mut material) = materials.get_mut(&scenery.material) else {
+        return;
+    };
     let u = &mut material.uniform;
     u.weather = (&scenery.mood).into();
     u.shade.w = scenery.fade;
     let mut n = 0;
-    for (person, look, at) in people.iter().filter(|(_, look, _)| look.dissolve < 0.8 && look.shadow).take(PEOPLE) {
-        u.people[n] = at.translation().extend(person.girth * (1.0 - look.dissolve));
+    for (person, look, at) in people
+        .iter()
+        .filter(|(_, look, _)| look.dissolve < 0.8 && look.shadow)
+        .take(PEOPLE)
+    {
+        u.people[n] = at
+            .translation()
+            .extend(person.girth * (1.0 - look.dissolve));
         n += 1;
     }
     u.counts.y = n as u32;
     let mut n = 0;
     for (glow, at) in glows.iter().filter(|(g, _)| g.strength > 0.0).take(GLOWS) {
         u.glow_at[n] = at.translation().extend(glow.reach);
-        u.glow_colour[n] = Vec4::new(glow.colour.red, glow.colour.green, glow.colour.blue, glow.strength);
+        u.glow_colour[n] = Vec4::new(
+            glow.colour.red,
+            glow.colour.green,
+            glow.colour.blue,
+            glow.strength,
+        );
         n += 1;
     }
     u.counts.z = n as u32;
@@ -294,7 +358,9 @@ fn paint(
 pub fn add_mips(image: &mut Image) {
     let size = image.texture_descriptor.size;
     let (mut w, mut h) = (size.width as usize, size.height as usize);
-    let Some(data) = image.data.as_mut() else { return };
+    let Some(data) = image.data.as_mut() else {
+        return;
+    };
     if image.texture_descriptor.mip_level_count > 1 || data.len() != w * h * 4 {
         return;
     }
@@ -308,7 +374,10 @@ pub fn add_mips(image: &mut Image) {
             for x in 0..nw {
                 for c in 0..4 {
                     let i = x * 8 + c;
-                    next.push(((a[i] as u16 + a[i + 4] as u16 + b[i] as u16 + b[i + 4] as u16 + 2) / 4) as u8);
+                    next.push(
+                        ((a[i] as u16 + a[i + 4] as u16 + b[i] as u16 + b[i + 4] as u16 + 2) / 4)
+                            as u8,
+                    );
                 }
             }
         }
@@ -334,7 +403,11 @@ mod tests {
 
     #[test]
     fn mips_halve_down_to_the_smallest_side() {
-        let size = Extent3d { width: 512, height: 256, depth_or_array_layers: 1 };
+        let size = Extent3d {
+            width: 512,
+            height: 256,
+            depth_or_array_layers: 1,
+        };
         let mut image = Image::new_fill(
             size,
             TextureDimension::D2,

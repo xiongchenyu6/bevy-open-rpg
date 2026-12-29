@@ -161,7 +161,7 @@ mod browser {
         assets: Res<AssetServer>,
         gate: Res<DemandGate>,
         dialogue: Option<Res<super::super::roguelike::event::RunDialogue>>,
-        inventory: Option<Res<super::super::roguelike::scene::InventoryOpen>>,
+        inventory: Option<Res<super::super::roguelike::inventory_ui::InventoryOpen>>,
         mut intent: Option<ResMut<super::super::Intent>>,
         mut clock: ResMut<Time<Virtual>>,
         mut previous: Local<Option<super::super::AppState>>,
@@ -216,8 +216,8 @@ mod browser {
         }
         let input = value("loveInput");
         let field = |k: &str| js_sys::Reflect::get(&input, &k.into()).ok();
-        let x = field("dx").and_then(|v| v.as_f64()).unwrap_or(0.) as i32;
-        let y = field("dy").and_then(|v| v.as_f64()).unwrap_or(0.) as i32;
+        let x = field("dx").and_then(|v| v.as_f64()).unwrap_or(0.).round() as i32;
+        let y = field("dy").and_then(|v| v.as_f64()).unwrap_or(0.).round() as i32;
         if x != 0 || y != 0 {
             intent.move_dir = Some(IVec2::new(x, y));
         }

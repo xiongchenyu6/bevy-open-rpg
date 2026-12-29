@@ -15,7 +15,6 @@ pub mod ui_scroll;
 pub mod web_runtime;
 pub mod world;
 
-
 pub use core::{Intent, PlayerStats, Rng};
 pub use state::AppState;
 
@@ -30,6 +29,7 @@ pub struct GamePlugin;
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(lighting::LightingPlugin)
+            .add_plugins(world::WorldPlugin)
             .add_plugins(ui_scroll::UiScrollPlugin)
             .add_systems(Update, (ui::scale_to_viewport, ui::show_tooltips))
             .add_systems(
@@ -153,17 +153,8 @@ fn gather_keyboard_intent(
         held(KeyCode::KeyA, Key::ArrowLeft, "a") || (physical && keys.pressed(KeyCode::ArrowLeft));
     let right = held(KeyCode::KeyD, Key::ArrowRight, "d")
         || (physical && keys.pressed(KeyCode::ArrowRight));
-    intent.move_dir = if up {
-        Some(IVec2::new(0, -1))
-    } else if down {
-        Some(IVec2::new(0, 1))
-    } else if left {
-        Some(IVec2::new(-1, 0))
-    } else if right {
-        Some(IVec2::new(1, 0))
-    } else {
-        None
-    };
+    let dir = IVec2::new(right as i32 - left as i32, down as i32 - up as i32);
+    intent.move_dir = (dir != IVec2::ZERO).then_some(dir);
     intent.confirm = logical.just_pressed(Key::Space)
         || logical.just_pressed(Key::Enter)
         || logical.just_pressed(Key::Character(" ".into()))

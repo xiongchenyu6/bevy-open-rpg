@@ -193,8 +193,9 @@ fn prepare_encounter(app: &mut App, def: &EnemyDef, kind: EncounterKind, teachin
         stats.hp = (stats.hp + run.battle_start_heal() + run.bond_shield()).min(stats.max_hp);
         stats.mp = (stats.mp - run.hex_battle_start_mp_loss()).max(0);
     }
+    let foe = ENEMIES.iter().position(|e| e.name == def.name).unwrap_or(0);
     if rank == FightRank::Normal {
-        run.last_enemy_image = Some(def.image);
+        run.last_foe = Some(foe);
     }
     app.insert_resource(state)
         .insert_resource(run)
@@ -203,6 +204,8 @@ fn prepare_encounter(app: &mut App, def: &EnemyDef, kind: EncounterKind, teachin
         .insert_resource(PendingEncounter {
             zone: EncounterZone::Village,
             kind,
+            foe,
+            opening: Opening::Even,
         })
         .insert_resource(NextState::<AppState>::default());
 }
@@ -278,20 +281,17 @@ fn journey_sweep(story_rewards: bool) {
                         EncounterKind::Random
                     };
                     let mut rng = app.world_mut().remove_resource::<Rng>().unwrap();
-                    let previous = app.world().resource::<RunState>().last_enemy_image;
+                    let previous = app.world().resource::<RunState>().last_foe;
                     let def = if encounter == 3 {
                         *boss_def
                     } else if chapter == 0 && encounter == 0 {
                         &ENEMIES[0]
                     } else {
-                        choose_enemy_without_repeat(
-                            CHAPTERS[chapter].zones[0],
-                            kind,
-                            previous,
-                            &mut rng,
-                        )
+                        &ENEMIES[roll_foe(CHAPTERS[chapter].zones[0], previous, &mut rng)]
                     };
-                    let repeated = u32::from(encounter != 3 && previous == Some(def.image));
+                    let repeated = u32::from(
+                        encounter != 3 && previous.is_some_and(|p| ENEMIES[p].name == def.name),
+                    );
                     app.insert_resource(rng);
                     prepare_encounter(&mut app, def, kind, chapter == 0 && encounter == 0);
                     let (won, timeout, mut metrics) =

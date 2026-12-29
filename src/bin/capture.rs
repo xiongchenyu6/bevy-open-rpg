@@ -29,8 +29,14 @@ use love_rpg::{
     AppState, GamePlugin, Intent,
     game::{
         battle::{EncounterKind, EncounterZone, PendingEncounter},
+        journey::BossKind,
         lighting,
-        journey::{BossKind, MapKind},
+        roguelike::{
+            RunState,
+            graph::NodeKind,
+            scene::{RunSceneState, SceneMarker},
+        },
+        world::{Place, painting::Scenery},
     },
 };
 
@@ -40,6 +46,10 @@ const PRESETS: &[(&str, &str)] = &[
     (
         "rogue",
         "title, chapter card, maps, battles, events and rewards",
+    ),
+    (
+        "stage",
+        "one stage, CAPTURE_STAGE=0..40, played by the autopilot",
     ),
     (
         "rogue-audit",
@@ -52,10 +62,6 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-ch6", "a run that starts in chapter 6"),
     ("rogue-ch7", "a run that starts in chapter 7"),
     ("rogue-place-tour", "walk the revealed first location"),
-    (
-        "terrain-harness",
-        "fixed mixed-terrain scene for seams and blending",
-    ),
     ("rogue-atlas", "the world atlas over a chapter-three map"),
     ("rogue-inventory", "the Esc inventory of a young run"),
     (
@@ -96,8 +102,6 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-rest", "a rest marker with the late party"),
     ("rogue-guide", "a route contact who offers a local errand"),
     ("rogue-puzzle", "a required route mechanism"),
-    ("rogue-puzzle-choice", "the mechanism's choices"),
-    ("rogue-puzzle-wrong", "the mechanism after a wrong choice"),
     (
         "rogue-side-fox",
         "paid fox repair, its receipt and the journal",
@@ -254,65 +258,26 @@ fn main() {
     app.add_systems(PreUpdate, reveal_route_map_capture);
     app.add_systems(Update, drive_skill_showcase);
     match preset {
-        "terrain-harness" => {
-            use love_rpg::game::{
-                core::{MAP_H, MAP_W},
-                roguelike::{RunState, grid::Tile, scene::RunSceneState},
-            };
+        "stage" => {
+            let stage: usize = std::env::var("CAPTURE_STAGE")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let depth = |c: usize| love_rpg::game::roguelike::CHAPTERS[c].depth;
+            let mut left = stage;
+            let chapter = (0..6)
+                .find(|c| {
+                    left < depth(*c) || {
+                        left -= depth(*c);
+                        false
+                    }
+                })
+                .unwrap_or(6);
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0x7E22_A11;
-                RunState::new(&mut rng)
-            };
-            run.chapter = 5;
-            settle_first_meeting(&mut run);
-            run.card_shown = true;
-            run.accept_journey_task();
-            app.world_mut().insert_resource(run);
-
-            let mut tiles = vec![vec![Tile::Path; MAP_W as usize]; MAP_H as usize];
-            for row in 0..MAP_H as usize {
-                tiles[row][0] = Tile::Wall;
-                tiles[row][MAP_W as usize - 1] = Tile::Wall;
-            }
-            for col in 0..MAP_W as usize {
-                tiles[0][col] = Tile::Wall;
-                tiles[MAP_H as usize - 1][col] = Tile::Wall;
-            }
-            for row in 4..8 {
-                for col in 9..14 {
-                    tiles[row][col] = Tile::Grass;
-                }
-                for col in 17..22 {
-                    tiles[row][col] = Tile::Water;
-                }
-            }
-            for row in 8..12 {
-                for col in 9..14 {
-                    tiles[row][col] = Tile::Wall;
-                }
-                for col in 17..22 {
-                    tiles[row][col] = Tile::Grass;
-                }
-            }
-            app.world_mut().insert_resource(RunSceneState {
-                map: MapKind::SouthernRoad,
-                tiles,
-                revealed: vec![vec![true; MAP_W as usize]; MAP_H as usize],
-                col: 15,
-                row: 8,
-                facing_left: false,
-                markers: Vec::new(),
-                portals: Vec::new(),
-                flow: Vec::new(),
-                hazards: Vec::new(),
-                intro_shown: true,
-                ..default()
-            });
+            begin_run(&mut app, 0xA71A_5000 ^ stage as u64, chapter, left);
             app.world_mut()
                 .resource_mut::<NextState<AppState>>()
-                .set(AppState::RunScene);
+                .set(AppState::NodeMap);
         }
         "rogue-place-tour" => {
             prepare_route_map_preset(&mut app, 0);
@@ -327,6 +292,8 @@ fn main() {
         "rogue-audit" => {
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
             app.world_mut().resource_mut::<CaptureRunAudit>().0 = true;
+            app.world_mut()
+                .insert_resource(love_rpg::game::roguelike::cast::Unseen);
             app.world_mut().resource_mut::<love_rpg::game::Rng>().0 = RUN_AUDIT_SEED;
             *app.world_mut().resource_mut::<TimeUpdateStrategy>() =
                 TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.16));
@@ -382,117 +349,44 @@ fn main() {
                 .set(AppState::NodeMap);
         }
         "rogue-inventory" | "rogue-polish-inventory" => {
-            use love_rpg::game::roguelike::{
-                Relic, RunState,
-                graph::NodeKind,
-                scene::{RunSceneState, SceneMarker},
-            };
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
+            use love_rpg::game::roguelike::{ALL_RELICS, Relic, hex, skill};
             app.world_mut().resource_mut::<CaptureInventory>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xC0FFEE_5EED;
-                RunState::new(&mut rng)
-            };
-            run.card_shown = true;
+            let run = &mut open_stage(
+                &mut app,
+                0xC0FFEE_5EED,
+                0,
+                0,
+                &[(NodeKind::Fight, "fight1", 0)],
+            );
             run.relics = vec![Relic::SwordTassel, Relic::SandalCharm, Relic::PixiuPouch];
-            run.hexes = vec![
-                love_rpg::game::roguelike::hex::HexMark::DemonPact,
-                love_rpg::game::roguelike::hex::HexMark::MistWalk,
-            ];
+            run.hexes = vec![hex::HexMark::DemonPact, hex::HexMark::MistWalk];
             if preset == "rogue-polish-inventory" {
-                run.relics = love_rpg::game::roguelike::ALL_RELICS.to_vec();
-                run.hexes = love_rpg::game::roguelike::hex::ALL_HEXES.to_vec();
-                run.skills = love_rpg::game::roguelike::skill::ALL_SKILLS.to_vec();
+                run.relics = ALL_RELICS.to_vec();
+                run.hexes = hex::ALL_HEXES.to_vec();
+                run.skills = skill::ALL_SKILLS.to_vec();
             }
             run.daoxin = 2;
             run.qingyuan = 3;
-            run.accept_journey_task();
-            app.world_mut().insert_resource(run);
-            let mut scene = RunSceneState {
-                map: MapKind::Village,
-                tiles: Vec::new(),
-                revealed: Vec::new(),
-                col: -1,
-                row: -1,
-                facing_left: false,
-                markers: vec![SceneMarker {
-                    kind: NodeKind::Fight,
-                    col: 24,
-                    row: 12,
-                    cleared: false,
-                }],
-                portals: Vec::new(),
-                flow: Vec::new(),
-                hazards: Vec::new(),
-                intro_shown: true,
-                ..default()
-            };
-            love_rpg::game::roguelike::scene::seed_flow(&mut scene);
-            app.world_mut().insert_resource(scene);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::RunScene);
         }
         "rogue-boss" => {
-            use love_rpg::game::roguelike::{
-                RunChapterVow, RunState,
-                graph::NodeKind,
-                scene::{RunSceneState, SceneMarker},
-            };
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xB055_F16D;
-                RunState::new(&mut rng)
-            };
-            run.card_shown = true;
-            run.accept_journey_task();
-            run.record_chapter_vow(run.chapter, RunChapterVow::Heart);
-            use love_rpg::game::roguelike::skill::SkillId;
+            use love_rpg::game::roguelike::{RunChapterVow, skill::SkillId};
+            let run = &mut open_stage(&mut app, 0xB055_F16D, 0, 4, &[(NodeKind::Boss, "boss", 0)]);
+            run.record_chapter_vow(0, RunChapterVow::Heart);
             run.skills = vec![
                 SkillId::CinderMeteor,
                 SkillId::FrostLance,
                 SkillId::SoulLantern,
                 SkillId::ThornCage,
             ];
-            app.world_mut().insert_resource(run);
-            {
-                // 相当于打满一章的积累,让取证局能撑到 boss 二阶段。
-                let mut stats = app
-                    .world_mut()
-                    .resource_mut::<love_rpg::game::PlayerStats>();
-                stats.atk += 8;
-                stats.def += 4;
-                stats.max_hp += 80;
-                stats.hp = stats.max_hp;
-                stats.potions = 6;
-            }
-            // 单魔门标记:直达对峙台词 → 章 boss 战(取证二阶段变身)。
-            let mut scene = RunSceneState {
-                map: MapKind::Bamboo,
-                tiles: Vec::new(),
-                revealed: Vec::new(),
-                col: -1,
-                row: -1,
-                facing_left: false,
-                markers: vec![SceneMarker {
-                    kind: NodeKind::Boss,
-                    col: 15,
-                    row: 8,
-                    cleared: false,
-                }],
-                portals: Vec::new(),
-                flow: Vec::new(),
-                hazards: Vec::new(),
-                intro_shown: true,
-                ..default()
-            };
-            love_rpg::game::roguelike::scene::seed_flow(&mut scene);
-            app.world_mut().insert_resource(scene);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::RunScene);
+            // about what a chapter gives, so the fight reaches the second phase
+            let mut stats = app
+                .world_mut()
+                .resource_mut::<love_rpg::game::PlayerStats>();
+            stats.atk += 8;
+            stats.def += 4;
+            stats.max_hp += 80;
+            stats.hp = stats.max_hp;
+            stats.potions = 6;
         }
         "rogue-tactics" | "rogue-enemy-motion" => {
             use love_rpg::game::roguelike::{FightRank, RunBattleMods, RunState};
@@ -522,6 +416,8 @@ fn main() {
                 } else {
                     EncounterKind::Boss(BossKind::MountainFiend)
                 },
+                foe: 0,
+                opening: default(),
             });
             {
                 let mut stats = app
@@ -617,241 +513,48 @@ fn main() {
             );
         }
         "rogue-market" => {
-            use love_rpg::game::roguelike::{
-                RunState,
-                graph::NodeKind,
-                scene::{RunSceneState, SceneMarker},
-            };
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xC0FFEE_5EED;
-                RunState::new(&mut rng)
-            };
-            run.card_shown = true; // skip the chapter card, go straight to the stalls
-            run.accept_journey_task();
-            app.world_mut().insert_resource(run);
-            // A hand-built Village stage with a single market marker; the
-            // scene spawner fills in hero position and the flow field is
-            // recomputed by the driver as it steers.
-            let mut scene = RunSceneState {
-                map: MapKind::Village,
-                tiles: Vec::new(),
-                revealed: Vec::new(),
-                col: -1,
-                row: -1,
-                facing_left: false,
-                markers: vec![SceneMarker {
-                    kind: NodeKind::Market,
-                    col: 15,
-                    row: 8,
-                    cleared: false,
-                }],
-                portals: Vec::new(),
-                flow: Vec::new(),
-                hazards: Vec::new(),
-                intro_shown: true,
-                ..default()
-            };
-            love_rpg::game::roguelike::scene::seed_flow(&mut scene);
-            app.world_mut().insert_resource(scene);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::RunScene);
+            open_stage(
+                &mut app,
+                0xC0FFEE_5EED,
+                0,
+                0,
+                &[(NodeKind::Market, "market", 0)],
+            );
         }
         "rogue-rest" => {
-            use love_rpg::game::roguelike::{
-                RunState,
-                graph::NodeKind,
-                scene::{RunSceneState, SceneMarker},
-            };
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xCAFE_F1E0;
-                RunState::new(&mut rng)
-            };
-            run.chapter = 5;
-            run.stage = 0;
-            settle_first_meeting(&mut run);
-            run.card_shown = true;
-            run.accept_journey_task();
-            app.world_mut().insert_resource(run);
-            {
-                let mut stats = app
-                    .world_mut()
-                    .resource_mut::<love_rpg::game::PlayerStats>();
-                stats.hp = (stats.max_hp - 30).max(1);
-                stats.mp = (stats.max_mp - 12).max(0);
-            }
-            let mut scene = RunSceneState {
-                map: MapKind::SouthernRoad,
-                tiles: Vec::new(),
-                revealed: Vec::new(),
-                col: -1,
-                row: -1,
-                facing_left: false,
-                markers: vec![SceneMarker {
-                    kind: NodeKind::Rest,
-                    col: 15,
-                    row: 8,
-                    cleared: false,
-                }],
-                portals: Vec::new(),
-                flow: Vec::new(),
-                hazards: Vec::new(),
-                intro_shown: true,
-                ..default()
-            };
-            love_rpg::game::roguelike::scene::seed_flow(&mut scene);
-            app.world_mut().insert_resource(scene);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::RunScene);
+            open_stage(&mut app, 0xCAFE_F1E0, 5, 0, &[(NodeKind::Rest, "rest", 0)]);
+            let mut stats = app
+                .world_mut()
+                .resource_mut::<love_rpg::game::PlayerStats>();
+            stats.hp = (stats.max_hp - 30).max(1);
+            stats.mp = (stats.max_mp - 12).max(0);
         }
         "rogue-guide" => {
-            use love_rpg::game::{
-                core::{MAP_H, MAP_W},
-                roguelike::{
-                    RunState,
-                    graph::NodeKind,
-                    grid::Tile,
-                    scene::{RunSceneState, SceneMarker},
-                },
-            };
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0x51_6EED;
-                RunState::new(&mut rng)
-            };
-            run.chapter = 1;
-            run.stage = 1;
-            settle_first_meeting(&mut run);
-            run.card_shown = true;
-            run.accept_journey_task();
-            app.world_mut().insert_resource(run);
-            let mut tiles = vec![vec![Tile::Path; MAP_W as usize]; MAP_H as usize];
-            for row in 0..MAP_H as usize {
-                tiles[row][0] = Tile::Wall;
-                tiles[row][MAP_W as usize - 1] = Tile::Wall;
-            }
-            for col in 0..MAP_W as usize {
-                tiles[0][col] = Tile::Wall;
-                tiles[MAP_H as usize - 1][col] = Tile::Wall;
-            }
-            let mut scene = RunSceneState {
-                map: MapKind::MoonEchoCorridor,
-                tiles,
-                revealed: Vec::new(),
-                col: -1,
-                row: -1,
-                facing_left: false,
-                markers: vec![
-                    SceneMarker {
-                        kind: NodeKind::Guide,
-                        col: 3,
-                        row: 1,
-                        cleared: false,
-                    },
-                    SceneMarker {
-                        kind: NodeKind::Event,
-                        col: 8,
-                        row: 1,
-                        cleared: false,
-                    },
-                ],
-                portals: Vec::new(),
-                flow: Vec::new(),
-                hazards: Vec::new(),
-                intro_shown: true,
-                ..default()
-            };
-            love_rpg::game::roguelike::scene::seed_flow(&mut scene);
-            app.world_mut().insert_resource(scene);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::RunScene);
+            open_stage(
+                &mut app,
+                0x51_6EED,
+                1,
+                1,
+                &[(NodeKind::Guide, "guide", 0), (NodeKind::Event, "event", 1)],
+            );
         }
         "rogue-puzzle" => {
-            use love_rpg::game::roguelike::{
-                RunState,
-                graph::NodeKind,
-                scene::{RunSceneState, SceneMarker},
-            };
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xC0FFEE_5EED;
-                RunState::new(&mut rng)
-            };
-            run.chapter = 1;
-            run.stage = 2;
-            settle_first_meeting(&mut run);
-            run.card_shown = true;
-            run.accept_journey_task();
-            app.world_mut().insert_resource(run);
-            let mut scene = RunSceneState {
-                map: MapKind::MoonEchoCorridor,
-                tiles: Vec::new(),
-                revealed: Vec::new(),
-                col: -1,
-                row: -1,
-                facing_left: false,
-                markers: vec![SceneMarker {
-                    kind: NodeKind::Puzzle,
-                    col: 15,
-                    row: 8,
-                    cleared: false,
-                }],
-                portals: Vec::new(),
-                flow: Vec::new(),
-                hazards: Vec::new(),
-                intro_shown: true,
-                ..default()
-            };
-            love_rpg::game::roguelike::scene::seed_flow(&mut scene);
-            app.world_mut().insert_resource(scene);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::RunScene);
-        }
-        "rogue-puzzle-choice" | "rogue-puzzle-wrong" => {
-            use love_rpg::game::roguelike::{RunState, event::RunDialogue, puzzle};
-            prepare_story_proof_preset(&mut app, 1, 0, MapKind::MoonEchoCorridor, 0, "机关线索");
-            app.world_mut()
-                .resource_scope(|world, mut rng: Mut<love_rpg::game::Rng>| {
-                    let mut dialogue = world.resource_mut::<RunDialogue>();
-                    puzzle::open(&mut dialogue, 0, MapKind::MoonEchoCorridor, &mut rng);
-                    dialogue.idx = dialogue.lines.len() - 1;
-                });
-            if preset == "rogue-puzzle-wrong" {
-                app.world_mut()
-                    .resource_scope(|world, mut dialogue: Mut<RunDialogue>| {
-                        let wrong = (dialogue.puzzle_answer.unwrap() + 1) % 3;
-                        world.resource_scope(|world, mut rng: Mut<love_rpg::game::Rng>| {
-                            world.resource_scope(|world, mut run: Mut<RunState>| {
-                                let mut stats = world.resource_mut::<love_rpg::game::PlayerStats>();
-                                puzzle::resolve_choice(
-                                    &mut dialogue,
-                                    wrong,
-                                    &mut stats,
-                                    &mut run,
-                                    &mut rng,
-                                );
-                            });
-                        });
-                    });
-            }
+            open_stage(
+                &mut app,
+                0xC0FFEE_5EED,
+                0,
+                2,
+                &[(NodeKind::Puzzle, "puzzle1", 0)],
+            );
         }
         "rogue-side-fox" | "rogue-side-funds" | "rogue-side-qin" | "rogue-story-reward" => {
             use love_rpg::game::roguelike::{RunState, content, event::RunDialogue};
-            let (chapter, map) = match preset {
-                "rogue-side-fox" | "rogue-side-funds" => (2, MapKind::RiverTown),
-                "rogue-side-qin" => (6, MapKind::DreamWaterway),
-                _ => (1, MapKind::Cave),
+            let chapter = match preset {
+                "rogue-side-fox" | "rogue-side-funds" => 2,
+                "rogue-side-qin" => 6,
+                _ => 1,
             };
-            prepare_story_proof_preset(&mut app, chapter, 0, map, 0, "剧情回礼");
+            prepare_story_proof_preset(&mut app, chapter, 0, 0, "剧情回礼");
             {
                 let mut run = app.world_mut().resource_mut::<RunState>();
                 run.fox_stage = 1;
@@ -885,27 +588,13 @@ fn main() {
             });
         }
         "rogue-story-opening" => {
-            prepare_story_proof_preset(&mut app, 0, 0, MapKind::Village, 0, "剧情 · 渡口同行");
+            prepare_story_proof_preset(&mut app, 0, 0, 0, "剧情 · 渡口同行");
         }
         "rogue-story-south" => {
-            prepare_story_proof_preset(
-                &mut app,
-                5,
-                2,
-                MapKind::ThunderDrumPath,
-                1,
-                "剧情 · 南疆旧鼓",
-            );
+            prepare_story_proof_preset(&mut app, 5, 2, 1, "剧情 · 南疆旧鼓");
         }
         "rogue-story-final" => {
-            prepare_story_proof_preset(
-                &mut app,
-                6,
-                9,
-                MapKind::DreamWaterway,
-                6,
-                "剧情 · 终门铃誓",
-            );
+            prepare_story_proof_preset(&mut app, 6, 9, 6, "剧情 · 终门铃誓");
         }
         "rogue-reward" => {
             use love_rpg::game::roguelike::{FightRank, RunState};
@@ -974,6 +663,12 @@ fn main() {
             app.world_mut().insert_resource(PendingEncounter {
                 zone: EncounterZone::FinalSanctum,
                 kind: EncounterKind::Random,
+                foe: love_rpg::game::battle::roll_foe(
+                    EncounterZone::FinalSanctum,
+                    None,
+                    &mut love_rpg::game::Rng(1),
+                ),
+                opening: default(),
             });
             app.world_mut().insert_resource(mods);
             app.world_mut().insert_resource(run);
@@ -1228,6 +923,66 @@ fn main() {
     println!("[capture] wrote {frames} frames to {out}");
 }
 
+/// A run that stands at a stage, with the story up to there settled.
+fn begin_run(app: &mut App, seed: u64, chapter: usize, stage: usize) {
+    let mut run = {
+        let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
+        rng.0 = seed;
+        RunState::new(&mut rng)
+    };
+    run.chapter = chapter;
+    run.stage = stage;
+    if (chapter, stage) != (0, 0) {
+        settle_first_meeting(&mut run);
+    }
+    run.card_shown = true;
+    run.accept_journey_task();
+    app.world_mut().insert_resource(run);
+}
+
+/// Opens a stage that holds exactly these markers, past its intro.
+fn open_stage<'a>(
+    app: &'a mut App,
+    seed: u64,
+    chapter: usize,
+    stage: usize,
+    markers: &[(NodeKind, &str, usize)],
+) -> Mut<'a, RunState> {
+    app.world_mut().resource_mut::<CaptureRogue>().0 = true;
+    begin_run(app, seed, chapter, stage);
+    let map = app.world().resource::<RunState>().journey_map();
+    let markers = markers
+        .iter()
+        .map(|(kind, spot, content)| SceneMarker::new(*kind, spot, *content))
+        .collect();
+    let mut scene = RunSceneState::new(map, markers);
+    scene.intro_shown = true;
+    app.world_mut().insert_resource(scene);
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::RunScene);
+    app.world_mut().resource_mut::<RunState>()
+}
+
+/// Sends the hero to the nearest thing left to do, by the same walking a click starts.
+fn walk_on(app: &mut App) {
+    app.world_mut()
+        .resource_scope(|world, mut scene: Mut<RunSceneState>| {
+            let Some(place) = world
+                .get_resource::<Scenery>()
+                .and_then(|s| world.resource::<Assets<Place>>().get(&s.place))
+            else {
+                return;
+            };
+            if scene.placed
+                && scene.route.is_empty()
+                && let Some((to, errand)) = scene.next_goal()
+            {
+                scene.go(place, to, errand);
+            }
+        });
+}
+
 fn prepare_skill_battle(
     app: &mut App,
     skills: Vec<love_rpg::game::roguelike::skill::SkillId>,
@@ -1262,6 +1017,8 @@ fn prepare_skill_battle(
     app.world_mut().insert_resource(PendingEncounter {
         zone: EncounterZone::Bamboo,
         kind: EncounterKind::Random,
+        foe: 1,
+        opening: default(),
     });
     app.world_mut()
         .resource_mut::<NextState<AppState>>()
@@ -1271,9 +1028,7 @@ fn prepare_skill_battle(
 fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Image>) {
     use love_rpg::game::{
         Rng,
-        roguelike::{
-            CHAPTER_COUNT, JOURNEY_ROUTE_STAGES, RunOutcome, RunState, skill::starting_skills,
-        },
+        roguelike::{CHAPTER_COUNT, JOURNEY_ROUTE_STAGES, RunOutcome, skill::starting_skills},
     };
 
     let started = std::time::Instant::now();
@@ -1516,7 +1271,6 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
             DialogueSource::Plain => "Plain".into(),
             DialogueSource::Event(i) => format!("Event({i})"),
             DialogueSource::Story { chapter, roll } => format!("Story({chapter},{roll})"),
-            DialogueSource::Puzzle { index } => format!("Puzzle({index})"),
             DialogueSource::RouteCommission { target } => format!("Commission({})", target.label()),
             DialogueSource::Rest => "Rest".into(),
             DialogueSource::Market => "Market".into(),
@@ -1535,14 +1289,13 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
         .world()
         .get_resource::<love_rpg::game::roguelike::scene::RunSceneState>()
     {
-        writeln!(report, "final_position={},{}", s.col, s.row).unwrap();
+        writeln!(report, "final_position={:?}", s.at).unwrap();
         for marker in &s.markers {
             writeln!(
                 report,
-                "final_marker={},{},{},cleared:{}",
+                "final_marker={},{},cleared:{}",
                 marker.kind.label(),
-                marker.col,
-                marker.row,
+                marker.at,
                 marker.cleared
             )
             .unwrap();
@@ -1626,19 +1379,12 @@ fn assert_known_preset(preset: &str) {
 
 fn prepare_route_map_preset(app: &mut App, index: usize) {
     let (chapter, stage) = ROUTE_MAP_STAGES[index];
-    let mut run = {
-        let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-        rng.0 = 0xA71A_5000_0000_0000 ^ ((chapter as u64) << 12) ^ stage as u64;
-        love_rpg::game::roguelike::RunState::new(&mut rng)
-    };
-    run.chapter = chapter;
-    run.stage = stage;
-    if (chapter, stage) != (0, 0) {
-        settle_first_meeting(&mut run);
-    }
-    run.card_shown = true;
-    run.accept_journey_task();
-    app.world_mut().insert_resource(run);
+    begin_run(
+        app,
+        0xA71A_5000_0000_0000 ^ ((chapter as u64) << 12) ^ stage as u64,
+        chapter,
+        stage,
+    );
     app.world_mut().resource_mut::<CaptureRouteMap>().0 = true;
     app.world_mut()
         .resource_mut::<NextState<AppState>>()
@@ -1649,56 +1395,25 @@ fn prepare_story_proof_preset(
     app: &mut App,
     chapter: usize,
     stage: usize,
-    map: MapKind,
     roll: usize,
     title: &str,
 ) {
-    use love_rpg::game::{
-        core::{MAP_H, MAP_W},
-        roguelike::{RunState, event::RunDialogue, scene::RunSceneState},
-    };
-
-    let mut run = {
-        let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-        rng.0 = 0x5707_1000_0000_0000 ^ ((chapter as u64) << 12) ^ stage as u64;
-        RunState::new(&mut rng)
-    };
-    run.chapter = chapter;
-    run.stage = stage;
-    if (chapter, roll) != (0, 0) {
-        settle_first_meeting(&mut run);
-    }
-    run.card_shown = true;
-    run.accept_journey_task();
-    run.seen_story_scenes.push((chapter, roll));
-    app.world_mut().insert_resource(run);
+    use love_rpg::game::roguelike::event::RunDialogue;
+    open_stage(
+        app,
+        0x5707_1000_0000_0000 ^ ((chapter as u64) << 12) ^ stage as u64,
+        chapter,
+        stage,
+        &[],
+    )
+    .seen_story_scenes
+    .push((chapter, roll));
+    app.world_mut().resource_mut::<CaptureRogue>().0 = false;
     app.world_mut().resource_mut::<CaptureStoryProof>().0 = true;
-
-    let mut scene = RunSceneState {
-        map,
-        tiles: Vec::new(),
-        revealed: vec![vec![true; MAP_W as usize]; MAP_H as usize],
-        col: -1,
-        row: -1,
-        facing_left: false,
-        markers: Vec::new(),
-        portals: Vec::new(),
-        flow: Vec::new(),
-        hazards: Vec::new(),
-        intro_shown: true,
-        ..default()
-    };
-    love_rpg::game::roguelike::scene::seed_flow(&mut scene);
-    app.world_mut().insert_resource(scene);
-    {
-        let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
-        dialogue.open_story(chapter, roll);
-        dialogue.title = title.to_string();
-        dialogue.idx = dialogue.lines.len().saturating_sub(1);
-    }
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::RunScene);
+    let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
+    dialogue.open_story(chapter, roll);
+    dialogue.title = title.to_string();
+    dialogue.idx = dialogue.lines.len().saturating_sub(1);
 }
 
 fn reveal_route_map_capture(
@@ -1710,10 +1425,6 @@ fn reveal_route_map_capture(
     }
     let Some(mut scene) = scene else { return };
     scene.intro_shown = true;
-    scene.revealed = vec![
-        vec![true; love_rpg::game::core::MAP_W as usize];
-        love_rpg::game::core::MAP_H as usize
-    ];
 }
 
 fn clear_intent(app: &mut App) {
@@ -2080,7 +1791,6 @@ fn set_intent(app: &mut App, f: u32) {
                     .filter(|d| d.active)
                     .map(|d| {
                         let desired = match d.source {
-                            DialogueSource::Puzzle { .. } => d.puzzle_answer.unwrap_or(0),
                             DialogueSource::Market => d.options.len().saturating_sub(1),
                             _ => 0,
                         };
@@ -2104,9 +1814,7 @@ fn set_intent(app: &mut App, f: u32) {
                 }
             }
             if app.world().resource::<CaptureAtlas>().0 {
-                use love_rpg::game::roguelike::{
-                    atlas_ui::AtlasOpen, event::RunDialogue, scene::RunSceneState,
-                };
+                use love_rpg::game::roguelike::{atlas_ui::AtlasOpen, event::RunDialogue};
                 if app
                     .world()
                     .get_resource::<RunDialogue>()
@@ -2118,16 +1826,6 @@ fn set_intent(app: &mut App, f: u32) {
                 intent.clear();
                 if f < 16 {
                     intent.move_dir = Some(R);
-                } else if f == 18 {
-                    if let Some(mut scene) = app.world_mut().get_resource_mut::<RunSceneState>() {
-                        for (r_idx, row) in scene.revealed.iter_mut().enumerate() {
-                            for (c_idx, cell) in row.iter_mut().enumerate() {
-                                if c_idx < 24 && (1..15).contains(&r_idx) {
-                                    *cell = true;
-                                }
-                            }
-                        }
-                    }
                 } else if f == 22 {
                     app.world_mut().resource_mut::<AtlasOpen>().0 = true;
                 }
@@ -2165,79 +1863,9 @@ fn set_intent(app: &mut App, f: u32) {
                     return;
                 }
             }
-            {
-                use love_rpg::game::roguelike::{
-                    event::{DialogueSource, RunDialogue},
-                    scene::RunSceneState,
-                };
-                let choice = app.world().get_resource::<RunDialogue>().and_then(|d| {
-                    (d.active && !d.resolved && d.idx + 1 >= d.lines.len())
-                        .then(|| {
-                            if matches!(d.source, DialogueSource::Puzzle { .. }) {
-                                Some((d.selected, d.puzzle_answer.unwrap_or(0)))
-                            } else {
-                                None
-                            }
-                        })
-                        .flatten()
-                });
-                if let Some((selected, answer)) = choice {
-                    let mut intent = app.world_mut().resource_mut::<Intent>();
-                    intent.clear();
-                    if selected == answer {
-                        intent.confirm = true;
-                    } else {
-                        intent.down = true;
-                    }
-                    return;
-                }
-                let ready = app
-                    .world()
-                    .get_resource::<RunDialogue>()
-                    .is_some_and(|d| !d.active)
-                    && app
-                        .world()
-                        .get_resource::<RunSceneState>()
-                        .is_some_and(|s| {
-                            s.markers.iter().any(|m| {
-                                !m.cleared && (m.col - s.col).abs() + (m.row - s.row).abs() <= 1
-                            })
-                        });
-                if ready {
-                    let mut intent = app.world_mut().resource_mut::<Intent>();
-                    intent.clear();
-                    intent.confirm = true;
-                    return;
-                }
-            }
-            use love_rpg::game::core::{MAP_H, MAP_W};
-            use love_rpg::game::roguelike::scene::RunSceneState;
-            let step = app
-                .world()
-                .get_resource::<RunSceneState>()
-                .and_then(|scene| {
-                    if scene.flow.is_empty() {
-                        return None;
-                    }
-                    let mut best: Option<(IVec2, u16)> = None;
-                    for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                        let (nc, nr) = (scene.col + dc, scene.row + dr);
-                        if nc < 0 || nr < 0 || nc >= MAP_W || nr >= MAP_H {
-                            continue;
-                        }
-                        let d = scene.flow[nr as usize][nc as usize];
-                        if d == u16::MAX {
-                            continue;
-                        }
-                        if best.is_none_or(|(_, bd)| d < bd) {
-                            best = Some((IVec2::new(dc, dr), d));
-                        }
-                    }
-                    best.map(|(dir, _)| dir)
-                });
+            walk_on(app);
             let mut intent = app.world_mut().resource_mut::<Intent>();
             intent.clear();
-            intent.move_dir = step;
             if f % 18 == 12 {
                 intent.confirm = true;
             }

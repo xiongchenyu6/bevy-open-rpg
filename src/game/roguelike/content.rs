@@ -883,7 +883,7 @@ pub const STORY_EXTRA: [&[StoryScene]; 7] = [
     &[SCENE_LANTERNS, SCENE_QIN],
     &[SCENE_QIN],
     &[SCENE_OPERA],
-    &[SCENE_DRUM_OATH, SCENE_BONFIRE],
+    &[SCENE_BONFIRE, SCENE_DRUM_OATH],
     &[
         SCENE_CORRIDOR,
         SCENE_SPIRIT_ALTAR,
@@ -2195,7 +2195,7 @@ pub const PORTRAIT_MERCHANT: &str = "npcs/ai_wandering_merchant.png";
 
 pub fn story_portrait(chapter: usize, roll: usize) -> &'static str {
     match (chapter, roll) {
-        (5, 1) => PORTRAIT_SPIRIT_WITCH,
+        (5, 2) => PORTRAIT_SPIRIT_WITCH,
         (6, 5) => PORTRAIT_SWORD_SISTER,
         _ => PORTRAIT_LINGER,
     }

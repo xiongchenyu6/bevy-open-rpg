@@ -14,13 +14,14 @@ use tactics::{EnemyStyle, StrikeKind, Tactics};
 
 use super::animation::{self, AnimationAssets, AnimationClip, AnimationSystems, SpriteAnimation};
 use super::core::{GameFont, Intent, PlayerStats, Rng};
+use super::journey::{BossKind, Companion};
 use super::lighting::{self, LightingAssets};
 use super::motion::{self, MotionId, MotionState2d};
 use super::roguelike::scene::RunSceneState;
 use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
 use super::skill_vfx::{self, SkillVfxAssets, StatusBurstKind, StatusVfxState};
 use super::state::AppState;
-use super::journey::{BossKind, Companion};
+use super::world::Person;
 
 const COMPANION_BATTLE_SIZE: f32 = 212.0;
 
@@ -46,6 +47,101 @@ pub enum EncounterZone {
 pub struct PendingEncounter {
     pub zone: EncounterZone,
     pub kind: EncounterKind,
+    /// Which ordinary enemy it is.
+    pub foe: usize,
+    pub opening: Opening,
+}
+
+/// How the two sides met on the map.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Opening {
+    #[default]
+    Even,
+    /// The enemy had not noticed the party.
+    Ambush,
+    /// The enemy ran the party down.
+    Caught,
+}
+
+/// What the way the sides met does to the start. Returns the hero's momentum.
+fn open_fight(
+    opening: Opening,
+    enemy: &mut EnemyInstance,
+    stats: &mut PlayerStats,
+    message: &mut String,
+) -> u32 {
+    match opening {
+        Opening::Even => 0,
+        Opening::Ambush => {
+            let hurt = (enemy.max_hp * 12 / 100).max(1);
+            enemy.hp = (enemy.hp - hurt).max(1);
+            message.push_str(&format!(
+                "\n【先手】趁它尚未察觉，先伤它 {hurt} 点，并攒下 1 层气势。"
+            ));
+            1
+        }
+        Opening::Caught => {
+            let hurt = (stats.max_hp * 6 / 100).max(1).min(stats.hp - 1);
+            stats.hp -= hurt;
+            message.push_str(&format!("\n【遭袭】被它追上，先挨了一下，气血 -{hurt}。"));
+            0
+        }
+    }
+}
+
+/// An ordinary enemy of the zone, not the same one twice in a row if there is a choice.
+pub fn roll_foe(zone: EncounterZone, previous: Option<usize>, rng: &mut Rng) -> usize {
+    let pool = encounter_pool(zone);
+    let fresh: Vec<usize> = pool
+        .iter()
+        .copied()
+        .filter(|index| Some(*index) != previous)
+        .collect();
+    let pool = if fresh.is_empty() { pool } else { &fresh };
+    pool[rng.range(0, pool.len() as i32 - 1) as usize]
+}
+
+pub fn foe_name(foe: usize) -> &'static str {
+    ENEMIES[foe].name
+}
+
+fn creature(def: &EnemyDef) -> Person {
+    let own = matches!(
+        def.model,
+        "water_serpent"
+            | "cave_bat"
+            | "fire_wisp"
+            | "thunder_roc"
+            | "moss_turtle"
+            | "river_demon"
+            | "thunder_qilin"
+    );
+    Person {
+        model: def.model,
+        moves: if own { def.model } else { "human" },
+        girth: def.girth,
+    }
+}
+
+/// The enemy as it stands on the map.
+pub fn foe_person(foe: usize) -> Person {
+    creature(&ENEMIES[foe])
+}
+
+pub fn boss_person(boss: BossKind) -> Person {
+    creature(boss_def(boss))
+}
+
+fn boss_def(boss: BossKind) -> &'static EnemyDef {
+    match boss {
+        BossKind::MountainFiend => &MOUNTAIN_FIEND_BOSS,
+        BossKind::MoonWraith => &MOON_WRAITH_BOSS,
+        BossKind::RiverDemon => &RIVER_DEMON_BOSS,
+        BossKind::MiasmaRoot => &MIASMA_ROOT_BOSS,
+        BossKind::MirrorMinister => &MIRROR_MINISTER_BOSS,
+        BossKind::ThunderQilin => &THUNDER_QILIN_BOSS,
+        BossKind::DreamEclipse => &DREAM_ECLIPSE_BOSS,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +156,10 @@ struct EnemyDef {
     atk: i32,
     def: i32,
     image: &'static str,
+    /// Model in `assets/people`.
+    model: &'static str,
+    /// Metres from its middle to its side.
+    girth: f32,
     size: f32,
     light: [f32; 4],
     /// 击败后掉落的文钱(另有固定底数)。
@@ -78,6 +178,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 12,
         def: 3,
         image: "creatures/ai_water_serpent.png",
+        model: "water_serpent",
+        girth: 0.7,
         size: 210.0,
         light: [0.34, 0.74, 1.0, 0.28],
         gold: 6,
@@ -88,6 +190,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 15,
         def: 5,
         image: "creatures/ai_stone_guardian.png",
+        model: "stone_guardian",
+        girth: 0.55,
         size: 214.0,
         light: [0.48, 1.0, 0.56, 0.24],
         gold: 9,
@@ -98,6 +202,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 18,
         def: 4,
         image: "creatures/ai_cave_bat.png",
+        model: "cave_bat",
+        girth: 0.45,
         size: 210.0,
         light: [0.72, 0.46, 1.0, 0.24],
         gold: 11,
@@ -108,6 +214,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 20,
         def: 2,
         image: "creatures/ai_fire_wisp.png",
+        model: "fire_wisp",
+        girth: 0.4,
         size: 196.0,
         light: [1.0, 0.45, 0.12, 0.36],
         gold: 10,
@@ -118,6 +226,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 21,
         def: 4,
         image: "creatures/ai_thunder_roc.png",
+        model: "thunder_roc",
+        girth: 0.7,
         size: 230.0,
         light: [0.45, 0.82, 1.0, 0.34],
         gold: 14,
@@ -128,6 +238,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 23,
         def: 5,
         image: "creatures/ai_blood_mantis.png",
+        model: "blood_mantis",
+        girth: 0.5,
         size: 218.0,
         light: [1.0, 0.18, 0.14, 0.28],
         gold: 15,
@@ -138,6 +250,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 25,
         def: 6,
         image: "creatures/ai_shadow_swordsman.png",
+        model: "shadow_swordsman",
+        girth: 0.4,
         size: 226.0,
         light: [0.72, 0.56, 1.0, 0.30],
         gold: 17,
@@ -148,6 +262,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 18,
         def: 8,
         image: "creatures/ai_moss_turtle.png",
+        model: "moss_turtle",
+        girth: 0.8,
         size: 222.0,
         light: [0.46, 1.0, 0.62, 0.26],
         gold: 16,
@@ -158,6 +274,8 @@ const ENEMIES: [EnemyDef; 9] = [
         atk: 17,
         def: 3,
         image: "creatures/ai_lotus_spirit.png",
+        model: "lotus_spirit",
+        girth: 0.45,
         size: 206.0,
         light: [1.0, 0.56, 0.82, 0.30],
         gold: 12,
@@ -179,6 +297,8 @@ const MOUNTAIN_FIEND_BOSS: EnemyDef = EnemyDef {
     atk: 23,
     def: 6,
     image: "creatures/boss_mountain_fiend.png",
+    model: "mountain_fiend",
+    girth: 0.75,
     size: 280.0,
     light: [1.0, 0.34, 0.16, 0.40],
     gold: 26,
@@ -190,6 +310,8 @@ const MOON_WRAITH_BOSS: EnemyDef = EnemyDef {
     atk: 26,
     def: 7,
     image: "creatures/boss_moon_wraith.png",
+    model: "moon_wraith",
+    girth: 0.5,
     size: 286.0,
     light: [0.95, 0.55, 1.0, 0.42],
     gold: 30,
@@ -201,6 +323,8 @@ const RIVER_DEMON_BOSS: EnemyDef = EnemyDef {
     atk: 29,
     def: 8,
     image: "creatures/boss_river_demon.png",
+    model: "river_demon",
+    girth: 1.3,
     size: 292.0,
     light: [0.30, 0.82, 1.0, 0.46],
     gold: 41,
@@ -212,6 +336,8 @@ const MIASMA_ROOT_BOSS: EnemyDef = EnemyDef {
     atk: 32,
     def: 10,
     image: "creatures/boss_miasma_root.png",
+    model: "miasma_root",
+    girth: 0.75,
     size: 300.0,
     light: [0.50, 0.90, 0.42, 0.44],
     gold: 52,
@@ -223,6 +349,8 @@ const MIRROR_MINISTER_BOSS: EnemyDef = EnemyDef {
     atk: 35,
     def: 12,
     image: "creatures/boss_mirror_minister.png",
+    model: "mirror_minister",
+    girth: 0.5,
     size: 290.0,
     light: [0.72, 0.62, 1.0, 0.48],
     gold: 66,
@@ -234,6 +362,8 @@ const THUNDER_QILIN_BOSS: EnemyDef = EnemyDef {
     atk: 39,
     def: 13,
     image: "creatures/boss_thunder_qilin.png",
+    model: "thunder_qilin",
+    girth: 0.9,
     size: 296.0,
     light: [0.52, 0.88, 1.0, 0.52],
     gold: 80,
@@ -245,6 +375,8 @@ const DREAM_ECLIPSE_BOSS: EnemyDef = EnemyDef {
     atk: 43,
     def: 15,
     image: "creatures/boss_dream_eclipse.png",
+    model: "dream_eclipse",
+    girth: 0.75,
     size: 300.0,
     light: [0.46, 0.78, 1.0, 0.56],
     gold: 95,
@@ -632,20 +764,22 @@ fn spawn_battle(
     let teaching_opening = matches!(kind, EncounterKind::Random)
         && run.fights_won == 0
         && !run.battle_lessons_seen.contains(&BattleLesson::Charge);
-    let def = if teaching_opening {
-        &ENEMIES[0]
-    } else {
-        choose_enemy_without_repeat(zone, kind, run.last_enemy_image, &mut rng)
+    let opening = encounter
+        .as_ref()
+        .map(|encounter| encounter.opening)
+        .unwrap_or_default();
+    let def = match kind {
+        EncounterKind::Random => &ENEMIES[encounter.as_ref().map_or(0, |encounter| encounter.foe)],
+        EncounterKind::Boss(boss) => boss_def(boss),
     };
-    if matches!(kind, EncounterKind::Random) {
-        run.last_enemy_image = Some(def.image);
-    }
     let mut enemy = scaled_enemy(def, mods.as_deref(), &mut rng);
 
     let run_camp_tactic = run.take_camp_tactic();
     let mut message = format!("一只 {} 拦住了去路！", enemy.name);
     apply_run_chapter_vow_to_boss(&run, kind, &mut enemy, &mut message);
     apply_run_route_guidance_to_boss(&run, kind, &mut stats, &mut enemy, &mut message);
+
+    let momentum = open_fight(opening, &mut enemy, &mut stats, &mut message);
 
     // Relic effects that trigger at battle start.
     let strike = run.opening_strike();
@@ -726,7 +860,7 @@ fn spawn_battle(
         skill_cursor: 0,
         player_shield: 0,
         statuses: EnemyStatuses::default(),
-        momentum: 0,
+        momentum,
         run_camp_tactic,
     });
 
@@ -989,23 +1123,6 @@ fn apply_run_route_guidance_to_boss(
     message.push_str(&line);
 }
 
-fn choose_enemy(zone: EncounterZone, kind: EncounterKind, rng: &mut Rng) -> &'static EnemyDef {
-    match kind {
-        EncounterKind::Boss(BossKind::MountainFiend) => return &MOUNTAIN_FIEND_BOSS,
-        EncounterKind::Boss(BossKind::MoonWraith) => return &MOON_WRAITH_BOSS,
-        EncounterKind::Boss(BossKind::RiverDemon) => return &RIVER_DEMON_BOSS,
-        EncounterKind::Boss(BossKind::MiasmaRoot) => return &MIASMA_ROOT_BOSS,
-        EncounterKind::Boss(BossKind::MirrorMinister) => return &MIRROR_MINISTER_BOSS,
-        EncounterKind::Boss(BossKind::ThunderQilin) => return &THUNDER_QILIN_BOSS,
-        EncounterKind::Boss(BossKind::DreamEclipse) => return &DREAM_ECLIPSE_BOSS,
-        EncounterKind::Random => {}
-    }
-
-    let pool = encounter_pool(zone);
-    let index = pool[rng.range(0, pool.len() as i32 - 1) as usize];
-    &ENEMIES[index]
-}
-
 fn encounter_pool(zone: EncounterZone) -> &'static [usize] {
     match zone {
         EncounterZone::Village => &VILLAGE_ENCOUNTERS[..],
@@ -1017,29 +1134,6 @@ fn encounter_pool(zone: EncounterZone) -> &'static [usize] {
         EncounterZone::SouthernRoad => &SOUTHERN_ROAD_ENCOUNTERS[..],
         EncounterZone::FinalSanctum => &FINAL_SANCTUM_ENCOUNTERS[..],
     }
-}
-
-fn choose_enemy_without_repeat(
-    zone: EncounterZone,
-    kind: EncounterKind,
-    previous: Option<&str>,
-    rng: &mut Rng,
-) -> &'static EnemyDef {
-    if !matches!(kind, EncounterKind::Random) {
-        return choose_enemy(zone, kind, rng);
-    }
-    let pool = encounter_pool(zone);
-    let candidates: Vec<usize> = pool
-        .iter()
-        .copied()
-        .filter(|index| Some(ENEMIES[*index].image) != previous)
-        .collect();
-    let eligible = if candidates.is_empty() {
-        pool
-    } else {
-        &candidates
-    };
-    &ENEMIES[eligible[rng.range(0, eligible.len() as i32 - 1) as usize]]
 }
 
 #[derive(Component)]
@@ -4583,70 +4677,18 @@ mod tests {
     }
 
     #[test]
-    fn boss_encounter_uses_fixed_boss_def() {
-        let mut rng = Rng::default();
-        let enemy = choose_enemy(
-            EncounterZone::Bamboo,
-            EncounterKind::Boss(BossKind::MountainFiend),
-            &mut rng,
-        );
-
-        assert_eq!(enemy.name, "赤鬼山妖");
-        assert_eq!(enemy.max_hp, 112);
-
-        let enemy = choose_enemy(
-            EncounterZone::Village,
-            EncounterKind::Boss(BossKind::MoonWraith),
-            &mut rng,
-        );
-
-        assert_eq!(enemy.name, "月魄妖");
-        assert_eq!(enemy.max_hp, 128);
-
-        let enemy = choose_enemy(
-            EncounterZone::RiverTown,
-            EncounterKind::Boss(BossKind::RiverDemon),
-            &mut rng,
-        );
-
-        assert_eq!(enemy.name, "河魇蛟");
-        assert_eq!(enemy.max_hp, 156);
-
-        let enemy = choose_enemy(
-            EncounterZone::PlagueVillage,
-            EncounterKind::Boss(BossKind::MiasmaRoot),
-            &mut rng,
-        );
-
-        assert_eq!(enemy.name, "瘴母根");
-        assert_eq!(enemy.max_hp, 184);
-
-        let enemy = choose_enemy(
-            EncounterZone::Capital,
-            EncounterKind::Boss(BossKind::MirrorMinister),
-            &mut rng,
-        );
-
-        assert_eq!(enemy.name, "照影国师");
-        assert_eq!(enemy.max_hp, 216);
-
-        let enemy = choose_enemy(
-            EncounterZone::SouthernRoad,
-            EncounterKind::Boss(BossKind::ThunderQilin),
-            &mut rng,
-        );
-
-        assert_eq!(enemy.name, "雷麟");
-        assert_eq!(enemy.max_hp, 252);
-
-        let enemy = choose_enemy(
-            EncounterZone::FinalSanctum,
-            EncounterKind::Boss(BossKind::DreamEclipse),
-            &mut rng,
-        );
-
-        assert_eq!(enemy.name, "宿命水影");
-        assert_eq!(enemy.max_hp, 288);
+    fn every_boss_has_its_own_def() {
+        for (boss, name, max_hp) in [
+            (BossKind::MountainFiend, "赤鬼山妖", 112),
+            (BossKind::MoonWraith, "月魄妖", 128),
+            (BossKind::RiverDemon, "河魇蛟", 156),
+            (BossKind::MiasmaRoot, "瘴母根", 184),
+            (BossKind::MirrorMinister, "照影国师", 216),
+            (BossKind::ThunderQilin, "雷麟", 252),
+            (BossKind::DreamEclipse, "宿命水影", 288),
+        ] {
+            assert_eq!((boss_def(boss).name, boss_def(boss).max_hp), (name, max_hp));
+        }
     }
 
     #[test]
