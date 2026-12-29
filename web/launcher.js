@@ -1,9 +1,10 @@
 import {setCacheLanguage,prepareGameCache,markGameStarted,consumeCacheResume} from './game-cache.js';
 import {setInstallLanguage} from './pwa.js';
+import {createSound} from './sound.js';
 const $ = id => document.getElementById(id);
 const copy = {
- 'zh-CN': {title:'御剑行 · 轮回',tagline:'一局一世 · 随机路途 · 剧情织缘',start:'开始游戏',loading:'准备游戏资源…',ready:'点击开始；已下载的资源会保留，下次无需重复下载。',engine:'正在初始化画面…',error:'加载未完成，请检查网络后重试。',gpu:'当前浏览器未提供 WebGPU。请使用支持 WebGPU 的新版浏览器。',settings:'设置',downloads:'下载与离线游玩',back:'返回',gameLanguage:'游戏剧情与战斗界面目前使用简体中文。',rotate:'横屏游玩可以获得更大的地图和更清晰的选项。'},
- en:{title:'Love RPG · Rebirth',tagline:'One life · An unknown path · Stories that endure',start:'Start game',loading:'Preparing game resources…',ready:'Start when ready. Downloaded resources are kept for your next visit.',engine:'Preparing the first scene…',error:'Loading incomplete. Check your connection and retry.',gpu:'WebGPU is unavailable in this browser. Use an up-to-date browser with WebGPU support.',settings:'Settings',downloads:'Downloads & offline play',back:'Back',gameLanguage:'Story and in-game controls are currently in Simplified Chinese.',rotate:'Turn your phone sideways for a larger map and readable choices.'}
+ 'zh-CN': {title:'御剑行 · 轮回',tagline:'一局一世 · 随机路途 · 剧情织缘',start:'开始游戏',loading:'准备游戏资源…',ready:'点击开始；已下载的资源会保留，下次无需重复下载。',engine:'正在初始化画面…',error:'加载未完成，请检查网络后重试。',gpu:'当前浏览器未提供 WebGPU。请使用支持 WebGPU 的新版浏览器。',settings:'设置',volume:'总音量',music:'音乐',effects:'音效与环境',mute:'静音',downloads:'下载与离线游玩',back:'返回',gameLanguage:'游戏剧情与战斗界面目前使用简体中文。',rotate:'横屏游玩可以获得更大的地图和更清晰的选项。'},
+ en:{title:'Love RPG · Rebirth',tagline:'One life · An unknown path · Stories that endure',start:'Start game',loading:'Preparing game resources…',ready:'Start when ready. Downloaded resources are kept for your next visit.',engine:'Preparing the first scene…',error:'Loading incomplete. Check your connection and retry.',gpu:'WebGPU is unavailable in this browser. Use an up-to-date browser with WebGPU support.',settings:'Settings',volume:'Volume',music:'Music',effects:'Effects & ambience',mute:'Mute',downloads:'Downloads & offline play',back:'Back',gameLanguage:'Story and in-game controls are currently in Simplified Chinese.',rotate:'Turn your phone sideways for a larger map and readable choices.'}
 };
 let language = new URL(location.href).searchParams.get('lang');
 try { language ||= localStorage.getItem('love-rpg-language'); } catch {}
@@ -21,6 +22,7 @@ function render() {
 for(const button of document.querySelectorAll('[data-language]')) button.onclick=()=>{ language=button.dataset.language;try{localStorage.setItem('love-rpg-language',language)}catch{}render(); };
 window.loveInput={dx:0,dy:0,confirm:false,cancel:false};
 window.loveMenuOpen=false;
+window.loveSound=createSound();
 $('settings-entry').onclick=()=>{window.loveMenuOpen=true;$('settings-dialog').showModal()};
 $('settings-close').onclick=()=>$('settings-dialog').close();
 $('settings-dialog').onclose=()=>{window.loveMenuOpen=false};
@@ -48,6 +50,7 @@ $('start').onclick=async()=>{
  try {
   const adapter=navigator.gpu&&await navigator.gpu.requestAdapter();
   if(!adapter){phase='gpu';return;}
+  window.loveSound.overture();
   if(mobile){try{await document.documentElement.requestFullscreen?.();await screen.orientation?.lock?.('landscape')}catch{}}
   await prepareGameCache();
   const {default:init}=await import('./pkg/love_rpg.js');

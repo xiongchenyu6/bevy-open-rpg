@@ -935,7 +935,7 @@ fn quiet(canvas: &Canvas) -> Quiet {
     if h > w {
         let edge = ((w - 560.0) * 0.5).max(24.0);
         // on a low screen the words begin higher and cover more of the water
-        let top = (h * 0.63).min(h - 26.0 - 336.0);
+        let top = (h * 0.63).min(h - 26.0 - 360.0);
         return Quiet {
             painting: Rect::new(0.0, 0.0, w, h * 0.62),
             scene: Scene {
