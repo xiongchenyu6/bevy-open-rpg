@@ -59,15 +59,18 @@ def make(raw, name, a):
     elif kind == "mask": img = crop(ink(img, 0.10, 0.93))
     elif kind == "cut":
         img = crop(cut(img, a["ground"])); img = img[round(a.get("trim", 0) * img.shape[0]):]
+        if a.get("shadow"):  # the one it throws on the ground is left around it like a dark haze
+            img[..., 3] = np.clip((img[..., 3] / 255 - 0.8) / 0.18, 0, 1) * 255
         img[..., :3] = (img[..., :3] * np.array(a.get("tone", [1, 1, 1])[::-1])).astype(np.uint8)
     if kind in ("icon", "mask"): quality = 101  # lossless
     w, h = a["out"]; h = h or round(w * img.shape[0] / img.shape[1]); w = w or round(h * img.shape[1] / img.shape[0])
+    way = cv2.INTER_AREA if w <= img.shape[1] else cv2.INTER_CUBIC
     if img.shape[2] == 4:  # colour under transparent texels must not bleed into the edge
-        alpha = img[..., 3:].astype(np.float32) / 255; pre = cv2.resize(img[..., :3] * alpha, (w, h), interpolation=cv2.INTER_AREA)
-        small = cv2.resize(alpha, (w, h), interpolation=cv2.INTER_AREA)[..., None]
+        alpha = img[..., 3:].astype(np.float32) / 255; pre = cv2.resize(img[..., :3] * alpha, (w, h), interpolation=way)
+        small = np.clip(cv2.resize(alpha, (w, h), interpolation=way), 0, 1)[..., None]
         rgb = np.where(small > 0.004, pre / np.maximum(small, 0.004), 255 if kind != "cut" else 0)
         img = np.dstack([np.clip(rgb, 0, 255), small * 255]).round().astype(np.uint8)
-    else: img = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
+    else: img = cv2.resize(img, (w, h), interpolation=way)
     path = f"{ASSETS}/{'' if name.startswith(('events', 'faces')) else 'ui/'}{name}.webp"; os.makedirs(os.path.dirname(path), exist_ok=True)
     cv2.imwrite(path, img, [cv2.IMWRITE_WEBP_QUALITY, quality]); return w, h, os.path.getsize(path)
 
