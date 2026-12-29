@@ -20,7 +20,8 @@
    "style": "human",
    "height": 1.7,
    "text": "A proud, lively eighteen-year-old swordswoman; one very long high ponytail of black hair falling forward over her left shoulder down to the waist, held by a slim gold clasp; fitted crimson martial robe with cream lapels and gold phoenix embroidery, split skirt panels over dark trousers, narrow sleeves with black leather bracers, orange silk sash, dark red knee boots.",
-   "pick": 1
+   "pick": 1,
+   "rig": "--cape .075"
   },
   "nanyao": {
    "style": "human",
@@ -44,7 +45,8 @@
    "style": "plain",
    "height": 1.6,
    "text": "A wiry fifteen-year-old boy scout of an ancient Chinese mountain village; short topknot of black hair with loose strands and a green cloth headband; dark green hemp cross-collar tunic with a rope belt, short cape woven from bamboo leaves, forearms wrapped with cloth strips, brown hemp trousers bound at the calves with cloth strips, straw sandals.",
-   "pick": 3
+   "pick": 3,
+   "rig": "--cape .075"
   },
   "cave_priestess": {
    "style": "human",
@@ -61,8 +63,8 @@
   "plague_elder": {
    "style": "plain",
    "height": 1.62,
-   "text": "A seventy-year-old village elder with a thin face and long grey beard; ragged moss-green hemp cloak over a patched grey robe, cloth head wrap, rope belt with a wooden charm, straw shoes.",
-   "pick": 1
+   "text": "A seventy-year-old village elder with a thin wrinkled face and a long grey beard; faded moss-green cloth head wrap; a short ragged moss-green hemp shawl that lies close over his shoulders and ends above the elbows, under it a patched grey cross-collar robe that ends at the knees, narrow grey sleeves bound at the wrists, both bare hands free and clearly away from the body, rope belt with a wooden charm, grey trousers bound at the calves, straw sandals.",
+   "pick": 8
   },
   "shrine_keeper": {
    "style": "plain",
@@ -74,7 +76,8 @@
    "style": "human",
    "height": 1.78,
    "text": "An elegant twenty-eight-year-old secret envoy of the capital; black hair in a small gold crown pin; white brocade robe with navy blue lining and gold cloud borders, jade belt, navy cape, black court boots.",
-   "pick": 1
+   "pick": 1,
+   "rig": "--cape .10"
   },
   "mansion_spy": {
    "style": "human",
@@ -104,7 +107,14 @@
    "style": "plain",
    "height": 1.66,
    "text": "A weathered sixty-year-old river boatman with sun-dark skin and a short grey beard; wide conical bamboo hat, straw rain cape over a faded blue tunic, trousers rolled to the knee, straw sandals.",
-   "pick": 1
+   "pick": 1,
+   "rig": "--cape .075"
+  },
+  "boatman_young": {
+   "style": "plain",
+   "height": 1.74,
+   "text": "A sun-browned river boatman of forty-five with broad shoulders and a broad square face, unshaven: short dark stubble evenly over jaw and cheeks, no moustache, no goatee; black hair tied up in a small topknot above a rolled indigo cloth band around his head, no hat; a short sleeveless jacket of pale undyed hemp with indigo borders over a sleeveless ash-grey tunic, strong bare sunburnt arms, indigo cloth sash, rust-brown trousers rolled up to the knee, bare calves, straw sandals.",
+   "pick": 8
   },
   "lantern_girl": {
    "style": "plain",
@@ -164,7 +174,8 @@
    "style": "human",
    "height": 1.66,
    "text": "A fashionable city lady; high coiffure with gold hairpins and red silk flowers; crimson and gold high-waisted long dress with a translucent peach shawl, pearl earrings, embroidered shoes.",
-   "pick": 1
+   "pick": 1,
+   "rig": "--sleeves"
   },
   "city_man": {
    "style": "plain",
@@ -288,6 +299,12 @@
    "height": 2.5,
    "text": "A majestic qilin: horse-like body with teal dragon scales, white flowing mane and tail, two golden antlers, glowing pale blue eyes, small lightning clouds painted on the flanks, cloven hooves; standing on four straight legs. Side view facing left, whole body visible.",
    "pick": 0
+  },
+  "white_fox": {
+   "style": "beast",
+   "height": 0.78,
+   "text": "A slender snow-white fox with the build of a red fox, a natural animal and not a wolf: long low body, thin legs of moderate length, narrow pointed face with a small black nose, very large pointed ears with dark rims, bright amber eyes, thick soft ruff on neck and chest, and one single enormous bushy tail, as long as the body and nearly as thick as it, held out straight behind and not touching the legs; the fur is pure white with pale warm grey shadows, no orange, no brown; standing still on four legs that are clearly apart from each other, two ears, head raised, mouth closed. Front three-quarter view facing left, slightly from above, whole body visible from the nose to the tip of the tail.",
+   "pick": 11
   }
  }
 }

@@ -24,7 +24,7 @@ use super::{
     graph::NodeKind,
     puzzle,
     scene::{Footing, Notice, RunSceneState, Target},
-    stages::event_actor,
+    stages::{FOX, event_actor},
 };
 
 /// Everything that makes room for a conversation, and the shape it was laid out for.
@@ -258,7 +258,9 @@ fn invitation(run: &RunState, scene: &RunSceneState, target: Target) -> String {
             }
         }
         NodeKind::Boss => "拔剑上前".into(),
-        NodeKind::Event if event_actor(marker.content).is_some() => "搭话".into(),
+        NodeKind::Event if event_actor(marker.content).is_some_and(|(who, _)| who != FOX) => {
+            "搭话".into()
+        }
         NodeKind::Event => "上前查看".into(),
         NodeKind::Story => super::content::pick_story(run.chapter, marker.content)
             .title

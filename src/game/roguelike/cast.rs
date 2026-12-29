@@ -24,13 +24,15 @@ use super::{
     graph::NodeKind,
     puzzle,
     scene::{Footing, Happening, RunSceneState, turn},
-    stages::{event_actor, goes_away, guide_actor, stage_at},
+    stages::{FOX, event_actor, goes_away, guide_actor, stage_at},
 };
 
 /// Metres a second at which each gait's feet stay planted.
 const WALKING: f32 = 0.92;
 const RUNNING: f32 = 4.4;
 const RUNNING_LIGHT: f32 = 3.12;
+/// The fox limps away.
+const FOX_PACE: f32 = 0.9;
 /// Distance between people walking in line.
 const SPACING: f32 = 1.15;
 
@@ -67,9 +69,11 @@ pub(super) struct Local {
     facing: f32,
 }
 
-/// Fades out and is gone.
+/// Fades out and is gone, or first walks off at some pace.
 #[derive(Component)]
-pub(super) struct Leaving;
+pub(super) struct Leaving {
+    pace: f32,
+}
 
 /// Lies asleep until the stage's story is told.
 #[derive(Component)]
@@ -93,7 +97,18 @@ fn fallen(boss: BossKind) -> Fallen {
 
 /// Who comes free with a boss's end and stands there while it is told.
 pub(super) fn freed(boss: BossKind) -> Option<&'static str> {
-    (boss == BossKind::MirrorMinister).then_some("taoist")
+    match boss {
+        BossKind::RiverDemon => Some("boatman_young"),
+        BossKind::MirrorMinister => Some("taoist"),
+        _ => None,
+    }
+}
+
+fn local_person(model: &'static str) -> Person {
+    Person {
+        moves: if model == FOX { FOX } else { "human" },
+        ..Person::human(model)
+    }
 }
 
 /// Light of a mechanism's part.
@@ -315,10 +330,12 @@ pub(super) fn enter(
             let mut party = run.party_companions().iter();
             party.any(|c| companion_model(*c) == model)
         };
-        let left = marker.cleared && goes_away(run.chapter, marker);
+        let left = marker.cleared && goes_away(&run, marker);
         if let Some((model, doing)) = local.filter(|(model, _)| !left && !joined(model)) {
             let (at, facing) = marker.seat.unwrap_or((marker.at, marker.facing));
-            let entity = person(Person::human(model), at, facing);
+            // the snare holds its hind leg from the side of the cage
+            let turn = if doing == "trapped" { FRAC_PI_2 } else { 0.0 };
+            let entity = person(local_person(model), at, facing + turn);
             actors.insert(i, entity);
             busy.push((entity, doing));
             if doing == "idle" {
@@ -357,7 +374,7 @@ pub(super) fn enter(
         commands.entity(entity).insert(Sleeper);
     }
     if let Some(entity) = gone {
-        commands.entity(entity).insert(Leaving);
+        commands.entity(entity).insert(Leaving { pace: 0.0 });
     }
     if let Some(anchor) = stage.kindled.and_then(|spot| place.anchor(spot, 0.3)) {
         commands.spawn((
@@ -546,9 +563,9 @@ pub(super) fn animate_others(
     dialogue: Res<RunDialogue>,
     cast: Option<ResMut<Cast>>,
     mut happenings: MessageReader<Happening>,
-    mut bodies: Query<(&mut Transform, &mut Motion, Option<&Local>), Without<Sleeper>>,
+    mut bodies: Query<(&mut Transform, &mut Motion, &Person, Option<&Local>), Without<Sleeper>>,
     mut sleepers: Query<&mut Motion, With<Sleeper>>,
-    mut leaving: Query<(Entity, &mut PersonLook), With<Leaving>>,
+    mut leaving: Query<(Entity, &Leaving, &mut PersonLook)>,
 ) {
     let (Some(run), Some(scene), Some(place), Some(mut cast)) = (run, scene, footing.place(), cast)
     else {
@@ -561,7 +578,8 @@ pub(super) fn animate_others(
             Happening::Opened(index) => (index, "open"),
             _ => continue,
         };
-        if let Some(Ok((_, mut motion, _))) = cast.actors.get(index).map(|e| bodies.get_mut(*e)) {
+        let actor = cast.actors.get(index);
+        if let Some(Ok((_, mut motion, ..))) = actor.map(|e| bodies.get_mut(*e)) {
             motion.once(clip, 1.4);
         }
     }
@@ -575,7 +593,7 @@ pub(super) fn animate_others(
     let mut gone = Vec::new();
     for (index, entity) in &cast.actors {
         let marker = &scene.markers[*index];
-        let Ok((mut transform, mut motion, local)) = bodies.get_mut(*entity) else {
+        let Ok((mut transform, mut motion, who, local)) = bodies.get_mut(*entity) else {
             continue;
         };
         if marker.is_foe() {
@@ -586,12 +604,18 @@ pub(super) fn animate_others(
                 motion.idle = "ready";
             }
             if marker.cleared {
-                gone.push((*index, *entity));
+                gone.push((*index, *entity, 0.0));
             }
         } else if marker.kind == NodeKind::Chest {
             motion.idle = if marker.cleared { "opened" } else { "idle" };
-        } else if marker.cleared && !dialogue.active && goes_away(run.chapter, marker) {
-            gone.push((*index, *entity));
+        } else if marker.cleared && !dialogue.active && goes_away(&run, marker) {
+            let walks = who.model == FOX;
+            if let Some(hero) = scene.at.filter(|_| walks) {
+                let away = map_of(transform.translation) - hero;
+                transform.rotation = people::turned(away.to_angle());
+                motion.idle = "walk";
+            }
+            gone.push((*index, *entity, if walks { FOX_PACE } else { 0.0 }));
         } else if let (Some(local), Some(hero)) = (local, scene.at) {
             let to_hero = hero - map_of(transform.translation);
             let look = if to_hero.length() < 3.0 {
@@ -603,12 +627,21 @@ pub(super) fn animate_others(
             transform.rotation = now.slerp(people::turned(look), 1.0 - (-4.0 * dt).exp());
         }
     }
-    for (index, entity) in gone {
+    for (index, entity, pace) in gone {
         cast.actors.remove(&index);
-        commands.entity(entity).insert(Leaving);
+        commands.entity(entity).insert(Leaving { pace });
     }
-    for (entity, mut look) in &mut leaving {
-        look.dissolve += dt / 0.9;
+    for (entity, Leaving { pace }, mut look) in &mut leaving {
+        if *pace > 0.0
+            && let Ok((mut transform, ..)) = bodies.get_mut(entity)
+        {
+            let ahead = map_of(transform.rotation * Vec3::Z);
+            let at = map_of(transform.translation);
+            transform.translation = place.stand(place.ground.slide(at, ahead * pace * dt, 0.25));
+            look.dissolve += dt / 3.2;
+        } else {
+            look.dissolve += dt / 0.9;
+        }
         if look.dissolve >= 1.0 {
             commands.entity(entity).despawn();
         }

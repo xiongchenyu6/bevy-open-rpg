@@ -6,7 +6,7 @@
 use super::narrative::{Gain, Terms};
 
 /// Everyone who can speak: the portrait in `assets/faces` and the name.
-pub const FACES: [(&str, &str); 40] = [
+pub const FACES: [(&str, &str); 39] = [
     ("hero", "李逍遥"),
     ("linger", "赵灵儿"),
     ("yueheng", "林月衡"),
@@ -24,6 +24,7 @@ pub const FACES: [(&str, &str); 40] = [
     ("final_oracle", "旧梦引路人"),
     ("fox_spirit", "阿狸"),
     ("boatman", "老船夫"),
+    ("boatman_young", "年轻船工"),
     ("lantern_girl", "小女孩"),
     ("old_doctor", "老医"),
     ("villager_m", "村民"),
@@ -31,8 +32,6 @@ pub const FACES: [(&str, &str); 40] = [
     ("qin_player", "苏弦"),
     ("taoist", "白发道人"),
     ("escort", "老镖头"),
-    ("scholar", "书生"),
-    ("monk", "庙祝"),
     ("city_lady", "京城女子"),
     ("city_man", "京城商人"),
     ("guard", "府中护卫"),

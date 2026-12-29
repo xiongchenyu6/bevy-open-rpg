@@ -3,7 +3,7 @@
 use crate::game::{battle::EncounterZone, core::Rng, journey::MapKind, world::painting::Mood};
 use bevy::prelude::LinearRgba;
 
-use super::{CHAPTER_COUNT, content, graph::NodeKind, scene::SceneMarker};
+use super::{CHAPTER_COUNT, RunState, content, graph::NodeKind, scene::SceneMarker};
 
 /// Someone who belongs to a stage without being an objective: spot, model, what they do. They stand beside
 /// whoever the spot belongs to; one who sleeps lies right on it.
@@ -239,7 +239,7 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         )
         .events(&[12, 2])
         .foes(&[SERPENT, MAIDEN])
-        .folk(&[("exit", "boatman", "idle_easy")]),
+        .folk(&[("exit", "boatman_young", "idle_easy")]),
         stage("moon_stair", at(58, 34), lit("stair", CAVE)),
         stage("moon_cave", at(50, 46), lit("tide", CAVE))
             .events(&[8])
@@ -335,6 +335,9 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     ],
 ];
 
+/// The only animal on the stages that does not fight.
+pub const FOX: &str = "white_fox";
+
 pub fn stage_at(chapter: usize, stage: usize) -> &'static Stage {
     let stages = STAGES[chapter.min(CHAPTER_COUNT - 1)];
     &stages[stage.min(stages.len() - 1)]
@@ -355,6 +358,8 @@ pub fn pick_event(events: &[usize], seen: &[usize], rng: &mut Rng) -> Option<usi
 /// Who is at the event's spot and what they do. Things and places have nobody.
 pub fn event_actor(event: usize) -> Option<(&'static str, &'static str)> {
     Some(match event {
+        content::EV_FOX1 => (FOX, "trapped"),
+        content::EV_FOX_MARSH => (FOX, "idle"),
         content::EV_FOX2_WARM
         | content::EV_FOX2_COLD
         | content::EV_FOX3_WARM
@@ -369,14 +374,15 @@ pub fn event_actor(event: usize) -> Option<(&'static str, &'static str)> {
 }
 
 /// Whether somebody is gone once the hero has settled with them: taken in, back into the fog, or never quite there.
-pub fn goes_away(chapter: usize, marker: &SceneMarker) -> bool {
+pub fn goes_away(run: &RunState, marker: &SceneMarker) -> bool {
     match marker.kind {
-        NodeKind::Event => matches!(
-            marker.content,
-            2 | 19 | content::EV_FOX2_WARM | content::EV_FOX2_COLD
-        ),
+        NodeKind::Event => match marker.content {
+            content::EV_FOX1 => run.fox_kind > 0,
+            2 | 19 | content::EV_FOX2_WARM | content::EV_FOX2_COLD | content::EV_FOX_MARSH => true,
+            _ => false,
+        },
         // the aunt of the dream
-        NodeKind::Story => (chapter, marker.content) == (6, 4),
+        NodeKind::Story => (run.chapter, marker.content) == (6, 4),
         _ => false,
     }
 }
@@ -417,7 +423,7 @@ mod tests {
     use super::super::commission;
     use super::super::content::{EVENTS, pick_story};
     use super::super::scene::stage_markers;
-    use super::super::{CHAPTERS, JOURNEY_BEATS, JOURNEY_MAPS, JOURNEY_MARKER_PLANS, RunState};
+    use super::super::{CHAPTERS, JOURNEY_BEATS, JOURNEY_MAPS, JOURNEY_MARKER_PLANS};
     use super::*;
     use crate::game::battle::encounter_pool;
 
