@@ -1185,6 +1185,7 @@ fn battle_tick(
                 state.tell(cry);
                 if boss == BossKind::MiasmaRoot {
                     state.miasma = MIASMA_START;
+                    state.tell("瘴气漫过来了，御守可挡不住。用风用火，吹散它！");
                 }
                 state.enemy_turns += 1;
                 state.intent = EnemyIntent::Strike;
@@ -1794,7 +1795,7 @@ fn boss_phase2_transform(
             enemy.def = (enemy.def - 2).max(0);
             "「翻了你们的船，淹了你们的城！」"
         }
-        BossKind::MiasmaRoot => "「根扎得越深，我活得越久……」",
+        BossKind::MiasmaRoot => "「吸吧，吸吧……这雾里全是我的根。」",
         BossKind::MirrorMinister => "「看看镜子里的你，剑正指着谁？」",
         BossKind::ThunderQilin => {
             enemy.atk += 3;
@@ -1901,6 +1902,13 @@ fn spawn_contact_impact_juice(
                 strides.site(at),
                 impact.kill || impact.weight == feel::Weight::Crit,
             );
+        }
+        // the haze hurts without a blow
+        if impact.target == Target::Hero
+            && state.phase == Phase::EnemyActing
+            && !state.enemy_attacked
+        {
+            continue;
         }
         // spells, the ultimate and afflictions leave marks of their own
         let sword = state.phase != Phase::EnemyActing

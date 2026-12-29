@@ -9,10 +9,11 @@ use super::{
         rules::{self, Answer, Command, Forecast, Refusal},
         skill_cost,
     },
-    Bearing, Foresight, Late, around, at, hollow,
+    Bearing, Foresight, HAZE, Late, around, at, hollow,
     intent::range,
     layout::{art_layout, layout},
     nature,
+    sides::tally,
 };
 use crate::game::{
     InteractiveInputState,
@@ -570,7 +571,9 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
         cost,
         shield,
         recoil,
+        affliction,
         odds,
+        clears,
         answer,
         ..
     } = ahead.forecast;
@@ -619,6 +622,14 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
     if pressure > 0 && !fells {
         all.push(Fact::Marks(pressure));
     }
+    if clears > 0 && !fells {
+        let about = if clears == state.miasma {
+            "瘴气会散得干干净净"
+        } else {
+            "能吹薄一层瘴气"
+        };
+        all.push(count("miasma", HAZE, format!("−{clears}"), about));
+    }
     if cost > 0 {
         let amount = format!("−{cost}");
         all.push(if ahead.refusal == Some(Refusal::Spirit) {
@@ -657,11 +668,8 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
         let amount = format!("−{}", range(recoil.0, recoil.1));
         all.push(count("health", CORAL, amount, "反震回来，自己也要受伤"));
     }
-    if let Command::Art(id) = command
-        && let Some(status) = skill(id).status
-        && !fells
-    {
-        all.push(affliction(status, odds));
+    if let Some(status) = affliction.filter(|_| !fells) {
+        all.push(gnaws(status, odds));
     } else if command == Command::Flee {
         // without a throw it is certain
         let odds = odds.unwrap_or(1.0);
@@ -675,7 +683,7 @@ fn percent(odds: f32) -> String {
 }
 
 /// `odds` are missing where the foe is on its guard against being held a second time.
-fn affliction(status: SkillStatus, odds: Option<f32>) -> Fact {
+fn gnaws(status: SkillStatus, odds: Option<f32>) -> Fact {
     let chance = percent(odds.unwrap_or(0.0));
     match status {
         SkillStatus::Poison { damage, turns } => count(
@@ -908,19 +916,11 @@ fn tell(row: &mut ChildSpawnerCommands, kit: &mut Kit, fact: Fact) {
         Fact::Marks(marks) => {
             row.spawn(ask("架势要添的格数，填满便散".into()))
                 .with_children(|all| {
-                    for _ in 0..marks {
-                        let paint = kit.paint_facing(Facing::Left, Brush::Dab, GOLD);
-                        all.spawn((
-                            paint,
-                            UiTransform::from_rotation(Rot2::degrees(-14.0)),
-                            Node {
-                                width: Val::Px(21.0),
-                                height: Val::Px(13.0),
-                                margin: UiRect::right(Val::Px(-3.0)),
-                                ..default()
-                            },
-                        ));
-                    }
+                    all.spawn(Node::default()).with_children(|strokes| {
+                        for _ in 0..marks {
+                            tally(strokes, kit, 14.0, GOLD, ());
+                        }
+                    });
                 });
         }
         Fact::Seal(letter, about) => {
@@ -1190,11 +1190,13 @@ mod tests {
 
     fn foresight(command: Command, state: &BattleState, stats: &PlayerStats) -> Foresight {
         let run = RunState::new(&mut Rng::default());
+        let (answer, haze) = rules::answer(state, stats, &run);
         Foresight {
             chosen: Some(command),
             refusal: rules::refusal(command, state, stats, &run),
             forecast: rules::foresee(command, state, stats, &run),
-            answer: rules::answer(state, stats, &run),
+            answer,
+            haze,
         }
     }
 

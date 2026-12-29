@@ -38,8 +38,9 @@ struct Foresight {
     chosen: Option<Command>,
     refusal: Option<Refusal>,
     forecast: Forecast,
-    /// The foe's move against the hero as he stands now.
+    /// The foe's move against the hero as he stands now, and what the haze takes on top.
     answer: Answer,
+    haze: i32,
 }
 
 impl Foresight {
@@ -50,6 +51,7 @@ impl Foresight {
         } else {
             Forecast {
                 answer: self.answer,
+                haze: (self.haze, self.haze),
                 ..default()
             }
         }
@@ -86,7 +88,7 @@ fn look_ahead(
 ) {
     let mut now = Foresight::default();
     if state.phase == Phase::Menu {
-        now.answer = rules::answer(&state, &stats, &run);
+        (now.answer, now.haze) = rules::answer(&state, &stats, &run);
         if let Some(command) = state.chosen(&run) {
             now.chosen = Some(command);
             now.refusal = rules::refusal(command, &state, &stats, &run);
@@ -226,6 +228,7 @@ impl Plugin for BattleUiPlugin {
                     (
                         sides::stand,
                         sides::update,
+                        sides::cloud,
                         sides::update_foe,
                         sides::mark,
                         sides::afflict,

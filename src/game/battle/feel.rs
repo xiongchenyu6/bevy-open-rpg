@@ -601,11 +601,13 @@ fn cues_for(
         }
     });
     let hero_cue = (hero_lost > 0).then(|| {
+        let landing = (state.phase_duration * ENEMY_CONTACT_FRACTION - elapsed).max(0.0);
         let (weight, delay) = if state.phase == Phase::EnemyActing && state.enemy_attacked {
-            (
-                enemy_hit_weight(state.executing_intent, hero_lost, hero_max_hp),
-                (state.phase_duration * ENEMY_CONTACT_FRACTION - elapsed).max(0.0),
-            )
+            let weight = enemy_hit_weight(state.executing_intent, hero_lost, hero_max_hp);
+            (weight, landing)
+        } else if state.phase == Phase::EnemyActing {
+            // the haze closes around him while the foe moves
+            (Weight::Light, landing)
         } else if player_strike {
             // Mirror backlash and self-inflicted costs land with the blow.
             (Weight::Light, player_delay)
@@ -926,6 +928,11 @@ mod tests {
         let [enemy, _] = cues_for(&state, 80, 100, (100, 80), 0.0);
         let enemy = enemy.unwrap();
         assert_eq!((enemy.weight, enemy.delay), (Weight::Light, 0.0));
+
+        // The haze closes in while the foe moves.
+        let [_, hero] = cues_for(&state, 74, 100, (94, 80), 0.0);
+        let hero = hero.unwrap();
+        assert_eq!((hero.weight, hero.delay), (Weight::Light, 0.36));
     }
 
     #[test]

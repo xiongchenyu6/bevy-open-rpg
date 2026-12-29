@@ -14,7 +14,7 @@ use crate::game::{
     journey::BossKind,
     roguelike::{
         RunState,
-        skill::{self, Element, SkillId, SkillKind},
+        skill::{self, Element, SkillId, SkillKind, SkillStatus},
     },
 };
 
@@ -382,25 +382,27 @@ pub(super) enum Answer {
     Blow(i32, i32),
 }
 
-/// The foe's next move against the hero as he stands.
-pub(super) fn answer(state: &BattleState, stats: &PlayerStats, run: &RunState) -> Answer {
+/// The foe's next move against the hero as he stands, and what the haze takes from him on top of it.
+pub(super) fn answer(state: &BattleState, stats: &PlayerStats, run: &RunState) -> (Answer, i32) {
     if state.enemy.hp <= 0 {
-        return Answer::Prevented;
+        return (Answer::Prevented, 0);
     }
     if changes_form(state).is_some() {
-        return Answer::Nothing;
+        return (Answer::Nothing, 0);
     }
     let throw = |high| {
         let (mut state, mut stats) = (state.clone(), stats.clone());
         let turn = foe_turn(&mut state, &mut stats, run, &mut Loaded::new(high));
-        turn.attack.map(|attack| attack.damage)
+        (turn.attack.map(|attack| attack.damage), turn.miasma_damage)
     };
     let held = state.tactics.broken || state.statuses.frozen || state.statuses.stunned;
-    match (throw(false), throw(true)) {
+    let ((least, haze), (most, _)) = (throw(false), throw(true));
+    let answer = match (least, most) {
         (Some(least), Some(most)) => Answer::Blow(least, most),
         _ if held || state.intent.strikes() => Answer::Prevented,
         _ => Answer::Nothing,
-    }
+    };
+    (answer, haze)
 }
 
 /// What a command would do to both sides if it were given now. Pairs are with bad dice and with good ones.
@@ -425,10 +427,16 @@ pub(super) struct Forecast {
     pub cost: i32,
     pub shield: i32,
     pub recoil: (i32, i32),
+    /// What it leaves on the foe.
+    pub affliction: Option<SkillStatus>,
     /// The chance that decides whether it works.
     pub odds: Option<f32>,
+    /// Layers of the haze that it drives away.
+    pub clears: u8,
     /// What the foe does next, with the hero as the command leaves him.
     pub answer: Answer,
+    /// What the haze takes from him then, at least and at most.
+    pub haze: (i32, i32),
 }
 
 pub(super) fn foresee(
@@ -446,10 +454,9 @@ pub(super) fn foresee(
     let (bad, after, left, odds) = throw(false);
     let (good, after_good, left_good, _) = throw(true);
     let hit = after.tactics.last_hit;
-    let answer = match (
-        answer(&after, &left, run),
-        answer(&after_good, &left_good, run),
-    ) {
+    let (next, haze) = answer(&after, &left, run);
+    let (lucky, thinner) = answer(&after_good, &left_good, run);
+    let answer = match (next, lucky) {
         _ if bad.away => Answer::Nothing,
         // a better throw makes a better ward
         (Answer::Blow(a, b), Answer::Blow(c, d)) => Answer::Blow(a.min(c), b.max(d)),
@@ -482,8 +489,23 @@ pub(super) fn foresee(
         cost: (stats.mp - left.mp).max(0),
         shield: after.player_shield - state.player_shield,
         recoil: (bad.recoil, good.recoil),
+        affliction: match command {
+            Command::Art(id) => skill::skill(id).affliction(stats),
+            _ => None,
+        },
         odds,
+        // with its stance the foe loses its hold on all of it
+        clears: if hit.broke {
+            state.miasma
+        } else {
+            state.miasma - after.miasma
+        },
         answer,
+        haze: if bad.away {
+            (0, 0)
+        } else {
+            (haze.min(thinner), haze.max(thinner))
+        },
     }
 }
 
@@ -498,7 +520,7 @@ mod tests {
         roguelike::{ALL_RELICS, hex::ALL_HEXES, skill::ALL_SKILLS},
     };
 
-    const INTENTS: [EnemyIntent; 7] = [
+    const INTENTS: [EnemyIntent; 8] = [
         EnemyIntent::Charge,
         EnemyIntent::Brace,
         EnemyIntent::Special,
@@ -506,6 +528,7 @@ mod tests {
         EnemyIntent::Heavy,
         EnemyIntent::Gather,
         EnemyIntent::Drain,
+        EnemyIntent::Spread,
     ];
     const BOSSES: [BossKind; 7] = [
         BossKind::MountainFiend,
@@ -537,6 +560,9 @@ mod tests {
         state.enemy.def = dice.range(0, 18);
         state.enemy.weak = [0, 0].map(|_| skill::skill(one_of(&ALL_SKILLS, dice)).element);
         state.boss_phase2 = boss.is_some() && dice.chance(0.6);
+        if state.boss_phase2 {
+            state.miasma = dice.range(0, 5) as u8;
+        }
         state.eclipse_heart = dice.chance(0.5);
         state.tactics.pressure = dice.range(0, state.tactics.limit as i32 - 1) as u8;
         state.tactics.riposte = dice.chance(0.2);
@@ -607,7 +633,7 @@ mod tests {
             for _ in 0..6 {
                 let (mut state, mut stats) = (state.clone(), stats.clone());
                 let (pressure, shield) = (state.tactics.pressure, state.player_shield);
-                let mp = stats.mp;
+                let (mp, miasma) = (stats.mp, state.miasma);
                 let deed = act(command, &mut state, &mut stats, &run, &mut dice);
                 let seen = format!("{command:?} {told:?}");
                 assert_within("blow", deed.blow, told.blow, &seen);
@@ -624,6 +650,9 @@ mod tests {
                     pressure + told.pressure,
                     "{command:?} {told:?}"
                 );
+                if !told.breaks {
+                    assert_eq!(miasma - state.miasma, told.clears, "{seen}");
+                }
                 assert!(state.player_shield - shield >= told.shield, "{seen}");
                 assert!(!told.fells || state.enemy.hp <= 0, "{seen}");
                 blows += u32::from(deed.blow > 0);
@@ -631,6 +660,7 @@ mod tests {
                     continue;
                 }
                 let turn = foe_turn(&mut state, &mut stats, &run, &mut dice);
+                assert_within("haze", turn.miasma_damage, told.haze, &seen);
                 if let Some(attack) = turn.attack {
                     let Answer::Blow(least, most) = told.answer else {
                         panic!("nobody foretold {}: {seen}", attack.damage);
@@ -648,12 +678,13 @@ mod tests {
         let mut dice = Rng(77);
         for _ in 0..4000 {
             let (mut state, mut stats, run) = some_fight(&mut dice);
-            let told = answer(&state, &stats, &run);
+            let (told, haze) = answer(&state, &stats, &run);
             if changes_form(&state).is_some() {
                 assert_eq!(told, Answer::Nothing);
                 continue;
             }
             let turn = foe_turn(&mut state, &mut stats, &run, &mut dice);
+            assert_eq!(turn.miasma_damage, haze);
             match (turn.attack, told) {
                 (Some(attack), Answer::Blow(least, most)) => {
                     assert_within("blow", attack.damage, (least, most), "standing");
@@ -699,6 +730,25 @@ mod tests {
         let told = foresee(Command::Attack, &state, &stats, &run);
         assert!(told.breaks);
         assert_eq!((told.pressure, told.answer), (1, Answer::Prevented));
+    }
+
+    #[test]
+    fn wind_thins_the_haze_and_a_broken_stance_clears_it() {
+        let (mut state, mut stats, run) = plain();
+        state.enemy.weak = [Element::Fire, Element::Wind];
+        state.miasma = 3;
+        stats.mp = 20;
+        let told = |command, state: &BattleState| {
+            let told = foresee(command, state, &stats, &run);
+            (told.clears, told.haze)
+        };
+        let wind = Command::Art(SkillId::BladeStorm);
+        assert_eq!(told(Command::Guard, &state), (0, (9, 9)));
+        assert_eq!(told(wind, &state), (1, (6, 6)));
+        state.intent = EnemyIntent::Spread;
+        assert_eq!(told(wind, &state), (1, (9, 9)));
+        state.tactics.pressure = state.tactics.limit - 1;
+        assert_eq!(told(Command::Attack, &state), (3, (0, 0)));
     }
 
     #[test]

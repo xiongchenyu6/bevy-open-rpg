@@ -4,10 +4,10 @@ use bevy::prelude::*;
 
 use super::{
     super::{
-        Affix, BattleFeel, BattleState, CLOSING, EncounterKind, EnemyStatuses, MOMENTUM_MAX, Phase,
-        feel::Target, rules::Answer,
+        Affix, BattleFeel, BattleState, CLOSING, EncounterKind, EnemyStatuses, MIASMA_BITE,
+        MOMENTUM_MAX, Phase, feel::Target, rules::Answer,
     },
-    Bearing, Foresight, around, at, hollow,
+    Bearing, Foresight, HAZE, around, at, hollow,
     intent::range,
     layout::{Layout, layout},
     nature,
@@ -48,6 +48,13 @@ pub(super) enum Sign {
 
 #[derive(Component)]
 pub(super) struct WardNumber;
+
+/// The haze around the hero: how many layers are shown.
+#[derive(Component)]
+pub(super) struct Haze(u8);
+
+#[derive(Component)]
+pub(super) struct HazeNumber;
 
 /// Health of the foe: the gauge, and the number beside it.
 #[derive(Component)]
@@ -194,6 +201,23 @@ fn hero(commands: &mut Commands, kit: &mut Kit, canvas: &Canvas, state: &BattleS
             },
         ))
         .with_child(kit.icon("counter", 29.0, GOLD));
+        row.spawn((
+            Haze(0),
+            Interaction::default(),
+            Tooltip("".into()),
+            Bearing::REST,
+            UiTransform::default(),
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(3.0),
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .with_children(|haze| {
+            haze.spawn(kit.icon("miasma", 29.0, HAZE));
+            haze.spawn((HazeNumber, kit.words("", 19.0, TEXT)));
+        });
         if let Some(tactic) = state.run_camp_tactic {
             row.spawn((Interaction::default(), Tooltip(last_night(tactic).into())))
                 .with_child(kit.icon("camp", 26.0, JADE));
@@ -319,7 +343,8 @@ fn foe(commands: &mut Commands, kit: &mut Kit, layout: &Layout, state: &BattleSt
                     ..default()
                 })
                 .with_children(|third| {
-                    stance(third, kit, state.tactics.limit);
+                    let room = own.x - inset - 26.0 - WEAK_SPOTS;
+                    stance(third, kit, state.tactics.limit, room);
                     weak_spots(third, kit, enemy.weak);
                 });
         });
@@ -400,37 +425,63 @@ fn rank(state: &BattleState) -> Option<(&'static str, &'static str)> {
     })
 }
 
-fn stance(row: &mut ChildSpawnerCommands, kit: &mut Kit, limit: u8) {
+/// How much the strokes that count a stance lean.
+const LEAN: f32 = -74.0;
+
+/// One stroke of a tally, `wide` with the space beside it.
+pub(super) fn tally(
+    row: &mut ChildSpawnerCommands,
+    kit: &mut Kit,
+    wide: f32,
+    colour: Color,
+    more: impl Bundle,
+) {
+    const LONG: f32 = 25.0;
+    let thick = (wide * 0.78).clamp(8.0, 12.0);
+    let paint = kit.paint_facing(Facing::Left, Brush::Dab, colour);
+    row.spawn(Node {
+        width: Val::Px(wide),
+        height: Val::Px(LONG),
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_child((
+        paint,
+        more,
+        UiTransform::from_rotation(Rot2::degrees(LEAN)),
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px((wide - LONG) * 0.5),
+            top: Val::Px((LONG - thick) * 0.5),
+            width: Val::Px(LONG),
+            height: Val::Px(thick),
+            ..default()
+        },
+    ));
+}
+
+/// The stance fits into `room`, however much the foe can take.
+fn stance(row: &mut ChildSpawnerCommands, kit: &mut Kit, limit: u8, room: f32) {
+    let wide = (room / limit as f32).min(16.0);
     row.spawn((
         Stance::Holds,
         Interaction::default(),
         Tooltip(
-            "架势：出剑添一格，仙术添两格，打中弱点再添两格。\
+            "架势：出剑添一格，仙术添两格，打中弱点再添一格。\
              填满便散，它这回合动不了，下一击还多伤一半"
                 .into(),
         ),
         Node {
             flex_direction: FlexDirection::RowReverse,
             align_items: AlignItems::Center,
-            column_gap: Val::Px(if limit > 7 { 1.0 } else { 3.0 }),
             ..default()
         },
     ))
     .with_children(|marks| {
         for i in 0..limit {
-            let paint = kit.paint_facing(Facing::Left, Brush::Dab, faint(PAPER));
-            marks.spawn((
-                Mark(i),
-                paint,
-                Tone(faint(PAPER)),
-                Drawn::after(0.25 + 0.03 * i as f32, 0.15),
-                UiTransform::from_rotation(Rot2::degrees(-14.0)),
-                Node {
-                    width: Val::Px(21.0),
-                    height: Val::Px(13.0),
-                    ..default()
-                },
-            ));
+            let drawn = Drawn::after(0.25 + 0.03 * i as f32, 0.15);
+            let mark = (Mark(i), Tone(faint(PAPER)), drawn);
+            tally(marks, kit, wide, faint(PAPER), mark);
         }
     });
     row.spawn((
@@ -446,6 +497,9 @@ fn stance(row: &mut ChildSpawnerCommands, kit: &mut Kit, limit: u8) {
     ))
     .with_child(kit.icon("broken", 32.0, GOLD));
 }
+
+/// What they take of the row, with the space before them.
+const WEAK_SPOTS: f32 = 98.0;
 
 fn weak_spots(row: &mut ChildSpawnerCommands, kit: &Kit, weak: [Element; 2]) {
     let names = weak.map(|element| nature(element).1);
@@ -477,7 +531,7 @@ fn friend(commands: &mut Commands, kit: &mut Kit, place: Rect, who: Companion, i
     let name = name_of(model);
     let about = match who {
         Companion::Linger => format!("{name}：它动过手之后，她替你补回气血"),
-        Companion::SwordSister => format!("{name}：你一出剑，她便跟上一剑"),
+        Companion::SwordSister => format!("{name}：你伤到它，她便补上一剑"),
         Companion::SpiritWitch => format!("{name}：每回合摇响铜铃，替你回一点灵力"),
     };
     let edge = place.width() * 0.085;
@@ -560,10 +614,14 @@ pub(super) fn update(
     let forecast = ahead.coming();
     for (mut loss, vital) in &mut losses {
         let ((least, most), max) = match vital {
-            Some(Vital::Hp) => match forecast.answer {
-                Answer::Blow(least, most) => ((least, most), stats.max_hp),
-                _ => ((0, 0), stats.max_hp),
-            },
+            Some(Vital::Hp) => {
+                let (least, most) = forecast.haze;
+                let loss = match forecast.answer {
+                    Answer::Blow(few, many) => (few + least, many + most),
+                    _ => (least, most),
+                };
+                (loss, stats.max_hp)
+            }
             Some(Vital::Mp) => ((forecast.cost, forecast.cost), stats.max_mp),
             None => {
                 let (least, most) = forecast.follow.unwrap_or_default();
@@ -602,6 +660,47 @@ pub(super) fn update(
             node.display = display;
         }
     }
+}
+
+/// Shows how thick the haze is that the hero breathes.
+pub(super) fn cloud(
+    feel: Res<BattleFeel>,
+    state: Res<BattleState>,
+    mut signs: Query<(&mut Haze, &mut Tooltip, &mut Bearing, &mut Node)>,
+    mut numbers: Query<&mut Text, With<HazeNumber>>,
+) {
+    if feel.pending_damage(Target::Enemy) > 0 {
+        return;
+    }
+    let layers = state.miasma;
+    for (mut haze, mut about, mut bearing, mut node) in &mut signs {
+        if haze.0 == layers {
+            continue;
+        }
+        if haze.0 < layers {
+            // it closes in
+            bearing.now = Vec2::new(1.7, 0.0);
+        }
+        haze.0 = layers;
+        about.0 = breathing(layers, state.enemy.weak).into();
+        node.display = if layers > 0 {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        for mut text in &mut numbers {
+            text.0 = layers.to_string();
+        }
+    }
+}
+
+/// What the haze does to him, and what helps.
+fn breathing(layers: u8, weak: [Element; 2]) -> String {
+    let [one, other] = weak.map(|element| nature(element).1);
+    format!(
+        "瘴气：每回合蚀去你 {} 点气血，御守也挡不住。{one}和{other}能吹薄一层，打散它的架势便散尽",
+        MIASMA_BITE * i32::from(layers)
+    )
 }
 
 /// Shows how the foe is. Its face flinches with it.
@@ -676,7 +775,7 @@ pub(super) fn mark(
     let coming = ahead.coming().pressure;
     let breath = 0.5 + 0.5 * (time.elapsed_secs() * 5.0).sin();
     for (mark, mut tone, mut form) in &mut marks {
-        let calm = Rot2::degrees(-14.0);
+        let calm = Rot2::degrees(LEAN);
         let (colour, bearing) = if let Some(age) = now.burst {
             // apart, away from the face
             let t = EaseFunction::CubicOut.sample_clamped(age / BURST);
@@ -684,7 +783,7 @@ pub(super) fn mark(
             let bearing = UiTransform {
                 translation: Val2::px(way.x, way.y),
                 scale: Vec2::splat(1.5 - 0.7 * t),
-                rotation: Rot2::degrees(-14.0 + 160.0 * t),
+                rotation: Rot2::degrees(LEAN + 160.0 * t),
             };
             (GOLD.with_alpha(1.0 - t * t), bearing)
         } else if mark.0 < now.filled {
@@ -798,7 +897,8 @@ fn addition(
     ahead: &Foresight,
 ) -> Option<String> {
     let forecast = ahead.coming();
-    let hurt = matches!(forecast.answer, Answer::Blow(_, most) if most > 0);
+    let struck = matches!(forecast.answer, Answer::Blow(_, most) if most > 0);
+    let hurt = struck || forecast.haze.1 > 0;
     match who {
         _ if state.enemy.hp <= 0 => None,
         Companion::Linger if stats.hp < stats.max_hp || hurt => {
@@ -882,6 +982,14 @@ mod tests {
         assert!(told[0].3.contains("6 点"), "{}", told[0].3);
         assert_eq!(told[1].0, "freeze");
         assert!(afflictions(&EnemyStatuses::default()).is_empty());
+    }
+
+    #[test]
+    fn the_haze_says_what_it_takes_and_what_thins_it() {
+        let told = breathing(3, [Element::Fire, Element::Wind]);
+        for word in ["9 点", "火和风", "架势"] {
+            assert!(told.contains(word), "{told}");
+        }
     }
 
     #[test]
