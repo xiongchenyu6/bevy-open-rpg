@@ -24,7 +24,7 @@
 </main>
 <dialog id="install-dialog"><h2 id="install-title"></h2><ol id="install-steps"></ol><p id="install-note"></p><button id="install-close"></button></dialog>
 <button id="settings-entry" title="设置" aria-label="设置" hidden>⚙</button>
-<dialog id="settings-dialog"><h2 data-copy="settings"></h2><p data-copy="gameLanguage"></p><button id="manage-downloads" data-copy="downloads"></button><button id="settings-close" data-copy="back"></button></dialog>
+<dialog id="settings-dialog"><h2 data-copy="settings"></h2><p data-copy="gameLanguage"></p><div id="sound-settings"><label><span data-copy="volume"></span><input type="range" data-sound="master" min="0" max="100"></label><label><span data-copy="music"></span><input type="range" data-sound="music" min="0" max="100"></label><label><span data-copy="effects"></span><input type="range" data-sound="effects" min="0" max="100"></label><label><span data-copy="mute"></span><input type="checkbox" data-sound="muted"></label></div><button id="manage-downloads" data-copy="downloads"></button><button id="settings-close" data-copy="back"></button></dialog>
 <div id="touch-controls" hidden><div id="move-zone" aria-label="移动"><div id="stick" hidden><i></i></div></div><div id="touch-actions"><button id="interact" title="交互" aria-label="交互">交互</button><button id="inventory" title="行囊" aria-label="行囊">行囊</button></div></div>
 <script type="module" src="launcher.js"></script>
 </body></html>

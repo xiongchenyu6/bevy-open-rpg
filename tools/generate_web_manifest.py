@@ -21,6 +21,8 @@ def resource_groups(path: str):
     """When a file is loaded: core before the title, common before the first chapter, a chapter's own before it begins."""
     if not path.startswith('assets/') or any(path == file or path.startswith(file + '/') for file in TITLE):
         return ['core']
+    if path.startswith('assets/sound/'):
+        return ['sound']
     if path.endswith(('.txt', '.md', '.json')):
         return ['optional']
     return CHAPTERS.get(path, ['common'])

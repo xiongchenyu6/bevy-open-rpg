@@ -35,7 +35,7 @@ async function finishDialogue(page) {
  await page.waitForFunction(()=>window.loveUiReady===true,null,{timeout:180000});
  await page.waitForFunction(()=>document.body.classList.contains('playing'));
  await page.waitForTimeout(5000);console.log('STATE',await page.evaluate(()=>({state:window.loveState,ready:window.loveUiReady,menu:window.loveMenuOpen,download:window.loveDownloadsOpen,canvas:[document.querySelector('canvas').width,document.querySelector('canvas').height],focus:document.activeElement.id})));await page.screenshot({timeout:90000,path:path.join(out,'desktop-title.png')});
- assert(!requests.some(p=>p.startsWith('assets/')&&!p.startsWith('assets/fonts/')&&p!=='assets/ui/title_bg.png'),JSON.stringify(requests.filter(p=>p.startsWith('assets/'))));
+ assert(!requests.some(p=>p.startsWith('assets/')&&!p.startsWith('assets/fonts/')&&!p.startsWith('assets/sound/')&&p!=='assets/ui/title_bg.png'),JSON.stringify(requests.filter(p=>p.startsWith('assets/'))));
  console.log('PASS actual title loads only core font/title assets');
  await page.keyboard.down('Enter');await page.waitForTimeout(250);await page.keyboard.up('Enter');await page.locator('#downloads-dialog').waitFor({state:'visible'});await page.screenshot({timeout:90000,path:path.join(out,'chapter-download.png')});
  await page.locator('#downloads-confirm').click();await page.waitForFunction(()=>window.loveState==='RunScene',null,{timeout:180000});
