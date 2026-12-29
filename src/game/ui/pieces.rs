@@ -168,7 +168,11 @@ pub fn stamp(
     let (size, wide) = (side * size, side * wide);
     parent
         .spawn((
-            ImageNode::new(kit.assets.load("ui/paper/seal.webp")).with_mode(NodeImageMode::Stretch),
+            ImageNode {
+                image_mode: NodeImageMode::Stretch,
+                visual_box: VisualBox::BorderBox,
+                ..ImageNode::new(kit.assets.load("ui/paper/seal.webp"))
+            },
             Node {
                 width: Val::Px(wide),
                 height: Val::Px(side),

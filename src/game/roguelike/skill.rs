@@ -404,12 +404,16 @@ impl SkillDef {
 
     /// What it does in the hands of this hero, before the foe's armour.
     pub fn force(&self, stats: &PlayerStats) -> i32 {
-        let of = if self.protects() {
+        share(self.source(stats), self.power)
+    }
+
+    /// What its force is a share of.
+    fn source(&self, stats: &PlayerStats) -> i32 {
+        if self.protects() {
             stats.max_hp
         } else {
             stats.atk
-        };
-        share(of, self.power)
+        }
     }
 
     /// What it leaves on the foe in the hands of this hero, in points.
@@ -427,35 +431,53 @@ impl SkillDef {
         })
     }
 
+    /// What it does, for a hero nobody knows yet.
     pub fn desc(&self) -> String {
-        let power = self.power;
-        let base = match self.kind {
-            SkillKind::Slash | SkillKind::Burst | SkillKind::Corrode | SkillKind::Stun => {
-                format!("伤害为攻击的 {power}%")
-            }
-            SkillKind::Bind => format!("伤害为攻击的 {power}%，削去敌防 3 点"),
-            SkillKind::Drain => format!("伤害为攻击的 {power}%，一半化作自身气血"),
-            SkillKind::Flurry => format!("连击 2~3 段，每段为攻击的 {power}%"),
-            SkillKind::Execute => format!("伤害为攻击的 {power}%，敌血不足三成时翻倍"),
-            SkillKind::Ward => format!("结一层护罩，可挡气血上限 {power}% 的伤害"),
-            SkillKind::Mend => format!("回复气血上限的 {power}%"),
+        let of = if self.protects() {
+            "气血上限"
+        } else {
+            "攻击"
         };
+        self.tell(|part| format!("{of} {part}% 的"))
+    }
+
+    /// What it does in the hands of this hero.
+    pub fn deed(&self, stats: &PlayerStats) -> String {
+        let of = self.source(stats);
+        self.tell(|part| format!(" {} 点", share(of, part)))
+    }
+
+    fn tell(&self, amount: impl Fn(i32) -> String) -> String {
+        let force = amount(self.power);
+        let deed = match self.kind {
+            SkillKind::Slash => format!("斩出{force}伤害"),
+            SkillKind::Burst => format!("轰出{force}重伤"),
+            SkillKind::Corrode | SkillKind::Stun => format!("造成{force}伤害"),
+            SkillKind::Bind => format!("造成{force}伤害，削去 3 点防御"),
+            SkillKind::Drain => format!("造成{force}伤害，吸回一半化作气血"),
+            SkillKind::Flurry => format!("连斩两三下，每下{force}伤害"),
+            SkillKind::Ward => format!("结起护罩，替你挡下{force}伤害"),
+            SkillKind::Mend => format!("回复{force}气血"),
+            SkillKind::Execute => format!("造成{force}伤害，敌人气血不足三成时翻倍"),
+        };
+        let each = |part| amount(part).trim_end_matches(" 的").to_string();
         let percent = |chance: f32| (chance * 100.0).round() as i32;
-        match self.status {
+        let after = match self.status {
             Some(SkillStatus::Burn { damage, turns }) => {
-                format!("{base}；灼烧 {turns} 回合，每回合 {damage}%")
+                format!("，再灼烧 {turns} 回合，每回合{}", each(damage))
             }
             Some(SkillStatus::Poison { damage, turns }) => {
-                format!("{base}；中毒 {turns} 回合，每回合 {damage}%，可叠三层")
+                format!("，并下毒 {turns} 回合，每回合{}，可叠三层", each(damage))
             }
             Some(SkillStatus::Freeze { chance }) => {
-                format!("{base}；{}% 冻住对手一回合，对首领减半", percent(chance))
+                format!("，有 {}% 的机会冻住敌人，对首领减半", percent(chance))
             }
             Some(SkillStatus::Stun { chance }) => {
-                format!("{base}；{}% 震慑对手一回合，对首领减半", percent(chance))
+                format!("，有 {}% 的机会镇住敌人，对首领减半", percent(chance))
             }
-            None => base,
-        }
+            None => String::new(),
+        };
+        deed + &after
     }
 }
 

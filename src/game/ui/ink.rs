@@ -30,10 +30,12 @@ pub enum Brush {
     Enso,
     /// Thrown drops.
     Splash,
+    /// Nothing at the top, everything at the bottom: paper over a text that goes on below it.
+    Fade,
 }
 
 impl Brush {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Stroke,
         Self::Dab,
         Self::Line,
@@ -41,6 +43,7 @@ impl Brush {
         Self::Blot,
         Self::Enso,
         Self::Splash,
+        Self::Fade,
     ];
 
     /// Mask, its width in heights, and how the shader lays it.
@@ -53,6 +56,7 @@ impl Brush {
             Self::Blot => ("ui/ink/blot.webp", 1.0, 0.0),
             Self::Enso => ("ui/ink/enso.webp", 1.0, 0.0),
             Self::Splash => ("ui/ink/splash.webp", 1.0, 0.0),
+            Self::Fade => ("ui/ink/fade.webp", 1.0, 0.0),
         }
     }
 }
@@ -64,6 +68,7 @@ pub struct Pigment {
     lost: LinearRgba,
     form: Vec4,
     way: Vec4,
+    part: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -91,14 +96,12 @@ impl Paint {
     }
 }
 
-/// Appears as if it were being painted, from `from` to `to` (0 is nothing, 1 the whole piece). A text
-/// darkens instead.
+/// Appears as if it were being painted. A text darkens instead.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Drawn {
-    pub wait: f32,
-    pub secs: f32,
-    pub from: f32,
-    pub to: f32,
+    wait: f32,
+    secs: f32,
+    done: f32,
 }
 
 impl Drawn {
@@ -106,20 +109,19 @@ impl Drawn {
         Self {
             wait,
             secs,
-            from: 0.0,
-            to: 1.0,
+            done: 0.0,
         }
     }
 
-    /// How much there is `secs` after there was `now`, and whether that was the last bit.
-    fn next(&mut self, now: f32, secs: f32) -> (f32, bool) {
+    /// How much of the piece there is `secs` later. The brush waits for what it is to paint, which takes
+    /// a while on a slow connection.
+    fn next(&mut self, secs: f32, ready: bool) -> f32 {
         if self.wait > 0.0 {
             self.wait -= secs;
-            return (self.from, false);
+        } else if ready {
+            self.done = (self.done + secs / self.secs.max(0.001)).min(1.0);
         }
-        let way = self.to - self.from;
-        let at = (now - self.from) / way + secs / self.secs.max(0.001);
-        (self.from + way * at.clamp(0.0, 1.0), at >= 1.0)
+        self.done
     }
 }
 
@@ -154,6 +156,7 @@ impl Kit<'_> {
                 lost: LinearRgba::NONE,
                 form: Vec4::new(1.0, 1.0, 1.0, own),
                 way: Vec4::new(way, 0.0, 0.0, 0.0),
+                part: Vec4::new(0.0, 0.0, 1.0, 1.0),
             },
             mask: Some(self.assets.load(mask)),
             picture,
@@ -167,6 +170,20 @@ impl Kit<'_> {
     /// A picture on a brushed ground.
     pub fn picture(&mut self, brush: Brush, picture: Handle<Image>) -> MaterialNode<Paint> {
         self.lay(brush, Color::WHITE, Some(picture))
+    }
+
+    /// A part of a picture on a brushed ground: its corner and its size in fractions of the whole.
+    pub fn part(
+        &mut self,
+        brush: Brush,
+        picture: Handle<Image>,
+        (corner, size): (Vec2, Vec2),
+    ) -> MaterialNode<Paint> {
+        let node = self.picture(brush, picture);
+        if let Some(mut paint) = self.paints.get_mut(&node.0) {
+            paint.pigment.part = Vec4::new(corner.x, corner.y, size.x, size.y);
+        }
+        node
     }
 
     /// A stroke that empties from right to left.
@@ -264,30 +281,27 @@ impl Kit<'_> {
 fn draw(
     time: Res<Time>,
     mut commands: Commands,
+    images: Res<Assets<Image>>,
     mut paints: ResMut<Assets<Paint>>,
     mut pieces: Query<(Entity, &mut Drawn, &MaterialNode<Paint>)>,
     mut texts: Query<(Entity, &mut Drawn, &mut TextColor), Without<MaterialNode<Paint>>>,
 ) {
     let dt = time.delta_secs();
-    let mut finish = |entity| {
-        commands.entity(entity).remove::<Drawn>();
+    let mut show = |entity, drawn: &mut Drawn, ready| {
+        let now = drawn.next(dt, ready);
+        if now == 1.0 {
+            commands.entity(entity).remove::<Drawn>();
+        }
+        now
     };
     for (entity, mut drawn, node) in &mut pieces {
-        let Some(mut paint) = paints.get_mut(&node.0) else {
-            continue;
-        };
-        let (next, last) = drawn.next(paint.pigment.form.x, dt);
-        paint.pigment.form.x = next;
-        if last {
-            finish(entity);
+        if let Some(mut paint) = paints.get_mut(&node.0) {
+            let ready = paint.picture.as_ref().is_none_or(|p| images.contains(p));
+            paint.pigment.form.x = show(entity, &mut drawn, ready);
         }
     }
     for (entity, mut drawn, mut text) in &mut texts {
-        let (next, last) = drawn.next(text.0.alpha(), dt);
-        text.0.set_alpha(next);
-        if last {
-            finish(entity);
-        }
+        text.0.set_alpha(show(entity, &mut drawn, true));
     }
 }
 
@@ -369,7 +383,21 @@ struct Stock(#[allow(dead_code)] Vec<Handle<Image>>);
 
 fn stock_up(mut commands: Commands, assets: Res<AssetServer>) {
     let brushes = Brush::ALL.map(|brush| brush.form().0);
-    let paper = ["ui/paper/scroll.webp"];
+    let paper = [
+        "ui/paper/scroll.webp",
+        "ui/paper/book.webp",
+        "ui/paper/cover.webp",
+        "ui/paper/slip.webp",
+        "ui/paper/sheet.webp",
+        "ui/paper/ribbon.webp",
+        "ui/paper/seal.webp",
+        "ui/paper/seal_round.webp",
+        "ui/ink/dot.webp",
+        "ui/ink/bamboo.webp",
+        "ui/ink/road.webp",
+        "ui/ink/swords.webp",
+        "ui/ink/boat.webp",
+    ];
     commands.insert_resource(Stock(
         brushes
             .into_iter()

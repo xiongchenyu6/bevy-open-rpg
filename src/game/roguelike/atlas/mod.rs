@@ -29,7 +29,7 @@ pub use self::{
     journey::{draw, swell},
 };
 use super::{
-    RunState, event::RunDialogue, inventory_ui::InventoryOpen, scene::Footing, scene::RunSceneState,
+    RunState, book::InventoryOpen, event::RunDialogue, scene::Footing, scene::RunSceneState,
 };
 use crate::game::{
     InteractiveInputState,

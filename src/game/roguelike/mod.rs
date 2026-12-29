@@ -10,6 +10,7 @@
 use bevy::prelude::*;
 
 pub mod atlas;
+pub mod book;
 pub mod cast;
 pub mod commission;
 pub mod content;
@@ -19,7 +20,6 @@ pub mod event;
 pub mod graph;
 pub mod hex;
 pub mod hud;
-pub mod inventory_ui;
 pub mod narrative;
 pub mod page;
 pub mod puzzle;
@@ -198,28 +198,28 @@ impl Relic {
 
     pub fn desc(self) -> &'static str {
         match self {
-            Relic::SwordTassel => "普攻伤害 +5",
-            Relic::SwordSutra => "仙术伤害 +9",
-            Relic::JadeVial => "药水回复 +25",
-            Relic::SpiritPendant => "仙术耗蓝 -2",
-            Relic::TortoiseArmor => "受到的伤害 -3",
-            Relic::CloudSleeves => "逃跑必定成功",
-            Relic::SandalCharm => "阵亡时复活一次(半血)",
-            Relic::BloodBead => "击杀敌人回血 12",
-            Relic::ThunderDrum => "开战即造成 15 点雷伤",
-            Relic::PixiuPouch => "战利钱财 +50%",
-            Relic::KunlunMirror => "对精英与首领伤害 +25%",
-            Relic::PeachHairpin => "情缘 +2,气血上限 +15",
-            Relic::HeavenScroll => "道心 +2,术法上限 +10",
-            Relic::DrunkenBrew => "休息回复翻倍",
-            Relic::ChixiaoCore => "普攻伤害 +4",
-            Relic::StarSand => "仙术伤害 +5,术法上限 +12",
-            Relic::VajraPestle => "受到的伤害 -2",
-            Relic::BreathSoil => "开战回复 10 点气血",
-            Relic::YinYangMirror => "开战时敌人攻击 -3",
-            Relic::SoulLantern => "击杀敌人回复 4 点灵力",
-            Relic::GinsengRoot => "气血上限 +20",
-            Relic::TigerTalisman => "敌人强击伤害额外 -5",
+            Relic::SwordTassel => "普攻多造成 5 点伤害",
+            Relic::SwordSutra => "仙术多造成 9 点伤害",
+            Relic::JadeVial => "灵药多回复 25 点气血",
+            Relic::SpiritPendant => "每次施法少耗 2 点灵力",
+            Relic::TortoiseArmor => "每次受击少受 3 点伤害",
+            Relic::CloudSleeves => "想走的时候，一定走得脱",
+            Relic::SandalCharm => "倒下时以一半气血复生，只此一次",
+            Relic::BloodBead => "每斩一敌，回复 12 点气血",
+            Relic::ThunderDrum => "一开战，便以惊雷伤敌 15 点",
+            Relic::PixiuPouch => "战利钱财多得五成",
+            Relic::KunlunMirror => "对强敌与首领，伤害多出四分之一",
+            Relic::PeachHairpin => "情缘加 2，气血上限加 15",
+            Relic::HeavenScroll => "道心加 2，灵力上限加 10",
+            Relic::DrunkenBrew => "歇脚时回复的气血翻倍",
+            Relic::ChixiaoCore => "普攻多造成 4 点伤害",
+            Relic::StarSand => "仙术多造成 5 点伤害，灵力上限加 12",
+            Relic::VajraPestle => "每次受击少受 2 点伤害",
+            Relic::BreathSoil => "开战时回复 10 点气血",
+            Relic::YinYangMirror => "一开战，便削去敌人 3 点攻击",
+            Relic::SoulLantern => "每斩一敌，回复 4 点灵力",
+            Relic::GinsengRoot => "气血上限加 20",
+            Relic::TigerTalisman => "挨敌人的重击时，再少受 5 点伤害",
         }
     }
 }
@@ -1101,6 +1101,9 @@ pub enum RunOutcome {
     VictoryBoth,    // 道心情缘双全的隐藏结局
 }
 
+/// At these values 道心 and 情缘 bring something new to a fight.
+pub const HEART_STEPS: [i32; 2] = [4, 7];
+
 /// The whole roguelike run. Present ⇔ a run is active.
 #[derive(Resource)]
 pub struct RunState {
@@ -1876,7 +1879,7 @@ impl RunState {
 
     /// 情缘≥4:灵儿灵息缠身，敌人每回合行动后为你回血。
     pub fn bond_regen(&self) -> i32 {
-        if self.qingyuan >= 4 && self.party_companions().contains(&Companion::Linger) {
+        if self.qingyuan >= HEART_STEPS[0] && self.party_companions().contains(&Companion::Linger) {
             2
         } else {
             0
@@ -1885,7 +1888,7 @@ impl RunState {
 
     /// 情缘≥7:开战灵儿先布灵息护罩(开战回血)。
     pub fn bond_shield(&self) -> i32 {
-        if self.qingyuan >= 7 && self.party_companions().contains(&Companion::Linger) {
+        if self.qingyuan >= HEART_STEPS[1] && self.party_companions().contains(&Companion::Linger) {
             8
         } else {
             0
@@ -1894,17 +1897,25 @@ impl RunState {
 
     /// 道心≥4:绝技·剑气爆发威力 ×1.3。
     pub fn resolve_burst_mul(&self) -> f32 {
-        if self.daoxin >= 4 { 1.3 } else { 1.0 }
+        if self.daoxin >= HEART_STEPS[0] {
+            1.3
+        } else {
+            1.0
+        }
     }
 
     /// 御守卸力后保留的伤害百分比：道心≥7 时 35%→20%。
     pub fn guard_keep_pct(&self) -> i32 {
-        if self.daoxin >= 7 { 20 } else { 35 }
+        if self.daoxin >= HEART_STEPS[1] {
+            20
+        } else {
+            35
+        }
     }
 
     /// 道心≥7:御守回灵 4→6。
     pub fn guard_mp_restore(&self) -> i32 {
-        if self.daoxin >= 7 { 6 } else { 4 }
+        if self.daoxin >= HEART_STEPS[1] { 6 } else { 4 }
     }
 
     // --- relic-driven battle modifiers, summed over owned relics ---
@@ -2116,9 +2127,8 @@ impl Plugin for RoguelikePlugin {
             .add_message::<scene::Notice>()
             .add_message::<scene::Happening>()
             .init_resource::<event::RunDialogue>()
-            .init_resource::<inventory_ui::InventoryOpen>()
-            .init_resource::<inventory_ui::InventoryTab>()
-            .init_resource::<inventory_ui::BagFilter>()
+            .init_resource::<book::InventoryOpen>()
+            .init_resource::<book::Reading>()
             .add_systems(Update, track_run_play_time)
             // `NodeMap` is a zero-frame hop: it rolls the next stage's map
             // and markers into `RunSceneState`, then enters the scene.
@@ -2141,9 +2151,8 @@ impl Plugin for RoguelikePlugin {
                         scene::open_journey_intro.run_if(hud::curtain_up),
                         atlas::roll,
                         atlas::interact,
-                        inventory_ui::interact,
-                        inventory_ui::toggle,
-                        inventory_ui::layout,
+                        book::interact,
+                        book::toggle,
                     )
                         .chain(),
                     (scene::point, scene::walk, scene::watch)
@@ -2166,6 +2175,10 @@ impl Plugin for RoguelikePlugin {
                         hud::lift_veil,
                         dialogue_ui::update,
                         dialogue_ui::animate,
+                        book::write,
+                        ApplyDeferred,
+                        book::play,
+                        book::cover_edges,
                     )
                         .chain(),
                     (

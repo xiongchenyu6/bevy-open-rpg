@@ -18,10 +18,11 @@ use super::super::{
     },
 };
 use super::{
-    FightRank, RunState, battle_mods_for, commission, content, encounter_kind_for,
+    FightRank, RunState, battle_mods_for,
+    book::InventoryOpen,
+    commission, content, encounter_kind_for,
     event::{self, RunDialogue},
     graph::NodeKind,
-    inventory_ui::InventoryOpen,
     narrative,
     page::{self, Page},
     puzzle,

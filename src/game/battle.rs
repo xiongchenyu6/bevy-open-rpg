@@ -379,7 +379,7 @@ enum Phase {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum PlayerAction {
+pub enum PlayerAction {
     Attack,
     Guard,
     Spell,
@@ -1732,12 +1732,20 @@ fn spawn_enemy_turn_result_vfx(
     }
 }
 
+/// What Linger heals after each move of the enemy: more the closer the two are.
+pub fn linger_heal(run: &RunState) -> i32 {
+    5 + run.qingyuan.max(0) / 3
+}
+
+/// What Nanyao's bell gives back after each move of the enemy.
+pub const BELL_MANA: i32 = 4;
+
 fn companion_support(run: &RunState, stats: &mut PlayerStats) -> Option<i32> {
     if !run.party_companions().contains(&Companion::Linger) || stats.hp >= stats.max_hp {
         return None;
     }
 
-    let heal = (5 + run.qingyuan.max(0) / 3).min(stats.max_hp - stats.hp);
+    let heal = linger_heal(run).min(stats.max_hp - stats.hp);
     stats.hp += heal;
     Some(heal)
 }
@@ -1747,7 +1755,7 @@ fn spirit_witch_support(run: &RunState, stats: &mut PlayerStats) -> Option<i32> 
         return None;
     }
 
-    let restore = 4.min(stats.max_mp - stats.mp);
+    let restore = BELL_MANA.min(stats.max_mp - stats.mp);
     stats.mp += restore;
     Some(restore)
 }
@@ -1771,7 +1779,7 @@ fn battle_gold_reward(enemy_gold: u32, boss: bool) -> u32 {
     enemy_gold + if boss { 40 } else { 6 }
 }
 
-fn run_camp_damage_bonus(tactic: Option<RunCampTactic>, action: PlayerAction) -> i32 {
+pub fn run_camp_damage_bonus(tactic: Option<RunCampTactic>, action: PlayerAction) -> i32 {
     match (tactic, action) {
         (Some(RunCampTactic::Breath), PlayerAction::Attack | PlayerAction::Spell) => 1,
         (Some(RunCampTactic::Breath), PlayerAction::Combo) => 2,
@@ -1783,7 +1791,7 @@ fn run_camp_damage_bonus(tactic: Option<RunCampTactic>, action: PlayerAction) ->
     }
 }
 
-fn run_camp_start_heal_amount(tactic: RunCampTactic) -> i32 {
+pub fn run_camp_start_heal_amount(tactic: RunCampTactic) -> i32 {
     match tactic {
         RunCampTactic::Breath => 8,
         RunCampTactic::LingerWard => 10,
@@ -1791,7 +1799,7 @@ fn run_camp_start_heal_amount(tactic: RunCampTactic) -> i32 {
     }
 }
 
-fn run_camp_start_mana_amount(tactic: RunCampTactic) -> i32 {
+pub fn run_camp_start_mana_amount(tactic: RunCampTactic) -> i32 {
     match tactic {
         RunCampTactic::Breath => 4,
         RunCampTactic::SpiritFocus => 8,
@@ -2553,7 +2561,7 @@ fn boss_special_attack(
     }
 }
 
-fn run_camp_guard_block(tactic: Option<RunCampTactic>, remaining_damage: i32) -> i32 {
+pub fn run_camp_guard_block(tactic: Option<RunCampTactic>, remaining_damage: i32) -> i32 {
     let block = match tactic {
         Some(RunCampTactic::Breath) => 1,
         Some(RunCampTactic::SwordGuard) => 1,

@@ -63,7 +63,13 @@ seals / breakthroughs.
   named skill/relic duplicate compensation, resolved choice journal,
   geography eligibility, chain completion and honest ending echoes.
 - **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`1–4`, `←/→`, and `↑/↓` keyboard + pointer controls, plus sculpted glossy mini-vital gauges).
-- **`inventory_ui.rs`** — skeuomorphic 9-slice 4-tab RPG Equipment Bag & Codex (`行囊 · 修行录`: `1 命盘` / `2 仙术` / `3 行囊` / `4 缘忆`) with astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 4 square Equipped Relic quick-sockets, 7-chapter cinnabar seal rack, Build Synergy Resonance Dashboard (`流派共鸣总览`), 5-tier rarity-framed 3-column Spell Trading Card wall + live Spell Inspector, and 4-category filterable (`全部/法宝/妖纹/资财`) 4-column RPG Item Bag Grid + 7-archetype hand-painted Treasure Inspector (`relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew` / `item_coin_chest` / `card_relic` / `card_hex` / `item_potion`).
+- **`book.rs`** and `book/` — the bag is an open book with four ribbon bookmarks. `InventoryOpen` says whether it
+  lies open, `Reading` where. `write` puts on paper only what has changed (the whole book, the page that was turned
+  to, what is told about another picture), `motion.rs` opens it, turns its pages and puts it away. Pages: `hero.rs`
+  (vitals, companions, 道心/情缘 with what the next step brings, the plan of the last camp, demon marks), `finds.rs`
+  (treasures and arts as pictures, one of them told in full), `journal.rs` (where the journey stands, every decision
+  by chapter with what came of it). `layout.rs` places all of it for each shape of screen: two pages, or a single
+  sheet with the bookmarks below it on an upright phone or tablet.
 - **`atlas/`** — the atlas (`M`, the mountain button, the small map on the HUD) on a painted scroll: a long one read
   from right to left, on an upright phone a hanging one read downwards. `mod.rs`: `Atlas` (which `View` lies open), keys
   and presses, `roll` (arrows, wheel, finger, soft ends), silk and rollers cut from `ui/paper/{handscroll,scroll}.webp`,
@@ -130,7 +136,7 @@ seals / breakthroughs.
 - **`skill.rs`** — the complete spell catalog: exactly 20 curated
   `SkillId` entries with hand-authored names, grades, costs, power, mechanics,
   optional poison/burn/freeze/stun application, and one unique `VfxStyle` each.
-  `ALL_SKILLS` is the sole reward/menu/inventory source.
+  `ALL_SKILLS` is the sole source for rewards, the battle menu and the book.
 - **`save.rs`** — zero-dependency mid-run checkpoint persistence (`LOVE_RPG_SAVE_V2`,
   stored in `~/.local/share/love-rpg/run_save_v2.txt` on desktop or `localStorage`
   key `love-rpg-run-v2` on WebGPU). Auto-saves `PlayerStats`, `Rng`, `RunState`,
@@ -256,7 +262,7 @@ xorshift `Rng` (drives all run randomness).
 ## Controls
 
 - 地图: 方向键/WASD 移动 · 空格与身旁标记互动 · 清完标记走「门」过图 · M 舆图
-- ESC: 打开/关闭行囊(主角、属性、法宝、道心/情缘)
+- ESC 或行囊按钮: 打开/合上行囊之书 · 左/右 或 1–4 换页 · 方向键看图 · 滚轮、拖动、上/下 滚动 · 点书外合上
 - 对话/选项: 上/下 选择 · 空格 确认
 - 战斗: 上/下 选指令 · 空格/Enter 确认(攻击/御守/仙术/绝技/物品/逃跑)
 - 标题/败局: 上/下、数字键或点选 · 空格确认
@@ -272,7 +278,9 @@ xorshift `Rng` (drives all run randomness).
   lavapipe (`VK_ICD_FILENAMES=/run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json`);
   the `rogue` preset walks title → card → maps on a cadence script and
   auto-paths through walkable scenes via `RunSceneState.flow`;
-  `rogue-inventory` opens the Esc inventory for a still. `rogue-skill` casts all
+  `rogue-inventory` opens the book and shows its four pages; `rogue-book` opens it, turns its pages and puts it away;
+  `rogue-book-<hero|treasures|arts|journal>` shows a page late in the game, `rogue-book-first-<page>` in the first minutes.
+  `rogue-skill` casts all
   20 skills through the battle menu (`CAPTURE_SKILL=3,7` picks some) and keeps the frames of each cast; `rogue-contact` casts eight differently timed skills through the real battle menu to check that damage lands with the visible hit; `rogue-status` uses the real battle menu
   and turn loop to prove poison, burn, freeze and stun. An unknown preset name panics
   with the list of valid ones.
@@ -309,7 +317,7 @@ xorshift `Rng` (drives all run randomness).
 - `assets/tiles/ai_*_wall.png`, `ground-*.png`, `water_surface.png` — terrain sources
   that `grid.rs` picks by `MapKind`.
 - `assets/ui/skins/` — 15 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
-- `assets/ui/cards/` — 15 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷与行囊奇珍检视台;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
+- `assets/ui/cards/` — 15 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组与秘境机关画卷;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
 - `assets/ui/atlas/` — the country along the journey for the atlas: one picture for every chapter, two for the last,
   `beyond` for what nobody can know yet, each lying and standing (`_up`), on white, which is where the paper stays bare.
   `tools/atlas/scenes.py` paints them; its `Plan` repeats the distances of `atlas/plan.rs`, so change both together.
@@ -333,9 +341,8 @@ xorshift `Rng` (drives all run randomness).
   talisman command deck with `[1]–[6]` shortcut seals, 5-tier rarity spell frames,
   and glowing Celestial `绝技` ready frame. `SkillPage` retains the current
   five-spell page when Return is selected.
-- `game/ui_scroll.rs` scrolls the inventory with wheel, PageUp, PageDown, Home and
-  End. Every item stays accessible inside a bounded viewport; content is not
-  removed to make the panel fit.
+- `game/ui_scroll.rs` moves every `ScrollPanel` (the pages of the book) with wheel, finger, held mouse
+  and keys, and lets it glide. Content is not removed to make a panel fit.
 - RunScene HUD uses 9-slice lacquer plaques with iconized stage-marker completion
   chips (`HudMarkerChip`), 1-line compass direction, and a contextual bottom-center
   cinnabar prompt (`HudInteractBadge`) when standing beside an interactive marker or
@@ -345,12 +352,10 @@ xorshift `Rng` (drives all run randomness).
   generated enemy body avoids overlapping animated body slices. Hero/party
   feet have soft shadows; player attacks have anticipation/recovery and recoil.
 - Proof options: `CAPTURE_SIZE=960x540` exercises viewport scaling;
-  `CAPTURE_UI_AUDIT=1` asserts visible command/reward buttons stay on screen
+  `CAPTURE_UI_AUDIT=1` asserts that visible buttons at rest are on the screen
   and writes `ui-audit.txt`. `rogue-polish-inventory` supplies all 22 relics,
   14 hexes and 20 spells; `rogue-polish-skills` browses all four five-spell pages and Return through normal inputs. `rogue-polish-ending` supplies all seals, vows and
   chain echoes. Both presets feed real wheel messages to demonstrate scrolling.
-
-Full UI regression: `nix develop --command bash scripts/ui_polish_harness.sh <out>` runs formatting, compile/test/build, real party combat, map, dialogue, full inventory/ending scrolls, status/20-skill VFX and a 960×540 capture. It creates a 15-second 30-fps clip plus raw frames and UI bounds reports.
 
 
 ## Tactical combat (2026-10-07)
@@ -401,7 +406,7 @@ history, authored choices, and finale setup before the last bell.
   a pending local commission; Event/Story/Rest resolve it after a real choice,
   Market after goodbye, Puzzle after its completed mechanism.
 - The selected choice displays its cost, reward and risk before confirmation.
-  Actual receipts and the inventory’s 缘事簿 expose the same resolved history.
+  Actual receipts and the journal in the book expose the same resolved history.
 - `scripts/narrative_harness.sh` runs the choice audit, real battle sweeps,
   keyboard-driven captures (`rogue-side-fox`, `rogue-side-funds`,
   `rogue-side-qin`, `rogue-story-reward`), scaled capture and full journey audit.
@@ -414,7 +419,7 @@ Full-run audit reports terminal dialogue/menu/marker state and writes an actual
 `final-frame.png`, so a stalled route has a reproducible visible diagnosis.
 
 `battle::skill_cost` (base cost + relic modifier + hex surcharge) is shared by
-input, UI, inventory and capture. Loading a save without skills grants 剑芒
+input, UI, the book and capture. Loading a save without skills grants 剑芒
 (`SkillId::SwordGleam`), so the spell command always has something to cast.
 `skill_hit_damage` applies relic/camp bonuses once to a completed offensive
 cast (including multi-hit totals), then the existing hunter and tactical
@@ -536,6 +541,5 @@ one-key wtype mapping strategy. These tools never inspect/mutate game state.
   `tools/test_pwa_cache.cjs` (real Chromium worker/update/offline tests), and
   `tools/test_web_game.cjs` (actual compiled WebGPU title/chapter/offline screenshots).
   Use `NODE_PATH` for Playwright and `CHROMIUM_EXECUTABLE_PATH` on Nix.
-- `roguelike/inventory_ui.rs` adapts inventory typography and panel bounds to
-  short landscape/portrait screens on resize. The touch overlay exposes only
-  Return while inventory is open; movement and interaction are suppressed.
+- The open book has the whole screen, its bookmarks and its seal lie at the edges: `window.loveInventory` tells the
+  page to keep its own buttons away from there. The seal, Esc and a tap beside the book put it away.
