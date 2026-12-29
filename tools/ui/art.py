@@ -1,6 +1,6 @@
 """Paint the pictures of the interface that art.json describes, and prepare the chosen ones for the game.
 
-art.py paint <raw dir> [name or folder ...]     every seed, to <raw dir>/<name>.<seed>.png; PAINTER is the command: <model> <out.png> <WxH> <seed> <prompt>
+art.py paint <raw dir> [name or folder ...]     every seed, to <raw dir>/<name>.<seed>.png; PAINTER is the command: <model> <out.png> <WxH> <seed> <prompt> [-r <picture to paint over>]
 art.py sheet <raw dir> <out.jpg> [name or folder ...]   all seeds side by side, to choose from
 art.py make <raw dir> [name or folder ...]      assets/ui/<name>.webp (events and faces: assets/<name>.webp) from the picked seeds"""
 import json, os, subprocess, sys
@@ -82,7 +82,8 @@ if __name__ == "__main__":
                 path = f"{raw}/{name}.{seed}.png"
                 if os.path.exists(path): continue
                 os.makedirs(os.path.dirname(path), exist_ok=True)
-                r = subprocess.run([*os.environ["PAINTER"].split(), "klein", path, a["size"], str(seed), a["prompt"]], capture_output=True, text=True)
+                over = ["-r", f"{raw}/{a['over']}.png"] if "over" in a else []
+                r = subprocess.run([*os.environ["PAINTER"].split(), "klein", path, a["size"], str(seed), a["prompt"], *over], capture_output=True, text=True)
                 if not os.path.exists(path): sys.exit(f"{name}: {r.stderr[-400:]}")
             print("painted", name, flush=True)
     elif what == "sheet":

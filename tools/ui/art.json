@@ -1,5 +1,5 @@
 {
- "about": "Pictures of the interface, painted by tools/ui/art.py. kind: card (whole picture), icon and mask (black ink on white, kept as white with alpha and tinted in the game), cut (an object on a plain ground, which is removed). size: as painted. out: size in the game, 0 = in proportion. seeds: how many are painted to choose from; pick: the chosen one.",
+ "about": "Pictures of the interface, painted by tools/ui/art.py. kind: draft (only painted over by another), card (whole picture), icon and mask (black ink on white, kept as white with alpha and tinted in the game), cut (an object on a plain ground, which is removed). size: as painted. out: size in the game, 0 = in proportion. seeds: how many are painted to choose from; pick: the chosen one. over: the raw picture, name.seed, that this one paints over.",
  "art": {
   "cards/sword_tassel": {
    "kind": "card",
@@ -418,7 +418,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of a tall Chinese war shield seen from the front, pointed at the bottom, with a white gap line running round just inside its edge and a white round boss in the middle, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 4
   },
   "icons/spell": {
    "kind": "icon",
@@ -433,7 +434,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of a fan of five straight sword blades spreading out from one point at the bottom, like an open hand of swords, all blades pointing up, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 2
   },
   "icons/item": {
    "kind": "icon",
@@ -448,7 +450,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of two bare footprints one behind the other, walking up to the right, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 3
   },
   "icons/health": {
    "kind": "icon",
@@ -519,14 +522,16 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of one curling auspicious Chinese cloud with a spiral scroll at its left and a long trailing tail at its right, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 2
   },
   "icons/story": {
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of the head and shoulders of a person seen from the front as a plain silhouette, hair tied in a round topknot on top of the head, wide robe collar, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 2
   },
   "icons/relic": {
    "kind": "icon",
@@ -549,7 +554,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of the snarling head of a tiger seen from the front with white gaps for the eyes, brow stripes and fangs, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 2
   },
   "icons/chest": {
    "kind": "icon",
@@ -620,7 +626,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of a spiral that winds outwards three times with two small four-pointed stars beside it, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 3
   },
   "icons/resolve": {
    "kind": "icon",
@@ -635,7 +642,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of two plain round rings that interlock side by side like links of a chain, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 4
   },
   "icons/combo": {
    "kind": "icon",
@@ -650,7 +658,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of a Chinese village gate of two posts with a wide curved tiled roof on top, open below, seen from the front, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 1
   },
   "icons/save": {
    "kind": "icon",
@@ -697,7 +706,8 @@
    "size": "512x512",
    "out": [128, 128],
    "prompt": "One bold simple pictogram of three tall pointed ice shards standing side by side like broken crystals, the middle one the tallest, with thin white gaps between their facets, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 4
+   "seeds": 4,
+   "pick": 1
   },
   "icons/elem_thunder": {
    "kind": "icon",
@@ -819,11 +829,7 @@
    "ground": "black",
    "seeds": 5,
    "pick": 3,
-   "tone": [
-    0.92,
-    0.885,
-    0.82
-   ]
+   "tone": [0.92, 0.885, 0.82]
   },
   "paper/scroll": {
    "kind": "cut",
@@ -833,11 +839,7 @@
    "ground": "green",
    "seeds": 5,
    "pick": 3,
-   "tone": [
-    0.92,
-    0.885,
-    0.82
-   ],
+   "tone": [0.92, 0.885, 0.82],
    "trim": 0.079
   },
   "paper/handscroll": {
@@ -848,11 +850,7 @@
    "ground": "green",
    "seeds": 5,
    "pick": 3,
-   "tone": [
-    0.92,
-    0.885,
-    0.82
-   ]
+   "tone": [0.92, 0.885, 0.82]
   },
   "paper/book": {
    "kind": "cut",
@@ -862,11 +860,7 @@
    "ground": "green",
    "seeds": 5,
    "pick": 1,
-   "tone": [
-    0.92,
-    0.885,
-    0.82
-   ]
+   "tone": [0.92, 0.885, 0.82]
   },
   "paper/seal": {
    "kind": "cut",
@@ -876,11 +870,7 @@
    "ground": "white",
    "seeds": 5,
    "pick": 4,
-   "tone": [
-    0.92,
-    1.0,
-    0.8
-   ]
+   "tone": [0.92, 1.0, 0.8]
   },
   "paper/seal_round": {
    "kind": "cut",
@@ -890,11 +880,7 @@
    "ground": "white",
    "seeds": 5,
    "pick": 4,
-   "tone": [
-    0.92,
-    1.0,
-    0.8
-   ]
+   "tone": [0.92, 1.0, 0.8]
   },
   "events/00": {
    "kind": "card",
@@ -1157,47 +1143,89 @@
    "seeds": 3,
    "pick": 1
   },
+  "title/wide_draft": {
+   "kind": "draft",
+   "size": "1536x864",
+   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. Seen from behind and slightly below at the right third of the picture, a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, stands at the edge of a high mossy cliff, robe and ribbon streaming in the night wind, one hand on his sword hilt. Below him a wide misty lake with a hundred tiny floating river lanterns drifting towards distant island mountains and a small moonlit waterfall cave, a huge pale full moon half behind torn clouds, long ink-washed mountain ridges. The left half of the picture is calm dark sky and mist, empty and quiet.",
+   "seeds": 6
+  },
   "title/wide": {
    "kind": "card",
    "size": "1536x864",
+   "over": "title/wide_draft.1",
    "out": [1920, 0],
-   "seeds": 6,
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. Seen from behind and slightly below at the right third of the picture, a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, stands at the edge of a high mossy cliff, robe and ribbon streaming in the night wind, one hand on his sword hilt. Below him a wide misty lake with a hundred tiny floating river lanterns drifting towards distant island mountains and a small moonlit waterfall cave, a huge pale full moon half behind torn clouds, long ink-washed mountain ridges. The left half of the picture is calm dark sky and mist, empty and quiet."
+   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The swordsman carries exactly one weapon: a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel, slung diagonally across his back on a leather strap, its hilt above his right shoulder. There is no other sword. Both his hands are empty and hang relaxed at his sides.",
+   "seeds": 4
+  },
+  "title/tall_draft": {
+   "kind": "draft",
+   "size": "864x1536",
+   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. Tall picture. Seen from behind in the lower third of the picture, a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, stands at the edge of a high mossy cliff, robe and ribbon streaming in the night wind, one hand on his sword hilt. Below and beyond him a wide misty lake with a hundred tiny floating river lanterns drifting towards distant island mountains, long ink-washed mountain ridges, a huge pale full moon above. The upper half of the picture is calm dark night sky and mist, empty and quiet.",
+   "seeds": 5
   },
   "title/tall": {
    "kind": "card",
    "size": "864x1536",
+   "over": "title/tall_draft.1",
    "out": [1080, 0],
-   "seeds": 5,
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. Tall picture. Seen from behind in the lower third of the picture, a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, stands at the edge of a high mossy cliff, robe and ribbon streaming in the night wind, one hand on his sword hilt. Below and beyond him a wide misty lake with a hundred tiny floating river lanterns drifting towards distant island mountains, long ink-washed mountain ridges, a huge pale full moon above. The upper half of the picture is calm dark night sky and mist, empty and quiet."
+   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The swordsman carries exactly one weapon: a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel, slung diagonally across his back on a leather strap, its hilt above his left shoulder. There is no other sword. Both his hands are empty and hang relaxed at his sides.",
+   "seeds": 4
+  },
+  "ending/love_draft": {
+   "kind": "draft",
+   "size": "1344x768",
+   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A warm ending: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, and a gentle young woman with long black hair tied with white ribbons, white robe with teal-green collar and sash, sit side by side in a small wooden boat on a still lake at dawn, floating lanterns fading in the first light, a village inn with lit windows on the far shore, soft mist, pale gold and rose sky. Tender and peaceful, seen from a distance.",
+   "seeds": 4
   },
   "ending/love": {
    "kind": "card",
    "size": "1344x768",
+   "over": "ending/love_draft.1",
    "out": [1344, 0],
-   "seeds": 4,
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A warm ending: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, and a gentle young woman with long black hair tied with white ribbons, white robe with teal-green collar and sash, sit side by side in a small wooden boat on a still lake at dawn, floating lanterns fading in the first light, a village inn with lit windows on the far shore, soft mist, pale gold and rose sky. Tender and peaceful, seen from a distance."
+   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The sword on the back of the young man is a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel. The woman carries nothing.",
+   "seeds": 4
+  },
+  "ending/resolve_draft": {
+   "kind": "draft",
+   "size": "1344x768",
+   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A solemn ending: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, walks away alone along a high mountain ridge at sunrise, his sword on his back, two small bells hanging from his hand, a sea of clouds below, one crane flying, long rays of clear light. Resolute and vast, seen from behind.",
+   "seeds": 4
   },
   "ending/resolve": {
    "kind": "card",
    "size": "1344x768",
+   "over": "ending/resolve_draft.1",
    "out": [1344, 0],
-   "seeds": 4,
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A solemn ending: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, walks away alone along a high mountain ridge at sunrise, his sword on his back, two small bells hanging from his hand, a sea of clouds below, one crane flying, long rays of clear light. Resolute and vast, seen from behind."
+   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The sword on his back is a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel. The two small bells stay in his hand.",
+   "seeds": 4
+  },
+  "ending/both_draft": {
+   "kind": "draft",
+   "size": "1344x768",
+   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A triumphant ending: four friends seen from behind on the steps of an ancient stone gate opening onto daylight: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, a gentle young woman with long black hair tied with white ribbons, white robe with teal-green collar and sash, a proud young woman in a red robe with a high ponytail and a sword, and a young woman in dark indigo tribal dress with a silver horned headdress. Lanterns rise into a morning sky, blossoms in the wind.",
+   "seeds": 4
   },
   "ending/both": {
    "kind": "card",
    "size": "1344x768",
+   "over": "ending/both_draft.3",
    "out": [1344, 0],
-   "seeds": 4,
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A triumphant ending: four friends seen from behind on the steps of an ancient stone gate opening onto daylight: a young swordsman with a topknot tied with a red ribbon, cream robe with wide sleeves, dark red sash and dark red trousers, a long straight sword on his back, a gentle young woman with long black hair tied with white ribbons, white robe with teal-green collar and sash, a proud young woman in a red robe with a high ponytail and a sword, and a young woman in dark indigo tribal dress with a silver horned headdress. Lanterns rise into a morning sky, blossoms in the wind."
+   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background and people. Change only the weapons. The young man and the woman in red each carry one sword in its closed scabbard: a straight, slender, double-edged Chinese jian sword in a plain dark wooden scabbard, with a small guard shaped like a cloud, a round pommel and a long red silk tassel, slung diagonally across the back. No blade is drawn. The young man has a plain collar without fur.",
+   "seeds": 4
+  },
+  "ending/defeat_draft": {
+   "kind": "draft",
+   "size": "1344x768",
+   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A melancholy ending: a long straight sword stands upright, stuck in the shallows of a dark lake in the rain, a torn red ribbon tied to its hilt moves in the wind, one last floating lantern glows beside it, black water, mist, the faint reflection of the moon. No people.",
+   "seeds": 4
   },
   "ending/defeat": {
    "kind": "card",
    "size": "1344x768",
+   "over": "ending/defeat_draft.3",
    "out": [1344, 0],
-   "seeds": 4,
-   "prompt": "Painted key art for a Chinese fantasy role-playing game, ink outlines with rich painterly brushwork and watercolour washes on paper, deep blue-green shadows, warm lantern gold and cinnabar accents, masterful composition with a strong silhouette, atmospheric depth, no text, no letters, no signature, no border. A melancholy ending: a long straight sword stands upright, stuck in the shallows of a dark lake in the rain, a torn red ribbon tied to its hilt moves in the wind, one last floating lantern glows beside it, black water, mist, the faint reflection of the moon. No people."
+   "prompt": "Keep this painting exactly as it is: the same composition, brushwork, light, colours, background. Change only the sword. The sword that stands in the water is a straight, slender, double-edged Chinese jian with a small guard shaped like a cloud, a grip wrapped in dark cord and a round pommel. The torn red ribbon and the lantern stay as they are.",
+   "seeds": 4
   },
   "hex/blood_rage": {
    "kind": "card",
