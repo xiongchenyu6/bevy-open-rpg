@@ -9,7 +9,6 @@ use bevy::prelude::*;
 use super::tactics::Hit;
 use super::{BattleState, EnemyIntent, Phase, PlayerAction, action_duration};
 use crate::game::PlayerStats;
-use crate::game::animation::AnimationHold;
 use crate::game::world::PlaceCamera;
 
 /// Fraction of the hero's sword action at which the blade reaches the enemy.
@@ -75,7 +74,7 @@ impl Weight {
         }
     }
 
-    fn reaction(self) -> f32 {
+    pub(super) fn reaction(self) -> f32 {
         match self {
             Self::Light => 0.40,
             Self::Normal => 0.80,
@@ -727,12 +726,10 @@ fn cues_for(
 pub(super) fn advance(
     time: Res<Time>,
     mut feel: ResMut<BattleFeel>,
-    mut hold: ResMut<AnimationHold>,
     mut streak: Option<ResMut<BattleStreakState>>,
 ) {
     let real_dt = time.delta_secs();
     feel.advance(real_dt);
-    hold.0 = real_dt - feel.dt;
     if let Some(streak) = streak.as_deref_mut() {
         streak.tick(real_dt);
     }
@@ -767,13 +764,11 @@ pub(super) fn shake_camera(feel: Res<BattleFeel>, mut cameras: Query<&mut PlaceC
 /// frozen clock, hit-streak, or camera offset/zoom may leak into another battle or screen.
 pub(super) fn reset(
     mut feel: ResMut<BattleFeel>,
-    mut hold: ResMut<AnimationHold>,
     mut streak: Option<ResMut<BattleStreakState>>,
     #[cfg(target_arch = "wasm32")] mut language: Option<ResMut<BattleLanguage>>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
     feel.clear();
-    hold.0 = 0.0;
     if let Some(streak) = streak.as_deref_mut() {
         streak.clear();
     }

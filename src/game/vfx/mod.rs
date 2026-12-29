@@ -1,0 +1,262 @@
+//! Battle effects, painted with a brush.
+//!
+//! An [`Effect`] is a function of time: every frame it paints what it looks like at its age onto the
+//! [`Canvas`](canvas::Canvas), and nothing is remembered in between. The canvas becomes one mesh among the people of the
+//! location, so strokes pass behind and in front of them.
+//!
+//! - [`canvas`]: strokes, marks, crystals, flames, lightning, dust and the space they live in
+//! - [`skills`]: the twenty skills
+//! - [`blows`]: swords, claws, guard, the ultimate, the instant of contact, companions
+//! - [`status`]: what poison, fire, ice and thunder leave on someone
+
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::visibility::NoFrustumCulling,
+    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    light::NotShadowCaster,
+    mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology},
+    pbr::{MaterialPipeline, MaterialPipelineKey},
+    prelude::*,
+    render::render_resource::{
+        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError, VertexFormat,
+    },
+    shader::ShaderRef,
+    transform::TransformSystems,
+};
+
+use super::{battle::BattleFeel, state::AppState, world::painting::add_mips};
+
+pub mod blows;
+pub mod canvas;
+pub mod skills;
+pub mod status;
+
+use canvas::Canvas;
+pub use skills::contact_secs;
+pub use status::StatusVfxState;
+
+/// Who does it, to whom, and when it lands. Points are feet, in stage space.
+#[derive(Clone, Copy, Debug)]
+pub struct Cue {
+    pub from: Vec3,
+    pub to: Vec3,
+    /// Seconds from the start to the contact.
+    pub contact: f32,
+    pub seed: f32,
+}
+
+/// Something painted for a while on the battle's clock.
+#[derive(Component)]
+#[require(DespawnOnExit::<AppState>(AppState::Battle))]
+pub struct Effect {
+    age: f32,
+    life: f32,
+    cue: Cue,
+    paint: Box<dyn Fn(&mut Canvas, f32, &Cue) + Send + Sync>,
+}
+
+impl Effect {
+    /// Paints with `paint(canvas, seconds since the start, cue)` for `life` seconds.
+    pub fn new(
+        cue: Cue,
+        life: f32,
+        paint: impl Fn(&mut Canvas, f32, &Cue) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            age: 0.0,
+            life,
+            cue,
+            paint: Box::new(paint),
+        }
+    }
+}
+
+pub struct VfxPlugin;
+
+impl Plugin for VfxPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(MaterialPlugin::<BrushMaterial>::default())
+            .init_resource::<Canvas>()
+            .init_resource::<StatusVfxState>()
+            .add_systems(Update, status::follow.run_if(in_state(AppState::Battle)))
+            .add_systems(
+                PostUpdate,
+                (play, show)
+                    .chain()
+                    .in_set(Painting)
+                    .after(TransformSystems::Propagate)
+                    .run_if(in_state(AppState::Battle)),
+            );
+    }
+}
+
+/// Effects are painted here; whoever adds marks of their own does it between [`play`] and [`show`].
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) struct Painting;
+
+pub(super) fn play(
+    feel: Res<BattleFeel>,
+    mut commands: Commands,
+    mut canvas: ResMut<Canvas>,
+    mut effects: Query<(Entity, &mut Effect)>,
+) {
+    canvas.clear();
+    for (entity, mut effect) in &mut effects {
+        effect.age += feel.dt();
+        if effect.age >= effect.life {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        canvas.level(0.0);
+        (effect.paint)(&mut canvas, effect.age, &effect.cue);
+    }
+}
+
+const UV: MeshVertexAttribute =
+    MeshVertexAttribute::new("Brush_Uv", 611_001, VertexFormat::Float32x4);
+const INK: MeshVertexAttribute =
+    MeshVertexAttribute::new("Brush_Ink", 611_002, VertexFormat::Unorm8x4);
+const BODY: MeshVertexAttribute =
+    MeshVertexAttribute::new("Brush_Body", 611_003, VertexFormat::Unorm8x4);
+const LIGHT: MeshVertexAttribute =
+    MeshVertexAttribute::new("Brush_Light", 611_004, VertexFormat::Unorm8x4);
+const HOW: MeshVertexAttribute =
+    MeshVertexAttribute::new("Brush_How", 611_005, VertexFormat::Float32x4);
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct BrushMaterial {
+    #[texture(0)]
+    #[sampler(1)]
+    brush: Handle<Image>,
+    #[texture(2)]
+    #[sampler(3)]
+    marks: Handle<Image>,
+}
+
+impl Material for BrushMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/brush.wgsl".into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        "shaders/brush.wgsl".into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Premultiplied
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&[
+            Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
+            UV.at_shader_location(1),
+            INK.at_shader_location(2),
+            BODY.at_shader_location(3),
+            LIGHT.at_shader_location(4),
+            HOW.at_shader_location(5),
+        ])?];
+        Ok(())
+    }
+}
+
+/// The sheet everything is painted on. The arena keeps its transform in step with the location.
+#[derive(Component)]
+pub(super) struct Sheet;
+
+/// Hangs an empty sheet into the location. Its textures load with the fight.
+pub(super) fn hang_sheet(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<BrushMaterial>>,
+) {
+    let texture = |name: &str, mode: ImageAddressMode| {
+        assets
+            .load_builder()
+            .with_settings(move |s: &mut ImageLoaderSettings| {
+                s.is_srgb = false;
+                s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                    address_mode_u: mode,
+                    address_mode_v: mode,
+                    ..ImageSamplerDescriptor::linear()
+                });
+            })
+            .load(format!("effects/{name}.webp"))
+    };
+    commands.spawn((
+        Sheet,
+        Mesh3d(meshes.add(mesh_of(&mut Canvas::default()))),
+        MeshMaterial3d(materials.add(BrushMaterial {
+            brush: texture("brush", ImageAddressMode::Repeat),
+            marks: texture("marks", ImageAddressMode::ClampToEdge),
+        })),
+        Transform::default(),
+        Visibility::Hidden,
+        NoFrustumCulling,
+        NotShadowCaster,
+        DespawnOnExit(AppState::Battle),
+    ));
+}
+
+fn mesh_of(canvas: &mut Canvas) -> Mesh {
+    let triangles = canvas.triangles();
+    let take = std::mem::take::<Vec<[f32; 4]>>;
+    let bytes = std::mem::take::<Vec<[u8; 4]>>;
+    use bevy::mesh::VertexAttributeValues::Unorm8x4;
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        std::mem::take(&mut canvas.position),
+    )
+    .with_inserted_attribute(UV, take(&mut canvas.uv))
+    .with_inserted_attribute(INK, Unorm8x4(bytes(&mut canvas.ink)))
+    .with_inserted_attribute(BODY, Unorm8x4(bytes(&mut canvas.body)))
+    .with_inserted_attribute(LIGHT, Unorm8x4(bytes(&mut canvas.light)))
+    .with_inserted_attribute(HOW, take(&mut canvas.how))
+    .with_inserted_indices(Indices::U32(triangles))
+}
+
+/// Puts this frame's canvas on the sheet.
+pub(super) fn show(
+    mut canvas: ResMut<Canvas>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    materials: Res<Assets<BrushMaterial>>,
+    mut sheets: Query<(&Mesh3d, &MeshMaterial3d<BrushMaterial>, &mut Visibility), With<Sheet>>,
+) {
+    for (mesh, material, mut visibility) in &mut sheets {
+        if let Some(marks) = materials.get(&material.0).map(|m| &m.marks)
+            && images
+                .get(marks)
+                .is_some_and(|i| i.texture_descriptor.mip_level_count == 1 && i.data.is_some())
+            && let Some(mut image) = images.get_mut(marks)
+        {
+            add_mips(&mut image);
+        }
+        visibility.set_if_neq(if canvas.is_empty() {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+        if !canvas.is_empty() {
+            let _ = meshes.insert(&mesh.0, mesh_of(&mut canvas));
+        }
+    }
+}

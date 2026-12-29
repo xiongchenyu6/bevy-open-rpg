@@ -173,7 +173,7 @@ impl Held {
 }
 
 /// Middle of the closed fist in the axes of the hand's bone.
-const GRIP: Vec3 = Vec3::new(-0.030, 0.082, 0.0);
+pub const GRIP: Vec3 = Vec3::new(-0.030, 0.082, 0.0);
 
 fn hand_over(
     mut commands: Commands,

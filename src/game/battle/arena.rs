@@ -1,8 +1,8 @@
 //! The fight on screen: the same people on the same ground as before it, seen from closer.
 //!
-//! The rules in [`super`] only change [`BattleState`]; this module acts it out. Effects are drawn by the
-//! flat camera, which is glued to the location so that [`HERO_POS`] and [`ENEMY_POS`] are always where the
-//! two stand.
+//! The rules in [`super`] only change [`BattleState`]; this module acts it out. The flat camera above, which
+//! draws numbers and menus, is glued to the location so that [`HERO_POS`] and [`ENEMY_POS`] are always where
+//! the two stand; the sheet that effects are painted on hangs in the location itself.
 
 use bevy::{
     camera::{ClearColorConfig, ScalingMode},
@@ -11,15 +11,19 @@ use bevy::{
 
 use super::super::{
     journey::Companion,
-    lighting::Flare,
     roguelike::{
         cast::{self, Cast, Unseen},
         scene::RunSceneState,
     },
+    vfx::{
+        self, Sheet,
+        blows::{self, Assault, Edge, Trail},
+        canvas::{Canvas, on_stage, seen},
+    },
     world::{
         Motion, Person, PersonLook, Place, PlaceCamera,
         painting::{Glow, Scenery},
-        people::{self, Held},
+        people::{self, Bones, Held},
         view,
     },
 };
@@ -47,6 +51,112 @@ const ALLIES: [(Companion, Vec2); 3] = [
 pub(super) struct Arena {
     /// Picture point that the flat camera's origin lies on.
     origin: Vec2,
+    hero: Vec2,
+    foe: Vec2,
+}
+
+impl Arena {
+    /// From stage space (see [`vfx::canvas`]) into the location. The ground may be higher at one of the
+    /// two; the sheet turns a little so that both stand at the depth they are painted at.
+    fn sheet(&self, place: &Place) -> Transform {
+        let f = place.frame;
+        let near = |p: Vec2| -(place.stand(p) - f.centre).dot(f.view) * PX;
+        let (hero, foe) = (
+            seen(blows::Site::hero_feet()),
+            seen(blows::Site::foe_feet()),
+        );
+        let slope = (near(self.foe) - near(self.hero) - (foe.z - hero.z)) / (foe.x - hero.x);
+        let base = near(self.hero) - hero.z - slope * hero.x;
+        let across = (f.right - f.view * slope).normalize();
+        Transform {
+            translation: f.centre + f.right * self.origin.x + f.up * self.origin.y
+                - f.view * base / PX,
+            rotation: Quat::from_mat3(&Mat3::from_cols(across, f.up, across.cross(f.up))),
+            scale: Vec3::splat(1.0 / PX),
+        }
+    }
+}
+
+/// Keeps the sheet that effects are painted on where the two stand.
+pub(super) fn hold_sheet(
+    arena: Option<Res<Arena>>,
+    scenery: Option<Res<Scenery>>,
+    places: Res<Assets<Place>>,
+    mut sheets: Query<&mut Transform, With<Sheet>>,
+) {
+    let (Some(arena), Some(place)) = (arena, scenery.and_then(|s| places.get(&s.place))) else {
+        return;
+    };
+    for mut transform in &mut sheets {
+        *transform = arena.sheet(place);
+    }
+}
+
+/// A blade in the axes of the hand's bone: from the guard to the tip, in metres along z.
+fn blade_of(model: &str) -> Option<f32> {
+    Some(match model {
+        "hero" => 0.915,
+        "yueheng" => 0.875,
+        "shadow_swordsman" => 1.055,
+        "nanyao" => 1.049,
+        _ => return None,
+    })
+}
+
+/// Seconds after the blow for which the blade still leaves a stroke.
+const FOLLOW_THROUGH: f32 = 0.16;
+
+/// Paints what every swung blade leaves in the air, read from the hand that holds it.
+pub(super) fn follow_blades(
+    arena: Option<Res<Arena>>,
+    scenery: Option<Res<Scenery>>,
+    places: Res<Assets<Place>>,
+    feel: Res<BattleFeel>,
+    mut canvas: ResMut<Canvas>,
+    mut fighters: Query<(&Fighter, &Person, &Bones, &mut Trail)>,
+    hands: Query<&GlobalTransform>,
+) {
+    use vfx::skills::{BLOOD, GOLD, MOON, STEEL, WOOD};
+    let (Some(arena), Some(place)) = (arena, scenery.and_then(|s| places.get(&s.place))) else {
+        return;
+    };
+    let to_sheet = arena.sheet(place).to_matrix().inverse();
+    for (fighter, person, bones, mut trail) in &mut fighters {
+        let Some(tip) = blade_of(person.model) else {
+            continue;
+        };
+        let Some(hand) = bones.get("hand_r").and_then(|e| hands.get(e).ok()) else {
+            continue;
+        };
+        let swinging = fighter
+            .act
+            .filter(|a| a.swung && a.reach.is_some() && a.clock < a.contact + FOLLOW_THROUGH);
+        let point = |along: f32| {
+            let p = hand.transform_point(people::GRIP + Vec3::Z * along);
+            on_stage(to_sheet.transform_point3(p))
+        };
+        trail.advance(
+            feel.dt(),
+            swinging.map(|_| Edge {
+                hilt: point(0.12),
+                tip: point(tip),
+            }),
+        );
+        let heavy = fighter.act.is_some_and(|a| a.blow == fighter.moves.heavy);
+        let paint = match (fighter.role, person.model) {
+            (Role::Foe, _) => BLOOD,
+            (_, "yueheng") => MOON,
+            (_, "nanyao") => WOOD,
+            _ if heavy => GOLD,
+            _ => STEEL,
+        };
+        canvas.level(1.0);
+        trail.paint(
+            &mut canvas,
+            if heavy { 0.86 } else { 0.66 },
+            paint.shine(0.3),
+        );
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -206,7 +316,7 @@ fn weapon_of(model: &str) -> Option<Held> {
     }))
 }
 
-/// The battle's two cameras: the location's below, the flat one for effects and menus above.
+/// The battle's two cameras: the location's below, the flat one for numbers and menus above.
 pub(super) fn open(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -413,7 +523,7 @@ pub(super) fn line_up(
             },
         ));
         if let Some(weapon) = weapon_of(person.model) {
-            commands.entity(entity).insert(weapon);
+            commands.entity(entity).insert((weapon, Trail::default()));
         }
         entity
     };
@@ -474,7 +584,11 @@ pub(super) fn line_up(
         camera.zoom = ZOOM;
         camera.cut = cast.is_none();
     }
-    commands.insert_resource(Arena { origin });
+    commands.insert_resource(Arena {
+        origin,
+        hero: hero_home,
+        foe: foe_home,
+    });
 }
 
 /// Keeps the flat layer on the ground of the location, through zoom and shake.
@@ -507,30 +621,35 @@ pub(super) fn glue(
 #[derive(Component)]
 pub(super) struct Lit;
 
-/// Spells light up the ground and everyone near.
+/// Effects light up the ground and everyone near.
 pub(super) fn shine(
     arena: Option<Res<Arena>>,
     scenery: Option<Res<Scenery>>,
     places: Res<Assets<Place>>,
-    flares: Query<(&Flare, &Transform), Without<Lit>>,
+    canvas: Res<Canvas>,
     mut lights: Query<(&mut Glow, &mut Transform), With<Lit>>,
 ) {
     let (Some(arena), Some(place)) = (arena, scenery.and_then(|s| places.get(&s.place))) else {
         return;
     };
-    let mut bright: Vec<_> = flares.iter().filter(|(f, _)| f.intensity > 0.05).collect();
-    bright.sort_by(|a, b| b.0.intensity.total_cmp(&a.0.intensity));
+    let mut bright: Vec<_> = canvas.lights.iter().collect();
+    bright.sort_by(|a, b| b.strength.total_cmp(&a.strength));
     for (i, (mut glow, mut transform)) in lights.iter_mut().enumerate() {
-        let Some((flare, at)) = bright.get(i) else {
+        let Some(light) = bright.get(i) else {
             glow.strength = 0.0;
             continue;
         };
-        let feet = arena.origin + (at.translation.truncate() - Vec2::Y * FEET) / PX;
+        let feet = arena.origin + seen(light.at).truncate() / PX;
         transform.translation =
             place.stand(map_of(place.frame.at_height(feet, 0.0))) + Vec3::Y * 1.0;
-        glow.colour = flare.colour;
-        glow.strength = flare.intensity.min(3.0);
-        glow.reach = (flare.radius / PX * 2.2).clamp(2.5, 7.0);
+        glow.colour = Srgba::rgb_u8(
+            (light.colour >> 16) as u8,
+            (light.colour >> 8) as u8,
+            light.colour as u8,
+        )
+        .into();
+        glow.strength = light.strength.min(3.0);
+        glow.reach = (light.reach / PX * 2.2).clamp(2.5, 7.0);
     }
 }
 
@@ -619,6 +738,20 @@ fn plan(
     }
 }
 
+/// What the foe's blow looks like where it lands. A drawn blade speaks for itself.
+fn assault_of(state: &BattleState, foe: &Fighter) -> Option<Assault> {
+    if !state.enemy_attacked {
+        return None;
+    }
+    match state.executing_intent {
+        EnemyIntent::Special | EnemyIntent::Drain => Some(Assault::Curse),
+        EnemyIntent::Heavy => Some(Assault::Slam),
+        EnemyIntent::Strike | EnemyIntent::Brace if foe.moves.ready == SWORD.ready => None,
+        EnemyIntent::Strike | EnemyIntent::Brace => Some(Assault::Claws),
+        EnemyIntent::Charge | EnemyIntent::Gather => None,
+    }
+}
+
 /// What a fighter does while nothing happens.
 fn waiting(state: &BattleState, stats: &PlayerStats, fighter: &Fighter) -> &'static str {
     let human = !std::ptr::eq(fighter.moves, &BEAST);
@@ -645,6 +778,7 @@ fn waiting(state: &BattleState, stats: &PlayerStats, fighter: &Fighter) -> &'sta
 /// Acts the battle out: walking up, striking on the beat of the rules, reacting, falling.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn perform(
+    mut commands: Commands,
     time: Res<Time>,
     feel: Res<BattleFeel>,
     state: Res<BattleState>,
@@ -701,6 +835,12 @@ pub(super) fn perform(
         };
         if entered {
             fighter.act = plan(&state, fighter, *swings, foe, hero, girth);
+            if let (Phase::EnemyActing, Role::Foe, Some(act)) =
+                (state.phase, fighter.role, fighter.act)
+                && let Some(kind) = assault_of(&state, fighter)
+            {
+                commands.spawn(blows::assault(kind, act.contact));
+            }
             match (state.phase, fighter.role) {
                 (Phase::Won, Role::Foe) | (Phase::Lost, Role::Hero) => {
                     motion.end_with(fighter.moves.fall, 1.3)
@@ -792,7 +932,7 @@ pub(super) fn perform(
         let frozen = fighter.role == Role::Foe && state.statuses.frozen;
         motion.frozen = feel.is_hit_stopped() && pose.hurt > 0.0 || frozen && !over;
         (look.flash, look.flash_amount) = if pose.flash > 0.0 {
-            (LinearRgba::rgb(1.0, 0.96, 0.88), pose.flash * 0.5)
+            (LinearRgba::rgb(1.0, 0.82, 0.58), pose.flash * 0.26)
         } else if frozen {
             (LinearRgba::rgb(0.45, 0.78, 1.0), 0.42)
         } else if fighter.role == Role::Foe && state.statuses.burn.turns > 0 {
