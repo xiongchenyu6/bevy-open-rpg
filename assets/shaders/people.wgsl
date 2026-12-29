@@ -94,7 +94,10 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     let mist_line = mist_amount(m.weather, in.world, t);
     return vec4(mix(mix(ink, m.flash.rgb, m.flash.w * 0.5), m.weather.mist.rgb, mist_line) * (1.0 - m.look.w), seen);
 #else
-    let skin = textureSample(skin_map, skin_sampler, in.uv).rgb;
+    let painted = textureSample(skin_map, skin_sampler, in.uv);
+    let skin = painted.rgb;
+    // eyes, lamps and embers shine by themselves; the skin's alpha is 1 where nothing does
+    let glow = clamp((1.0 - painted.a) / 0.9, 0.0, 1.0);
     let n = normalize(in.normal);
     let to_viewer = -m.frame.view.xyz;
     let brush = (noise(in.uv * 110.0) - 0.5) * 0.10;
@@ -118,7 +121,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         let side = smoothstep(0.38, 0.62, dot(n, to / max(d, 0.01)) * 0.5 + 0.5 + brush);
         light += colour.rgb * colour.w * fall * (0.22 + side) * flame(t, f32(i) + at.x, m.weather.flicker);
     }
-    var colour = skin * light;
+    var colour = mix(skin * light, skin * (1.75 + 0.35 * sin(t * 2.3 + m.look.z)), glow);
 
     // thin cold edge on the side of the sky keeps them readable against the painting
     let edge = pow(1.0 - clamp(dot(n, to_viewer), 0.0, 1.0), 2.6) * smoothstep(-0.1, 0.7, n.y) * clear;
