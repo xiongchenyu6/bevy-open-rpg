@@ -1182,7 +1182,7 @@ fn battle_input(
                 .min(stats.max_hp);
                 let healed = stats.hp - before;
                 state.message = format!("李逍遥 饮下药水，恢复了 {} 点气血。", healed);
-                commands.spawn(blows::blessing(vfx::skills::WOOD, 1.2));
+                commands.spawn(blows::blessing(vfx::skills::JADE, 0.0));
                 spawn_heal_text(
                     &mut commands,
                     &font,
@@ -1579,7 +1579,7 @@ fn battle_tick(
                     );
                 }
                 if let Some(restored) = restored {
-                    commands.spawn(blows::blessing(vfx::skills::WOOD, 2.4));
+                    commands.spawn(blows::blessing(vfx::skills::WOOD, 0.3));
                     spawn_heal_text(
                         &mut commands,
                         &font,
@@ -2666,12 +2666,22 @@ fn float_text_alpha(progress: f32) -> f32 {
 // UI refresh
 // ---------------------------------------------------------------------------
 
-fn sync_status_vfx_state(state: Res<BattleState>, mut vfx: ResMut<StatusVfxState>) {
-    *vfx = StatusVfxState {
-        poison_stacks: state.statuses.poison.stacks,
-        burn_turns: state.statuses.burn.turns,
-        frozen: state.statuses.frozen,
-        stunned: state.statuses.stunned,
+fn sync_status_vfx_state(
+    state: Res<BattleState>,
+    feel: Res<BattleFeel>,
+    mut vfx: ResMut<StatusVfxState>,
+) {
+    // no affliction outlasts the blow that fells the foe
+    let felled = state.enemy.hp + feel.pending_damage(Target::Enemy) <= 0;
+    *vfx = if felled {
+        StatusVfxState::default()
+    } else {
+        StatusVfxState {
+            poison_stacks: state.statuses.poison.stacks,
+            burn_turns: state.statuses.burn.turns,
+            frozen: state.statuses.frozen,
+            stunned: state.statuses.stunned,
+        }
     };
 }
 

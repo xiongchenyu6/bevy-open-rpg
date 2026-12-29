@@ -35,7 +35,7 @@ pub(super) enum Aura {
 pub(super) fn follow(
     mut commands: Commands,
     status: Res<StatusVfxState>,
-    shown: Query<(Entity, &Aura)>,
+    mut shown: Query<(Entity, &Aura, &mut Effect)>,
 ) {
     for (kind, on) in [
         (Aura::Poison, status.poison_stacks > 0),
@@ -43,9 +43,12 @@ pub(super) fn follow(
         (Aura::Freeze, status.frozen),
         (Aura::Stun, status.stunned),
     ] {
-        let there = shown.iter().find(|(_, k)| **k == kind);
+        let there = shown.iter_mut().find(|(_, k, _)| **k == kind);
         match (there, on) {
-            (Some((entity, _)), false) => commands.entity(entity).despawn(),
+            (Some((entity, _, mut effect)), false) => {
+                effect.leave();
+                commands.entity(entity).remove::<Aura>();
+            }
             (None, true) => {
                 let paint = match kind {
                     Aura::Poison => poisoned,
@@ -298,4 +301,26 @@ pub fn burst(kind: StatusBurstKind) -> Effect {
         }),
     };
     bite.staying_with(Host::Foe)
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
+    use super::*;
+
+    #[test]
+    fn an_affliction_that_ends_fades_instead_of_vanishing() {
+        let mut world = World::new();
+        world.insert_resource(StatusVfxState {
+            burn_turns: 1,
+            ..default()
+        });
+        world.run_system_once(follow).unwrap();
+        world.insert_resource(StatusVfxState::default());
+        world.run_system_once(follow).unwrap();
+        let mut left = world.query::<(&Effect, Has<Aura>)>();
+        let (fire, lasting) = left.single(&world).expect("the fire is still there");
+        assert!(fire.leaving && fire.life.is_finite() && !lasting);
+    }
 }
