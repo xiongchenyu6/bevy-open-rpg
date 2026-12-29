@@ -798,7 +798,7 @@ fn plan(
                 }
                 EnemyIntent::Heavy => act(moves.heavy, contact, near),
                 EnemyIntent::Special | EnemyIntent::Drain => act(moves.cast, contact, None),
-                EnemyIntent::Charge | EnemyIntent::Gather => {
+                EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => {
                     act(blow(moves.charge, 0.2), 0.2, None)
                 }
             }
@@ -822,7 +822,7 @@ fn assault_of(state: &BattleState, foe: &Fighter) -> Option<Assault> {
         EnemyIntent::Heavy => Some(Assault::Slam),
         EnemyIntent::Strike | EnemyIntent::Brace if foe.moves.ready == SWORD.ready => None,
         EnemyIntent::Strike | EnemyIntent::Brace => Some(Assault::Claws),
-        EnemyIntent::Charge | EnemyIntent::Gather => None,
+        EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => None,
     }
 }
 

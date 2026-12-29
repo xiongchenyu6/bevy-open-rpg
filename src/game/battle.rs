@@ -394,6 +394,8 @@ enum EnemyIntent {
     Gather,
     /// 摄灵：较轻的一击，但吸走灵力。
     Drain,
+    /// 吐瘴：不攻击，瘴气浓一层，此后每回合蚀去气血。
+    Spread,
 }
 
 impl EnemyIntent {
@@ -406,6 +408,7 @@ impl EnemyIntent {
             EnemyIntent::Heavy => "重击将至 · 御守反击或击破架势",
             EnemyIntent::Gather => "凝气回息 · 恢复气血，这回合不攻击",
             EnemyIntent::Drain => "意图：虚影缠绕，欲摄灵力",
+            EnemyIntent::Spread => "吐瘴 · 瘴气又浓一层；破势可驱散，风火也能吹薄",
         }
     }
 }
@@ -415,6 +418,10 @@ const MOMENTUM_MAX: u32 = 3;
 /// An announced blow taken without a guard is what loses fights.
 const HEAVY_FORCE: f32 = 2.8;
 const SPECIAL_FORCE: f32 = 1.7;
+/// 瘴气最浓几层。
+const MIASMA_MAX: u8 = 5;
+/// Hit points each layer of it takes every round, guard or not.
+const MIASMA_BITE: i32 = 2;
 /// 御守回合回复的灵力。
 const GUARD_MP_RESTORE: i32 = 4;
 
@@ -456,6 +463,8 @@ struct BattleState {
     boss_phase2: bool,
     /// Finite shared pool for Gather, phase regeneration, and signature healing.
     boss_heal_remaining: i32,
+    /// 瘴母根吐出的瘴气有几层。
+    miasma: u8,
     /// 终章水影的分歧：true = 以情乱心(情缘压道心的一世)。
     eclipse_heart: bool,
     /// 雷引纹：本战的玩家首次攻击已经打出。
@@ -559,6 +568,8 @@ struct EnemyStatuses {
 struct EnemyTurnResult {
     attack: Option<EnemyAttackResult>,
     poison_damage: i32,
+    /// What the haze took from the party.
+    miasma_damage: i32,
     burn_damage: i32,
     control: Option<StatusBurstKind>,
 }
@@ -744,6 +755,7 @@ fn spawn_battle(
         guard_block: 0,
         boss_phase2: false,
         boss_heal_remaining: boss_heal_budget,
+        miasma: 0,
         eclipse_heart: false,
         hex_first_hit_used: false,
         skill_menu: false,
@@ -909,7 +921,11 @@ fn tactical_damage(
     element: Option<Element>,
 ) -> i32 {
     let weak = element.is_some_and(|e| state.enemy.weak.contains(&e));
-    state.tactics.hit(damage, kind, state.intent, weak).damage
+    let hit = state.tactics.hit(damage, kind, state.intent, weak);
+    if weak {
+        state.miasma = state.miasma.saturating_sub(1);
+    }
+    hit.damage
 }
 
 // ---------------------------------------------------------------------------
@@ -1641,6 +1657,21 @@ fn spawn_enemy_turn_result_vfx(
             },
         );
     }
+    if result.miasma_damage > 0 {
+        spawn_floating_combat_text(
+            commands,
+            font,
+            FloatText {
+                label: format!("瘴 -{}", result.miasma_damage),
+                pos: HERO_POS + Vec3::new(-62.0, 104.0, 0.0),
+                color: Color::srgb(0.66, 0.86, 0.36),
+                velocity: Vec2::new(-8.0, 80.0),
+                size: 31.0,
+                delay: contact_delay,
+                pop: DAMAGE_POP,
+            },
+        );
+    }
     if let Some(control) = result.control {
         commands.spawn(status::burst(control));
     }
@@ -1902,6 +1933,7 @@ fn begin_enemy_turn(
             "{} 被{label}困住，这一回合动弹不得！",
             state.enemy.name
         ));
+        let miasma_damage = miasma_bite(state, stats);
         let burn_damage = tick_burn(state);
         state.intent = EnemyIntent::Strike;
         state.intent = next_intent(state, rng);
@@ -1912,6 +1944,7 @@ fn begin_enemy_turn(
         return EnemyTurnResult {
             poison_damage,
             burn_damage,
+            miasma_damage,
             control: Some(control),
             ..default()
         };
@@ -1922,6 +1955,9 @@ fn begin_enemy_turn(
             "【破势】{} 架势崩解，预告的行动被打断！下一击可追击。",
             state.enemy.name
         );
+        if std::mem::take(&mut state.miasma) > 0 {
+            state.message.push_str("\n瘴气失了根源，一时散尽。");
+        }
         prepend_status_note(&mut state.message, poison_note.as_deref());
         let burn_damage = tick_burn(state);
         age_control_immunity(state);
@@ -1959,6 +1995,7 @@ fn begin_enemy_turn(
                     .push_str("\n【借势】御守秘法，反击已就绪，气势 +1。");
             }
             prepend_status_note(&mut state.message, poison_note.as_deref());
+            let miasma_damage = miasma_bite(state, stats);
             let burn_damage = tick_burn(state);
             age_control_immunity(state);
             state.intent = EnemyIntent::Strike;
@@ -1966,6 +2003,7 @@ fn begin_enemy_turn(
             return EnemyTurnResult {
                 attack: Some(result),
                 poison_damage,
+                miasma_damage,
                 burn_damage,
                 control: None,
             };
@@ -1994,6 +2032,13 @@ fn begin_enemy_turn(
         );
         if guarding {
             state.message.push_str("\n御守落空——妖物这一手并未出击。");
+        }
+        (0, false)
+    } else if intent == EnemyIntent::Spread {
+        state.miasma = (state.miasma + 1).min(MIASMA_MAX);
+        state.message = format!("{} 喷吐瘴气，毒雾又浓了一层！", state.enemy.name);
+        if guarding {
+            state.message.push_str("\n瘴气无孔不入，御守也挡不住。");
         }
         (0, false)
     } else {
@@ -2089,6 +2134,7 @@ fn begin_enemy_turn(
         }
     }
     prepend_status_note(&mut state.message, poison_note.as_deref());
+    let miasma_damage = miasma_bite(state, stats);
     let burn_damage = tick_burn(state);
     age_control_immunity(state);
     state.intent = next_intent(state, rng);
@@ -2102,9 +2148,22 @@ fn begin_enemy_turn(
             strong,
         }),
         poison_damage,
+        miasma_damage,
         burn_damage,
         control: None,
     }
+}
+
+/// The haze eats at the party every round, guard and shield or not.
+fn miasma_bite(state: &mut BattleState, stats: &mut PlayerStats) -> i32 {
+    let bite = MIASMA_BITE * state.miasma as i32;
+    if bite > 0 {
+        stats.hp -= bite;
+        state
+            .message
+            .push_str(&format!("\n【瘴气】毒雾蚀体，失去 {bite} 点气血。"));
+    }
+    bite
 }
 
 fn tick_poison(state: &mut BattleState) -> i32 {
@@ -2201,7 +2260,7 @@ fn next_intent(state: &BattleState, _rng: &mut Rng) -> EnemyIntent {
         }
         return match (boss, state.boss_phase2, state.enemy_turns % 3) {
             (BossKind::MoonWraith, _, _) => EnemyIntent::Drain,
-            (BossKind::MiasmaRoot, true, _) if state.boss_heal_remaining > 0 => EnemyIntent::Gather,
+            (BossKind::MiasmaRoot, true, _) => EnemyIntent::Spread,
             (BossKind::MirrorMinister, _, 2) => EnemyIntent::Brace,
             (BossKind::DreamEclipse, true, _) if state.eclipse_heart => EnemyIntent::Drain,
             (_, _, _) => EnemyIntent::Strike,
@@ -2328,7 +2387,7 @@ fn boss_phase2_transform(boss: BossKind, enemy: &mut EnemyInstance, eclipse_hear
             )
         }
         BossKind::MiasmaRoot => format!(
-            "{} 的根须疯长，扎入大地深处汲取生机！\n(地脉回复总量有限；耗尽后根须失去再生之力)",
+            "{} 的根须疯长，瘴气从地底涌出！\n(瘴气一回合浓过一回合，御守挡不住；击破架势可驱散，风、火各吹薄一层)",
             enemy.name
         ),
         BossKind::MirrorMinister => format!(
@@ -2842,6 +2901,7 @@ mod tests {
             momentum: 0,
             boss_phase2: false,
             boss_heal_remaining: 25,
+            miasma: 0,
             eclipse_heart: false,
             hex_first_hit_used: false,
             skill_menu: false,
@@ -3290,44 +3350,7 @@ mod tests {
 
     #[test]
     fn enemy_turn_reports_damage_for_visual_feedback() {
-        let mut state = BattleState {
-            enemy: EnemyInstance {
-                face: "hero",
-                weak: [Element::Dark; 2],
-                name: "碧水妖蛇".to_string(),
-                hp: 30,
-                max_hp: 60,
-                atk: 12,
-                def: 3,
-                gold: 6,
-            },
-            encounter_kind: EncounterKind::Random,
-            phase: Phase::PlayerActing,
-            timer: 0.0,
-            enemy_turns: 0,
-            tactics: Tactics::new(EnemyStyle::Assault, false),
-            executing_intent: EnemyIntent::Strike,
-            enemy_attacked: false,
-            phase_duration: 0.8,
-            menu_index: 0,
-            player_action: Some(PlayerAction::Attack),
-            spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
-            intent: EnemyIntent::Strike,
-            guarding: false,
-            guarded: false,
-            guard_block: 0,
-            boss_phase2: false,
-            boss_heal_remaining: 25,
-            eclipse_heart: false,
-            hex_first_hit_used: false,
-            skill_menu: false,
-            skill_cursor: 0,
-            player_shield: 0,
-            statuses: EnemyStatuses::default(),
-            momentum: 0,
-            message: String::new(),
-            run_camp_tactic: None,
-        };
+        let mut state = status_test_state(EncounterKind::Random);
         let mut stats = PlayerStats::default();
         let before = stats.hp;
         let mut rng = Rng::default();
@@ -3344,44 +3367,8 @@ mod tests {
 
     #[test]
     fn advertised_boss_signature_uses_its_signature_move() {
-        let mut state = BattleState {
-            enemy: EnemyInstance {
-                face: "hero",
-                weak: [Element::Dark; 2],
-                name: "月魄妖".to_string(),
-                hp: 128,
-                max_hp: 128,
-                atk: 26,
-                def: 7,
-                gold: 30,
-            },
-            encounter_kind: EncounterKind::Boss(BossKind::MoonWraith),
-            phase: Phase::PlayerActing,
-            timer: 0.0,
-            enemy_turns: 0,
-            tactics: Tactics::new(EnemyStyle::Assault, false),
-            executing_intent: EnemyIntent::Special,
-            enemy_attacked: false,
-            phase_duration: 0.8,
-            menu_index: 0,
-            player_action: Some(PlayerAction::Attack),
-            spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
-            intent: EnemyIntent::Special,
-            guarding: false,
-            guarded: false,
-            guard_block: 0,
-            boss_phase2: false,
-            boss_heal_remaining: 25,
-            eclipse_heart: false,
-            hex_first_hit_used: false,
-            skill_menu: false,
-            skill_cursor: 0,
-            player_shield: 0,
-            statuses: EnemyStatuses::default(),
-            momentum: 0,
-            message: String::new(),
-            run_camp_tactic: None,
-        };
+        let mut state = status_test_state(EncounterKind::Boss(BossKind::MoonWraith));
+        state.intent = EnemyIntent::Special;
         let mut stats = PlayerStats::default();
         stats.mp = 10;
         let before_hp = stats.hp;
@@ -3399,45 +3386,36 @@ mod tests {
     }
 
     #[test]
-    fn dream_eclipse_special_heals_boss() {
-        let mut state = BattleState {
-            enemy: EnemyInstance {
-                face: "hero",
-                weak: [Element::Dark; 2],
-                name: "宿命水影".to_string(),
-                hp: 120,
-                max_hp: 288,
-                atk: 43,
-                def: 15,
-                gold: 95,
-            },
-            encounter_kind: EncounterKind::Boss(BossKind::DreamEclipse),
-            phase: Phase::PlayerActing,
-            timer: 0.0,
-            enemy_turns: 0,
-            tactics: Tactics::new(EnemyStyle::Assault, false),
-            executing_intent: EnemyIntent::Special,
-            enemy_attacked: false,
-            phase_duration: 0.8,
-            menu_index: 0,
-            player_action: Some(PlayerAction::Attack),
-            spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
-            intent: EnemyIntent::Special,
-            guarding: false,
-            guarded: false,
-            guard_block: 0,
-            boss_phase2: false,
-            boss_heal_remaining: 25,
-            eclipse_heart: false,
-            hex_first_hit_used: false,
-            skill_menu: false,
-            skill_cursor: 0,
-            player_shield: 0,
-            statuses: EnemyStatuses::default(),
-            momentum: 0,
-            message: String::new(),
-            run_camp_tactic: None,
+    fn miasma_bites_through_a_guard_until_wind_thins_it_or_the_stance_breaks() {
+        let mut state = status_test_state(EncounterKind::Boss(BossKind::MiasmaRoot));
+        state.boss_phase2 = true;
+        state.enemy.weak = [Element::Fire, Element::Wind];
+        let mut stats = PlayerStats::default();
+        let mut rng = Rng::default();
+        let mut turn = |state: &mut BattleState, stats: &mut PlayerStats| {
+            state.guarding = true;
+            begin_enemy_turn(state, stats, &mut rng, 0, 0, 35, 0).miasma_damage
         };
+        for layers in 1..=2 {
+            state.intent = EnemyIntent::Spread;
+            let before = stats.hp;
+            assert_eq!(turn(&mut state, &mut stats), layers * MIASMA_BITE);
+            assert_eq!(before - stats.hp, layers * MIASMA_BITE);
+        }
+        tactical_damage(&mut state, 5, StrikeKind::Spell, Some(Element::Ice));
+        assert_eq!(state.miasma, 2);
+        tactical_damage(&mut state, 5, StrikeKind::Spell, Some(Element::Wind));
+        assert_eq!(state.miasma, 1);
+        state.tactics.broken = true;
+        assert_eq!(turn(&mut state, &mut stats), 0);
+        assert_eq!(state.miasma, 0);
+    }
+
+    #[test]
+    fn dream_eclipse_special_heals_boss() {
+        let mut state = status_test_state(EncounterKind::Boss(BossKind::DreamEclipse));
+        state.enemy.hp = 60;
+        state.intent = EnemyIntent::Special;
         let mut stats = PlayerStats::default();
         let mut rng = Rng::default();
 
@@ -3447,7 +3425,7 @@ mod tests {
         assert!(attack.strong);
         assert!(state.message.contains("旧梦潮声"));
         assert!(state.message.contains("回稳 10 点气血"));
-        assert_eq!(state.enemy.hp, 130);
+        assert_eq!(state.enemy.hp, 70);
     }
 
     #[test]

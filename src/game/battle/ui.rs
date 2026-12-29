@@ -1312,7 +1312,7 @@ pub(super) fn update(
                 *color = TextColor(match active_intent {
                     EnemyIntent::Heavy | EnemyIntent::Special | EnemyIntent::Charge => theme::CORAL,
                     EnemyIntent::Brace | EnemyIntent::Gather => theme::JADE,
-                    EnemyIntent::Drain => theme::VIOLET,
+                    EnemyIntent::Drain | EnemyIntent::Spread => theme::VIOLET,
                     EnemyIntent::Strike => theme::GOLD_BRIGHT,
                 });
                 let mut s = if state.phase == Phase::Won {
