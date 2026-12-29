@@ -6,7 +6,11 @@
 
 use bevy::prelude::*;
 
-use super::ui::layout::{MOST, Shape, art_layout, layout, meet};
+pub(super) use super::ui::layout::Shape;
+use super::ui::{
+    intent,
+    layout::{MOST, art_layout, layout, meet, nearest_free},
+};
 use crate::game::{journey::Companion, roguelike::cast, ui::Canvas, world::view};
 
 /// What someone who stands ready takes of the picture, from the point they stand on: to both sides, up to
@@ -69,18 +73,91 @@ pub(super) struct Formation {
     pub hero: Vec2,
 }
 
-impl Formation {
-    /// What someone takes of the screen, with what they hold.
-    fn figure(&self, model: &str, at: Vec2) -> Rect {
-        let body = body_of(model, Shape::of(&self.canvas));
-        let on_screen = |at: Vec2| self.hero + Vec2::new(at.x, -at.y) * self.scale;
+impl Body {
+    /// What it takes of the screen where the feet are at `feet`, `scale` interface units to a picture unit.
+    pub fn on_screen(self, feet: Vec2, scale: f32) -> Rect {
         Rect::from_corners(
-            on_screen(at - Vec2::new(body.left, body.down)),
-            on_screen(at + Vec2::new(body.right, body.up)),
+            feet + Vec2::new(-self.left, self.down) * scale,
+            feet + Vec2::new(self.right, -self.up) * scale,
         )
     }
+}
 
-    /// Whether everyone can be seen: the two whatever is open, the others while the commands are there.
+impl Formation {
+    /// Where someone's feet are on the screen.
+    fn spot(&self, at: Vec2) -> Vec2 {
+        self.hero + Vec2::new(at.x, -at.y) * self.scale
+    }
+
+    /// What someone takes of the screen, with what they hold.
+    fn figure(&self, model: &str, at: Vec2) -> Rect {
+        body_of(model, Shape::of(&self.canvas)).on_screen(self.spot(at), self.scale)
+    }
+
+    /// Where a piece of this size hangs close to the foe's head and covers nobody and nothing: its middle, in
+    /// picture units from the foe's feet, y down the screen.
+    pub fn berth(&self, foe: &str, size: Vec2) -> Vec2 {
+        let place = self.free_at_head(foe, size);
+        (place.unwrap_or(self.over_head(foe, size)) - self.spot(self.foe)) / self.scale
+    }
+
+    fn over_head(&self, foe: &str, size: Vec2) -> Vec2 {
+        let head = self.figure(foe, self.foe).min.y;
+        Vec2::new(self.spot(self.foe).x, head - size.y * 0.5 - 2.0)
+    }
+
+    /// Nothing that belongs to the foe's head lies above the plates.
+    fn free_at_head(&self, foe: &str, size: Vec2) -> Option<Vec2> {
+        let places = layout(&self.canvas);
+        let mut room = Rect::from_corners(Vec2::ZERO, self.canvas.0).inflate(-AIR);
+        room.min.y = places.foe.max.y;
+        let allies = self
+            .allies
+            .iter()
+            .map(|(who, at)| (cast::companion_model(*who), *at));
+        let taken: Vec<Rect> = [("hero", Vec2::ZERO), (foe, self.foe)]
+            .into_iter()
+            .chain(allies)
+            .map(|(model, at)| self.figure(model, at))
+            .chain(places.parts())
+            .chain(art_layout(&self.canvas, MOST).parts())
+            .collect();
+        nearest_free(self.over_head(foe, size), size, room, &taken)
+    }
+
+    /// The free room between the two, for something large that nobody has to stand behind. Whoever writes there
+    /// has to keep the news and the sign over the foe's head back meanwhile.
+    pub fn between(&self, foe: &str) -> Rect {
+        let (hero, other) = (self.figure("hero", Vec2::ZERO), self.figure(foe, self.foe));
+        let places = layout(&self.canvas);
+        let top = places.hero.max.y.max(places.foe.max.y) + AIR;
+        if places.shape == Shape::Tall {
+            let heads = self
+                .allies
+                .iter()
+                .map(|(who, at)| self.figure(cast::companion_model(*who), *at).min.y)
+                .fold(hero.min.y, f32::min);
+            Rect::new(2.0 * AIR, top, other.min.x - AIR, heads - AIR)
+        } else {
+            let bottom = places.outlook.min.y - AIR;
+            Rect::new(hero.max.x + AIR, top, other.min.x - AIR, bottom)
+        }
+    }
+
+    /// The same once the foe lies on the ground: on an upright screen the whole width is free then.
+    pub fn after(&self, foe: &str) -> Rect {
+        let room = self.between(foe);
+        match Shape::of(&self.canvas) {
+            Shape::Tall => Rect {
+                max: room.max.with_x(self.canvas.0.x - 2.0 * AIR),
+                ..room
+            },
+            _ => room,
+        }
+    }
+
+    /// Whether everyone can be seen, the two whatever is open, the others while the commands are there, and the
+    /// foe's next move beside its head.
     fn is_clear(&self, foe: &str) -> bool {
         let screen = Rect::from_corners(Vec2::ZERO, self.canvas.0).inflate(-AIR);
         let parts = layout(&self.canvas).parts();
@@ -95,6 +172,7 @@ impl Formation {
             .into_iter()
             .map(|(model, at)| self.figure(model, at))
             .all(|figure| seen(figure, &parts) && seen(figure, &arts))
+            && self.free_at_head(foe, intent::SIZE).is_some()
             && self
                 .allies
                 .iter()
@@ -315,6 +393,11 @@ mod tests {
         assert!(wrong.is_empty(), "{}:\n{}", wrong.len(), some.join("\n"));
     }
 
+    /// The way from one piece to the other.
+    fn apart(a: Rect, b: Rect) -> f32 {
+        (a.min - b.max).max(b.min - a.max).max(Vec2::ZERO).length()
+    }
+
     fn covered(parts: Vec<Rect>, who: &str, outline: Rect, screen: &Canvas) -> Vec<String> {
         parts
             .into_iter()
@@ -370,6 +453,83 @@ mod tests {
                     }
                 }
             }
+        }
+        nothing(wrong);
+    }
+
+    #[test]
+    fn the_sign_over_a_foe_covers_neither_people_nor_the_interface() {
+        let mut wrong = Vec::new();
+        for (canvas, foe, f) in fights() {
+            let size = intent::SIZE;
+            let middle = f.spot(f.foe) + f.berth(foe, size) * f.scale;
+            let sign = Rect::from_center_size(middle, size);
+            let screen = Rect::from_corners(Vec2::ZERO, canvas.0);
+            if !(screen.contains(sign.min) && screen.contains(sign.max)) {
+                wrong.push(format!("{foe}'s sign {sign:?} leaves {:?}", canvas.0));
+            }
+            let people = everyone(&f, foe)
+                .into_iter()
+                .map(|(who, at)| f.figure(who, at))
+                .collect();
+            let parts = layout(&canvas).parts();
+            for others in [people, parts] {
+                wrong.extend(covered(others, &format!("{foe}'s sign"), sign, &canvas));
+            }
+            let away = apart(sign, f.figure(foe, f.foe));
+            if away > 40.0 {
+                wrong.push(format!("{foe}'s sign is {away} away at {:?}", canvas.0));
+            }
+        }
+        nothing(wrong);
+    }
+
+    /// Fails where `room` is too narrow, or not free of `people` and the plates.
+    fn roomy(
+        what: &str,
+        room: Rect,
+        width: f32,
+        people: Vec<Rect>,
+        canvas: &Canvas,
+    ) -> Vec<String> {
+        let at = layout(canvas);
+        let mut wrong = covered(people, what, room, canvas);
+        wrong.extend(covered(
+            vec![at.hero, at.foe, at.outlook],
+            what,
+            room,
+            canvas,
+        ));
+        if room.width() < width || room.height() < 180.0 {
+            wrong.push(format!("{what} has only {room:?} at {:?}", canvas.0));
+        }
+        wrong
+    }
+
+    #[test]
+    fn the_name_of_a_boss_fits_beside_it() {
+        let mut wrong = Vec::new();
+        for (canvas, foe, f) in fights().filter(|(_, foe, _)| foes()[ENEMIES.len()..].contains(foe))
+        {
+            let people = everyone(&f, foe)
+                .into_iter()
+                .map(|(who, at)| f.figure(who, at))
+                .collect();
+            wrong.extend(roomy(foe, f.between(foe), 150.0, people, &canvas));
+        }
+        nothing(wrong);
+    }
+
+    #[test]
+    fn a_victory_has_room_beside_the_party() {
+        let mut wrong = Vec::new();
+        for (canvas, foe, f) in fights() {
+            let people = everyone(&f, foe)
+                .into_iter()
+                .filter(|(who, _)| *who != foe)
+                .map(|(who, at)| f.figure(who, at))
+                .collect();
+            wrong.extend(roomy(foe, f.after(foe), 150.0, people, &canvas));
         }
         nothing(wrong);
     }

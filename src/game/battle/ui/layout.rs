@@ -39,7 +39,7 @@ const MARGIN: f32 = 12.0;
 pub(in crate::game::battle) struct Layout {
     pub shape: Shape,
     pub hero: Rect,
-    /// Portraits of up to three companions.
+    /// Portraits of up to three companions, square, with room for a number beneath.
     pub friends: [Rect; 3],
     pub foe: Rect,
     /// The one line that tells what happened.
@@ -86,6 +86,35 @@ pub(in crate::game::battle) fn meet(a: Rect, b: Rect) -> bool {
     both.width() > 0.5 && both.height() > 0.5
 }
 
+/// The place closest to `point` for the middle of a piece of this size where it touches nothing. Where two are
+/// equally close, the upper one is better.
+pub(in crate::game::battle) fn nearest_free(
+    point: Vec2,
+    size: Vec2,
+    screen: Rect,
+    taken: &[Rect],
+) -> Option<Vec2> {
+    const STEP: f32 = 8.0;
+    let free = |middle: &Vec2| {
+        let piece = Rect::from_center_size(*middle, size);
+        screen.contains(piece.min)
+            && screen.contains(piece.max)
+            && !taken.iter().any(|other| meet(*other, piece))
+    };
+    (0..60).find_map(|ring| {
+        let steps = (ring * 6).max(1);
+        (0..steps)
+            .map(|step| {
+                // from straight above to both sides in turn
+                let turn = (step as f32 * 0.5).ceil() / steps as f32
+                    * if step % 2 == 0 { -1.0 } else { 1.0 };
+                let angle = (turn - 0.25) * std::f32::consts::TAU;
+                point + Vec2::from_angle(angle) * ring as f32 * STEP
+            })
+            .find(free)
+    })
+}
+
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::new(x, y, x + w, y + h)
 }
@@ -105,7 +134,9 @@ pub(in crate::game::battle) fn layout(canvas: &Canvas) -> Layout {
     // as wide as `hud::vitals` draws it
     let own = if canvas.narrow() { 280.0 } else { 449.0 };
     let hero = rect(MARGIN, 10.0, own, PLATE);
-    let friend = |x: f32, y: f32| [0.0, 1.0, 2.0].map(|i| rect(x + 60.0 * i, y, 52.0, 52.0));
+    let friend = |x: f32, y: f32, size: f32| {
+        [0.0, 1.0, 2.0].map(|i| rect(x + (size + 8.0) * i, y, size, size + 20.0))
+    };
     match shape {
         Shape::Wide => {
             let foe = own.min(w - own - 3.0 * MARGIN);
@@ -120,10 +151,10 @@ pub(in crate::game::battle) fn layout(canvas: &Canvas) -> Layout {
                 rect(w * 0.5 - 145.0, h - 258.0, 290.0, 90.0)
             };
             // beside the hero's plate, or under it where the screen is narrow
-            let friends = if own + foe + 215.0 < w {
-                friend(own + MARGIN + 9.0, 14.0)
+            let friends = if own + foe + 276.0 < w {
+                friend(own + MARGIN + 18.0, 14.0, 68.0)
             } else {
-                friend(24.0, 132.0)
+                friend(24.0, 132.0, 52.0)
             };
             Layout {
                 shape,
@@ -146,12 +177,12 @@ pub(in crate::game::battle) fn layout(canvas: &Canvas) -> Layout {
             let between = own + foe + 215.0 < w;
             let (friends, news) = if between {
                 (
-                    friend(own + MARGIN + 9.0, 14.0),
+                    friend(own + MARGIN + 9.0, 14.0, 52.0),
                     rect(w * 0.5 - 280.0, 126.0, 560.0, 32.0),
                 )
             } else {
                 (
-                    friend(24.0, 130.0),
+                    friend(24.0, 130.0, 52.0),
                     rect(212.0, 126.0, (w - 226.0).min(560.0), 32.0),
                 )
             };
@@ -175,7 +206,7 @@ pub(in crate::game::battle) fn layout(canvas: &Canvas) -> Layout {
             Layout {
                 shape,
                 hero,
-                friends: friend(friends, 18.0),
+                friends: friend(friends, 18.0, 52.0),
                 foe: rect(w - MARGIN - 456.0, 130.0, 456.0, 108.0),
                 news: rect(w * 0.5 - 234.0, 242.0, 468.0, 32.0),
                 commands: [attack, guard, arts, great, elixir, flee],
@@ -194,13 +225,15 @@ pub(in crate::game::battle) fn art_layout(canvas: &Canvas, count: usize) -> ArtL
     let count = count.max(1);
     match Shape::of(canvas) {
         Shape::Wide => {
-            let (size, gap) = (Vec2::new(74.0, 104.0), 8.0);
+            let gap = 8.0;
+            let room = (w - 2.0 * (MARGIN + 60.0 + 12.0)) / count as f32 - gap;
+            let size = Vec2::new(room.min(104.0), 104.0);
             let arts = slips(w * 0.5, h - 12.0, size, gap, count, MOST);
             let left = arts[0].min.x;
             ArtLayout {
                 arts,
-                outlook: rect(w * 0.5 - 320.0, h - 196.0, 640.0, 72.0),
-                back: rect(left - 72.0, h - 96.0, 60.0, 60.0),
+                outlook: rect(w * 0.5 - 320.0, h - 206.0, 640.0, 72.0),
+                back: rect(left - 72.0, h - 94.0, 60.0, 60.0),
             }
         }
         Shape::Low => {
@@ -303,6 +336,21 @@ pub(in crate::game::battle) mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_new_piece_goes_to_the_nearest_free_place() {
+        let screen = Rect::new(0.0, 0.0, 400.0, 400.0);
+        let (point, size) = (Vec2::splat(200.0), Vec2::new(60.0, 40.0));
+        assert_eq!(nearest_free(point, size, screen, &[]), Some(point));
+        let taken = [Rect::from_center_size(point, size)];
+        let beside = nearest_free(point, size, screen, &taken).unwrap();
+        assert!(!meet(taken[0], Rect::from_center_size(beside, size)));
+        assert!(
+            beside.y < point.y && beside.distance(point) < 60.0,
+            "{beside}"
+        );
+        assert_eq!(nearest_free(point, size, screen, &[screen]), None);
     }
 
     #[test]

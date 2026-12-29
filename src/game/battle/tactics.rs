@@ -10,14 +10,6 @@ pub(super) enum EnemyStyle {
 }
 
 impl EnemyStyle {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Assault => "猛攻",
-            Self::Armored => "铁甲",
-            Self::Trickster => "诡袭",
-            Self::Spirit => "灵术",
-        }
-    }
     pub fn intent(self, turn: u32) -> EnemyIntent {
         let pattern = match self {
             Self::Assault => [
@@ -78,7 +70,6 @@ pub(super) struct Tactics {
     pub breaks: u32,
     pub counters: u32,
     pub interrupts: u32,
-    pub notice: String,
 }
 
 impl Tactics {
@@ -101,7 +92,6 @@ impl Tactics {
             breaks: 0,
             counters: 0,
             interrupts: 0,
-            notice: String::new(),
         }
     }
 
@@ -137,19 +127,6 @@ impl Tactics {
             self.broken = true;
             self.breaks += 1;
         }
-        self.notice = if broke {
-            "【破势】架势崩解，打断下一次行动；下一击伤害 +50%！".into()
-        } else if counter {
-            "【反击】御守借势，这一击伤害 +50%，额外施压 3。".into()
-        } else if exposed {
-            "【追击】抓住破绽，这一击伤害 +50%。".into()
-        } else if resisted {
-            "【铁甲】普攻被架开；用仙术破甲或等待出手窗口。".into()
-        } else if weak {
-            "【克制】击中弱点，伤害 +25%，额外施压 2。".into()
-        } else {
-            String::new()
-        };
         self.last_hit = Hit {
             damage,
             broke,
@@ -165,7 +142,6 @@ impl Tactics {
         self.riposte = false;
         self.exposed = false;
         self.last_hit = Hit::default();
-        self.notice.clear();
     }
 
     pub fn cancel_action(&mut self, intent: EnemyIntent) -> bool {
@@ -185,7 +161,7 @@ impl Tactics {
     }
 
     pub fn successful_guard(&mut self, intent: EnemyIntent) {
-        if matches!(intent, EnemyIntent::Heavy | EnemyIntent::Special) {
+        if intent.heavy() {
             self.riposte = true;
             self.counters += 1;
         }

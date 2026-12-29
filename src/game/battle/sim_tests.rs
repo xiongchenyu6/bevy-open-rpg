@@ -2,7 +2,7 @@
 #[path = "playtest.rs"]
 mod playtest;
 use super::*;
-use crate::game::roguelike::{CHAPTER_CLEAR_REWARDS, battle_mods_for};
+use crate::game::roguelike::{CHAPTER_CLEAR_REWARDS, battle_mods_for, skill::SkillKind};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug)]
@@ -109,7 +109,6 @@ fn simulation(def: &EnemyDef, kind: EncounterKind, chapter: usize, seed: u64) ->
             foe: 0,
             opening: Opening::Even,
         })
-        .insert_resource(GameFont::default())
         .insert_resource(BattleFeel::default())
         .add_systems(
             Update,
@@ -1221,7 +1220,7 @@ fn cast_modifier_fixture(
     relics: Vec<crate::game::roguelike::Relic>,
     rank: FightRank,
     camp: Option<RunCampTactic>,
-) -> (i32, i32, i32, i32, String) {
+) -> (i32, i32, i32, i32) {
     let mut app = simulation(&ENEMIES[1], EncounterKind::Random, 0, 12345);
     {
         let mut run = app.world_mut().resource_mut::<RunState>();
@@ -1264,7 +1263,6 @@ fn cast_modifier_fixture(
         state.player_shield,
         100 - app.world().resource::<PlayerStats>().mp,
         app.world().resource::<BattleAutomationView>().spell_cost,
-        state.message.clone(),
     )
 }
 
@@ -1286,8 +1284,6 @@ fn real_sutra_adds_nine_once_per_single_or_flurry_cast_and_not_to_ward() {
     );
     assert_eq!(sutra.0, 0);
     assert_eq!(sutra.1, plain.1);
-    assert!(!sutra.4.contains("法宝助术"));
-    assert!(!sutra.4.contains("伤害 +"));
 }
 
 #[test]
@@ -1320,7 +1316,6 @@ fn real_skill_camp_bonus_and_hunter_multiplier_affect_total_damage() {
         camp.0 - plain.0,
         run_camp_damage_bonus(Some(RunCampTactic::SpiritFocus), PlayerAction::Spell)
     );
-    assert!(camp.4.contains("营策"));
     for rank in [FightRank::Elite, FightRank::Boss] {
         let hunter = cast_modifier_fixture(
             skill::SkillId::BladeStorm,
@@ -1547,7 +1542,7 @@ fn how_the_sides_met_changes_the_start_of_the_fight() {
         let mut enemy = super::tests::status_test_state(EncounterKind::Random).enemy;
         enemy.hp = enemy.max_hp;
         let mut stats = PlayerStats::default();
-        let momentum = open_fight(opening, &mut enemy, &mut stats, &mut String::new());
+        let momentum = open_fight(opening, &mut enemy, &mut stats);
         (enemy.max_hp - enemy.hp, momentum, stats.max_hp - stats.hp)
     };
     assert_eq!(start(Opening::Even), (0, 0, 0));
@@ -1658,7 +1653,7 @@ fn fourth_chapter_mastery_changes_real_damage_and_shield_by_two() {
 }
 
 #[test]
-fn actual_enemy_damage_result_remains_visible_after_both_party_supports() {
+fn both_companions_help_after_the_foe_has_struck() {
     let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 5, 12345);
     {
         let mut stats = app.world_mut().resource_mut::<PlayerStats>();
@@ -1698,25 +1693,17 @@ fn actual_enemy_damage_result_remains_visible_after_both_party_supports() {
     }
     let state = app.world().resource::<BattleState>();
     assert!(state.phase == Phase::EnemyActing);
-    assert!(state.message.contains("造成"));
-    let attack_line = state.message.lines().next().unwrap().to_string();
     let damaged_hp = app.world().resource::<PlayerStats>().hp;
     assert!(damaged_hp < starting_hp);
     finish_round(&mut app);
     let state = app.world().resource::<BattleState>();
     assert!(state.phase == Phase::Menu);
-    assert!(state.message.contains(&attack_line));
-    assert!(state.message.contains("赵灵儿") && state.message.contains("恢复"));
-    assert!(state.message.contains("南瑶") && state.message.contains("回稳"));
     assert!(app.world().resource::<PlayerStats>().hp > damaged_hp);
     assert!(app.world().resource::<PlayerStats>().mp > starting_mp);
-    let displayed = ui::latest_message(&state.message);
-    assert!(displayed.contains(&attack_line), "{displayed}");
-    assert!(displayed.contains("赵灵儿"), "{displayed}");
 }
 
 #[test]
-fn actual_full_mana_guard_reports_zero_with_or_without_camp_bonus() {
+fn a_guard_never_gives_more_spirit_than_he_can_hold() {
     for camp in [None, Some(RunCampTactic::SpiritFocus)] {
         let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 0, 12345);
         app.world_mut()
@@ -1741,17 +1728,6 @@ fn actual_full_mana_guard_reports_zero_with_or_without_camp_bonus() {
         let state = app.world().resource::<BattleState>();
         assert!(state.phase == Phase::PlayerActing);
         assert_eq!(app.world().resource::<PlayerStats>().mp, max_mp);
-        assert!(state.message.contains("恢复 0 点灵力"), "{}", state.message);
-        if camp.is_some() {
-            let camp_line = state
-                .message
-                .lines()
-                .find(|line| line.contains("营策"))
-                .unwrap();
-            assert!(camp_line.contains("实际恢复 0"), "{camp_line}");
-            assert!(!camp_line.contains("多回稳"), "{camp_line}");
-        }
-        assert!(ui::latest_message(&state.message).contains("恢复 0 点灵力"));
     }
 }
 

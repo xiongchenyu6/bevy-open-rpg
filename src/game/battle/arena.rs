@@ -7,6 +7,7 @@
 
 use bevy::{
     camera::{ClearColorConfig, ScalingMode},
+    ecs::system::SystemParam,
     prelude::*,
 };
 
@@ -33,6 +34,7 @@ use super::{
     BattleFeel, BattleState, EncounterKind, EnemyIntent, HERO_POS, Phase, PlayerAction,
     feel::{self, FiredImpact, Target, Weight},
     formation::{self, Formation},
+    ui::moments::Entrance,
 };
 use crate::game::{PlayerStats, roguelike::RunState, ui, world::map_of};
 
@@ -94,6 +96,65 @@ impl Arena {
     }
 }
 
+/// Where the two are on the screen right now, for what the interface writes next to them.
+#[derive(SystemParam)]
+pub(super) struct Sight<'w, 's> {
+    arena: Option<Res<'w, Arena>>,
+    scenery: Option<Res<'w, Scenery>>,
+    places: Res<'w, Assets<Place>>,
+    screen: Res<'w, ui::Canvas>,
+    scale: Res<'w, UiScale>,
+    cameras: Query<
+        'w,
+        's,
+        (&'static Camera, &'static Transform, &'static Projection),
+        With<PlaceCamera>,
+    >,
+    fighters: Query<'w, 's, (&'static Fighter, &'static Person)>,
+}
+
+impl Sight<'_, '_> {
+    /// Their feet, and how many interface units a picture unit has.
+    fn feet(&self, who: Target) -> Option<(Vec2, f32, &'static str)> {
+        let place = self.places.get(&self.scenery.as_ref()?.place)?;
+        let (camera, eye, projection) = self.cameras.single().ok()?;
+        let lens = view::Lens::new(place.frame, camera, eye, projection, &self.scale)?;
+        let role = match who {
+            Target::Hero => Role::Hero,
+            Target::Enemy => Role::Foe,
+        };
+        let (fighter, person) = self.fighters.iter().find(|(f, _)| f.role == role)?;
+        let feet = lens.spot(place.stand(fighter.at));
+        Some((feet, lens.metre / PX, person.model))
+    }
+
+    /// What someone takes of the screen, in interface units.
+    pub fn figure(&self, who: Target) -> Option<Rect> {
+        let (feet, scale, model) = self.feet(who)?;
+        let body = formation::body_of(model, formation::Shape::of(&self.screen));
+        Some(body.on_screen(feet, scale))
+    }
+
+    /// The middle of a piece of this size that goes with the foe's head without covering anybody.
+    pub fn berth(&self, size: Vec2) -> Option<Vec2> {
+        let (feet, scale, model) = self.feet(Target::Enemy)?;
+        let arena = self.arena.as_ref()?;
+        Some(feet + arena.formation.berth(model, size) * scale)
+    }
+
+    /// The free room between the two.
+    pub fn between(&self) -> Option<Rect> {
+        let (.., model) = self.feet(Target::Enemy)?;
+        Some(self.arena.as_ref()?.formation.between(model))
+    }
+
+    /// The free room once the foe lies on the ground.
+    pub fn after(&self) -> Option<Rect> {
+        let (.., model) = self.feet(Target::Enemy)?;
+        Some(self.arena.as_ref()?.formation.after(model))
+    }
+}
+
 /// Where someone's feet are in the picture, in metres.
 fn picture_of(place: &Place, at: Vec2) -> Vec2 {
     place.frame.plane(place.stand(at))
@@ -137,8 +198,8 @@ fn blade_of(model: &str) -> Option<f32> {
     })
 }
 
-/// Seconds from the victory to the moment the beaten foe begins to vanish. The fight closes after 1.2.
-const PARTING: f32 = 0.65;
+/// Seconds from the victory to the moment the beaten foe begins to vanish, before the fight closes.
+const PARTING: f32 = 0.45;
 /// How much faster than recorded a body falls.
 const FALLING: f32 = 1.5;
 
@@ -955,6 +1016,7 @@ pub(super) fn perform(
     stats: Res<PlayerStats>,
     scenery: Option<Res<Scenery>>,
     places: Res<Assets<Place>>,
+    entrances: Query<(), Added<Entrance>>,
     mut last_phase: Local<Option<Phase>>,
     mut swings: Local<u32>,
     mut fighters: Query<(
@@ -1021,6 +1083,9 @@ pub(super) fn perform(
                 (Phase::Won, Role::Ally(_)) => motion.once("cheer", 1.0),
                 _ => {}
             }
+        }
+        if fighter.role == Role::Foe && !entrances.is_empty() {
+            motion.once(fighter.moves.cast.clip, 1.0);
         }
         let over = matches!(state.phase, Phase::Won | Phase::Lost);
         let guarded = fighter.role == Role::Hero && state.guarded;
@@ -1227,6 +1292,50 @@ mod tests {
         assert!(plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).is_some());
         state.enemy.hp = 0;
         assert!(plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).is_none());
+    }
+
+    /// The shipped locations: wherever a foe waits, the camera can show the whole fight, so that nobody stands
+    /// behind the interface.
+    #[test]
+    fn every_location_has_room_for_a_fight_on_every_screen() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+        let party = [
+            Companion::Linger,
+            Companion::SwordSister,
+            Companion::SpiritWitch,
+        ];
+        let (mut wrong, mut fights) = (Vec::new(), 0);
+        for entry in std::fs::read_dir(root).unwrap().flatten() {
+            // PLACES-PENDING
+            let Ok(bytes) = std::fs::read(entry.path().join("ground.place")) else {
+                continue;
+            };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let place = Place::from_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+            for spot in ["fight1", "fight2", "elite", "chest", "boss"] {
+                let Some(anchor) = place.anchor(spot, 0.4) else {
+                    continue;
+                };
+                for screen in canvases() {
+                    let formation = formation::formation(&screen, &party, "stone_guardian");
+                    let posts = find_room(&place, anchor.at, 0.55, &formation, |_| false);
+                    let centre = picture_of(&place, posts.hero) + formation.centre() / PX;
+                    let room = view::room(place.frame.size, formation.half_view());
+                    let beyond = (centre.abs() - room).max(Vec2::ZERO) * PX * formation.scale;
+                    fights += 1;
+                    if beyond.max_element() > 12.0 {
+                        wrong.push(format!("{name} {spot} {:?}: {beyond}", screen.0));
+                    }
+                }
+            }
+        }
+        assert!(fights > 0);
+        assert!(
+            wrong.is_empty(),
+            "{} of {fights}:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
     }
 
     #[test]

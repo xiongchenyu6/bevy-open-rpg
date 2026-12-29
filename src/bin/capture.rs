@@ -100,7 +100,7 @@ const PRESETS: &[(&str, &str)] = &[
     (
         "battle",
         "a whole fight; CAPTURE_FOE=<0..8 or boss1..boss7>, CAPTURE_PARTY=<0..3> and CAPTURE_STAGE=<chapter>.<stage> \
-         say who meets where, here and in every other battle-* preset; CAPTURE_BARE=1 leaves out the interface",
+         say who meets where, here and in every other battle-* preset; CAPTURE_BARE=1 leaves out the interface, CAPTURE_KEYS=1 plays with the keyboard",
     ),
     (
         "battle-menu",
@@ -1329,6 +1329,11 @@ fn prepare_fight(app: &mut App, preset: &str) {
     (stats.hp, stats.max_hp) = fight.hp;
     (stats.mp, stats.max_mp) = fight.mp;
     (stats.atk, stats.def, stats.potions) = (20, 8, 3);
+    if wanted("CAPTURE_KEYS").is_some() {
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::ArrowRight);
+        app.world_mut().insert_resource(keys);
+    }
     app.world_mut().insert_resource(FightScript {
         steps: fight.steps,
         at: 0,
@@ -1937,12 +1942,6 @@ fn set_intent(app: &mut App, f: u32) {
             .resource::<love_rpg::game::roguelike::RunState>()
             .skills
             .len();
-        let skill_total = app
-            .world()
-            .resource::<love_rpg::game::roguelike::RunState>()
-            .skills
-            .len()
-            + 1;
         let mut cast_confirmed = false;
         let mut intent = app.world_mut().resource_mut::<Intent>();
         intent.clear();
@@ -1954,8 +1953,8 @@ fn set_intent(app: &mut App, f: u32) {
                 intent.confirm = true;
                 cast_confirmed = true;
             } else {
-                let down = (step + skill_total - skill_cursor) % skill_total;
-                let up = (skill_cursor + skill_total - step) % skill_total;
+                let down = (step + skill_count - skill_cursor) % skill_count;
+                let up = (skill_cursor + skill_count - step) % skill_count;
                 if down <= up {
                     intent.down = true;
                 } else {
