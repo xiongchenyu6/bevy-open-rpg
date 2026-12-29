@@ -11,6 +11,7 @@ use super::super::{
     core::{Intent, PlayerStats, Rng},
     journey::MapKind,
     state::AppState,
+    web_runtime,
     world::{Place, map_of, painting::Scenery},
 };
 use super::{
@@ -353,8 +354,7 @@ pub fn advance_stage(
         next.set(AppState::Title);
         return;
     };
-    #[cfg(target_arch = "wasm32")]
-    if !crate::game::web_runtime::chapter_ready(run.chapter, true) {
+    if web_runtime::fetch_chapter(run.chapter, true) != web_runtime::Files::Here {
         return;
     }
     // 贪泉纹的代价：每程入图先失血。

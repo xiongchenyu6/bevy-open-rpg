@@ -152,14 +152,17 @@ pub(super) fn open_place(
     }
 }
 
-/// Takes the stage off the screen. A fight keeps it and closes it when it is over.
+/// Takes the stage off the screen. A fight keeps it, and so does what comes of the fight.
 pub(in crate::game) fn close_place(
     mut commands: Commands,
     state: Res<State<AppState>>,
     everyone: Query<Entity, With<OnStage>>,
     mut flat: Query<(Entity, &mut Camera), With<Camera2d>>,
 ) {
-    if *state.get() == AppState::Battle {
+    if matches!(
+        state.get(),
+        AppState::Battle | AppState::Reward | AppState::Ending
+    ) {
         return;
     }
     for entity in &everyone {

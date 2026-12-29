@@ -16,6 +16,7 @@ use super::super::{
         cast::{self, Cast, Unseen},
         scene::RunSceneState,
     },
+    state::AppState,
     world::{
         Motion, Person, PersonLook, Place, PlaceCamera,
         painting::{Glow, Scenery},
@@ -248,10 +249,15 @@ pub(super) fn open(
     }
 }
 
+/// What a won or lost fight leads to is shown over its place.
 pub(super) fn close(
     mut commands: Commands,
+    state: Res<State<AppState>>,
     mut flat: Query<(&mut Camera, &mut Transform, &mut Projection), With<Camera2d>>,
 ) {
+    if matches!(state.get(), AppState::Reward | AppState::Ending) {
+        return;
+    }
     commands.remove_resource::<Arena>();
     for (mut camera, mut transform, mut projection) in &mut flat {
         camera.order = 0;
@@ -668,7 +674,7 @@ pub(super) fn perform(
     let Some(place) = scenery.and_then(|s| places.get(&s.place)) else {
         return;
     };
-    let (dt, real) = (feel.dt(), time.delta_secs());
+    let dt = feel.dt();
     let home = |role: Role| {
         fighters
             .iter()
@@ -709,8 +715,12 @@ pub(super) fn perform(
                 (Phase::Won, Role::Foe) | (Phase::Lost, Role::Hero) => {
                     motion.end_with(fighter.moves.fall, 1.3)
                 }
-                (Phase::Won, Role::Hero) => motion.once("victory", 1.0),
-                (Phase::Won, Role::Ally(_)) => motion.once("cheer", 1.0),
+                (Phase::Won, _) => {
+                    // a cheer, then they stand at ease
+                    (motion.idle, motion.pace) = ("idle", 1.0);
+                    let hero = fighter.role == Role::Hero;
+                    motion.once(if hero { "victory" } else { "cheer" }, 1.0)
+                }
                 _ => {}
             }
         }
@@ -809,10 +819,18 @@ pub(super) fn perform(
         } else {
             (LinearRgba::WHITE, 0.0)
         };
-        if state.phase == Phase::Won && fighter.role == Role::Foe {
-            // it falls first, then it goes
+        if state.phase == Phase::Won && fighter.role == Role::Foe && fighter.down == 0.0 {
+            fighter.down = f32::MIN_POSITIVE;
+        }
+    }
+}
+
+/// A beaten foe falls first, then it goes. That takes longer than the fight itself.
+pub(super) fn fall(time: Res<Time>, mut fighters: Query<(&mut Fighter, &mut PersonLook)>) {
+    for (mut fighter, mut look) in &mut fighters {
+        if fighter.down > 0.0 {
+            fighter.down += time.delta_secs();
             look.flash = LinearRgba::rgb(0.55, 0.85, 1.0);
-            fighter.down += real;
             look.dissolve = ((fighter.down - 0.75) / 0.6).clamp(0.0, 1.0);
         }
     }

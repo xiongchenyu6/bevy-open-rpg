@@ -100,11 +100,7 @@ fn a_second_chance_with_the_fox_changes_its_last_meeting() {
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(run.has_relic(Relic::BreathSoil));
     assert_eq!(run.fox_stage, 3);
-    assert!(
-        run.side_story_echoes(true)
-            .iter()
-            .any(|s| s.contains("补救"))
-    );
+    assert!(run.side_story_echoes().iter().any(|s| s.contains("补救")));
 }
 
 #[test]
@@ -123,12 +119,7 @@ fn narrative_qin_patron_and_listener_receive_different_reunion_skills() {
         assert!(run.skills.contains(&expected));
         assert_eq!(run.qin_stage, 2);
         assert!(
-            run.side_story_echoes(false)
-                .iter()
-                .any(|s| s.contains("尚未让它应验"))
-        );
-        assert!(
-            run.side_story_echoes(true)
+            run.side_story_echoes()
                 .iter()
                 .any(|s| s.contains("不再只是祝愿"))
         );

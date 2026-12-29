@@ -3,12 +3,8 @@
 use super::*;
 use crate::game::roguelike::{
     CHAPTERS,
-    screens::{RewardChoices, RewardOption, reward_input},
+    reward::{RewardOption, settle},
 };
-use bevy::ecs::schedule::ScheduleLabel;
-
-#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
-struct FixedLoot;
 
 #[derive(Clone, Copy, Debug)]
 enum Player {
@@ -239,10 +235,6 @@ fn journey_sweep(story_rewards: bool) {
     for seed in 1u64..=32 {
         for player in [Player::HpOnly, Player::Notice70, Player::Fumble20] {
             let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 0, seed * 12345);
-            // the reward screen re-skins its cards
-            app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
-                .init_asset::<Image>()
-                .add_systems(FixedLoot, reward_input);
             let mut rng = app.world_mut().remove_resource::<Rng>().unwrap();
             let mut skills = vec![skill::SkillId::SwordGleam];
             if let Some(id) = skill::roll_skill(&skills, &mut rng) {
@@ -276,7 +268,7 @@ fn journey_sweep(story_rewards: bool) {
                         .insert_resource(rng);
                 }
                 // Four continuous encounters per chapter. No between-fight refill.
-                // Boss reward_input supplies the actual chapter breakthrough/refill.
+                // Settling a boss supplies the actual chapter breakthrough and refill.
                 for encounter in 0..4 {
                     let kind = if encounter == 3 {
                         EncounterKind::Boss(*boss)
@@ -309,16 +301,13 @@ fn journey_sweep(story_rewards: bool) {
                         dead = true;
                         break;
                     }
-                    app.insert_resource(RewardChoices {
-                        options: vec![RewardOption::Potions(1)],
-                        selected: 0,
-                    });
-                    app.insert_resource(Intent {
-                        confirm: true,
-                        ..default()
-                    });
-                    app.world_mut().run_schedule(FixedLoot);
-                    app.world_mut().flush();
+                    let mut stats = app.world_mut().remove_resource::<PlayerStats>().unwrap();
+                    let mut run = app.world_mut().remove_resource::<RunState>().unwrap();
+                    let mut rng = app.world_mut().resource_mut::<Rng>();
+                    settle(RewardOption::Potions(1), &mut stats, &mut run, &mut rng);
+                    app.insert_resource(stats);
+                    app.insert_resource(run);
+                    app.world_mut().remove_resource::<RunBattleMods>();
                 }
             }
         }

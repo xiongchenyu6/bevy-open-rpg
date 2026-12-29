@@ -113,14 +113,49 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-story-opening", "the opening story choice"),
     ("rogue-story-south", "the southern old-drum story choice"),
     ("rogue-story-final", "the finale bell-oath story choice"),
-    ("rogue-reward", "the loot screen after a boss"),
+    ("rogue-title", "the title before the first journey"),
+    (
+        "rogue-title-saved",
+        "the title with a journey to go on with",
+    ),
+    (
+        "rogue-title-sure",
+        "a saved journey about to be given up for a new one",
+    ),
+    ("rogue-reward", "what a beaten boss leaves"),
+    ("rogue-reward-relic", "three relics after a fight"),
+    ("rogue-reward-mark", "three demon marks after a fight"),
+    ("rogue-reward-art", "three arts after a fight"),
+    ("rogue-reward-goods", "plain goods after a fight"),
+    (
+        "rogue-reward-taken",
+        "one of each kind; the middle one is taken at frame 60",
+    ),
     ("rogue-ending", "the love ending"),
-    ("rogue-ending-defeat", "the defeat ending"),
+    ("rogue-ending-resolve", "the ending of the lone sword"),
+    ("rogue-ending-both", "the ending of love and resolve"),
+    ("rogue-ending-defeat", "a lost fight"),
     (
         "rogue-polish-ending",
-        "a full ending with every seal, vow and echo, scrolled",
+        "the ending of a life with everything in it; frame 40 shows all, 80 turns the page",
     ),
 ];
+
+/// Presets that open their screen at frame 0 and leave it alone but for these presses.
+fn presses(preset: &str) -> Option<&'static [(u32, KeyCode)]> {
+    Some(match preset {
+        "rogue-title-sure" => &[(30, KeyCode::ArrowDown), (36, KeyCode::Enter)],
+        "rogue-reward-taken" => &[(40, KeyCode::ArrowRight), (60, KeyCode::Enter)],
+        "rogue-polish-ending" => &[(40, KeyCode::Enter), (80, KeyCode::Enter)],
+        _ if ["rogue-title", "rogue-reward", "rogue-ending"]
+            .iter()
+            .any(|screen| preset.starts_with(screen)) =>
+        {
+            &[]
+        }
+        _ => return None,
+    })
+}
 
 const R: IVec2 = IVec2::new(1, 0);
 
@@ -585,54 +620,7 @@ fn main() {
         "rogue-story-final" => {
             prepare_story_proof_preset(&mut app, 6, 9, 6);
         }
-        "rogue-reward" => {
-            use love_rpg::game::roguelike::{FightRank, RunState};
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xBEEF_CAFE;
-                RunState::new(&mut rng)
-            };
-            run.current_fight = Some(FightRank::Boss);
-            app.world_mut().insert_resource(run);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::Reward);
-        }
-        "rogue-ending" | "rogue-ending-defeat" | "rogue-polish-ending" => {
-            use love_rpg::game::roguelike::{RunOutcome, RunState};
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xC0FFEE_5EED;
-                RunState::new(&mut rng)
-            };
-            run.outcome = Some(if preset == "rogue-ending-defeat" {
-                RunOutcome::Defeat
-            } else {
-                RunOutcome::VictoryLove
-            });
-            run.qingyuan = 7;
-            run.daoxin = 3;
-            run.fights_won = 12;
-            if preset == "rogue-polish-ending" {
-                run.chapter = 6;
-                run.chapter_seals = (0..7).collect();
-                run.fox_stage = 3;
-                run.fox_kind = 1;
-                run.qin_stage = 2;
-                for chapter in 0..7 {
-                    run.record_chapter_vow(
-                        chapter,
-                        love_rpg::game::roguelike::RunChapterVow::Heart,
-                    );
-                }
-            }
-            app.world_mut().insert_resource(run);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::Ending);
-        }
+        _ if presses(preset).is_some() => {}
         "rogue-party-battle" => {
             use love_rpg::game::roguelike::{FightRank, RunState, battle_mods_for};
             app.world_mut().resource_mut::<CaptureRogue>().0 = true;
@@ -712,6 +700,11 @@ fn main() {
         run_full_audit(&mut app, frames, &out, &handle);
         return;
     }
+    let presses = presses(preset);
+    if presses.is_some() {
+        open_screen(&mut app, preset);
+        app.world_mut().resource_mut::<CaptureRogue>().0 = false;
+    }
 
     let mut tactics_trace = String::from(
         "frame,enemy_hp,player_hp,pressure,limit,breaks,counters,heavy,charge,brace,riposte,exposed\n",
@@ -721,8 +714,11 @@ fn main() {
     let audit_ui = std::env::var_os("CAPTURE_UI_AUDIT").is_some();
     for f in 0..frames {
         set_intent(&mut app, f);
-        if preset == "rogue-polish-ending" {
-            clear_intent(&mut app);
+        for (_, key) in presses.unwrap_or(&[]).iter().filter(|(at, _)| *at == f) {
+            let mut intent = app.world_mut().resource_mut::<Intent>();
+            intent.confirm = *key == KeyCode::Enter;
+            intent.down = *key == KeyCode::ArrowDown;
+            intent.right = *key == KeyCode::ArrowRight;
         }
         if preset == "rogue-polish-skills" {
             let mut intent = app.world_mut().resource_mut::<Intent>();
@@ -730,9 +726,7 @@ fn main() {
             intent.down = f <= 1 || (20..=25).contains(&f) || (43..=56).contains(&f);
             intent.confirm = f == 2 || f == 75;
         }
-        if matches!(preset, "rogue-polish-inventory" | "rogue-polish-ending")
-            && (f == 60 || f == 80)
-        {
+        if preset == "rogue-polish-inventory" && (f == 60 || f == 80) {
             app.world_mut()
                 .write_message(bevy::input::mouse::MouseWheel {
                     unit: bevy::input::mouse::MouseScrollUnit::Line,
@@ -917,6 +911,157 @@ fn open_stage<'a>(
         .resource_mut::<NextState<AppState>>()
         .set(AppState::RunScene);
     app.world_mut().resource_mut::<RunState>()
+}
+
+/// Brings a title, a reward or an ending to its first frame, by the way a player gets there.
+fn open_screen(app: &mut App, preset: &str) {
+    use love_rpg::game::{
+        PlayerStats,
+        roguelike::{
+            CHAPTERS, Relic,
+            hex::HexMark,
+            reward::{RewardChoices, RewardOption as Offer},
+            skill::SkillId,
+            title::{Menu, Stand},
+        },
+    };
+    if preset.starts_with("rogue-title") {
+        if preset != "rogue-title" {
+            begin_run(app, 0x717E, 5, 2);
+            let run = app.world_mut().remove_resource::<RunState>().unwrap();
+            app.world_mut().resource_mut::<Menu>().saved = Some(Stand::of(&run));
+        }
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::Title);
+        return;
+    }
+    let ending = preset.contains("ending");
+    if ending {
+        open_stage(
+            app,
+            0xE4D,
+            6,
+            CHAPTERS[6].depth - 1,
+            &[(NodeKind::Boss, "boss", 0)],
+        );
+    } else if preset == "rogue-reward" {
+        open_stage(app, 0xB055_F16D, 0, 4, &[(NodeKind::Boss, "boss", 0)]);
+    } else {
+        open_stage(app, 0xF16D, 3, 1, &[(NodeKind::Fight, "fight1", 0)]);
+    }
+    let mut stats = app.world_mut().resource_mut::<PlayerStats>();
+    stats.max_hp = 128;
+    stats.gold = 236;
+    if preset == "rogue-ending-defeat" {
+        (stats.hp, stats.def, stats.atk) = (1, 0, 1);
+        live(app, false);
+        play_until(app, AppState::Ending);
+        return;
+    }
+    (stats.hp, stats.atk) = (87, 9999);
+    play_until(app, AppState::Reward);
+    let offers = match preset {
+        "rogue-reward-relic" => vec![
+            Offer::Relic(Relic::YinYangMirror),
+            Offer::Relic(Relic::SandalCharm),
+            Offer::Relic(Relic::HeavenScroll),
+        ],
+        "rogue-reward-mark" => vec![
+            Offer::Hex(HexMark::LoneStar),
+            Offer::Hex(HexMark::GreedSpring),
+            Offer::Hex(HexMark::StoneHeart),
+        ],
+        "rogue-reward-art" => vec![
+            Offer::Skill(SkillId::CinderMeteor),
+            Offer::Skill(SkillId::ThornCage),
+            Offer::Skill(SkillId::SoulLantern),
+        ],
+        "rogue-reward-goods" => vec![Offer::HealHalf, Offer::MaxHp(12), Offer::Gold(45)],
+        "rogue-reward-taken" => vec![
+            Offer::Relic(Relic::KunlunMirror),
+            Offer::Hex(HexMark::BloodRage),
+            Offer::Skill(SkillId::ThunderPrison),
+        ],
+        // what is taken before an ending leaves the heart as it is
+        _ if ending => vec![Offer::Gold(45)],
+        _ => vec![],
+    };
+    if !offers.is_empty() {
+        app.world_mut().resource_mut::<RewardChoices>().options = offers;
+    }
+    if ending {
+        live(app, preset == "rogue-polish-ending");
+        let mut run = app.world_mut().resource_mut::<RunState>();
+        (run.daoxin, run.qingyuan) = match preset {
+            "rogue-ending-resolve" => (9, 3),
+            "rogue-ending-both" => (7, 8),
+            _ => (3, 9),
+        };
+        play_until(app, AppState::Ending);
+    }
+    clear_intent(app);
+}
+
+/// A life to look back on; `full` leaves nothing out.
+fn live(app: &mut App, full: bool) {
+    use love_rpg::game::{PlayerStats, Rng, roguelike::event::settle_story};
+    app.world_mut().resource_scope(|_, mut run: Mut<RunState>| {
+        run.play_seconds = 5040.0;
+        run.fights_won = 23;
+        run.route_contacts_helped = 9;
+        run.route_puzzles_solved = 6;
+        for chapter in 1..7 {
+            let mut stats = PlayerStats {
+                gold: 999,
+                potions: 9,
+                ..default()
+            };
+            settle_story(
+                chapter,
+                0,
+                usize::from(chapter % 2 == 0),
+                &mut stats,
+                &mut run,
+                &mut Rng(chapter as u64 + 1),
+            );
+        }
+        run.fox_stage = 3;
+        run.fox_kind = 2;
+        if full {
+            run.qin_stage = 2;
+            run.play_seconds = 12.7 * 3600.0;
+            run.fights_won = 128;
+            run.route_contacts_helped = 34;
+            run.route_puzzles_solved = 12;
+        }
+    });
+}
+
+/// Walks, fights and takes until the game arrives there.
+fn play_until(app: &mut App, there: AppState) {
+    for f in 0..4000 {
+        let state = *app.world().resource::<State<AppState>>().get();
+        if state == there {
+            return;
+        }
+        clear_intent(app);
+        let ready = match state {
+            AppState::RunScene => {
+                walk_on(app);
+                f % 18 == 12
+            }
+            AppState::Battle => {
+                app.world()
+                    .resource::<love_rpg::game::battle::BattleAutomationView>()
+                    .menu_open
+            }
+            _ => f % 10 == 0,
+        };
+        app.world_mut().resource_mut::<Intent>().confirm = ready;
+        app.update();
+    }
+    panic!("never got to {there:?}");
 }
 
 /// Sends the hero to the nearest thing left to do, by the same walking a click starts.

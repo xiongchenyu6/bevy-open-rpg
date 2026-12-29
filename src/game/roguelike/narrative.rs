@@ -299,7 +299,8 @@ impl RunState {
         }
     }
 
-    pub fn side_story_echoes(&self, victory: bool) -> Vec<&'static str> {
+    /// What became of those whose stories crossed the journey, told when it has ended well.
+    pub fn side_story_echoes(&self) -> Vec<&'static str> {
         let mut echoes = Vec::new();
         match (self.fox_stage, self.fox_kind) {
             (3, 2) => echoes.push("阿狸收下了你后来送去的伤药。初次错过的善意，终于有了补救。"),
@@ -310,11 +311,7 @@ impl RunState {
             _ => {}
         }
         if self.qin_stage >= 2 {
-            echoes.push(if victory {
-                "守门棚里的《雾散》终于不再只是祝愿，琴师带着新曲继续赶路。"
-            } else {
-                "琴师的《雾散》仍留在记忆里；这一世尚未让它应验。"
-            });
+            echoes.push("守门棚里的《雾散》终于不再只是祝愿，琴师带着新曲继续赶路。");
         } else if self.qin_stage == 1 {
             echoes.push("你还记得渡口那支曲子，但未在此世听到它的下半阕。");
         }

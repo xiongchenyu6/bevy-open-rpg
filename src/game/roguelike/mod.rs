@@ -14,6 +14,7 @@ pub mod cast;
 pub mod commission;
 pub mod content;
 pub mod dialogue_ui;
+pub mod ending;
 pub mod event;
 pub mod graph;
 pub mod hex;
@@ -22,11 +23,12 @@ pub mod inventory_ui;
 pub mod narrative;
 pub mod page;
 pub mod puzzle;
+pub mod reward;
 pub mod save;
 pub mod scene;
-pub mod screens;
 pub mod skill;
 pub mod stages;
+pub mod title;
 
 use super::battle::{EncounterKind, EncounterZone};
 use super::core::Rng;
@@ -1504,18 +1506,6 @@ impl RunState {
         }
     }
 
-    pub fn chapter_seal_summary(&self) -> String {
-        if self.chapter_seals.is_empty() {
-            return "未得".to_string();
-        }
-        self.chapter_seals
-            .iter()
-            .filter_map(|chapter| CHAPTER_CLEAR_REWARDS.get(*chapter))
-            .map(|reward| reward.seal)
-            .collect::<Vec<_>>()
-            .join("、")
-    }
-
     pub fn camp_scene_id(&self) -> (usize, usize) {
         (self.chapter, self.stage)
     }
@@ -2107,23 +2097,19 @@ pub struct RoguelikePlugin;
 impl Plugin for RoguelikePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(hud::HudPlugin)
+            .add_plugins((
+                title::TitlePlugin,
+                reward::RewardPlugin,
+                ending::EndingPlugin,
+            ))
             .add_message::<scene::Notice>()
             .add_message::<scene::Happening>()
             .init_resource::<event::RunDialogue>()
-            .init_resource::<screens::RewardChoices>()
-            .init_resource::<screens::TitleMenuState>()
             .init_resource::<inventory_ui::InventoryOpen>()
             .init_resource::<inventory_ui::InventoryTab>()
             .init_resource::<inventory_ui::BagFilter>()
             .init_resource::<atlas_ui::AtlasOpen>()
             .add_systems(Update, track_run_play_time)
-            .add_systems(OnEnter(AppState::Title), screens::spawn_title)
-            .add_systems(
-                Update,
-                (screens::title_pointer_input, screens::title_input)
-                    .chain()
-                    .run_if(in_state(AppState::Title)),
-            )
             // `NodeMap` is a zero-frame hop: it rolls the next stage's map
             // and markers into `RunSceneState`, then enters the scene.
             .add_systems(
@@ -2183,19 +2169,7 @@ impl Plugin for RoguelikePlugin {
                     .in_set(super::world::WorldSet::Act)
                     .run_if(in_state(AppState::RunScene)),
             )
-            .add_systems(OnEnter(AppState::Reward), screens::spawn_reward)
-            .add_systems(
-                Update,
-                screens::reward_input.run_if(in_state(AppState::Reward)),
-            )
-            .add_systems(
-                OnEnter(AppState::Ending),
-                (save::clear_checkpoint_on_ending, screens::spawn_ending).chain(),
-            )
-            .add_systems(
-                Update,
-                screens::ending_input.run_if(in_state(AppState::Ending)),
-            );
+            .add_systems(OnEnter(AppState::Ending), save::clear_checkpoint_on_ending);
     }
 }
 

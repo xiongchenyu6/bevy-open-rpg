@@ -612,6 +612,12 @@ impl Plugin for BattlePlugin {
             )
             .add_systems(
                 Update,
+                arena::fall.after(arena::perform).in_set(WorldSet::Act),
+            )
+            .add_systems(OnExit(AppState::Reward), (arena::close, close_place))
+            .add_systems(OnExit(AppState::Ending), (arena::close, close_place))
+            .add_systems(
+                Update,
                 (
                     ui::menu_pointer_input,
                     feel::advance,

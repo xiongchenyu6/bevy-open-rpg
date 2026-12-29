@@ -39,23 +39,46 @@ impl ReadGate {
         }
     }
 }
+/// What a browser loads before the game starts. `tools/generate_web_manifest.py` reads the same list.
+#[cfg(any(target_arch = "wasm32", test))]
+const TITLE_ASSETS: &str = include_str!("../../tools/title_assets.txt");
 #[cfg(any(target_arch = "wasm32", test))]
 fn menu_asset(path: &std::path::Path) -> bool {
-    ["fonts", "ui/title_bg.png"]
-        .iter()
-        .any(|root| path.starts_with(root))
+    TITLE_ASSETS.lines().any(|root| path.starts_with(root))
 }
 
-#[cfg(any(target_arch = "wasm32", test))]
+/// Where the files of a chapter are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Files {
+    Here,
+    /// A browser is fetching them.
+    Coming,
+    /// Nobody has asked for them, or the player has called it off.
+    Missing,
+}
+
+/// Outside a browser every chapter is installed.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn chapter_files(_chapter: usize) -> Files {
+    Files::Here
+}
+
+/// Asks for the files of a chapter if they are missing, and says where they are.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn fetch_chapter(chapter: usize, _between_chapters: bool) -> Files {
+    chapter_files(chapter)
+}
+
+#[cfg(target_arch = "wasm32")]
 use bevy::asset::io::{AssetReader, AssetReaderError, PathStream, Reader};
 #[cfg(any(target_arch = "wasm32", test))]
 use std::path::Path;
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(target_arch = "wasm32")]
 struct DemandReader<R> {
     inner: R,
     gate: std::sync::Arc<ReadGate>,
 }
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(target_arch = "wasm32")]
 impl<R: AssetReader> AssetReader for DemandReader<R> {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
         if !menu_asset(path) {
@@ -91,8 +114,6 @@ mod browser {
     use std::sync::Arc;
     #[derive(Resource)]
     struct DemandGate(Arc<ReadGate>);
-    #[derive(Resource)]
-    struct TitleImage(Handle<Image>);
     fn value(key: &str) -> js_sys::wasm_bindgen::JsValue {
         web_sys::window()
             .and_then(|w| js_sys::Reflect::get(w.as_ref(), &key.into()).ok())
@@ -128,36 +149,35 @@ mod browser {
         )
         .insert_resource(DemandGate(gate))
         .add_systems(
-            Startup,
-            |mut commands: Commands, assets: Res<AssetServer>| {
-                commands.insert_resource(TitleImage(assets.load("ui/title_bg.png")))
-            },
-        )
-        .add_systems(
             PreUpdate,
             bridge.after(super::super::gather_keyboard_intent),
         );
     }
-    pub fn chapter_ready(stage: usize, transition: bool) -> bool {
+    pub fn chapter_files(chapter: usize) -> Files {
         let state = value("loveChapterDownload");
         let field = |k: &str| js_sys::Reflect::get(&state, &k.into()).ok();
-        let matches = field("stage").and_then(|v| v.as_f64()) == Some(stage as f64);
-        let status = field("status").and_then(|v| v.as_string());
-        if matches && status.as_deref() == Some("ready") {
-            return true;
+        if field("stage").and_then(|v| v.as_f64()) != Some(chapter as f64) {
+            return Files::Missing;
         }
-        if !matches || status.as_deref() != Some("downloading") {
+        match field("status").and_then(|v| v.as_string()).as_deref() {
+            Some("ready") => Files::Here,
+            Some("downloading") => Files::Coming,
+            _ => Files::Missing,
+        }
+    }
+    pub fn fetch_chapter(chapter: usize, between_chapters: bool) -> Files {
+        if chapter_files(chapter) == Files::Missing {
             call(
                 "lovePrepareChapter",
-                &[(stage as u32).into(), transition.into()],
+                &[(chapter as u32).into(), between_chapters.into()],
             );
         }
-        false
+        chapter_files(chapter)
     }
     fn bridge(
         state: Option<Res<State<super::super::AppState>>>,
         font: Option<Res<super::super::core::GameFont>>,
-        image: Option<Res<TitleImage>>,
+        first: Option<Res<super::super::roguelike::title::FirstPicture>>,
         assets: Res<AssetServer>,
         gate: Res<DemandGate>,
         dialogue: Option<Res<super::super::roguelike::event::RunDialogue>>,
@@ -179,15 +199,13 @@ mod browser {
         }
         set("loveDialogue", dialogue.is_some_and(|d| d.active));
         set("loveInventory", inventory.is_some_and(|i| i.0));
-        if let (Some(font), Some(image)) = (font, image) {
-            for id in [font.0.id().untyped(), image.0.id().untyped()] {
-                if let Some(bevy::asset::LoadState::Failed(error)) = assets.get_load_state(id) {
+        if let (Some(font), Some(first)) = (font, first) {
+            for file in font.files().chain(first.files()) {
+                if let Some(bevy::asset::LoadState::Failed(error)) = assets.get_load_state(file) {
                     set("loveUiError", error.to_string());
                 }
             }
-            if assets.is_loaded_with_dependencies(font.0.id())
-                && assets.is_loaded_with_dependencies(image.0.id())
-            {
+            if first.listening() && font.files().all(|file| assets.is_loaded(file)) {
                 set("loveUiReady", true);
             }
         }
@@ -211,9 +229,6 @@ mod browser {
             return;
         }
         clock.unpause();
-        if ready && *state.get() == super::super::AppState::Title {
-            intent.confirm = true;
-        }
         let input = value("loveInput");
         let field = |k: &str| js_sys::Reflect::get(&input, &k.into()).ok();
         let x = field("dx").and_then(|v| v.as_f64()).unwrap_or(0.).round() as i32;
@@ -229,7 +244,7 @@ mod browser {
     }
 }
 #[cfg(target_arch = "wasm32")]
-pub use browser::{chapter_ready, install};
+pub use browser::{chapter_files, fetch_chapter, install};
 
 #[cfg(test)]
 mod tests {
@@ -262,10 +277,13 @@ mod tests {
         assert!(pin!(gate.wait()).as_mut().poll(&mut context).is_ready());
     }
     #[test]
-    fn only_title_and_fonts_bypass_world_download() {
+    fn only_what_the_title_shows_is_loaded_before_a_chapter() {
+        for shown in crate::game::roguelike::title::SHOWN {
+            assert!(menu_asset(Path::new(shown)), "{shown} would never come");
+        }
         assert!(menu_asset(Path::new("fonts/body.ttf")));
-        assert!(menu_asset(Path::new("ui/title_bg.png")));
-        assert!(!menu_asset(Path::new("actors/hero-motion.png")));
-        assert!(!menu_asset(Path::new("ui/anim/chapter2_sheet.png")));
+        for later in ["ui/paper/scroll.webp", "ui/icons/coin.webp", "places/ferry"] {
+            assert!(!menu_asset(Path::new(later)), "{later} can wait");
+        }
     }
 }

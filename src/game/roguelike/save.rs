@@ -36,22 +36,6 @@ pub struct SavedRun {
     pub scene: Option<RunSceneState>,
 }
 
-impl SavedRun {
-    /// Human-readable summary shown on the Title `继续轮回` button.
-    pub fn summary_badge(&self) -> String {
-        let beat = self.run.journey_beat();
-        format!(
-            "{} · {}（气血 {}/{} · 法宝 {} · 仙术 {}）",
-            self.run.chapter_def().title,
-            beat.place,
-            self.stats.hp.max(0),
-            self.stats.max_hp,
-            self.run.relics.len(),
-            self.run.skills.len(),
-        )
-    }
-}
-
 const ALL_MAPS: [MapKind; 16] = [
     MapKind::Village,
     MapKind::Bamboo,

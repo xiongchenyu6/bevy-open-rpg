@@ -3,10 +3,14 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 TOKEN = '/* BUILD_MANIFEST */ null'
 EXCLUDED = {'sw.js', 'asset-manifest.json', 'build.json', 'release-index.json', '.nojekyll'}
+# what the first screen shows; the game reads the same list
+TITLE = [PurePosixPath('assets', line) for line in (Path(__file__).parent / 'title_assets.txt').read_text().split()]
+# one painting for each shape of screen: the game asks for the one it needs, so nobody waits for the other
+PAINTINGS = PurePosixPath('assets/ui/title')
 
 
 def resource_group(path: str):
@@ -16,9 +20,9 @@ def resource_group(path: str):
         return 'chapter' + chapter[1]
     if path.startswith('assets/') and path.endswith(('.txt', '.md', '.json')):
         return 'optional'
-    if not path.startswith('assets/') or path.startswith('assets/fonts/') or path == 'assets/ui/title_bg.png':
-        return 'core'
-    return 'common'
+    asset = PurePosixPath(path)
+    first = any(asset.is_relative_to(root) for root in TITLE) and not asset.is_relative_to(PAINTINGS)
+    return 'core' if first or not path.startswith('assets/') else 'common'
 
 
 def generate(root: Path, revision: str, template: Path):

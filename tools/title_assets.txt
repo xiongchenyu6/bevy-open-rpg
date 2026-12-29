@@ -1,0 +1,9 @@
+fonts
+shaders/paint.wgsl
+shaders/vista.wgsl
+ui/title
+ui/ink/name.webp
+ui/ink/mist.webp
+ui/ink/stroke.webp
+ui/ink/blot.webp
+ui/paper/seal.webp

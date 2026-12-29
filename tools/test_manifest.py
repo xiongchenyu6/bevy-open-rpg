@@ -6,12 +6,20 @@ from generate_web_manifest import generate, resource_group
 
 class ManifestTest(unittest.TestCase):
     def test_actual_runtime_chapter_partition(self):
-        self.assertEqual(resource_group('assets/fonts/body.ttf'), 'core')
-        self.assertEqual(resource_group('assets/ui/title_bg.png'), 'core')
         self.assertEqual(resource_group('assets/actors/hero.png'), 'common')
         for chapter in range(2, 8):
             self.assertEqual(resource_group(f'assets/ui/anim/chapter{chapter}_sheet.png'), f'chapter{chapter}')
             self.assertEqual(resource_group(f'assets/ui/chapter{chapter}_art.png'), f'chapter{chapter}')
+
+    def test_only_what_the_title_shows_is_downloaded_before_the_game_starts(self):
+        for path in ('fonts/body.ttf', 'shaders/vista.wgsl', 'ui/ink/name.webp', 'ui/paper/seal.webp'):
+            self.assertEqual(resource_group('assets/' + path), 'core')
+        for path in ('shaders/place.wgsl', 'ui/ink/namesake.webp', 'ui/paper/scroll.webp', 'ui/ending/love.webp'):
+            self.assertEqual(resource_group('assets/' + path), 'common')
+
+    def test_the_game_fetches_the_one_painting_of_the_title_that_fits_the_screen(self):
+        self.assertEqual(resource_group('assets/ui/title/wide.webp'), 'common')
+        self.assertEqual(resource_group('assets/ui/title/tall.webp'), 'common')
 
     def test_one_changed_file_retains_all_other_addresses(self):
         with tempfile.TemporaryDirectory() as temporary:
