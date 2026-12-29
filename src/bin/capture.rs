@@ -35,10 +35,10 @@ use love_rpg::{
         battle::{EncounterKind, EncounterZone, PendingEncounter},
         journey::BossKind,
         roguelike::{
-            RunState,
+            RunOutcome, RunState,
             book::{Page, Reading},
             graph::NodeKind,
-            scene::{RunSceneState, SceneMarker},
+            scene::{RunSceneState, SceneMarker, Target},
         },
         world::{
             Place,
@@ -60,7 +60,7 @@ const PRESETS: &[(&str, &str)] = &[
     ),
     (
         "rogue-audit",
-        "accelerated full run; writes run-audit.txt, no frames",
+        "accelerated full run; writes run-audit.txt, and every word of its story to told.txt; no frames",
     ),
     ("rogue-ch2", "a run that starts in chapter 2"),
     ("rogue-ch3", "a run that starts in chapter 3"),
@@ -176,6 +176,15 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-story-opening", "the opening story choice"),
     ("rogue-story-south", "the southern old-drum story choice"),
     ("rogue-story-final", "the finale bell-oath story choice"),
+    (
+        "rogue-told-card",
+        "a chapter's card. This and the next ones: at CAPTURE_STAGE=0..40, on CAPTURE_PAGE=0..",
+    ),
+    ("rogue-told-story", "the story of a stage"),
+    ("rogue-told-event", "whom or what one meets on a stage"),
+    ("rogue-told-riddle", "the clues of a mechanism"),
+    ("rogue-told-after", "what becomes of a boss"),
+    ("rogue-told-cord", "the red cord is taken along"),
     ("rogue-title", "the title before the first journey"),
     (
         "rogue-title-saved",
@@ -210,7 +219,7 @@ fn presses(preset: &str) -> Option<&'static [(u32, KeyCode)]> {
         "rogue-title-sure" => &[(30, KeyCode::ArrowDown), (36, KeyCode::Enter)],
         "rogue-reward-taken" => &[(40, KeyCode::ArrowRight), (60, KeyCode::Enter)],
         "rogue-polish-ending" => &[(40, KeyCode::Enter), (80, KeyCode::Enter)],
-        _ if ["rogue-title", "rogue-reward", "rogue-ending"]
+        _ if ["rogue-title", "rogue-reward", "rogue-ending", "rogue-told"]
             .iter()
             .any(|screen| preset.starts_with(screen)) =>
         {
@@ -1099,6 +1108,7 @@ fn main() {
 
 /// A run that stands at a stage, with the story up to there settled.
 fn begin_run(app: &mut App, seed: u64, chapter: usize, stage: usize) {
+    use love_rpg::game::roguelike::JOURNEY_MARKER_PLANS;
     let mut run = {
         let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
         rng.0 = seed;
@@ -1109,6 +1119,17 @@ fn begin_run(app: &mut App, seed: u64, chapter: usize, stage: usize) {
     if (chapter, stage) != (0, 0) {
         settle_first_meeting(&mut run);
     }
+    let before = JOURNEY_MARKER_PLANS[chapter][..stage].iter();
+    let before = before
+        .filter(|plan| plan.contains(&NodeKind::Story))
+        .count();
+    run.seen_story_scenes = (0..before).map(|roll| (chapter, roll)).collect();
+    // the fox and the zither player are met three times and twice
+    let past = |there: (usize, usize)| u8::from((chapter, stage) > there);
+    run.fox_stage = past((0, 1)) + past((2, 0)) + past((6, 1));
+    run.qin_stage = past((2, 1)) + past((6, 2));
+    run.fox_kind = i8::from(run.fox_stage > 0);
+    run.qin_kind = i8::from(run.qin_stage > 0);
     run.card_shown = true;
     run.accept_journey_task();
     app.world_mut().insert_resource(run);
@@ -1178,6 +1199,71 @@ fn open_stage<'a>(
     app.world_mut().resource_mut::<RunState>()
 }
 
+/// Walks a stage up to the first word of what is told there, and turns to the page that is asked for.
+fn open_told(app: &mut App, what: &str) {
+    use love_rpg::game::{
+        Rng,
+        roguelike::{event::RunDialogue, scene::stage_markers, stages::stage_at},
+    };
+    let (kind, usual) = match what {
+        "card" => (NodeKind::Guide, 5),
+        "event" => (NodeKind::Event, 26),
+        "riddle" => (NodeKind::Puzzle, 33),
+        "after" => (NodeKind::Boss, 4),
+        "cord" => (NodeKind::Elite, 37),
+        _ => (NodeKind::Story, 3),
+    };
+    let (chapter, stage) = place_in_journey(asked_stage().unwrap_or(usual));
+    let mut run = open_stage(app, 0x701D, chapter, stage, &[]);
+    run.card_shown = what != "card";
+    let mut markers = stage_markers(&mut run, stage_at(chapter, stage), &mut Rng(7));
+    markers.retain(|marker| marker.kind == kind);
+    for marker in &mut markers {
+        marker.cleared = matches!(what, "after" | "cord");
+    }
+    let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+    scene.intro_shown = what != "card";
+    scene.markers = markers;
+    let begun = std::time::Instant::now();
+    for f in 0.. {
+        if app.world().resource::<RunDialogue>().active {
+            break;
+        }
+        assert!(begun.elapsed().as_secs() < 120, "nothing is told there");
+        clear_intent(app);
+        walk_on(app);
+        app.world_mut().resource_mut::<Intent>().confirm = f % 18 == 12;
+        app.update();
+    }
+    clear_intent(app);
+    if matches!(what, "after" | "cord") {
+        stand_before(app, 0);
+    }
+    if matches!(what, "card" | "after" | "cord") {
+        // the curtain with the stage's name goes, and the companions catch up
+        for _ in 0..240 {
+            app.update();
+        }
+    }
+    let page = std::env::var("CAPTURE_PAGE").map_or(0, |n| n.parse().expect("a page"));
+    let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
+    dialogue.idx = page.min(dialogue.pages.len() - 1);
+}
+
+/// Puts the hero where the fight for this marker begins.
+fn stand_before(app: &mut App, marker: usize) {
+    app.world_mut()
+        .resource_scope(|world, mut scene: Mut<RunSceneState>| {
+            let places = world.resource::<Assets<Place>>();
+            let place = places.get(&world.resource::<Scenery>().place);
+            let ground = &place.expect("the place is there").ground;
+            let foe = &scene.markers[marker];
+            let near = foe.at + Vec2::from_angle(foe.facing) * 2.0;
+            let at = ground.nearest_open(near, 0.35).unwrap_or(near);
+            (scene.at, scene.facing) = (Some(at), (foe.at - at).to_angle());
+        });
+}
+
 /// Brings a title, a reward or an ending to its first frame, by the way a player gets there.
 fn open_screen(app: &mut App, preset: &str) {
     use love_rpg::game::{
@@ -1190,6 +1276,9 @@ fn open_screen(app: &mut App, preset: &str) {
             title::{Menu, Stand},
         },
     };
+    if let Some(what) = preset.strip_prefix("rogue-told-") {
+        return open_told(app, what);
+    }
     if preset.starts_with("rogue-title") {
         if preset != "rogue-title" {
             begin_run(app, 0x717E, 5, 2);
@@ -1259,9 +1348,9 @@ fn open_screen(app: &mut App, preset: &str) {
         live(app, preset == "rogue-polish-ending");
         let mut run = app.world_mut().resource_mut::<RunState>();
         (run.daoxin, run.qingyuan) = match preset {
-            "rogue-ending-resolve" => (9, 3),
-            "rogue-ending-both" => (7, 8),
-            _ => (3, 9),
+            "rogue-ending-resolve" => (34, 14),
+            "rogue-ending-both" => (25, 27),
+            _ => (13, 36),
         };
         play_until(app, AppState::Ending);
     }
@@ -1329,12 +1418,22 @@ fn play_until(app: &mut App, there: AppState) {
     panic!("never got to {there:?}");
 }
 
+/// Whoever stands by the way and has not been asked yet.
+fn guide(scene: &RunSceneState, curious: bool) -> Option<(Vec2, Option<Target>)> {
+    let mut markers = scene.markers.iter();
+    let waits = |m: &SceneMarker| curious && m.kind == NodeKind::Guide && !m.cleared;
+    let target = Target::Marker(markers.position(waits)?);
+    Some((scene.position_of(target), Some(target)))
+}
+
 /// Sends the hero to the nearest thing left to do, by the same walking a click starts. Right after a
 /// fight that a preset has set up there is no scene to walk in yet.
 fn walk_on(app: &mut App) {
     if !app.world().resource::<CaptureTouch>().0.is_empty() {
         return;
     }
+    // the whole journey is walked by somebody who asks everybody on the way
+    let curious = app.world().resource::<CaptureRunAudit>().0;
     app.world_mut()
         .try_resource_scope(|world, mut scene: Mut<RunSceneState>| {
             let Some(place) = world
@@ -1345,7 +1444,7 @@ fn walk_on(app: &mut App) {
             };
             if scene.placed
                 && scene.route.is_empty()
-                && let Some((to, errand)) = scene.next_goal()
+                && let Some((to, errand)) = guide(&scene, curious).or_else(|| scene.next_goal())
                 && scene.go(place, to, errand)
             {
                 let at = place.stand(to);
@@ -1422,10 +1521,124 @@ fn wanted_foe() -> (EncounterKind, usize) {
     (EncounterKind::Random, foe)
 }
 
+/// Takes down what the player of the scripted journey is told, in the order it is told.
+#[derive(Default)]
+struct Listener {
+    told: String,
+    state: AppState,
+    stage: Option<(usize, usize)>,
+    way_open: bool,
+    /// Title and page of what is being told.
+    page: Option<(String, usize)>,
+    asked: bool,
+}
+
+impl Listener {
+    fn listen(&mut self, world: &World) {
+        use love_rpg::game::{
+            battle::{boss_face, foe_name},
+            roguelike::{
+                CHAPTERS, content, event::RunDialogue, narrative::in_words, page::name_of,
+            },
+        };
+        let Some(run) = world.get_resource::<RunState>() else {
+            return;
+        };
+        let told = &mut self.told;
+        let state = *world.resource::<State<AppState>>().get();
+        let arrived = std::mem::replace(&mut self.state, state) != state;
+        let stage = (run.chapter, run.stage);
+        if state == AppState::RunScene && self.stage != Some(stage) {
+            let beat = run.journey_beat();
+            let before: usize = CHAPTERS[..run.chapter].iter().map(|c| c.depth).sum();
+            if run.stage == 0 {
+                writeln!(told, "\n# {}", run.chapter_def().title).unwrap();
+            }
+            let number = before + run.stage + 1;
+            writeln!(told, "\n## {number} {}（{}）\n", beat.title, beat.place).unwrap();
+            writeln!(told, "目标：{}", beat.objective).unwrap();
+            (self.stage, self.way_open) = (Some(stage), false);
+        }
+        if arrived && state == AppState::Battle {
+            let foe = world.get_resource::<PendingEncounter>();
+            let foe = foe.map_or("", |foe| match foe.kind {
+                EncounterKind::Boss(boss) => name_of(boss_face(boss)),
+                EncounterKind::Random => foe_name(foe.foe),
+            });
+            writeln!(told, "\n[一战：{foe}]").unwrap();
+        }
+        if arrived && state == AppState::Reward && run.is_boss_stage() {
+            let clear = run.chapter_clear_reward();
+            writeln!(told, "\n[{}]{}", clear.seal, clear.line).unwrap();
+        }
+        if arrived && state == AppState::Ending {
+            let ending = match run.outcome {
+                Some(RunOutcome::VictoryLove) => &content::ENDING_LOVE,
+                Some(RunOutcome::VictoryResolve) => &content::ENDING_RESOLVE,
+                Some(RunOutcome::VictoryBoth) => &content::ENDING_BOTH,
+                _ => &content::ENDING_DEFEAT,
+            };
+            writeln!(told, "\n# 结局 · {}[{}]\n", ending.name, ending.seal).unwrap();
+            for line in ending.lines.iter().chain(&run.side_story_echoes()) {
+                writeln!(told, "{line}\n").unwrap();
+            }
+        }
+        let dialogue = world.resource::<RunDialogue>();
+        let choosing = dialogue.active && dialogue.in_choice();
+        if self.asked
+            && !choosing
+            && let Some(choice) = dialogue.choices.get(dialogue.selected)
+        {
+            writeln!(told, "\n选了：{}\n", choice.label).unwrap();
+        }
+        let page = dialogue
+            .active
+            .then(|| (dialogue.title.clone(), dialogue.idx));
+        if page != self.page
+            && let Some((title, _)) = &page
+        {
+            if self.page.as_ref().is_none_or(|(last, _)| last != title) {
+                writeln!(told, "\n### {title}\n").unwrap();
+            }
+            if let Some(page) = dialogue.page() {
+                let who = page.who.as_ref().map(|(_, name)| format!("{name}："));
+                writeln!(told, "{}{}", who.unwrap_or_default(), page.text).unwrap();
+                if !page.gains.is_empty() {
+                    writeln!(told, "[{}]", in_words(&page.gains)).unwrap();
+                }
+            }
+        }
+        self.page = page;
+        if choosing && !self.asked {
+            for choice in &dialogue.choices {
+                let terms = &choice.terms;
+                let mut words = Vec::from_iter(terms.cost.iter().map(|cost| cost.text()));
+                words.extend((!terms.gains.is_empty()).then(|| in_words(&terms.gains)));
+                if let Some((chance, otherwise)) = &terms.risk {
+                    words.push(format!("{chance}% 能成，不然{}", in_words(otherwise)));
+                }
+                words.extend(terms.note.map(String::from));
+                writeln!(told, "- {}（{}）", choice.label, words.join("；")).unwrap();
+            }
+        }
+        self.asked = choosing;
+        let scene = world.get_resource::<RunSceneState>();
+        if state == AppState::RunScene
+            && !self.way_open
+            && !dialogue.active
+            && scene.is_some_and(|scene| scene.placed && scene.gate_open())
+            && let Some(way) = &run.journey_beat().way
+        {
+            self.way_open = true;
+            writeln!(told, "\n路开了：{}", way.open).unwrap();
+        }
+    }
+}
+
 fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Image>) {
     use love_rpg::game::{
         Rng,
-        roguelike::{CHAPTER_COUNT, JOURNEY_ROUTE_STAGES, RunOutcome, skill::starting_skills},
+        roguelike::{CHAPTER_COUNT, JOURNEY_ROUTE_STAGES, skill::starting_skills},
     };
 
     let started = std::time::Instant::now();
@@ -1454,6 +1667,7 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
     let mut final_chapter = 0usize;
     let mut final_stage = 0usize;
     let mut audit_seed_applied = false;
+    let mut listener = Listener::default();
 
     for frame in 0..max_frames {
         set_intent(app, frame);
@@ -1481,6 +1695,7 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
             audit_seed_applied = true;
         }
 
+        listener.listen(app.world());
         let state = *app.world().resource::<State<AppState>>().get();
         if state == AppState::Battle {
             battle_frames += 1;
@@ -1716,6 +1931,7 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
     )
     .unwrap();
 
+    std::fs::write(format!("{out}/told.txt"), &listener.told).expect("write the story");
     let path = format!("{out}/run-audit.txt");
     std::fs::write(&path, &report).expect("write run audit report");
     print!("{report}");

@@ -427,6 +427,8 @@ Chapter cards explain the clue leading from the previous boss to the next region
 companions join at the existing party boundaries (Linger after the first stage,
 Lin Yueheng in chapter 4, Nanyao in chapter 6). An enemy that a text names is set
 by its stage (`Stage.foes`); the others are drawn from the region's pool.
+`rogue-audit` writes every word of its journey, in the order it is told, to `told.txt`;
+the presets `rogue-told-*` show one page of it.
 `cargo test --lib story_content_` checks ordering across 64 seeds, retained
 history, authored choices, and finale setup before the last bell.
 
