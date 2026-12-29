@@ -158,7 +158,8 @@ clamped to the bordered map (`scene::zoom_camera_in/out`, `camera_follow`).
 - `battle/impact_post.rs` (`BattleImpactPostPlugin`) drives the unified `Core2d`
   `FullscreenMaterial` optical post-processing pass (`assets/shaders/battle_impact_post.wgsl`)
   attached only during `AppState::Battle`: on a heavy blow the picture is ink on paper for
-  75 ms and a ripple runs over the ground (`Shock::strike`); otherwise it passes the picture on.
+  75 ms and a ripple runs over the ground (`Shock::strike`); red soaks in from the edges of the
+  picture after a blow to the hero and beats while HP is low (`feel::wound`). The UI lies above it.
 - `battle/feel.rs` owns combat feel (`BattleFeel`). Rules still resolve when a
   command is confirmed; `feel::observe` turns each frame's actual HP loss into a
   contact cue (weight Light/Normal/Heavy/Crit, delay to the visible contact), so
@@ -209,14 +210,17 @@ stands in the location in 3D, so strokes pass behind and in front of people.
 
 - `canvas.rs` — stage space (pixels, 155 to a metre; y up from the ground, z over the ground to the viewer),
   `Paint` (ink, body, light) and the primitives: `stroke`, `band`, `ring`, `mark`/`decal`/`arrow`
-  (the twenty pictures of `marks.webp`), `wash`/`stain`/`dusk`, `spike`, `flicks`, `dust`, `flame`, `bolt`, `shine`.
-- `skills.rs` — pigments, `contact_secs` and the twenty choreographies.
+  (the twenty pictures of `marks.webp`), `wash`/`stain`/`dusk`, `shadow` (what flies or lies casts one),
+  `spike` (ice), `crag`/`chip` (stone), `flicks`, `dust`, `flame`, `bolt`, `shine`.
+- `skills.rs` — pigments, `contact_secs`, passages that several effects share (`gash`, the common cut;
+  `ice_ring`, `shatter`, `stones`, `soul`) and the twenty choreographies.
 - `blows.rs` — contact marks, `Trail` (the stroke a blade leaves, fed by `arena::follow_blades` from the
   bone of the hand), guard, ultimate, what foes and companions do.
 - `status.rs` — lasting afflictions and the moment they bite.
 
-`arena::hold_sheet` keeps the sheet on the spot where the two stand; `arena::shine` turns the brightest
-`Canvas::lights` into lights of the location.
+`arena::hold_sheet` keeps the sheet on the spot where the two stand and tells how far each has left their
+place (`Strides`), for effects that stay with somebody (`Effect::staying_with`); `arena::shine` turns the
+brightest `Canvas::lights` into lights of the location.
 
 ### `core.rs` — shared types
 `TILE/MAP_W/MAP_H`, `tile_to_world`, `GameFont`, `Intent` (move/confirm/up/

@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::{Cue, Effect, blows::Site, canvas::*, skills::*};
+use super::{Cue, Effect, Host, blows::Site, canvas::*, skills::*};
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StatusVfxState {
@@ -53,7 +53,8 @@ pub(super) fn follow(
                     Aura::Freeze => frozen,
                     Aura::Stun => stunned,
                 };
-                commands.spawn((kind, Effect::new(Site::foe(0.0), f32::INFINITY, paint)));
+                let aura = Effect::new(Site::foe(0.0), f32::INFINITY, paint);
+                commands.spawn((kind, aura.staying_with(Host::Foe)));
             }
             _ => {}
         }
@@ -188,17 +189,19 @@ fn stunned(c: &mut Canvas, t: f32, cue: &Cue) {
 /// The moment an affliction bites.
 pub fn burst(kind: StatusBurstKind) -> Effect {
     let cue = Site::foe(0.0);
-    match kind {
+    let bite = match kind {
         StatusBurstKind::Poison => Effect::new(cue, 0.75, |c, t, cue| {
             let chest = cue.to + UP * 130.0 + NEARER * 90.0;
             let k = t / 0.75;
+            c.level(-1.0);
             c.mark(
                 Mark::Splat(1),
-                chest,
-                Vec2::splat(120.0 + 110.0 * settle(k * 2.0)),
+                chest - NEARER * 180.0,
+                Vec2::splat(190.0 + 130.0 * settle(k * 2.0)),
                 0.4,
-                VENOM.seed(1.0).worn(k * k),
+                VENOM.seed(1.0).worn(k),
             );
+            c.level(1.0);
             c.dust(cue.to, t, 0.7, 105.0, 7, VENOM_MIST.alpha(0.8));
             c.flicks(
                 chest,
@@ -293,5 +296,6 @@ pub fn burst(kind: StatusBurstKind) -> Effect {
                 }
             }
         }),
-    }
+    };
+    bite.staying_with(Host::Foe)
 }

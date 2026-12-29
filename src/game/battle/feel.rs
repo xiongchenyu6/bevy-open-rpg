@@ -391,8 +391,7 @@ impl BattleFeel {
         self.shake_gap = (self.shake_gap - real_dt).max(0.0);
         self.stop_gap = (self.stop_gap - real_dt).max(0.0);
         self.trauma = (self.trauma - real_dt / SHAKE_DECAY_SECS).max(0.0);
-        self.hurt_flash =
-            (self.hurt_flash - real_dt * HURT_FLASH_DECAY_PER_SEC).max(0.0);
+        self.hurt_flash = (self.hurt_flash - real_dt * HURT_FLASH_DECAY_PER_SEC).max(0.0);
         if self.zoom_peak > 0.0 {
             self.zoom_age += real_dt;
             let u = (self.zoom_age / ZOOM_RECOVERY_SECS).clamp(0.0, 1.0);

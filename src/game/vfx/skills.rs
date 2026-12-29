@@ -22,19 +22,21 @@ pub const ICE: Paint = Paint::new(0x173a63, 0x6fa9d6, 0xeef8fa);
 pub const RIME: Paint = Paint::new(0x3f6f9a, 0x86b6d8, 0xd9edf4);
 pub const THUNDER: Paint = Paint::new(0x1c1046, 0x7c58dc, 0xf6ecff);
 pub const WIND: Paint = Paint::new(0x17392f, 0x7cbf9c, 0xeef7dc);
-pub const EARTH: Paint = Paint::new(0x24160c, 0x9a6a38, 0xe2bd7c);
+pub const EARTH: Paint = Paint::new(0x1f1a16, 0x84735e, 0xdccdae).dry(0.85);
 pub const DUST: Paint = Paint::new(0x4c3b2c, 0x9c8668, 0xd8c6a2);
 /// Broken paving: the lip of a break catches light, the break itself is dark.
 pub const CRACK: Paint = Paint::new(0xb4a586, 0x1c1814, 0x0a0a0d);
 pub const WATER: Paint = Paint::new(0x0c2745, 0x2c7aa8, 0xdaf1f0);
-pub const WOOD: Paint = Paint::new(0x11230f, 0x47803a, 0xc6d873);
+pub const WOOD: Paint = Paint::new(0x11210f, 0x44713a, 0xbccb76);
 pub const VENOM: Paint = Paint::new(0x16240a, 0x5d8f1f, 0xcfe860);
 pub const VENOM_MIST: Paint = Paint::new(0x1d1a2b, 0x4c5a35, 0x9ab25a);
 pub const MOON: Paint = Paint::new(0x6a688c, 0xd8d2a8, 0xfffdf0);
 pub const NIGHT: Paint = Paint::new(0x15162a, 0x2c2e4e, 0x6a6c9a);
 pub const CLOUD: Paint = Paint::new(0x5a5c84, 0xa6a8c8, 0xf4f4fa);
 pub const GHOST: Paint = Paint::new(0x0d2a2c, 0x2f8f80, 0xbdf7da);
-pub const GLOOM: Paint = Paint::new(0x0d0716, 0x32184a, 0x7a4a96);
+pub const GLOOM: Paint = Paint::new(0x0b0612, 0x27143a, 0x5c3678);
+/// Souls that hate: pale faces in dark smoke.
+pub const SPITE: Paint = Paint::new(0x12081c, 0x5a3672, 0xe9cfe4);
 pub const BLOOD: Paint = Paint::new(0x26060c, 0x9c1c26, 0xf0855a);
 pub const LOTUS: Paint = Paint::new(0x4a0a14, 0xd2383a, 0xffd9b8);
 
@@ -69,7 +71,7 @@ pub fn skill(style: VfxStyle, from: Vec3, to: Vec3) -> Effect {
     let (life, paint): (f32, fn(&mut Canvas, f32, &Cue)) = match style {
         VfxStyle::SwordGleam => (1.05, sword_gleam),
         VfxStyle::CinderMeteor => (1.75, cinder_meteor),
-        VfxStyle::FrostLance => (1.35, frost_lance),
+        VfxStyle::FrostLance => (1.60, frost_lance),
         VfxStyle::StormChain => (0.85, storm_chain),
         VfxStyle::WindSpiral => (1.35, wind_spiral),
         VfxStyle::EarthRift => (1.45, earth_rift),
@@ -133,6 +135,57 @@ fn gather(c: &mut Canvas, at: Vec3, t: f32, time: f32, radius: f32, paint: Paint
     }
 }
 
+/// What an edge leaves in the air: the ink the brush drags after it, the colour, and one bright line in front.
+/// `front` is the side of `path` that cuts: 1 on the left of its direction, -1 on the right.
+pub(super) fn gash(
+    c: &mut Canvas,
+    path: &[Vec3],
+    width: f32,
+    front: f32,
+    shape: Shape,
+    paint: Paint,
+) {
+    let last = path.len() - 1;
+    let run: f32 = path
+        .windows(2)
+        .map(|p| seen(p[0]).distance(seen(p[1])))
+        .sum();
+    // like every stroke it widens only as it gets longer
+    let width = width.min(run * 0.3);
+    let beside = |by: f32| -> Vec<Vec3> {
+        (0..=last)
+            .map(|i| {
+                let (p, q) = (path[i.saturating_sub(1)], path[(i + 1).min(last)]);
+                let left = (seen(q) - seen(p)).truncate().normalize_or_zero().perp();
+                let by = by * front * width * shape(i as f32 / last as f32);
+                path[i] + (Vec3::X * left.x + SKY * left.y) * by
+            })
+            .collect()
+    };
+    c.stroke(
+        &beside(-0.50),
+        width * 1.55,
+        shape,
+        SUMI.dry(0.95)
+            .alpha(0.82 * paint.alpha)
+            .seed(paint.seed + 0.4)
+            .flow(paint.flow)
+            .fading(paint.tail + 0.20, paint.worn),
+    );
+    c.stroke(
+        path,
+        width,
+        shape,
+        paint.shine(0.0).dry(0.6).lean(0.75 * front),
+    );
+    c.stroke(
+        &beside(0.30),
+        width * 0.22,
+        shape,
+        paint.shine(0.7).dry(0.25).seed(paint.seed + 0.7),
+    );
+}
+
 /// Standing crystals in a circle, the far ones first so that near ones cover them.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ice_ring(
@@ -182,6 +235,12 @@ pub(super) fn shatter(c: &mut Canvas, at: Vec3, t: f32, count: usize, speed: f32
         let p = Vec3::new(p.x, p.y.max(4.0), p.z);
         let turn = n + 9.0 * t * throw(n + 0.6);
         let half = Vec3::new(turn.cos(), turn.sin(), 0.0) * (9.0 + 12.0 * dice(n + 0.7));
+        // none while they are still together: all their shadows on one spot would be a hole
+        c.shadow(
+            p,
+            24.0,
+            0.40 * way(t, 0.05, 0.25) * ((life - t) * 6.0).min(1.0),
+        );
         c.spike(
             p - half,
             p + half,
@@ -192,7 +251,15 @@ pub(super) fn shatter(c: &mut Canvas, at: Vec3, t: f32, count: usize, speed: f32
 }
 
 /// Stones thrown up that come down again and lie there for a moment.
-fn stones(c: &mut Canvas, at: Vec3, t: f32, count: usize, speed: f32, size: f32, paint: Paint) {
+pub(super) fn stones(
+    c: &mut Canvas,
+    at: Vec3,
+    t: f32,
+    count: usize,
+    speed: f32,
+    size: f32,
+    paint: Paint,
+) {
     if t < 0.0 {
         return;
     }
@@ -204,15 +271,55 @@ fn stones(c: &mut Canvas, at: Vec3, t: f32, count: usize, speed: f32, size: f32,
         let s = t.min(fall);
         let p =
             at + out * (40.0 + 230.0 * dice(n + 0.4) * s / fall) + UP * (up * s - 1300.0 * s * s);
-        let big = size * (0.5 + 0.8 * dice(n + 0.6));
-        c.mark(
-            Mark::Rock,
+        let big = size * (0.35 + 0.85 * dice(n + 0.6).powi(2));
+        let gone = way(t, fall + 0.10, fall + 0.45);
+        c.shadow(p, big, 0.75 * (1.0 - gone));
+        c.chip(
             p + UP * big * 0.3,
-            Vec2::splat(big),
+            big,
             n + 7.0 * s * throw(n + 0.8),
-            paint.dry(1.0).worn(way(t, fall + 0.10, fall + 0.45)),
+            paint.seed(n).worn(gone),
         );
     }
+}
+
+/// A wailing soul that has come to `head` (0..1) on `path`, its shroud drawn out behind it.
+pub(super) fn soul(c: &mut Canvas, path: &dyn Fn(f32) -> Vec3, head: f32, size: f32, paint: Paint) {
+    let tail = (head - 0.34).max(0.0);
+    let spine = trace(tail, head, 18, path);
+    for (i, side) in [-1.0, 1.0, 0.0].into_iter().enumerate() {
+        // three strands that part towards their ends
+        let strand: Vec<Vec3> = spine
+            .iter()
+            .enumerate()
+            .map(|(j, p)| {
+                let u = 1.0 - j as f32 / 18.0;
+                *p + SKY * side * size * (0.10 + 0.34 * u) * (1.0 - 0.3 * (u * 9.0).sin())
+            })
+            .collect();
+        c.stroke(
+            &strand,
+            size * if side == 0.0 { 0.42 } else { 0.24 },
+            sweep,
+            Paint::new(paint.ink, paint.ink, paint.body)
+                .alpha(paint.alpha)
+                .dry(0.65)
+                .seed(paint.seed + i as f32 * 0.3)
+                .fading(0.55 + paint.worn, paint.worn),
+        );
+    }
+    let (p, q) = (path(head), path((head - 0.03).max(0.0)));
+    let dir = (seen(p) - seen(q)).truncate().normalize_or(Vec2::NEG_X);
+    let up = if dir.x < 0.0 { -1.0 } else { 1.0 };
+    let grown = size * settle(head * 7.0);
+    c.shadow(p, grown, 0.45 * paint.alpha * (1.0 - paint.worn));
+    c.mark(
+        Mark::Soul,
+        p + NEARER * 4.0,
+        Vec2::new(grown, grown * up),
+        dir.to_angle(),
+        paint.dry(1.0),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -249,37 +356,32 @@ fn sword_gleam(c: &mut Canvas, t: f32, cue: &Cue) {
     if t >= draw {
         let gone = way(t, cue.contact + 0.05, 1.0);
         c.level(1.0);
-        c.stroke(
-            &curve(start, start.lerp(tip, 0.5) - UP * 16.0, tip - UP * 4.0, 20),
-            54.0,
-            sweep,
-            SUMI.dry(0.95)
-                .alpha(0.62)
-                .seed(2.0)
-                .fading(0.35 + gone, 0.15 + gone),
-        );
-        c.stroke(
-            &curve(start, start.lerp(tip, 0.5), tip, 20),
-            30.0 * (1.0 - 0.5 * gone),
+        gash(
+            c,
+            &trace(0.0, 1.0, 24, |u| start.lerp(tip, u)),
+            40.0 * (1.0 - 0.4 * gone),
+            1.0,
             sweep,
             STEEL
-                .shine(0.55)
-                .dry(0.5)
-                .lean(0.25)
+                .seed(2.0)
                 .flow(t * 700.0)
-                .fading(0.2 + 1.2 * gone, gone * 1.1),
+                .fading(0.25 + 1.2 * gone, gone * 1.1),
         );
     }
     if past < 1.0 {
         let back = way_on * 46.0 * rush(way(t, 0.12, draw)) * (1.0 - flight);
+        for i in 0..3 {
+            let on = tip - back - way_on * (10.0 + 50.0 * i as f32);
+            c.shadow(on, 60.0, 0.55 * ready * (1.0 - past));
+        }
         c.level(2.0);
         c.arrow(
             Mark::Sword,
-            tip - back - way_on * 50.0,
+            tip - back - way_on * 60.0,
             way_on,
-            150.0,
-            62.0,
-            STEEL.shine(0.35).dry(1.0).alpha(ready).worn(past),
+            182.0,
+            128.0,
+            STEEL.shine(0.3).dry(1.0).alpha(ready).worn(past),
         );
     }
     let s = t - cue.contact;
@@ -290,24 +392,28 @@ fn sword_gleam(c: &mut Canvas, t: f32, cue: &Cue) {
         let at = hit + NEARER * 60.0;
         let gone = way(s, 0.12, 0.42);
         c.level(3.0);
-        c.stroke(
+        gash(
+            c,
             &curve(
                 at + slant,
-                at + Vec3::new(24.0, 10.0, 0.0),
+                at + Vec3::new(46.0, 18.0, 0.0),
                 at + slant - slant * 2.0 * cut,
-                14,
+                20,
             ),
-            30.0,
-            needle,
-            STEEL.shine(0.4).dry(0.35).worn(gone),
+            34.0,
+            1.0,
+            blade,
+            STEEL.seed(5.0).fading(0.1 + gone * 1.1, gone),
         );
+        c.level(-1.0);
         c.mark(
             Mark::Splat(1),
-            at + way_on * 60.0,
-            Vec2::new(230.0, 150.0) * (0.7 + 0.3 * cut),
+            at + way_on * 70.0 - NEARER * 220.0,
+            Vec2::new(300.0, 210.0) * (0.7 + 0.3 * cut),
             0.1,
             SUMI.worn(0.05 + gone),
         );
+        c.level(3.0);
         c.flicks(
             at,
             s,
@@ -335,7 +441,8 @@ fn sword_gleam(c: &mut Canvas, t: f32, cue: &Cue) {
 // ---------------------------------------------------------------------------
 
 fn cinder_meteor(c: &mut Canvas, t: f32, cue: &Cue) {
-    let sky = cue.to + Vec3::new(-420.0, 760.0, -60.0);
+    // from the right: the panels of the interface leave that part of the sky free
+    let sky = cue.to + Vec3::new(360.0, 660.0, -60.0);
     let hit = cue.to + UP * 40.0;
     let k = way(t, 0.10, cue.contact).powf(1.7);
     let s = t - cue.contact;
@@ -369,9 +476,9 @@ fn cinder_meteor(c: &mut Canvas, t: f32, cue: &Cue) {
                     .fading(0.75, 0.0),
             );
         }
-        for i in 0..5 {
+        for i in 0..4 {
             let n = i as f32;
-            let side = Vec3::new(back.y, -back.x, 0.0) * 17.0 * (n - 2.0);
+            let side = Vec3::new(back.y, -back.x, 0.0) * 26.0 * (n - 1.5);
             let far = at + back * (170.0 + 110.0 * dice(n));
             c.stroke(
                 &curve(
@@ -389,16 +496,62 @@ fn cinder_meteor(c: &mut Canvas, t: f32, cue: &Cue) {
                     .fading(0.55, 0.0),
             );
         }
-        c.mark(
-            Mark::Rock,
-            at,
-            Vec2::splat(96.0),
-            t * 9.0,
-            Paint::new(0x1d0a08, 0x7a2c14, 0xffa040)
-                .dry(1.0)
-                .shine(0.4)
-                .alpha(on),
+        // the head of the fire closes round the front of the rock
+        for (paint, width, front, far) in [
+            (FIRE.dry(0.8).seed(7.0), 196.0, 88.0, 300.0),
+            (EMBER.shine(0.45).dry(0.6).seed(8.0), 148.0, 74.0, 190.0),
+        ] {
+            let path = trace(0.0, 1.0, 12, |u| at + back * (far - (far + front) * u));
+            c.stroke(
+                &path,
+                width,
+                sweep,
+                paint.alpha(on).flow(-t * 1300.0).fading(0.5, 0.0),
+            );
+        }
+        // a lump of rock, glowing in its cracks
+        let spin = t * 9.0;
+        let rock = Paint::new(0x140807, 0x4d1c14, 0xc9592a).dry(0.7).alpha(on);
+        c.chip(at, 118.0, spin, rock.seed(2.0));
+        c.chip(
+            at + facing(spin + 0.9) * 24.0 + NEARER,
+            76.0,
+            spin + 1.0,
+            rock.seed(5.0),
         );
+        for i in 0..5 {
+            let n = i as f32;
+            let a = spin + TAU * n / 5.0;
+            c.stroke(
+                &jagged(
+                    at + facing(a) * 6.0 + NEARER * 2.0,
+                    at + facing(a + 0.5) * 50.0 + NEARER * 2.0,
+                    16.0,
+                    n,
+                ),
+                8.0,
+                thorn,
+                EMBER.shine(0.9).dry(0.1).alpha(on),
+            );
+        }
+        // tongues lick back along its sides
+        let ahead = (seen(hit) - seen(sky)).truncate().to_angle();
+        for (i, side) in [-1.0f32, 1.0, -1.0, 1.0].into_iter().enumerate() {
+            let n = i as f32;
+            let lick = 1.0 + 0.16 * (t * 60.0 + n * 1.9).sin();
+            let out = if i < 2 { 0.35 } else { 0.95 };
+            c.stroke(
+                &curve(
+                    at + facing(ahead + side * out) * 54.0 + NEARER * 3.0,
+                    at + facing(ahead + side * (out + 0.75)) * 76.0 * lick + NEARER * 3.0,
+                    at + facing(ahead + side * 2.45) * (120.0 + 26.0 * n) * lick + NEARER * 3.0,
+                    12,
+                ),
+                21.0,
+                needle,
+                FIRE.shine(0.5).dry(0.5).seed(n).alpha(on).flow(-t * 900.0),
+            );
+        }
         c.shine(at.with_y(0.0), 0xff7a2a, 1.6 * k, 340.0);
         return;
     }
@@ -522,6 +675,9 @@ fn frost_lance(c: &mut Canvas, t: f32, cue: &Cue) {
             );
         }
         let half = dir * 118.0 * grow;
+        for i in 0..4 {
+            c.shadow(at + half * (0.6 - 0.45 * i as f32), 86.0, 0.5 * grow);
+        }
         for (i, off) in [(0, -9.0), (1, 9.0)] {
             c.spike(
                 at - half * 0.5 + UP * off,
@@ -548,7 +704,7 @@ fn frost_lance(c: &mut Canvas, t: f32, cue: &Cue) {
         210.0 * settle(way(s, -0.02, 0.2)),
         RIME.alpha(0.75 * (1.0 - gone)),
     );
-    // the thrust goes on through: crystals fan out on the far side
+    // the thrust goes on through: crystals fan out on the far side, break off one by one, fall and shatter
     let far = cue.to + Vec3::new(16.0, 118.0, -30.0);
     for i in 0..9 {
         let n = i as f32;
@@ -556,13 +712,22 @@ fn frost_lance(c: &mut Canvas, t: f32, cue: &Cue) {
         let long =
             (150.0 + 130.0 * dice(n + 0.2)) * settle(way(s, -0.035 + 0.008 * (i % 3) as f32, 0.07));
         let out = Vec3::new(a.cos(), a.sin(), 0.35 * throw(n + 0.4));
+        let middle = far + out * (14.0 + long) * 0.5;
+        let loose = (s - 0.27 - 0.12 * dice(n + 0.6)).max(0.0);
+        let landing = ((middle.y - 14.0).max(0.0) / 1300.0).sqrt();
+        let fall = loose.min(landing);
+        let at = middle + out.with_y(0.0) * 150.0 * fall - UP * 1300.0 * fall * fall;
+        let half = Quat::from_rotation_z(4.0 * throw(n + 0.8) * fall) * out * (long - 14.0) * 0.5;
+        let broken = way(loose, landing, landing + 0.09);
+        c.shadow(at, 0.55 * long, 0.5 * (1.0 - broken));
         c.level(-1.0);
         c.spike(
-            far + out * 14.0,
-            far + out * long,
+            at - half,
+            at + half,
             36.0,
-            ICE.shine(0.15).seed(n).worn(gone),
+            ICE.shine(0.15).seed(n).worn(broken),
         );
+        shatter(c, at, loose - landing, 4, 420.0, 40.0 + 9.0 * n);
     }
     c.level(1.0);
     ice_ring(
@@ -584,7 +749,6 @@ fn frost_lance(c: &mut Canvas, t: f32, cue: &Cue) {
         ICE.shine(0.5).dry(0.4).worn(0.1 + way(s, 0.02, 0.22)),
     );
     shatter(c, hit, s, 16, 900.0, 3.0);
-    shatter(c, far, s - 0.45, 12, 420.0, 40.0);
     c.shine(
         cue.to,
         0x9fd0ff,
@@ -657,15 +821,16 @@ fn storm_chain(c: &mut Canvas, t: f32, cue: &Cue) {
     }
     let s = t - cue.contact;
     if s >= 0.0 {
-        c.level(1.0);
+        c.level(-1.0);
         let gone = way(s, 0.10, 0.45);
         c.mark(
             Mark::Splat(3),
-            hit + NEARER * 60.0,
-            Vec2::splat(230.0),
+            hit - NEARER * 120.0,
+            Vec2::splat(320.0 + 60.0 * settle(s * 7.0)),
             0.7,
-            Paint::new(0x120a30, 0x2a1a66, 0x7c58dc).worn(0.1 + gone),
+            Paint::new(0x120a30, 0x2a1a66, 0x7c58dc).worn(0.04 + gone),
         );
+        c.level(1.0);
         for at in [0.0, 0.17] {
             c.flicks(
                 hit,
@@ -784,59 +949,97 @@ fn earth_rift(c: &mut Canvas, t: f32, cue: &Cue) {
     let k = way(t, 0.05, cue.contact);
     let s = t - cue.contact;
     let gone = way(s, 0.55, 1.05);
-    // the split itself
-    let rift: Vec<Vec3> = trace(0.0, 1.0, 22, |u| {
-        a.lerp(cue.to, u) + Vec3::NEG_Z * 34.0 * throw((u * 22.0).round()) * (u * PI).sin()
-    });
-    let seen_to = ((rift.len() - 1) as f32 * k) as usize;
-    c.level(-2.0);
-    if seen_to >= 2 {
-        c.stroke(&rift[..=seen_to], 46.0, needle, SUMI.dry(0.7).worn(gone));
-        c.stroke(
-            &rift[..=seen_to],
-            13.0,
-            needle,
-            GOLD.shine(0.6).dry(0.4).worn(way(s, 0.05, 0.6)),
+    // the split breaks from plate to plate; both edges are torn on their own
+    let rift: Vec<Vec3> = jagged(a, cue.to, 74.0, 3.0)
+        .into_iter()
+        .map(|p| Vec3::new(p.x, 0.0, p.z + p.y))
+        .collect();
+    let last = (rift.len() - 1) as f32;
+    let head = last * k;
+    let edge = |side: f32, wide: f32, down: f32| -> Vec<Vec3> {
+        (0..=head as usize)
+            .map(|i| {
+                let n = i as f32;
+                let open = way(n, -0.5, 2.0) * way(head - n, 0.0, 2.5) * (1.0 - 0.75 * gone);
+                let torn = wide * (0.25 + 0.95 * dice(n * 1.7 + side));
+                rift[i] + Vec3::Z * (side * torn * open + down)
+            })
+            .collect()
+    };
+    if head >= 2.0 {
+        let lip = Paint::new(0x6e6250, 0xb4a586, 0xe6dabd)
+            .dry(0.55)
+            .alpha(0.85);
+        c.level(-2.0);
+        c.band(
+            &edge(-1.0, 30.0, 9.0),
+            &edge(1.0, 30.0, 9.0),
+            lip.worn(gone),
         );
+        c.band(
+            &edge(-1.0, 28.0, 0.0),
+            &edge(1.0, 28.0, 0.0),
+            SUMI.dry(0.12).worn(0.3 * gone).alpha(1.0 - rush(gone)),
+        );
+        // what glows down there goes out at once
+        c.band(
+            &edge(-1.0, 5.0, 4.0),
+            &edge(1.0, 5.0, 4.0),
+            Paint::new(0x3a1208, 0x9c4218, 0xe89a4a)
+                .shine(0.3)
+                .dry(0.85)
+                .worn(way(s, 0.0, 0.45)),
+        );
+        for i in 0..7 {
+            let n = i as f32;
+            let at = 2 * i + 2;
+            let on = settle(way(head, at as f32, at as f32 + 3.0));
+            if on <= 0.0 {
+                continue;
+            }
+            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let long = (60.0 + 70.0 * dice(n + 0.2)) * on;
+            let from = rift[at];
+            c.stroke(
+                &[
+                    from,
+                    from + Vec3::new(0.45, 0.0, 0.42 * side) * long,
+                    from + Vec3::new(0.72, 0.0, 1.0 * side) * long,
+                ],
+                11.0,
+                thorn,
+                SUMI.dry(0.2).seed(n).worn(gone),
+            );
+        }
     }
-    // slabs tip up along it, one after the other
-    for i in 0..8 {
+    // paving tips up along it, one block after the other
+    for i in 0..9 {
         let n = i as f32;
-        let u = (n + 0.7) / 8.6;
-        let up = settle(way(
-            t,
-            0.05 + (cue.contact - 0.05) * u,
-            0.13 + (cue.contact - 0.05) * u,
-        ));
+        let u = (n + 0.8) / 9.6;
+        let start = 0.05 + (cue.contact - 0.05) * u;
+        let up = settle(way(t, start, start + 0.08));
         if up <= 0.0 {
             continue;
         }
         let side = if i % 2 == 0 { 1.0 } else { -1.0 };
-        let foot = a.lerp(cue.to, u) + Vec3::Z * side * 30.0;
-        let tall = (46.0 + 40.0 * u + 22.0 * dice(n)) * up;
-        let sink = 1.0 - rush(way(s, 0.30 + 0.03 * n, 0.75 + 0.03 * n));
+        let foot = rift[(u * last) as usize] + Vec3::Z * side * (30.0 + 14.0 * dice(n + 0.3));
+        let fall = way(s, 0.30 + 0.03 * n, 0.72 + 0.03 * n);
+        let tall = (34.0 + 44.0 * u + 30.0 * dice(n)) * up * (1.0 - 0.3 * fall);
         c.level(side);
-        c.spike(
+        c.crag(
             foot,
-            foot + Vec3::new(26.0, tall * sink, side * 20.0),
-            44.0,
-            EARTH.seed(n),
+            foot + Vec3::new(20.0 + 14.0 * throw(n + 0.6), tall, side * 16.0),
+            50.0 + 26.0 * dice(n + 0.8),
+            EARTH.seed(n).worn(smooth(fall)),
         );
-        c.dust(
-            foot,
-            t - (0.05 + (cue.contact - 0.05) * u),
-            0.4,
-            42.0,
-            3,
-            DUST.seed(n).alpha(0.7),
-        );
+        c.dust(foot, t - start, 0.4, 42.0, 3, DUST.seed(n).alpha(0.7));
     }
     if s < -0.03 {
         return;
     }
-    // at the foe they stand up around them like a closing hand
+    // at the foe the ground stands up around them like a closing hand
     let rise = settle(way(s, -0.03, 0.09));
-    let hold = 1.0 - rush(way(s, 0.60, 1.0));
+    let fall = way(s, 0.58, 1.0);
     c.level(-1.0);
     c.decal(Mark::Cracks, cue.to, 470.0 * rise, 2.1, CRACK.worn(gone));
     let mut around_foe: Vec<usize> = (0..9).collect();
@@ -845,21 +1048,23 @@ fn earth_rift(c: &mut Canvas, t: f32, cue: &Cue) {
     for i in around_foe {
         let n = 20.0 + i as f32;
         let out = around(angle(i));
-        let back = -out.z;
-        let tall =
-            (120.0 + 80.0 * dice(n) + 85.0 * back.max(0.0) - 70.0 * (-back).max(0.0)) * rise * hold;
-        let foot = cue.to + out * 104.0;
+        let (back, front) = ((-out.z).max(0.0), out.z.max(0.0));
+        // tall behind them, knee-high in front, so that who is caught stays in sight
+        let tall = (104.0 + 74.0 * dice(n) + 120.0 * back) * (1.0 - 0.74 * front) * rise;
+        let foot = cue.to + out * 128.0;
         c.level(if back > 0.0 { -1.0 } else { 2.0 });
-        c.spike(
+        c.crag(
             foot,
-            foot - out * tall * 0.30 + UP * tall,
-            74.0,
-            EARTH.seed(n),
+            foot + UP * tall * (1.0 - 0.25 * fall) - out * tall * 0.36,
+            (74.0 + 26.0 * dice(n + 0.5)) * (1.0 - 0.3 * front),
+            EARTH
+                .seed(n)
+                .worn(smooth(way(fall, 0.35 * dice(n + 0.7), 1.0))),
         );
     }
     c.level(3.0);
     c.dust(cue.to, s, 0.75, 180.0, 10, DUST.seed(4.0));
-    stones(c, cue.to, s, 11, 640.0, 34.0, EARTH.seed(9.0));
+    stones(c, cue.to, s, 16, 640.0, 34.0, EARTH.seed(9.0));
     c.shine(cue.to, 0xffb45a, 1.6 * pulse(s, 0.35), 280.0);
 }
 
@@ -870,75 +1075,113 @@ fn earth_rift(c: &mut Canvas, t: f32, cue: &Cue) {
 fn tidal_dragon(c: &mut Canvas, t: f32, cue: &Cue) {
     let foe = chest(cue.to);
     let s = t - cue.contact;
-    // it leaves the ground behind the caster, arches over and comes down on the foe
-    let course = |u: f32| {
-        let a = cue.from + Vec3::new(-120.0, -40.0, -40.0);
-        let b = cue.from + Vec3::new(150.0, 560.0, -30.0);
-        let d = foe + Vec3::new(-210.0, 150.0, 10.0);
-        let e = foe + Vec3::new(26.0, -6.0, 40.0);
-        let p = a.lerp(b, u).lerp(b.lerp(d, u), u);
-        let q = b.lerp(d, u).lerp(d.lerp(e, u), u);
-        let wave = (u * 15.0 - t * 9.0).sin() * 30.0 * (u * PI).sin();
-        p.lerp(q, u) + UP * wave
+    // out of the ground behind the caster, over their head, down between the two, up again and at the throat
+    let course = {
+        let posts = [
+            cue.from + Vec3::new(-190.0, -90.0, -70.0),
+            cue.from + Vec3::new(-128.0, 190.0, -70.0),
+            cue.from + Vec3::new(20.0, 322.0, -40.0),
+            cue.from + Vec3::new(196.0, 190.0, 40.0),
+            cue.from + Vec3::new(330.0, 84.0, 50.0),
+            foe + Vec3::new(-236.0, 24.0, 20.0),
+            foe + Vec3::new(-118.0, 78.0, 30.0),
+            foe + Vec3::new(4.0, 34.0, 60.0),
+        ];
+        move |u: f32| through(&posts, u) + SKY * 13.0 * (u * 21.0 - t * 12.0).sin() * (u * PI).sin()
     };
-    let head = 1.0 - (1.0 - way(t, 0.0, cue.contact)).powf(1.35);
-    let tail = (settle(way(t, 0.18, 0.75)) * 1.02 - 0.05).max(0.0);
-    let broken = way(s, 0.0, 0.40);
+    let head = 1.0 - (1.0 - way(t, 0.0, cue.contact)).powf(1.3);
+    let tail = 0.92 * smooth(way(t, cue.contact - 0.14, cue.contact + 0.42));
+    // struck, it is water again, from the tail to the head
+    let broken = way(s, 0.05, 0.46);
     if head > tail + 0.03 {
-        let spine = trace(tail, head, 44, course);
+        let spine = trace(tail, head, 60, &course);
+        let wear = |paint: Paint, dry: f32| paint.fading(dry + 1.3 * broken, 1.2 * settle(broken));
+        for i in 0..14 {
+            let k = (i as f32 + 0.5) / 14.0;
+            c.shadow(
+                course(tail + (head - tail) * k),
+                150.0 * body(k),
+                0.42 * (1.0 - broken),
+            );
+        }
         c.level(1.0);
         c.stroke(
             &spine,
-            112.0,
+            124.0,
             body,
-            SUMI.dry(0.7)
-                .alpha(0.55)
-                .seed(1.0)
-                .fading(0.4 + broken, broken),
+            wear(SUMI.dry(0.75).alpha(0.7).seed(1.0), 0.35),
         );
         c.stroke(
             &spine,
-            88.0,
+            92.0,
             body,
-            WATER
-                .dry(0.3)
-                .lean(0.35)
-                .flow(t * 900.0)
-                .seed(2.0)
-                .fading(0.25 + broken, broken),
+            wear(WATER.dry(0.35).lean(0.65).flow(t * 700.0).seed(2.0), 0.12),
         );
-        // white water along the back
-        for i in 0..7 {
-            let n = i as f32;
-            let u = tail + (head - tail) * (0.12 + 0.12 * n);
-            let (p, q) = (course(u), course(u + 0.03));
-            let back = (q - p).normalize_or(Vec3::X);
-            let fin = Vec3::new(-back.y, back.x, 0.0);
+        // plates of the belly and fins along the back, from the tail to the neck
+        let long = head - tail;
+        let count = (long * 30.0) as usize;
+        for i in 0..count {
+            // they stay where they are on its body while it glides on
+            let step = 1.0 / 30.0;
+            let u = head - 0.035 - i as f32 * step;
+            if u < tail + 0.02 {
+                continue;
+            }
+            let along = (u - tail) / long;
+            let (p, q) = (course(u), course((u + 0.01).min(1.0)));
+            let ahead = (seen(q) - seen(p)).truncate().normalize_or(Vec2::X);
+            let left = ahead.perp();
+            let half = 46.0 * body(along);
+            let on = |a: f32, b: f32| {
+                p + (Vec3::X * ahead.x + SKY * ahead.y) * a
+                    + (Vec3::X * left.x + SKY * left.y) * b
+                    + NEARER * 2.0
+            };
+            let gone = way(broken, 0.4 * (1.0 - along), 0.9 - 0.4 * along);
             c.stroke(
                 &curve(
-                    p + fin * 26.0,
-                    p + fin * 52.0,
-                    p + fin * 62.0 - back * 46.0,
-                    7,
+                    on(-5.0, -0.88 * half),
+                    on(half * 0.42, -0.36 * half),
+                    on(0.0, 0.10 * half),
+                    6,
                 ),
-                22.0,
-                thorn,
-                WATER.lean(0.4).seed(n).worn(broken),
+                5.0,
+                needle,
+                Paint::new(0x0c2745, 0x0c2745, 0x17507a)
+                    .dry(0.2)
+                    .alpha(0.85)
+                    .worn(gone),
             );
+            if i % 2 == 0 {
+                let n = i as f32;
+                let high = half * (0.75 + 0.35 * dice(n));
+                c.stroke(
+                    &curve(
+                        on(14.0, half * 0.70),
+                        on(2.0, half + high * 0.7),
+                        on(-0.55 * high - 16.0, half + high),
+                        7,
+                    ),
+                    0.50 * half + 5.0,
+                    thorn,
+                    WATER.lean(0.5).seed(n).worn(gone),
+                );
+            }
         }
     }
-    if s < 0.10 {
-        let (p, q) = (course(head), course((head - 0.05).max(0.0)));
+    if s < 0.22 {
+        let (p, q) = (course(head), course((head - 0.04).max(0.0)));
         let dir = (seen(p) - seen(q)).truncate();
-        let size = 178.0 * settle(way(t, 0.0, 0.12)) * (1.0 + 0.10 * way(s, -0.06, 0.0));
+        let size = 252.0 * settle(way(t, 0.0, 0.12)) * (1.0 + 0.08 * way(s, -0.06, 0.0));
         let up = if dir.x < 0.0 { -1.0 } else { 1.0 };
         c.level(2.0);
         c.mark(
             Mark::Dragon,
-            p + (p - q).normalize_or(Vec3::X) * 30.0,
+            p + (p - q).normalize_or(Vec3::X) * (34.0 + 60.0 * settle(way(s, 0.0, 0.2)))
+                + NEARER * 60.0,
             Vec2::new(size, size * up),
             dir.to_angle(),
-            WATER.dry(1.0).worn(way(s, 0.0, 0.10)),
+            WATER.dry(1.0).worn(way(s, 0.04, 0.20)),
         );
     }
     c.level(-2.0);
@@ -964,13 +1207,13 @@ fn tidal_dragon(c: &mut Canvas, t: f32, cue: &Cue) {
             Paint::new(0, 0x0c2745, 0x1b4a6e).alpha(0.6 * (1.0 - way(s, 0.5, 0.95))),
         );
         splash(c, cue.to, s, 1.0, 11.0);
-        c.level(3.0);
+        c.level(-1.5);
         c.mark(
             Mark::Splat(0),
-            foe + NEARER * 100.0,
-            Vec2::new(300.0, 250.0) * (0.75 + 0.35 * settle(s * 7.0)),
+            foe - NEARER * 90.0,
+            Vec2::new(430.0, 360.0) * (0.75 + 0.35 * settle(s * 7.0)),
             0.3,
-            WATER.dry(0.8).worn(0.08 + way(s, 0.02, 0.30)),
+            WATER.dry(0.8).worn(0.05 + way(s, 0.06, 0.42)),
         );
         for i in 0..3 {
             let k = way(s, 0.05 * i as f32, 0.55 + 0.1 * i as f32);
@@ -990,9 +1233,11 @@ fn tidal_dragon(c: &mut Canvas, t: f32, cue: &Cue) {
     c.shine(cue.from, 0x7fd0f0, 0.5 * (1.0 - way(t, 0.2, 0.5)), 240.0);
 }
 
-/// Thickness of a long body: slim tail, strong neck.
+/// Thickness of a long body: slim tail, strong neck, rounded where the head sits.
 fn body(u: f32) -> f32 {
-    (0.12 + 0.88 * u.powf(0.75)) * (1.0 - 0.25 * (u - 0.8).max(0.0) * 5.0)
+    (0.12 + 0.88 * u.powf(0.75))
+        * (1.0 - 0.25 * (u - 0.8).max(0.0) * 5.0)
+        * ((1.0 - u) * 16.0).min(1.0).sqrt()
 }
 
 /// Water thrown up in a crown: bent tongues that rise, curl over and fall as drops.
@@ -1169,6 +1414,8 @@ fn moon_halo(c: &mut Canvas, t: f32, cue: &Cue) {
     let middle = cue.from + UP * 150.0 + SKY * 40.0 - NEARER * 230.0;
     let gone = way(t, 0.95, 1.42);
     let up = settle(way(t, 0.0, 0.40));
+    // a moon needs a night, also over pale ground at noon
+    c.dusk(0x0c1130, 0.46 * up * (1.0 - gone));
     c.level(-4.0);
     c.wash(
         middle,
@@ -1276,7 +1523,7 @@ fn moon_halo(c: &mut Canvas, t: f32, cue: &Cue) {
             );
         }
     }
-    c.shine(cue.from, 0xf4ecc0, 1.1 * up * (1.0 - gone), 300.0);
+    c.shine(cue.from, 0xd8dcf4, 0.8 * up * (1.0 - gone), 300.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1310,31 +1557,31 @@ fn soul_lantern(c: &mut Canvas, t: f32, cue: &Cue) {
             .alpha(up * 1.5)
             .worn(gone),
     );
-    // the claim: a dark hand of ink closes on the foe
+    // the claim: thin smoke rises around the foe and leans towards the light
     let foe = chest(cue.to);
     let grip = settle(way(t, 0.06, cue.contact));
     let slack = way(s, 0.55, 1.0);
-    for i in 0..6 {
+    for i in 0..9 {
         let n = i as f32;
-        let a = around(TAU * (n + 0.3 * throw(n)) / 6.0);
-        let foot = cue.to + a * 96.0;
-        let top = foe + a * 28.0 + UP * (40.0 * throw(n + 0.3));
-        let path = curve(
-            foot,
-            foot + UP * 170.0 + a * 30.0,
-            foot.lerp(top, grip) + UP * 20.0,
-            14,
-        );
-        c.level(0.0);
+        let a = TAU * (n + 0.5 * throw(n)) / 9.0;
+        let foot = cue.to + around(a) * (58.0 + 44.0 * dice(n + 0.4));
+        let high = (150.0 + 150.0 * dice(n + 0.2)) * grip;
+        let path = trace(0.0, 1.0, 16, |u| {
+            foot + UP * high * u
+                + Vec3::X
+                    * ((13.0 + 26.0 * u) * (u * 6.5 - t * 7.0 + n * 1.7).sin()
+                        - 130.0 * u * u * grip)
+        });
+        c.level(if a.sin() > 0.0 { -1.0 } else { 1.0 });
         c.stroke(
             &path,
-            26.0 * grip,
-            thorn,
+            8.0 + 9.0 * dice(n + 0.7),
+            smoke,
             GLOOM
-                .dry(0.5)
+                .dry(0.6)
                 .seed(n)
-                .flow(t * 200.0)
-                .fading(slack, 0.1 + slack),
+                .flow(t * 260.0)
+                .fading(slack, 0.25 + slack),
         );
     }
     c.level(-1.0);
@@ -1346,49 +1593,42 @@ fn soul_lantern(c: &mut Canvas, t: f32, cue: &Cue) {
     if s < 0.0 {
         return;
     }
-    c.level(2.0);
+    c.level(-1.5);
     c.mark(
         Mark::Splat(2),
-        foe + NEARER * 80.0,
-        Vec2::splat(190.0 + 90.0 * settle(s * 6.0)),
+        foe - NEARER * 90.0,
+        Vec2::splat(280.0 + 110.0 * settle(s * 6.0)),
         1.0,
-        GLOOM.dry(0.7).worn(0.05 + way(s, 0.03, 0.35)),
+        GLOOM.dry(0.7).worn(0.05 + way(s, 0.06, 0.45)),
     );
-    // what it takes streams across in wisps, each with a pale head
-    for i in 0..8 {
+    // what it takes streams across: pale faces with their shrouds behind them
+    for i in 0..7 {
         let n = i as f32;
-        let start = 0.045 * n;
-        let k = way(s, start, start + 0.50);
+        let start = 0.075 * n;
+        let k = way(s, start, start + 0.46);
         if k <= 0.0 || k >= 1.0 {
             continue;
         }
-        let bow = Vec3::new(0.0, 150.0 * throw(n + 0.2) + 60.0, 90.0 * throw(n + 0.5));
+        let bow = Vec3::new(
+            0.0,
+            190.0 * [0.5, -0.4, 1.0, 0.1, -0.7, 0.8, -0.1][i],
+            60.0 * throw(n),
+        );
         let path = |u: f32| {
-            let a = foe + Vec3::new(20.0 * throw(n), 50.0 * throw(n + 0.7), 0.0);
+            let a = foe + Vec3::new(10.0, 44.0 * throw(n + 0.7), 60.0);
             let mid = foe.lerp(hang, 0.5) + bow;
             a.lerp(mid, u).lerp(mid.lerp(hang, u), u)
-                + UP * 13.0 * (u * 17.0 - t * 12.0 + n).sin() * (1.0 - u)
+                + SKY * 15.0 * (u * 13.0 - t * 11.0 + n).sin() * (1.0 - u)
         };
-        let head = smooth(k);
-        let tail = (head - 0.30).max(0.0);
-        c.stroke(
-            &trace(tail, head, 18, path),
-            25.0 * (1.0 - 0.45 * head),
-            sweep,
-            GHOST
-                .shine(0.45)
-                .seed(n)
-                .dry(0.45)
-                .flow(-t * 300.0)
-                .fading(0.7, 0.0),
-        );
-        let p = path(head);
-        c.mark(
-            Mark::Puff(i),
-            p,
-            Vec2::splat(25.0 * (1.0 - 0.4 * head)),
-            n,
-            GHOST.shine(0.6).dry(0.0),
+        c.level(2.0 + 0.1 * n);
+        // the lantern draws them in, small at last
+        let size = (92.0 + 16.0 * throw(n + 0.2)) * (1.0 - 0.72 * rush(k));
+        soul(
+            c,
+            &path,
+            smooth(k),
+            size,
+            GHOST.shine(0.35).seed(n).alpha(k * 9.0),
         );
     }
     c.shine(
@@ -1398,6 +1638,11 @@ fn soul_lantern(c: &mut Canvas, t: f32, cue: &Cue) {
         280.0,
     );
     c.shine(cue.to, 0x7a4ac0, 1.2 * pulse(s, 0.5), 260.0);
+}
+
+/// Rising smoke: thin at the root, a slow swelling, frayed away.
+fn smoke(u: f32) -> f32 {
+    (0.30 + 0.70 * (u * PI).sin()) * (u * 10.0).min(1.0) * (1.0 - u).powf(0.5)
 }
 
 // ---------------------------------------------------------------------------
@@ -1718,14 +1963,15 @@ fn thunder_prison(c: &mut Canvas, t: f32, cue: &Cue) {
             }
         }
         let s = s.max(0.0);
-        c.level(2.0);
+        c.level(-1.5);
         c.mark(
             Mark::Splat(3),
-            chest(cue.to) + NEARER * 80.0,
-            Vec2::splat(300.0),
+            chest(cue.to) - NEARER * 90.0,
+            Vec2::splat(370.0 + 70.0 * settle(s * 6.0)),
             0.2,
-            Paint::new(0x120a30, 0x3a248a, 0xb49af0).worn(0.10 + way(s, 0.03, 0.35)),
+            Paint::new(0x120a30, 0x3a248a, 0xb49af0).worn(0.05 + way(s, 0.05, 0.42)),
         );
+        c.level(2.0);
         c.flicks(
             chest(cue.to),
             s,
@@ -1804,17 +2050,13 @@ fn blade_storm(c: &mut Canvas, t: f32, cue: &Cue) {
         let path = curve(p - dir * long, p + side * 46.0, p + dir * long, 16);
         let to = ((path.len() - 1) as f32 * k) as usize;
         c.level(if front > 0.0 { 2.0 } else { -1.0 });
-        c.stroke(
+        gash(
+            c,
             &path[..=to.max(2)],
-            25.0,
-            needle,
-            SUMI.dry(0.7).alpha(0.6).seed(n + 0.3).worn(0.15 + gone),
-        );
-        c.stroke(
-            &path[..=to.max(2)],
-            15.0,
-            needle,
-            WIND.shine(0.35).dry(0.2).seed(n).worn(gone),
+            24.0,
+            1.0,
+            blade,
+            WIND.seed(n).fading(0.12 + gone, gone),
         );
     }
     // and turns
@@ -1889,11 +2131,22 @@ fn blade_storm(c: &mut Canvas, t: f32, cue: &Cue) {
 /// A blade of wind flying along `angle`: a bow with its back to the front.
 fn crescent(c: &mut Canvas, at: Vec3, angle: f32, size: f32, width: f32, paint: Paint) {
     let dir = Vec2::from_angle(angle);
-    let bow = trace(-1.15, 1.15, 14, |a| {
-        let p = dir.rotate(Vec2::new(a.cos() - 0.6, a.sin()) * size);
-        at + Vec3::X * p.x + SKY * p.y
-    });
-    c.stroke(&bow, width, needle, paint.lean(-0.35));
+    // dark behind, coloured, and one bright line at the front
+    for (back, wide, paint) in [
+        (
+            width * 0.42,
+            width * 1.35,
+            SUMI.dry(0.85).alpha(0.75).seed(paint.seed + 0.4),
+        ),
+        (0.0, width, paint.dry(0.55).lean(-0.7)),
+        (-width * 0.30, width * 0.22, paint.shine(0.6).dry(0.2)),
+    ] {
+        let bow = trace(-1.2, 1.2, 16, |a| {
+            let p = dir.rotate(Vec2::new(a.cos() - 0.6, a.sin()) * size - Vec2::X * back);
+            at + Vec3::X * p.x + SKY * p.y
+        });
+        c.stroke(&bow, wide, needle, paint);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1937,44 +2190,56 @@ fn mountain_aegis(c: &mut Canvas, t: f32, cue: &Cue) {
     for i in 0..5 {
         let n = i as f32;
         let k = way(t, 0.08 + 0.03 * n, 0.36 + 0.03 * n);
-        let p = base + Vec3::X * (-226.0 + 100.0 * n + 26.0 * t) - NEARER * 90.0
-            + SKY * (10.0 + 12.0 * throw(n));
+        let p = base + Vec3::X * (-206.0 + 88.0 * n + 26.0 * t) - NEARER * 90.0
+            + SKY * (8.0 + 18.0 * throw(n));
         c.level(-1.5);
         c.stroke(
-            &curve(p - Vec3::X * 110.0, p + SKY * 20.0, p + Vec3::X * 110.0, 10),
-            42.0,
+            &curve(p - Vec3::X * 96.0, p + SKY * 24.0, p + Vec3::X * 96.0, 10),
+            46.0,
             needle,
-            Paint::new(0x9aa3a2, 0xccd0c6, 0xf4f2e6)
-                .dry(0.7)
-                .lean(0.4)
+            Paint::new(0x7d8786, 0xb3b9b0, 0xe2e0d2)
+                .dry(0.95)
+                .lean(0.5)
                 .seed(n)
-                .alpha(0.8 * k)
-                .worn(gone),
+                .alpha(0.66 * k)
+                .worn(0.12 + gone),
         );
     }
-    // plates of stone settle around the feet
+    // one ring of ink, drawn in a breath, holds the ground; blocks of it stand up along the ring
     c.level(-1.0);
     let set = settle(way(t, 0.12, 0.30));
     c.stain(
         base,
         200.0 * set,
-        Paint::new(0, 0x2a1c10, 0x6a4a28).alpha(0.55 * (1.0 - gone)),
+        Paint::new(0, 0x1c1712, 0x54483a).alpha(0.5 * (1.0 - gone)),
     );
-    for i in 0..6 {
-        let a = TAU * (i as f32 + 0.1) / 6.0;
-        c.ring(
-            base,
-            154.0 + 60.0 * (1.0 - set),
-            30.0,
-            a,
-            0.86,
-            even,
-            EARTH.dry(0.45).seed(i as f32).alpha(set).worn(gone),
+    c.ring(
+        base,
+        166.0,
+        26.0,
+        2.2,
+        TAU * 0.96 * smooth(way(t, 0.08, 0.30)),
+        enso,
+        SUMI.dry(0.8).seed(4.0).worn(gone),
+    );
+    for i in 0..7 {
+        let n = i as f32;
+        let a = TAU * (n + 0.35 * throw(n)) / 7.0 + 0.3;
+        let up = settle(way(t, 0.12 + 0.016 * n, 0.22 + 0.016 * n));
+        let back = a.sin() > 0.0;
+        let foot = base + around(a) * 168.0;
+        let tall = (34.0 + 40.0 * dice(n + 0.3)) * if back { 1.25 } else { 0.8 };
+        c.level(if back { -1.0 } else { 1.0 });
+        c.crag(
+            foot,
+            foot + (UP - around(a) * 0.22) * tall * up * (1.0 - rush(gone)),
+            44.0 + 20.0 * dice(n + 0.6),
+            EARTH.seed(n + 3.0),
         );
     }
     c.level(2.0);
     c.dust(base, t - 0.10, 0.75, 190.0, 9, DUST.seed(1.0));
-    stones(c, base, t - 0.08, 8, 420.0, 26.0, EARTH.seed(3.0));
+    stones(c, base, t - 0.08, 10, 420.0, 26.0, EARTH.seed(3.0));
     c.shine(base, 0xffcf80, 0.9 * set * (1.0 - gone), 280.0);
 }
 
@@ -1999,7 +2264,10 @@ fn whale_breath(c: &mut Canvas, t: f32, cue: &Cue) {
             at,
             430.0,
             0.05 + 0.10 * (t * 15.0).sin() * (1.0 - k),
-            deep.dry(0.8).alpha(0.94 * on).worn(under),
+            Paint::new(0x06182c, 0x174a70, 0xa8d8dc)
+                .dry(0.8)
+                .alpha(0.96 * on)
+                .worn(under),
         );
         // the surface closes behind it
         for i in 0..3 {
@@ -2016,26 +2284,33 @@ fn whale_breath(c: &mut Canvas, t: f32, cue: &Cue) {
                 WATER.dry(0.6).seed(n).alpha(u * 6.0).worn(u),
             );
         }
-        // and curls away on both sides of the head
+        // it curls away on both sides of the round head and trails from the tips of the fins
         for side in [-1.0, 1.0] {
-            let nose = at + Vec3::X * 190.0;
-            c.stroke(
-                &curve(
-                    nose,
-                    nose + Vec3::new(-50.0, 0.0, side * 70.0),
-                    nose + Vec3::new(-230.0, 0.0, side * 150.0),
-                    12,
-                ),
-                24.0,
-                thorn,
-                WATER
-                    .dry(0.55)
-                    .lean(0.3 * side)
-                    .seed(side)
-                    .flow(-t * 500.0)
-                    .alpha(on)
-                    .worn(under),
-            );
+            let from_middle = |x: f32, z: f32| at + Vec3::new(x, 0.0, side * z);
+            let crest = [
+                from_middle(224.0, 18.0),
+                from_middle(212.0, 100.0),
+                from_middle(92.0, 156.0),
+            ];
+            let wake = [
+                from_middle(-30.0, 206.0),
+                from_middle(-130.0, 214.0),
+                from_middle(-262.0, 176.0),
+            ];
+            for (line, width, shape) in [(crest, 22.0, thorn as Shape), (wake, 10.0, needle)] {
+                c.stroke(
+                    &curve(line[0], line[1], line[2], 12),
+                    width,
+                    shape,
+                    WATER
+                        .dry(0.55)
+                        .lean(0.3 * side)
+                        .seed(side + width)
+                        .flow(-t * 500.0)
+                        .alpha(on)
+                        .worn(under),
+                );
+            }
         }
     }
     if s < -0.05 {
@@ -2152,53 +2427,63 @@ fn whale_breath(c: &mut Canvas, t: f32, cue: &Cue) {
 // ---------------------------------------------------------------------------
 
 fn world_tree_bloom(c: &mut Canvas, t: f32, cue: &Cue) {
-    let root = cue.from + Vec3::X * -30.0 - NEARER * 130.0 + SKY * 16.0;
+    // it stands beside and behind the hero, who would hide its trunk, and leans over them
+    let root = cue.from + Vec3::new(-152.0, 0.0, -20.0) - NEARER * 130.0;
     let gone = way(t, 1.20, 1.66);
-    let bark = Paint::new(0x17110e, 0x4a3a2a, 0xa58a58)
-        .dry(0.35)
-        .lean(-0.4);
+    let bark = Paint::new(0x14100e, 0x463829, 0xa88f62).dry(0.7);
     let grow = |a: f32, b: f32| smooth(way(t, a, b));
     let at = |x: f32, y: f32| Vec3::X * x + SKY * y;
     c.level(-5.0);
     c.wash(
-        root + SKY * 270.0,
+        root + at(70.0, 280.0),
         Vec2::new(620.0, 460.0),
         Paint::new(0, 0x2a5a2c, 0xe8d880)
             .shine(0.4)
             .alpha(0.40 * way(t, 0.2, 0.5) * (1.0 - gone)),
     );
-    let trunk = |u: f32| root + at(34.0 * (u * 2.6).sin() - 10.0 * u, 214.0 * u);
+    let trunk = |u: f32| root + at(38.0 * u * u + 15.0 * (u * 4.6).sin(), 232.0 * u);
     let up = grow(0.0, 0.24);
     c.level(-4.0);
     if up > 0.05 {
-        c.stroke(
-            &trace(0.0, up, 16, trunk),
-            74.0,
-            |u| (1.0 - 0.60 * u) * (1.0 + 0.5 * (1.0 - u * 6.0).max(0.0)),
-            bark.seed(1.0).worn(gone),
-        );
-        for side in [-1.0f32, 1.0] {
-            let foot = trunk(0.05);
+        // roots run out over the paving and dive into it, then strands wind round each other to the crown
+        for (i, a) in [2.9f32, 3.7, 4.6, 5.5, 0.2].into_iter().enumerate() {
+            let n = i as f32;
+            let (out, side) = (around(a), around(a + 1.57));
+            let bend = 16.0 * throw(n + 0.2);
+            let posts = [
+                trunk(0.30) + at(12.0 * a.cos(), 0.0),
+                root + out * 20.0 + UP * 22.0,
+                root + (out * 58.0 + side * bend + UP * 7.0),
+                root + (out * (92.0 + 40.0 * dice(n + 0.4)) - side * bend) * up,
+            ];
             c.stroke(
-                &curve(
-                    foot,
-                    foot + at(side * 40.0, -6.0),
-                    foot + at(side * 104.0, -26.0),
-                    8,
-                ),
-                30.0,
-                thorn,
-                bark.seed(2.0 + side).worn(gone),
+                &trace(0.0, 1.0, 16, |u| through(&posts, u)),
+                25.0,
+                |u| (u * 5.0).min(1.0) * (1.0 - 0.72 * u) * ((1.0 - u) * 7.0).min(1.0),
+                bark.lean(-0.35).seed(8.0 + n).worn(gone),
+            );
+        }
+        for (i, lean) in [0.2, -0.3, -0.6, -0.8].into_iter().enumerate() {
+            let n = i as f32;
+            let strand = |u: f32| {
+                let turn = (u * 5.2 + n * TAU / 4.0).sin();
+                trunk(u) + at(15.0 * (1.0 - 0.45 * u) * turn, 0.0)
+            };
+            c.stroke(
+                &trace(0.0, up, 18, strand),
+                36.0,
+                |u| (1.0 - 0.50 * u) * (1.0 + 0.45 * (1.0 - u * 5.0).max(0.0)),
+                bark.lean(lean).seed(1.0 + n).worn(gone),
             );
         }
     }
-    // boughs, then bunches of leaves along them
+    // boughs, then bunches of leaves along them: dark ones behind, light ones on the side of the lamp
     let boughs = [
-        (0.55, -1.0, 175.0, 84.0),
-        (0.68, 1.0, 190.0, 70.0),
-        (0.84, -1.0, 130.0, 122.0),
-        (0.92, 1.0, 120.0, 130.0),
-        (1.0, 0.15, 60.0, 130.0),
+        (0.52, -1.0, 118.0, 104.0),
+        (0.64, 1.0, 236.0, 84.0),
+        (0.82, -1.0, 150.0, 122.0),
+        (0.92, 1.0, 190.0, 142.0),
+        (1.0, 0.2, 60.0, 140.0),
     ];
     for (i, (u, side, wide, high)) in boughs.into_iter().enumerate() {
         let n = i as f32;
@@ -2215,27 +2500,41 @@ fn world_tree_bloom(c: &mut Canvas, t: f32, cue: &Cue) {
             &trace(0.0, k, 12, along),
             30.0,
             |u| 1.0 - 0.75 * u,
-            bark.seed(5.0 + n).worn(gone),
+            bark.lean(-0.4).seed(5.0 + n).worn(gone),
         );
-        for j in 0..3 {
+        for j in 0..4 {
             let m = n * 5.0 + j as f32;
-            let start = 0.20 + 0.03 * n + 0.04 * j as f32;
+            let start = 0.19 + 0.03 * n + 0.035 * j as f32;
             // a bunch opens with a small overshoot
             let k = way(t, start, start + 0.20);
             if k <= 0.0 {
                 continue;
             }
             let open = settle(k) * (1.0 + 0.14 * (k * PI).sin());
-            let p =
-                along(0.60 + 0.22 * j as f32) + at(36.0 * throw(m), 26.0 * throw(m + 0.3) + 12.0);
-            let size = (150.0 + 50.0 * dice(m + 0.6)) * open;
-            // here and there it blossoms
-            let leaves = if (i * 5 + j) % 5 == 2 {
-                Paint::new(0x4a1c12, 0xd8783a, 0xffe6b0)
-            } else {
-                Paint::new(0x142a14, 0x4f8a3c, 0xd6e07a)
-            };
-            c.level(if j == 1 { -3.0 } else { -3.5 });
+            let (big, off, leaves) = [
+                (
+                    1.15,
+                    at(-14.0, -4.0),
+                    Paint::new(0x0d1c12, 0x2a5530, 0x7ea04c),
+                ),
+                (
+                    0.95,
+                    at(4.0, 16.0),
+                    Paint::new(0x142a14, 0x4a8238, 0xc4d670),
+                ),
+                (
+                    0.80,
+                    at(26.0, 30.0),
+                    Paint::new(0x1e3a16, 0x73a040, 0xecec94),
+                ),
+                // here and there it blossoms
+                (0.42, at(0.0, 8.0), Paint::new(0x4a1220, 0xcf5566, 0xffe0cc)),
+            ][j];
+            let p = along(0.52 + 0.20 * j as f32)
+                + off
+                + at(30.0 * throw(m), 24.0 * throw(m + 0.3) + 8.0);
+            let size = big * (160.0 + 44.0 * dice(m + 0.6)) * open;
+            c.level(-3.6 + 0.2 * j as f32);
             c.mark(
                 Mark::Dabs,
                 p,
@@ -2329,7 +2628,7 @@ fn starfall(c: &mut Canvas, t: f32, cue: &Cue) {
             &path,
             230.0,
             even,
-            Paint::new(0x131a4a, 0x2f3f86, 0x8f98cc)
+            Paint::new(0x10163a, 0x2a3668, 0x7f88b2)
                 .dry(0.95)
                 .flow(t * 260.0)
                 .alpha(0.75)
@@ -2339,7 +2638,7 @@ fn starfall(c: &mut Canvas, t: f32, cue: &Cue) {
             &path,
             88.0,
             needle,
-            Paint::new(0x2a3474, 0x8c93c8, 0xfff6dc)
+            Paint::new(0x2a3260, 0x9298b8, 0xfff6dc)
                 .dry(0.9)
                 .shine(0.4)
                 .seed(2.0)
@@ -2380,14 +2679,15 @@ fn starfall(c: &mut Canvas, t: f32, cue: &Cue) {
     if s >= 0.0 {
         let gone = way(s, 0.30, 0.90);
         c.level(-2.0);
+        c.decal(Mark::Cracks, cue.to, 560.0, 0.2, CRACK.worn(gone));
         c.decal(
             Mark::Cracks,
             cue.to,
-            520.0,
+            560.0,
             0.2,
             Paint::new(0x1a1c48, 0x8c93c8, 0xfff6dc)
                 .shine(0.5)
-                .worn(gone),
+                .worn(0.42 + 0.58 * way(s, 0.05, 0.6)),
         );
         for i in 0..3 {
             let k = way(s, 0.04 * i as f32, 0.42 + 0.10 * i as f32);
@@ -2609,41 +2909,54 @@ fn eclipse(c: &mut Canvas, t: f32, cue: &Cue) {
                 .worn(gone),
         );
     }
-    // it bleeds ink onto the foe
+    // it bleeds: ink runs down in straight lines, each with its drop; the middle ones reach the ground
     let pitch = Paint::new(0x07040c, 0x1a0c26, 0x54306c);
-    for i in 0..9 {
+    for i in 0..11 {
         let n = i as f32;
-        let x = (n - 4.0) * 26.0 + 8.0 * throw(n);
-        let start = cue.contact - 0.16 + 0.05 * dice(n);
-        let k = rush(way(t, start, start + 0.17)).sqrt();
+        let x = (n - 5.0) * 21.0 + 8.0 * throw(n);
+        let lands = (4..=6).contains(&i);
+        let start = cue.contact - 0.17 + if lands { 0.02 } else { 0.10 * dice(n) };
+        let fall = if lands { 0.15 } else { 0.40 };
+        let k = way(t, start, start + fall);
         if k <= 0.0 {
             continue;
         }
-        let front = i % 3 == 1;
-        // from the lower rim to the ground, in front of the foe or behind them
-        let top = sun + Vec3::X * x - SKY * (r * r - x * x).max(0.0).sqrt() * 0.96
+        let front = i == 5;
+        let top = sun + Vec3::X * x - SKY * ((r * r - x * x).max(0.0).sqrt() - 34.0)
             + if front { NEARER * 330.0 } else { Vec3::ZERO };
-        let foot = cue.to + Vec3::new(x * 1.2, 0.0, if front { 46.0 } else { -50.0 });
-        let sway = Vec3::X * 14.0 * (n * 2.0).sin();
+        let end = if lands {
+            cue.to + Vec3::new(x * 1.4, 0.0, if front { 62.0 } else { -46.0 })
+        } else {
+            top - SKY * (90.0 + 150.0 * dice(n + 0.5))
+        };
+        let at = top.lerp(end, if lands { rush(k).sqrt() } else { settle(k) });
+        let dried = pitch
+            .dry(0.10)
+            .lean(0.3)
+            .seed(n)
+            .fading(0.30 + way(s, 0.25, 0.65), way(s, 0.40, 0.85));
         c.level(if front { 1.0 } else { -1.0 });
         c.stroke(
-            &curve(top, top.lerp(foot, 0.5) + sway, top.lerp(foot, k), 14),
-            if front { 17.0 } else { 26.0 } * (1.0 + 0.3 * dice(n)),
-            |u| 0.35 + 0.65 * (1.0 - u).powf(2.2) + 0.45 * (u * 7.0 - 6.0).max(0.0),
-            pitch
-                .dry(0.12)
-                .lean(0.3)
-                .seed(n)
-                .flow(-t * 260.0)
-                .fading(way(s, 0.25, 0.65), way(s, 0.40, 0.85)),
+            &curve(top, top.lerp(at, 0.5), at, 16),
+            30.0 + 14.0 * dice(n + 0.1),
+            |u| (0.20 + 0.80 * (1.0 - u).powi(6)) * (u * 7.0).min(1.0).sqrt(),
+            dried,
         );
-        if k >= 1.0 {
-            let u = way(t, start + 0.17, start + 0.8);
+        let drop = 15.0 + 9.0 * dice(n + 0.8);
+        if !lands || k < 1.0 {
+            c.stroke(
+                &[at + SKY * drop * 2.2, at + SKY * drop, at - SKY * 3.0],
+                drop,
+                sweep,
+                dried,
+            );
+        } else {
+            let u = way(t, start + fall, start + fall + 0.6);
             c.level(-2.0);
             c.decal(
                 Mark::Splat(i),
-                foot,
-                100.0 + 70.0 * settle(u),
+                end,
+                84.0 + 66.0 * settle(u),
                 n,
                 pitch.dry(0.4).worn(rush(u)),
             );
@@ -2656,13 +2969,13 @@ fn eclipse(c: &mut Canvas, t: f32, cue: &Cue) {
             220.0,
             Paint::new(0, 0x050308, 0x12060f).alpha(0.8 * (1.0 - gone)),
         );
-        c.level(3.0);
+        c.level(-1.5);
         c.mark(
-            Mark::Splat(0),
-            chest(cue.to) + NEARER * 90.0,
-            Vec2::splat(250.0 + 130.0 * settle(s * 6.0)),
-            2.2,
-            GLOOM.dry(0.8).worn(0.04 + way(s, 0.03, 0.40)),
+            Mark::Splat(3),
+            chest(cue.to) - NEARER * 90.0,
+            Vec2::splat(330.0 + 150.0 * settle(s * 6.0)),
+            1.1,
+            GLOOM.dry(0.8).worn(0.04 + way(s, 0.06, 0.48)),
         );
         for i in 0..3 {
             let k = way(s, 0.05 * i as f32, 0.45 + 0.08 * i as f32);
@@ -2706,7 +3019,9 @@ fn eclipse(c: &mut Canvas, t: f32, cue: &Cue) {
 // ---------------------------------------------------------------------------
 
 fn sword_array(c: &mut Canvas, t: f32, cue: &Cue) {
-    const SWORDS: usize = 15;
+    const SWORDS: usize = 12;
+    const LONG: f32 = 196.0;
+    const WIDE: f32 = 138.0;
     let s = t - cue.contact;
     let gone = way(s, 0.45, 0.85);
     let hub = cue.from + UP * 150.0 - NEARER * 120.0;
@@ -2759,17 +3074,17 @@ fn sword_array(c: &mut Canvas, t: f32, cue: &Cue) {
         let u = n / (SWORDS - 1) as f32;
         let a = PI * (1.12 - 1.24 * u);
         let out = Vec3::new(a.cos(), a.sin(), 0.0);
-        let appear = settle(way(t, 0.03 + 0.012 * n, 0.17 + 0.012 * n));
-        let stand = hub + out * (96.0 + 110.0 * appear);
+        let appear = settle(way(t, 0.03 + 0.014 * n, 0.17 + 0.014 * n));
+        let stand = hub + out * (84.0 + 104.0 * appear);
         // the outer ones go first, left and right in turn
         let turn = if i % 2 == 0 {
             n * 0.5
         } else {
             SWORDS as f32 - 0.5 - n * 0.5
         };
-        let go = 0.36 + 0.026 * turn;
+        let go = 0.36 + 0.032 * turn;
         let land = go + 0.17;
-        let spot = cue.to + around(n * 2.4) * (30.0 + 95.0 * dice(n));
+        let spot = cue.to + around(n * 2.4) * (64.0 + 92.0 * dice(n));
         let front = around(n * 2.4).z > 0.0;
         let aim = (hub + out * 330.0 + Vec3::X * 90.0).lerp(cue.to + UP * 300.0, 0.18);
         let k = way(t, go, land);
@@ -2783,29 +3098,41 @@ fn sword_array(c: &mut Canvas, t: f32, cue: &Cue) {
                 Mark::Sword,
                 stand - dir * 24.0 * draw_back + out * 5.0 * (t * 9.0 + n).sin(),
                 dir,
-                132.0 * appear,
-                52.0,
-                STEEL.shine(0.2).dry(1.0).alpha(appear),
+                LONG * appear,
+                WIDE,
+                STEEL.shine(0.15).dry(1.0).alpha(appear),
             );
         } else if k < 1.0 {
             let e = k * k * (1.6 - 0.6 * k);
             let at = |e: f32| stand.lerp(aim, e).lerp(aim.lerp(spot + UP * 60.0, e), e);
             let (p, q) = (at(e), at((e - 0.02).max(0.0)));
             let dir = (p - q).normalize_or(out);
+            c.shadow(p - dir * LONG * 0.2, 80.0, 0.5);
             c.level(1.0);
+            c.stroke(
+                &trace((e - 0.40).max(0.0), e, 12, at),
+                32.0,
+                sweep,
+                SUMI.dry(0.9).alpha(0.7).seed(n + 0.4).fading(0.7, 0.1),
+            );
             c.stroke(
                 &trace((e - 0.40).max(0.0), e, 12, at),
                 21.0,
                 sweep,
-                STEEL.dry(0.6).shine(0.3).seed(n).fading(0.7, 0.05),
+                STEEL
+                    .dry(0.6)
+                    .shine(0.3)
+                    .lean(0.4)
+                    .seed(n)
+                    .fading(0.7, 0.05),
             );
             c.arrow(
                 Mark::Sword,
-                p - dir * 40.0,
+                p - dir * LONG * 0.30,
                 dir,
-                132.0,
-                50.0,
-                STEEL.shine(0.3).dry(1.0),
+                LONG,
+                WIDE,
+                STEEL.shine(0.25).dry(1.0),
             );
         } else {
             // they stay in the ground
@@ -2813,13 +3140,14 @@ fn sword_array(c: &mut Canvas, t: f32, cue: &Cue) {
             let shake = 0.10 * (1.0 - way(t, land, land + 0.18)) * ((t - land) * 90.0).sin();
             let dir = (lean + Vec3::X * shake).normalize();
             let sink = way(s, 0.40 + 0.02 * n, 0.70 + 0.02 * n);
+            c.shadow(spot, 44.0, 0.7 * (1.0 - sink));
             c.level(if front { 2.0 } else { -1.0 });
             c.arrow(
                 Mark::Sword,
-                spot - dir * 44.0,
+                spot - dir * (LONG * 0.5 - 14.0),
                 dir,
-                132.0,
-                50.0,
+                LONG,
+                WIDE,
                 STEEL.dry(1.0).worn(sink),
             );
             let age = t - land;
@@ -2852,45 +3180,40 @@ fn sword_array(c: &mut Canvas, t: f32, cue: &Cue) {
             }
         }
     }
-    // the great sword: a shape in the sky, then a line, then it stands before them
-    let form = settle(way(t, 0.46, 0.68));
+    // the great sword hangs over the foe, draws back and comes down behind them. It leans to the right,
+    // where no panel hides its hilt
+    let form = settle(way(t, 0.44, 0.62));
     if form > 0.0 {
-        let drop = rush(way(t, cue.contact - 0.16, cue.contact));
-        let tip = cue.to + Vec3::new(-10.0, 540.0 * (1.0 - drop) + 6.0, -36.0);
-        let long = 560.0;
-        let sink = way(s, 0.42, 0.85);
+        let drop = rush(way(t, cue.contact - 0.13, cue.contact));
+        let poise = 26.0 * smooth(way(t, cue.contact - 0.28, cue.contact - 0.13));
+        let hilt = Vec3::X * 0.34 + SKY * 0.94;
+        let tip = cue.to + Vec3::new(16.0, 0.0, -44.0) + hilt * (230.0 + poise) * (1.0 - drop);
+        let long = 430.0;
+        c.shadow(tip, 150.0, 0.8 * form * (1.0 - way(s, 0.42, 0.85)));
         if drop > 0.0 {
             c.level(-1.6);
             let dry = way(s, 0.02, 0.35);
-            c.stroke(
-                &[tip + UP * 860.0, tip + UP * 430.0, tip + UP * 60.0],
-                150.0,
+            gash(
+                c,
+                &trace(0.0, 1.0, 12, |u| tip + hilt * 720.0 * (1.0 - u)),
+                104.0,
+                -1.0,
                 even,
-                SUMI.dry(0.95).alpha(0.7).fading(0.35 + dry, 0.1 + dry),
-            );
-            c.stroke(
-                &[tip + UP * 860.0, tip + UP * 430.0, tip + UP * 60.0],
-                92.0,
-                even,
-                STEEL
-                    .dry(0.85)
-                    .shine(0.3)
-                    .flow(t * 1800.0)
-                    .fading(0.45 + dry, 0.2 + dry),
+                STEEL.flow(t * 1800.0).fading(0.35 + dry, 0.25 + dry),
             );
         }
         c.level(-1.4);
         c.arrow(
             Mark::Sword,
-            tip + UP * long * 0.47,
-            -UP,
+            tip + hilt * long * 0.47,
+            -hilt,
             long,
-            240.0 * form,
+            390.0 * (0.4 + 0.6 * form),
             STEEL
-                .shine(0.2 + 0.4 * pulse(s, 0.3))
+                .shine(0.15 + 0.4 * pulse(s, 0.3))
                 .dry(1.0)
                 .alpha(form)
-                .worn(sink),
+                .worn(way(s, 0.42, 0.85)),
         );
     }
     if s >= 0.0 {
@@ -2916,15 +3239,17 @@ fn sword_array(c: &mut Canvas, t: f32, cue: &Cue) {
             0.9,
             STEEL.shine(0.5).dry(0.4).worn(0.06 + way(s, 0.02, 0.24)),
         );
+        c.level(-1.7);
         c.mark(
             Mark::Splat(1),
-            chest(cue.to) + NEARER * 100.0,
-            Vec2::splat(330.0),
+            chest(cue.to) - NEARER * 120.0,
+            Vec2::splat(400.0 + 80.0 * settle(s * 6.0)),
             1.9,
-            SUMI.worn(0.12 + way(s, 0.02, 0.35)),
+            SUMI.worn(0.05 + way(s, 0.05, 0.45)),
         );
+        c.level(3.0);
         c.dust(cue.to, s, 0.85, 230.0, 11, DUST.seed(3.0));
-        stones(c, cue.to, s, 12, 760.0, 32.0, EARTH.seed(2.0));
+        stones(c, cue.to, s, 16, 760.0, 34.0, EARTH.seed(2.0));
         c.flicks(
             cue.to + UP * 60.0,
             s,
@@ -2952,6 +3277,17 @@ fn sword_array(c: &mut Canvas, t: f32, cue: &Cue) {
 mod tests {
     use super::*;
     use crate::game::roguelike::skill::{ALL_SKILLS, skill as definition};
+
+    #[test]
+    fn a_cut_that_has_just_begun_is_a_sliver() {
+        let mut c = Canvas::default();
+        let stub = [Vec3::ZERO, Vec3::X * 30.0, Vec3::X * 60.0];
+        gash(&mut c, &stub, 100.0, 1.0, even, STEEL);
+        let high = |p: &[f32; 3]| p[1];
+        let top = c.position.iter().map(high).fold(f32::MIN, f32::max);
+        let bottom = c.position.iter().map(high).fold(f32::MAX, f32::min);
+        assert!(top - bottom < 40.0, "{} pixels wide", top - bottom);
+    }
 
     /// Every skill, at every instant, paints numbers, shows something at its contact, and leaves the
     /// canvas small enough for a browser.

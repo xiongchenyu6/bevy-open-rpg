@@ -45,6 +45,20 @@ pub struct Cue {
     pub seed: f32,
 }
 
+/// Whom an effect stays with when they leave their place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Host {
+    Hero,
+    Foe,
+}
+
+/// How far the two are from their places, in stage space. The arena keeps it.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub(super) struct Strides {
+    pub hero: Vec3,
+    pub foe: Vec3,
+}
+
 /// Something painted for a while on the battle's clock.
 #[derive(Component)]
 #[require(DespawnOnExit::<AppState>(AppState::Battle))]
@@ -52,6 +66,7 @@ pub struct Effect {
     age: f32,
     life: f32,
     cue: Cue,
+    host: Option<Host>,
     paint: Box<dyn Fn(&mut Canvas, f32, &Cue) + Send + Sync>,
 }
 
@@ -66,8 +81,15 @@ impl Effect {
             age: 0.0,
             life,
             cue,
+            host: None,
             paint: Box::new(paint),
         }
+    }
+
+    /// Goes where `host` goes: `cue.to` is their feet at every moment.
+    pub fn staying_with(mut self, host: Host) -> Self {
+        self.host = Some(host);
+        self
     }
 }
 
@@ -78,6 +100,7 @@ impl Plugin for VfxPlugin {
         app.add_plugins(MaterialPlugin::<BrushMaterial>::default())
             .init_resource::<Canvas>()
             .init_resource::<StatusVfxState>()
+            .init_resource::<Strides>()
             .add_systems(Update, status::follow.run_if(in_state(AppState::Battle)))
             .add_systems(
                 PostUpdate,
@@ -98,6 +121,7 @@ pub(super) struct Painting;
 
 pub(super) fn play(
     feel: Res<BattleFeel>,
+    strides: Res<Strides>,
     mut commands: Commands,
     mut canvas: ResMut<Canvas>,
     mut effects: Query<(Entity, &mut Effect)>,
@@ -109,8 +133,17 @@ pub(super) fn play(
             commands.entity(entity).despawn();
             continue;
         }
+        let gone = match effect.host {
+            None => Vec3::ZERO,
+            Some(Host::Hero) => strides.hero,
+            Some(Host::Foe) => strides.foe,
+        };
+        let cue = Cue {
+            to: effect.cue.to + gone,
+            ..effect.cue
+        };
         canvas.level(0.0);
-        (effect.paint)(&mut canvas, effect.age, &effect.cue);
+        (effect.paint)(&mut canvas, effect.age, &cue);
     }
 }
 
@@ -183,7 +216,7 @@ pub(super) struct Sheet;
 pub(super) fn hang_sheet(
     mut commands: Commands,
     assets: Res<AssetServer>,
-    mut meshes: ResMut<Assets<Mesh>>,
+    meshes: Res<Assets<Mesh>>,
     mut materials: ResMut<Assets<BrushMaterial>>,
 ) {
     let texture = |name: &str, mode: ImageAddressMode| {
@@ -201,7 +234,8 @@ pub(super) fn hang_sheet(
     };
     commands.spawn((
         Sheet,
-        Mesh3d(meshes.add(mesh_of(&mut Canvas::default()))),
+        // an empty mesh cannot be uploaded: there is none until something is painted
+        Mesh3d(meshes.reserve_handle()),
         MeshMaterial3d(materials.add(BrushMaterial {
             brush: texture("brush", ImageAddressMode::Repeat),
             marks: texture("marks", ImageAddressMode::ClampToEdge),

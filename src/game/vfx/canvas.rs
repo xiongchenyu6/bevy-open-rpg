@@ -131,7 +131,7 @@ impl Paint {
         self
     }
 
-    pub fn dry(mut self, dry: f32) -> Self {
+    pub const fn dry(mut self, dry: f32) -> Self {
         self.dry = dry.clamp(0.0, 1.0);
         self
     }
@@ -208,7 +208,8 @@ pub enum Mark {
     Sword,
     Petal,
     Leaf,
-    Rock,
+    /// A wailing ghost that looks along its x axis, hair and shroud streaming behind.
+    Soul,
     Whale,
     Cracks,
     Burst,
@@ -231,7 +232,7 @@ impl Mark {
             Self::Sword => 10,
             Self::Petal => 11,
             Self::Leaf => 12,
-            Self::Rock => 13,
+            Self::Soul => 13,
             Self::Whale => 14,
             Self::Cracks => 15,
             Self::Burst => 16,
@@ -264,6 +265,25 @@ pub fn curve(a: Vec3, b: Vec3, c: Vec3, n: usize) -> Vec<Vec3> {
             a.lerp(b, t).lerp(b.lerp(c, t), t)
         })
         .collect()
+}
+
+/// Between the second and the third of four posts, on a smooth curve through all of them.
+pub fn between(p: [Vec3; 4], k: f32) -> Vec3 {
+    let (a, b) = ((p[2] - p[0]) * 0.5, (p[3] - p[1]) * 0.5);
+    let (k2, k3) = (k * k, k * k * k);
+    p[1] * (2.0 * k3 - 3.0 * k2 + 1.0)
+        + a * (k3 - 2.0 * k2 + k)
+        + p[2] * (3.0 * k2 - 2.0 * k3)
+        + b * (k3 - k2)
+}
+
+/// The point at `u` (0..1) of a smooth curve that passes `posts` at even intervals.
+pub fn through(posts: &[Vec3], u: f32) -> Vec3 {
+    let last = posts.len() - 1;
+    let x = u.clamp(0.0, 1.0) * last as f32;
+    let i = (x as usize).min(last - 1);
+    let near = [i.saturating_sub(1), i, i + 1, (i + 2).min(last)];
+    between(near.map(|i| posts[i]), x - i as f32)
 }
 
 /// Points of the curve `f` between `from` and `to`.
@@ -404,8 +424,8 @@ impl Canvas {
             let worn = paint.tail + (paint.worn - paint.tail) * rib.u;
             let s = rib.along - paint.flow;
             let half = rib.half.max(0.01);
-            let a = self.point(rib.a, [rib.u, -1.0, s, half], STROKE, paint, worn);
-            let b = self.point(rib.b, [rib.u, 1.0, s, half], STROKE, paint, worn);
+            let a = self.point(rib.a, [rib.u, -half, s, half], STROKE, paint, worn);
+            let b = self.point(rib.b, [rib.u, half, s, half], STROKE, paint, worn);
             if let Some((c, d)) = last {
                 self.index.extend_from_slice(&[c, d, a, a, d, b]);
             }
@@ -416,11 +436,25 @@ impl Canvas {
 
     /// A stroke of the brush along `path`, `width` pixels at its widest, always facing the viewer.
     pub fn stroke(&mut self, path: &[Vec3], width: f32, shape: Shape, paint: Paint) {
-        let q: Vec<Vec3> = path.iter().copied().map(seen).collect();
-        let n = q.len();
-        if n < 2 {
+        if path.len() < 2 {
             return;
         }
+        // a path of few points still gets the whole curve of its width
+        let parts = (8 / (path.len() - 1)).max(1);
+        let mut q = Vec::with_capacity((path.len() - 1) * parts + 1);
+        for pair in path.windows(2) {
+            let (a, b) = (seen(pair[0]), seen(pair[1]));
+            q.extend((0..parts).map(|i| a.lerp(b, i as f32 / parts as f32)));
+        }
+        let end = seen(path[path.len() - 1]);
+        if width > 24.0 {
+            // the round ends of a wide brush need points close together
+            let (start, next, last) = (q[0], q[1.min(q.len() - 1)], q[q.len() - 1]);
+            q.extend([0.5, 0.75, 0.9, 0.97].map(|k| last.lerp(end, k)));
+            q.splice(1..1, [0.03, 0.1, 0.25, 0.5].map(|k| start.lerp(next, k)));
+        }
+        q.push(end);
+        let n = q.len();
         let mut run = 0.0;
         let mut lengths = Vec::with_capacity(n);
         for i in 0..n {
@@ -432,6 +466,8 @@ impl Canvas {
         if run < 0.5 {
             return;
         }
+        // a brush that has just touched the paper has not spread yet
+        let width = width.min(run * 0.6);
         let ribs: Vec<Rib> = (0..n)
             .map(|i| {
                 let ahead = (q[(i + 1).min(n - 1)] - q[i])
@@ -584,6 +620,19 @@ impl Canvas {
         self.quad(corners, SQUARE, WASH, &paint);
     }
 
+    /// What hangs in the air darkens the ground below it, the more the lower it hangs. `size` is its width.
+    pub fn shadow(&mut self, of: Vec3, size: f32, alpha: f32) {
+        let near = 1.0 - (of.y / 500.0).clamp(0.0, 1.0);
+        let level = std::mem::replace(&mut self.level, -1.2);
+        // the light comes from the upper left
+        self.stain(
+            of.with_y(0.0) + Vec3::X * size * 0.22,
+            size * (1.6 - 0.5 * near),
+            Paint::new(0x10131c, 0x10131c, 0x10131c).alpha(alpha * near),
+        );
+        self.level = level;
+    }
+
     /// Lays a colour over the whole painting, behind everyone.
     pub fn dusk(&mut self, colour: u32, alpha: f32) {
         let level = std::mem::replace(&mut self.level, -100.0);
@@ -634,9 +683,131 @@ impl Canvas {
                 let rim = if on_ridge(p) { inside } else { 0.0 };
                 let low = 0.24 * (1.0 - ((p - f).truncate().dot(axis) / axis.length_squared()));
                 let along = (p - f).truncate().dot(axis) / axis.length();
+                let across = (p - f).truncate().dot(axis.perp()) / axis.length();
                 let n = self.point(
                     p,
-                    [rim, tone - low, along, width * 0.5],
+                    [rim, tone - low, along, across],
+                    FACET,
+                    &paint,
+                    paint.worn,
+                );
+                self.index.push(n);
+            }
+        }
+        self.piece(from);
+    }
+
+    /// A tooth of broken rock standing at `foot`: three rough faces side by side, a slanting top, ink where
+    /// they meet.
+    pub fn crag(&mut self, foot: Vec3, tip: Vec3, width: f32, paint: Paint) {
+        let (f, t) = (seen(foot), seen(tip));
+        let axis = (t - f).truncate();
+        let long = axis.length();
+        if long < 4.0 || paint.alpha <= 0.004 || paint.worn >= 1.0 {
+            return;
+        }
+        let up = axis / long;
+        let r = |k: f32| throw(paint.seed + k);
+        let at = |x: f32, y: f32| f + (t - f) * y - (up.perp() * width * 0.5 * x).extend(0.0);
+        // the edges between the faces, from left to right
+        let feet = [
+            at(-1.0, 0.0),
+            at(-0.40 + 0.16 * r(0.1), -0.05),
+            at(0.34 + 0.16 * r(0.2), -0.05),
+            at(1.0, 0.0),
+        ];
+        let tops = [
+            at(-0.66 + 0.16 * r(0.3), 0.62 + 0.20 * r(0.4)),
+            at(-0.24 + 0.14 * r(0.5), 0.92 + 0.08 * r(0.6)),
+            at(0.24 + 0.14 * r(0.7), 0.82 + 0.12 * r(0.8)),
+            at(0.64 + 0.16 * r(0.9), 0.44 + 0.20 * r(1.1)),
+        ];
+        let from = self.index.len();
+        const RIM: f32 = 0.0;
+        const FOLD: f32 = 1.3;
+        for (i, tone) in [0.80, 0.54, 0.24].into_iter().enumerate() {
+            let line = |outer: bool| if outer { RIM } else { FOLD };
+            self.face(
+                &[feet[i], feet[i + 1], tops[i + 1], tops[i]],
+                &[9.0, line(i == 2), FOLD, line(i == 0)],
+                tone + 0.08 * r(1.3 + i as f32),
+                f,
+                axis,
+                &paint,
+            );
+        }
+        // what is seen of the top
+        let back = [
+            tops[1] + (t - f) * 0.07 - (up.perp() * width * 0.07).extend(0.0),
+            tops[2] + (t - f) * 0.09 - (up.perp() * width * 0.09).extend(0.0),
+        ];
+        self.face(
+            &[tops[0], tops[1], tops[2], tops[3], back[1], back[0]],
+            &[FOLD, FOLD, FOLD, RIM, RIM, RIM],
+            1.0,
+            f,
+            axis,
+            &paint,
+        );
+        self.piece(from);
+    }
+
+    /// One face of a stone, brushed along `axis`. `lines` tells for each edge how far it is from an ink line.
+    fn face(
+        &mut self,
+        edge: &[Vec3],
+        lines: &[f32],
+        tone: f32,
+        foot: Vec3,
+        axis: Vec2,
+        paint: &Paint,
+    ) {
+        let middle = edge.iter().sum::<Vec3>() / edge.len() as f32;
+        let far = |p: Vec3| (p - foot).truncate();
+        let long = axis.length();
+        for (i, line) in lines.iter().enumerate() {
+            let (a, b) = (edge[i], edge[(i + 1) % edge.len()]);
+            let side = (b - a).truncate();
+            let inside = side
+                .perp()
+                .normalize_or_zero()
+                .dot((middle - a).truncate())
+                .abs();
+            for (p, rim) in [(a, *line), (b, *line), (middle, line + inside)] {
+                let along = far(p).dot(axis) / long;
+                let shade = tone - 0.26 * (1.0 - along / long).clamp(0.0, 1.0);
+                let across = far(p).dot(axis.perp()) / long;
+                let n = self.point(p, [rim, shade, along, across], FACET, paint, paint.worn);
+                self.index.push(n);
+            }
+        }
+    }
+
+    /// A broken piece of stone or ice, `size` pixels across, turned by `turn`; light comes from the upper left.
+    pub fn chip(&mut self, middle: Vec3, size: f32, turn: f32, paint: Paint) {
+        const SIDES: usize = 6;
+        if size < 1.0 || paint.alpha <= 0.004 || paint.worn >= 1.0 {
+            return;
+        }
+        let at = seen(middle);
+        let corner = |i: usize| {
+            let n = paint.seed + (i % SIDES) as f32 * 0.37;
+            let a = turn + TAU * ((i % SIDES) as f32 + 0.62 * throw(n)) / SIDES as f32;
+            Vec2::from_angle(a) * size * 0.5 * (0.62 + 0.42 * dice(n + 0.5))
+        };
+        let top = Vec2::from_angle(turn + 4.0 * paint.seed) * size * 0.14;
+        let from = self.index.len();
+        for i in 0..SIDES {
+            let (a, b) = (corner(i), corner(i + 1));
+            let faces = (a + b).normalize_or(Vec2::Y).dot(Vec2::new(-0.55, 0.83));
+            let tone = 0.52 + 0.40 * faces + 0.10 * throw(paint.seed + i as f32);
+            // every face is hatched in a direction of its own, which turns with the stone
+            let grain = Vec2::from_angle(-turn - 1.9 * i as f32 - paint.seed);
+            for (p, rim) in [(a, 0.0), (b, 0.0), (top, size * 0.34)] {
+                let on = grain.rotate(p);
+                let n = self.point(
+                    at + p.extend(0.0),
+                    [rim, tone, on.x, on.y],
                     FACET,
                     &paint,
                     paint.worn,
@@ -746,13 +917,23 @@ impl Canvas {
         }
     }
 
-    /// A tongue of fire, licking upwards. `life` 0..1 from kindling to going out.
+    /// A tongue of fire standing on the ground. `life` 0..1 from kindling to going out: it shoots up and sinks back.
     #[allow(clippy::too_many_arguments)]
     pub fn flame(&mut self, foot: Vec3, height: f32, width: f32, t: f32, life: f32, paint: Paint) {
         if !(0.0..1.0).contains(&life) || height < 2.0 {
             return;
         }
-        let high = height * (0.25 + 0.75 * settle(life * 3.0));
+        let die = smooth(way(life, 0.35, 1.0));
+        let high = height * (0.25 + 0.75 * settle(life * 3.0)) * (1.0 - 0.70 * die);
+        let width = width * (1.0 - 0.35 * die);
+        // the ground glows where it stands
+        let level = std::mem::replace(&mut self.level, -1.6);
+        self.stain(
+            foot.with_y(0.0),
+            width * 0.85,
+            Paint::new(paint.ink, paint.body, paint.light).alpha(0.55 * paint.alpha * (1.0 - die)),
+        );
+        self.level = level;
         let up = UP * high + Vec3::X * high * 0.22 * throw(paint.seed + 0.5);
         let side = Vec3::X * width * 0.5;
         let corners = [-side, side, up + side, up - side].map(|c| seen(foot + c));
@@ -762,7 +943,7 @@ impl Canvas {
         let n = [(-1.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)];
         let n: Vec<u32> = (0..4)
             .map(|i| {
-                let uv = [n[i].0, n[i].1, burnt, height / width.max(1.0)];
+                let uv = [n[i].0, n[i].1, burnt, high / width.max(1.0)];
                 self.point(corners[i], uv, FLAME, &paint, paint.worn)
             })
             .collect();
@@ -907,6 +1088,86 @@ mod tests {
     }
 
     #[test]
+    fn a_shadow_lies_below_what_casts_it_and_darkens_as_it_comes_down() {
+        let cast = |high: f32| {
+            let mut c = Canvas::default();
+            c.shadow(Vec3::new(50.0, high, 0.0), 40.0, 0.5);
+            let middle = c.position.iter().map(|p| Vec3::from(*p)).sum::<Vec3>() / 4.0;
+            (middle.truncate(), c.ink[0][3])
+        };
+        let ((far, faint), (near, dark)) = (cast(300.0), cast(20.0));
+        // on the ground, a little to the right: the light comes from the left
+        assert!(far.distance(near) < 0.01 && far.distance(Vec2::new(58.8, 0.0)) < 0.01);
+        assert!(dark > 2 * faint, "{dark} {faint}");
+    }
+
+    #[test]
+    fn a_dying_flame_sinks_into_the_ground() {
+        let top = |life: f32| {
+            let mut c = Canvas::default();
+            c.flame(Vec3::ZERO, 200.0, 40.0, 0.0, life, Paint::new(0, 0, 0));
+            c.position.iter().map(|p| p[1]).fold(0.0, f32::max)
+        };
+        assert!(top(0.4) > 2.0 * top(0.98), "{} {}", top(0.4), top(0.98));
+    }
+
+    /// Widest place of what is painted, and how much of its length is at least three quarters as wide.
+    fn width(c: &Canvas) -> (f32, f32) {
+        let ribs: Vec<f32> = c
+            .position
+            .chunks(2)
+            .map(|p| (p[1][1] - p[0][1]).abs())
+            .collect();
+        let most = ribs.iter().copied().fold(0.0, f32::max);
+        let full = ribs.iter().filter(|w| **w > most * 0.75).count();
+        (most, full as f32 / ribs.len() as f32)
+    }
+
+    #[test]
+    fn a_line_of_three_points_has_its_full_width_all_along() {
+        let mut c = Canvas::default();
+        let line = [Vec3::ZERO, Vec3::X * 50.0, Vec3::X * 100.0];
+        c.stroke(&line, 10.0, even, Paint::new(0, 0, 0));
+        let (most, full) = width(&c);
+        assert!((most - 10.0).abs() < 0.1 && full > 0.7, "{most} {full}");
+    }
+
+    #[test]
+    fn a_wide_brush_ends_round() {
+        let mut c = Canvas::default();
+        let line: Vec<Vec3> = (0..9).map(|i| Vec3::X * 40.0 * i as f32).collect();
+        c.stroke(&line, 80.0, sweep, Paint::new(0, 0, 0));
+        let wide: Vec<f32> = c
+            .position
+            .chunks(2)
+            .map(|p| (p[1][1] - p[0][1]).abs())
+            .collect();
+        let drop = wide.windows(2).map(|w| w[0] - w[1]).fold(0.0, f32::max);
+        assert!(drop < 26.0, "it is chopped off by {drop} pixels");
+    }
+
+    #[test]
+    fn a_stroke_that_has_just_begun_is_no_blot() {
+        let mut c = Canvas::default();
+        let line = [Vec3::ZERO, Vec3::X * 10.0, Vec3::X * 20.0];
+        c.stroke(&line, 90.0, even, Paint::new(0, 0, 0));
+        assert!(width(&c).0 <= 12.01);
+    }
+
+    #[test]
+    fn a_curve_through_posts_passes_all_of_them() {
+        let posts = [
+            Vec3::ZERO,
+            Vec3::new(90.0, 40.0, 0.0),
+            Vec3::Y * 120.0,
+            Vec3::X * 200.0,
+        ];
+        for (i, post) in posts.iter().enumerate() {
+            assert!(through(&posts, i as f32 / 3.0).distance(*post) < 0.01);
+        }
+    }
+
+    #[test]
     fn levels_order_the_triangles() {
         let mut c = Canvas::default();
         let paint = Paint::new(0, 0, 0);
@@ -931,6 +1192,9 @@ mod tests {
         );
         c.bolt(Vec3::ZERO, Vec3::X * 90.0, 8.0, 20.0, 1.0, paint);
         c.spike(Vec3::ZERO, Vec3::Y * 90.0, 20.0, paint);
+        c.crag(Vec3::ZERO, Vec3::Y * 90.0, 20.0, paint);
+        c.crag(Vec3::ZERO, Vec3::ZERO, 20.0, paint);
+        c.chip(Vec3::ZERO, 20.0, 1.0, paint);
         c.flame(Vec3::ZERO, 80.0, 30.0, 0.0, 0.0, paint);
         assert!(
             c.position

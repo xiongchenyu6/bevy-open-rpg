@@ -16,9 +16,9 @@ use super::super::{
         scene::RunSceneState,
     },
     vfx::{
-        self, Sheet,
+        self, Sheet, Strides,
         blows::{self, Assault, Edge, Trail},
-        canvas::{Canvas, on_stage, seen},
+        canvas::{Canvas, on_ground, on_stage, seen},
     },
     world::{
         Motion, Person, PersonLook, Place, PlaceCamera,
@@ -77,11 +77,13 @@ impl Arena {
     }
 }
 
-/// Keeps the sheet that effects are painted on where the two stand.
+/// Keeps the sheet that effects are painted on where the two stand, and tells it when one leaves their place.
 pub(super) fn hold_sheet(
     arena: Option<Res<Arena>>,
     scenery: Option<Res<Scenery>>,
     places: Res<Assets<Place>>,
+    fighters: Query<&Fighter>,
+    mut strides: ResMut<Strides>,
     mut sheets: Query<&mut Transform, With<Sheet>>,
 ) {
     let (Some(arena), Some(place)) = (arena, scenery.and_then(|s| places.get(&s.place))) else {
@@ -89,6 +91,15 @@ pub(super) fn hold_sheet(
     };
     for mut transform in &mut sheets {
         *transform = arena.sheet(place);
+    }
+    for fighter in &fighters {
+        let on_picture = |p: Vec2| place.frame.plane(place.stand(p));
+        let gone = on_ground((on_picture(fighter.at) - on_picture(fighter.home)) * PX);
+        match fighter.role {
+            Role::Hero => strides.hero = gone,
+            Role::Foe => strides.foe = gone,
+            Role::Ally(_) => {}
+        }
     }
 }
 
@@ -103,7 +114,8 @@ fn blade_of(model: &str) -> Option<f32> {
     })
 }
 
-/// Seconds after the blow for which the blade still leaves a stroke.
+/// Seconds before and after the blow between which the blade leaves a stroke: before, it is drawn back.
+const CUT: f32 = 0.09;
 const FOLLOW_THROUGH: f32 = 0.16;
 
 /// Paints what every swung blade leaves in the air, read from the hand that holds it.
@@ -128,9 +140,10 @@ pub(super) fn follow_blades(
         let Some(hand) = bones.get("hand_r").and_then(|e| hands.get(e).ok()) else {
             continue;
         };
-        let swinging = fighter
-            .act
-            .filter(|a| a.swung && a.reach.is_some() && a.clock < a.contact + FOLLOW_THROUGH);
+        let swinging = fighter.act.filter(|a| {
+            let after = a.clock - a.contact;
+            a.swung && a.reach.is_some() && (-CUT..FOLLOW_THROUGH).contains(&after)
+        });
         let point = |along: f32| {
             let p = hand.transform_point(people::GRIP + Vec3::Z * along);
             on_stage(to_sheet.transform_point3(p))
