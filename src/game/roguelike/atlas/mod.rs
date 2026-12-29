@@ -37,7 +37,7 @@ use crate::game::{
     state::AppState,
     ui::{
         Canvas, INK, PAPER, TEXT,
-        ink::{Drawn, Kit},
+        ink::{Kit, Paint},
         pieces::stroke,
     },
     world::painting::Scenery,
@@ -397,10 +397,37 @@ pub struct OnPaper;
 #[derive(Component)]
 pub struct AtlasRoot {
     canvas: Canvas,
+    /// Seconds since it was opened or closed.
     age: f32,
-    leaving: bool,
+    /// How far it was unrolled when it was closed.
+    leaving: Option<f32>,
     /// What lies on it.
     view: View,
+}
+
+impl AtlasRoot {
+    /// How far it is unrolled.
+    fn open(&self) -> f32 {
+        match self.leaving {
+            Some(from) => {
+                from * (1.0 - EaseFunction::QuadraticIn.sample_clamped(self.age / ROLL_UP))
+            }
+            None => EaseFunction::CubicOut.sample_clamped(self.age / UNROLL),
+        }
+    }
+
+    /// Rolls it up from where it is.
+    fn leave(&mut self) {
+        (self.leaving, self.age) = (Some(self.open()), 0.0);
+    }
+
+    /// Unrolls it again, should it just be rolled up.
+    fn stay(&mut self) {
+        if self.leaving.is_some() {
+            self.age = UNROLL * (1.0 - (1.0 - self.open()).cbrt());
+            self.leaving = None;
+        }
+    }
 }
 
 /// Silk and paper; what is painted and what can be pressed lies on it.
@@ -415,6 +442,10 @@ pub struct Edge;
 #[derive(Component)]
 pub struct Sheet;
 
+/// The ink around it, which hides the world.
+#[derive(Component)]
+pub struct Night;
+
 /// A roller: at the beginning of the paper or at its end.
 #[derive(Component, Clone, Copy, PartialEq)]
 pub enum Roller {
@@ -424,6 +455,8 @@ pub enum Roller {
 
 const UNROLL: f32 = 0.42;
 const ROLL_UP: f32 = 0.20;
+/// The rollers lie together that long before they are gone.
+const REST: f32 = 0.08;
 
 /// Puts the scroll on the screen when the atlas is opened, and changes what lies on it.
 #[allow(clippy::too_many_arguments)]
@@ -451,17 +484,16 @@ pub fn show(
     let plan = Plan::new(*canvas);
     let mut turned = None;
     for (entity, mut root) in &mut roots {
-        if root.leaving {
-            continue;
-        }
         match atlas.view {
-            None => (root.leaving, root.age) = (true, 0.0),
+            None if root.leaving.is_none() => root.leave(),
+            None => {}
             // another way of holding the screen needs another scroll
             Some(_) if root.canvas != *canvas => {
                 commands.entity(entity).despawn();
                 turned = Some(false);
             }
             Some(view) if root.view != view => {
+                root.stay();
                 root.view = view;
                 for edge in &edges {
                     commands.entity(edge).despawn();
@@ -490,7 +522,12 @@ pub fn show(
                 }
                 return;
             }
-            Some(_) => return,
+            Some(_) => {
+                if root.leaving.is_some() {
+                    root.stay();
+                }
+                return;
+            }
         }
     }
     let Some(view) = atlas.view else { return };
@@ -507,7 +544,7 @@ pub fn show(
             AtlasRoot {
                 canvas: *canvas,
                 age: if fresh { 0.0 } else { UNROLL },
-                leaving: false,
+                leaving: None,
                 view,
             },
             DespawnOnExit(AppState::RunScene),
@@ -518,10 +555,7 @@ pub fn show(
             GlobalZIndex(85),
         ))
         .with_children(|root| {
-            let mut dark = root.spawn((full, night));
-            if fresh {
-                dark.insert(Drawn::after(0.0, 0.30));
-            }
+            root.spawn((Night, full, night));
             // the knobs stand out beyond the silk, which hides the rest of where it is wound up
             for roller in [Roller::First, Roller::Last] {
                 wood(root, &kit, &plan, roller);
@@ -630,7 +664,8 @@ fn edge(
             for (icon, words, action) in [(icon, words, action), ("", "收起", Action::Close)] {
                 let node = Node {
                     height: Val::Px(high),
-                    padding: UiRect::horizontal(Val::Px(30.0)),
+                    // the stroke runs dry towards its end
+                    padding: UiRect::new(Val::Px(24.0), Val::Px(40.0), Val::ZERO, Val::ZERO),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     column_gap: Val::Px(8.0),
@@ -755,10 +790,12 @@ fn wood(root: &mut ChildSpawnerCommands, kit: &Kit, plan: &Plan, roller: Roller)
     let first = roller == Roller::First;
     // the beginning of the paper is at the top, or on the right
     let (size, parts) = if plan.upright {
-        let rows = if first { [3.0, 37.0] } else { [986.0, 1024.0] };
+        // the knobs of the lower roller at both ends, for the upper ones are of another make
+        let low = [986.0, 1024.0];
+        let rod = if first { [3.0, 37.0] } else { low };
         let (long, high) = (plan.silk.width() + plan.roller.y, plan.roller.x);
         let knob = plan.roller.y * 0.5 - 5.0;
-        let part = |a, b, from, to| {
+        let part = |[a, b]: [f32; 2], rows: [f32; 2], [from, to]: [f32; 2]| {
             (
                 Rect::new(a, rows[0], b, rows[1]),
                 Rect::new(from, 0.0, to, high),
@@ -767,9 +804,9 @@ fn wood(root: &mut ChildSpawnerCommands, kit: &Kit, plan: &Plan, roller: Roller)
         (
             Vec2::new(long, high),
             vec![
-                part(0.0, 28.0, 0.0, knob),
-                part(466.0, 494.0, long - knob, long),
-                part(47.0, 449.0, knob - 1.0, long - knob + 1.0),
+                part([0.0, 28.0], low, [0.0, knob]),
+                part([466.0, 494.0], low, [long - knob, long]),
+                part([47.0, 449.0], rod, [knob - 1.0, long - knob + 1.0]),
             ],
         )
     } else {
@@ -841,26 +878,28 @@ fn shade(silk: &mut ChildSpawnerCommands, plan: &Plan) {
     }
 }
 
-/// Unrolls the scroll and rolls it up again.
+/// Unrolls the scroll and rolls it up again. The night comes and goes with it.
+#[allow(clippy::type_complexity)]
 pub fn unroll(
     time: Res<Time>,
     mut commands: Commands,
+    mut inks: ResMut<Assets<Paint>>,
     mut roots: Query<(Entity, &mut AtlasRoot, &Children)>,
+    nights: Query<&MaterialNode<Paint>, With<Night>>,
     mut sheets: Query<&mut Node, (With<Sheet>, Without<Roller>)>,
-    mut rollers: Query<(&Roller, &mut Node), Without<Sheet>>,
+    mut rollers: Query<(&Roller, &mut Node, &Children), Without<Sheet>>,
+    mut wood: Query<&mut ImageNode>,
 ) {
     for (entity, mut root, children) in &mut roots {
+        let before = root.open();
         root.age += time.delta_secs();
-        let plan = Plan::new(root.canvas);
-        let open = if root.leaving {
-            1.0 - EaseFunction::CubicIn.sample_clamped(root.age / ROLL_UP)
-        } else {
-            EaseFunction::CubicOut.sample_clamped(root.age / UNROLL)
-        };
-        if root.leaving && root.age >= ROLL_UP {
+        let open = root.open();
+        let gone = root.leaving.map_or(0.0, |_| (root.age - ROLL_UP) / REST);
+        if gone >= 1.0 {
             commands.entity(entity).despawn();
             continue;
         }
+        let plan = Plan::new(root.canvas);
         let whole = plan.silk;
         // a long scroll opens to both sides, a hanging one falls open
         let now = if plan.upright {
@@ -875,6 +914,12 @@ pub fn unroll(
             )
         };
         for child in children.iter() {
+            if open != before
+                && let Ok(night) = nights.get(child)
+                && let Some(mut ink) = inks.get_mut(&night.0)
+            {
+                ink.spread(open);
+            }
             if let Ok(mut node) = sheets.get_mut(child) {
                 let to = Node {
                     left: Val::Px(now.min.x),
@@ -885,7 +930,15 @@ pub fn unroll(
                 };
                 node.set_if_neq(to);
             }
-            if let Ok((roller, mut node)) = rollers.get_mut(child) {
+            if let Ok((roller, mut node, parts)) = rollers.get_mut(child) {
+                let solid = 1.0 - gone.max(0.0);
+                for part in parts.iter() {
+                    if let Ok(mut part) = wood.get_mut(part)
+                        && part.color.alpha() != solid
+                    {
+                        part.color.set_alpha(solid);
+                    }
+                }
                 let first = *roller == Roller::First;
                 let at = if plan.upright {
                     Vec2::new(

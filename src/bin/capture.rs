@@ -736,7 +736,8 @@ fn main() {
             let mut intent = app.world_mut().resource_mut::<Intent>();
             intent.confirm = f == 60;
             intent.down = matches!(f, 90 | 96);
-            intent.cancel = f == 130;
+            // back to the journey, and out of the atlas
+            intent.cancel = matches!(f, 130 | 170);
         }
         let path = format!("{}/frame{:05}.png", out, f);
         app.world_mut()

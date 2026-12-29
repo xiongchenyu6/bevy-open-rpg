@@ -140,8 +140,11 @@ pub fn things(scene: &RunSceneState) -> Vec<Thing> {
 /// No stage has more on it: three that have to be settled, a mechanism, three finds, the way out.
 pub const MOST: usize = 8;
 
+/// Between the icon and the word of a line, where a tick needs some room.
+const GAP: f32 = 11.0;
+
 /// Width of the longest line of the list: an icon and five characters.
-pub const ENTRY: f32 = 12.0 + 26.0 + 8.0 + 19.0 * 5.0;
+pub const ENTRY: f32 = 12.0 + 26.0 + GAP + 19.0 * 5.0;
 
 /// Where everything lies on the paper.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -413,12 +416,11 @@ fn backdrop(kit: &Kit, paints: &mut Paints, plan: &Plan, run: &RunState) -> impl
         Vec2::new(paper.x * 0.52, paper.y * 0.50)
     };
     let rect = Rect::from_corners(paper - size, paper);
-    // from the summits down to where their feet end in mist, as large as on the journey
+    // from the summits down to where their feet end in mist, as large as on the journey, and where
+    // no house is cut in two
     let part = size / Vec2::new(1166.0, 502.0);
-    let cut = Rect::from_corners(
-        Vec2::new(0.66 - part.x, 0.58 - part.y),
-        Vec2::new(0.66, 0.58),
-    );
+    let end = Vec2::new(0.62, 0.58);
+    let cut = Rect::from_corners(end - part, end);
     let half = usize::from(run.chapter + 1 == CHAPTERS.len() && run.stage > 4);
     let mut land = Land::new(
         kit.assets
@@ -536,7 +538,7 @@ fn entry<'a>(
             height: Val::Px(page.row.y),
             padding: UiRect::left(Val::Px(12.0)),
             align_items: AlignItems::Center,
-            column_gap: Val::Px(8.0),
+            column_gap: Val::Px(GAP),
             flex_shrink: 0.0,
             ..default()
         },

@@ -352,6 +352,29 @@ fn m_opens_the_journey_and_closes_whatever_is_open() {
 }
 
 #[test]
+fn the_scroll_closes_from_where_it_is_and_can_be_opened_again_halfway() {
+    let mut root = AtlasRoot {
+        canvas: Canvas(SCREENS[0].into()),
+        age: 0.1,
+        leaving: None,
+        view: View::Journey,
+    };
+    let half = root.open();
+    root.leave();
+    assert!(
+        (root.open() - half).abs() < 0.001,
+        "it jumps when it closes"
+    );
+    root.age = ROLL_UP * 0.5;
+    let less = root.open();
+    assert!(less < half);
+    root.stay();
+    assert!((root.open() - less).abs() < 0.001, "it jumps when it opens");
+    root.age += 0.05;
+    assert!(root.open() > less);
+}
+
+#[test]
 fn the_small_map_opens_the_place_and_escape_leaves_it() {
     let mut app = app(SCREENS[0]);
     let small = app.world_mut().spawn(Action::Open(View::Here)).id();
