@@ -1,12 +1,13 @@
 //! The picture of a location and everything that moves in it without being a person.
 
 use bevy::{
-    asset::RenderAssetUsages,
+    asset::{AssetEventSystems, RenderAssetUsages},
     image::{ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster},
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
+    transform::TransformSystems,
 };
 
 use super::{Person, PersonLook, Place, WorldSet, place::Frame};
@@ -246,7 +247,14 @@ impl Plugin for PaintingPlugin {
                 open.before(WorldSet::Act)
                     .run_if(resource_exists::<Scenery>),
             )
-            .add_systems(PostUpdate, paint.run_if(resource_exists::<Scenery>));
+            .add_systems(
+                PostUpdate,
+                // a light's strength and its place must be of the same frame, and of the one that is drawn
+                paint
+                    .after(TransformSystems::Propagate)
+                    .before(AssetEventSystems)
+                    .run_if(resource_exists::<Scenery>),
+            );
     }
 }
 

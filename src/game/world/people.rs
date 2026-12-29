@@ -7,6 +7,7 @@ use std::{collections::HashMap, time::Duration};
 
 use bevy::{
     animation::{AnimatedBy, AnimationTargetId, RepeatAnimation, transition::AnimationTransitions},
+    asset::AssetEventSystems,
     camera::visibility::NoFrustumCulling,
     gltf::{Gltf, GltfAssetLabel},
     light::NotShadowCaster,
@@ -335,6 +336,7 @@ impl Plugin for PeoplePlugin {
                 PostUpdate,
                 light
                     .after(TransformSystems::Propagate)
+                    .before(AssetEventSystems)
                     .run_if(resource_exists::<Scenery>),
             );
     }

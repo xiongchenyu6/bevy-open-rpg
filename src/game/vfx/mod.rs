@@ -10,7 +10,7 @@
 //! - [`status`]: what poison, fire, ice and thunder leave on someone
 
 use bevy::{
-    asset::RenderAssetUsages,
+    asset::{AssetEventSystems, RenderAssetUsages},
     camera::visibility::NoFrustumCulling,
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
@@ -85,6 +85,8 @@ impl Plugin for VfxPlugin {
                     .chain()
                     .in_set(Painting)
                     .after(TransformSystems::Propagate)
+                    // a mesh changed later than this is drawn a frame late, after the blow it belongs to
+                    .before(AssetEventSystems)
                     .run_if(in_state(AppState::Battle)),
             );
     }
