@@ -1732,7 +1732,7 @@ fn fight_of(preset: &str) -> Fight {
             ..plain
         },
         "battle-won" => Fight {
-            life: 0.3,
+            life: 0.01,
             steps: vec![Look(0, 20), Give(0)],
             ..plain
         },

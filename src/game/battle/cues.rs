@@ -381,6 +381,16 @@ pub(super) fn assault(kind: Option<Assault>, contact: f32, sound: &mut Sound) {
             sound.play("souls").landing(contact);
             sound.play("hit_dark").gain(0.5).pan(HERO).landing(contact);
         }
+        Some(Assault::Art(id)) => {
+            let art = skill::skill(id);
+            let (cast, hit) = magic(art.element);
+            sound.play(cast).pan(ENEMY).landing(contact - 0.06);
+            let blow = [(0.0, 0.7, 1.0)];
+            for (at, gain, pitch) in blow.iter().chain(strokes(art.vfx)) {
+                let blow = sound.play(hit).gain(*gain).pitch(*pitch).pan(HERO);
+                blow.landing(contact + at);
+            }
+        }
     }
 }
 

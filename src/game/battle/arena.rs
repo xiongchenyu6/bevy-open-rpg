@@ -37,7 +37,13 @@ use super::{
     formation::{self, Formation},
     ui::moments::Entrance,
 };
-use crate::game::{PlayerStats, roguelike::RunState, sound::Sound, ui, world::map_of};
+use crate::game::{
+    PlayerStats,
+    roguelike::{RunState, skill::SkillId},
+    sound::Sound,
+    ui,
+    world::map_of,
+};
 
 /// Flat-camera units per metre.
 pub(super) const PX: f32 = 720.0 / view::HEIGHT * 1.85;
@@ -296,8 +302,7 @@ impl Fighter {
         let clip = match hit.weight {
             _ if guarded => self.moves.guard,
             Weight::Light => return None,
-            Weight::Heavy | Weight::Crit if std::ptr::eq(self.moves, &BEAST) => "hit",
-            Weight::Heavy | Weight::Crit => "hit_head",
+            Weight::Heavy | Weight::Crit => self.moves.struck,
             Weight::Normal => self.moves.hurt,
         };
         motion.once(clip, 1.0);
@@ -393,11 +398,18 @@ struct Moves {
     /// Thrown from where they stand.
     cast: Blow,
     charge: &'static str,
+    /// Waits like this while a heavy blow is announced.
+    poised: &'static str,
     guard: &'static str,
     hurt: &'static str,
+    /// Hurt by a heavy blow.
+    struck: &'static str,
+    /// Out of balance.
+    reeling: &'static str,
     /// Off the feet by a heavy blow, or toppling over; the body strikes the ground.
     thrown: Blow,
     topple: Blow,
+    /// Clip of the approach, and the metres a second it is made for.
     run: (&'static str, f32),
 }
 
@@ -411,14 +423,18 @@ const SWORD: Moves = Moves {
     heavy: blow("heavy_slash", 0.46),
     cast: blow("cast_in", 0.50),
     charge: "power_up",
+    poised: "sword_ready",
     guard: "guard",
     hurt: "hit",
+    struck: "hit_head",
+    reeling: "dizzy",
     thrown: blow("fall_c", 0.60),
     topple: blow("fall_b", 1.06),
     run: ("run", 4.4),
 };
 const STAFF: Moves = Moves {
     ready: "staff_ready",
+    poised: "staff_ready",
     strike: [blow("swing", 0.50); 3],
     cast: blow("cast_in", 0.50),
     run: ("run_light", 3.12),
@@ -426,12 +442,14 @@ const STAFF: Moves = Moves {
 };
 const SPIRIT: Moves = Moves {
     ready: "idle_easy",
+    poised: "idle_easy",
     strike: [blow("cast_out", 0.22); 3],
     run: ("run_light", 3.12),
     ..STAFF
 };
 const BRUTE: Moves = Moves {
     ready: "ready",
+    poised: "ready",
     strike: [blow("claw", 0.58), blow("slam", 0.67), blow("claw", 0.58)],
     heavy: blow("pound", 1.04),
     cast: blow("roar", 1.10),
@@ -448,6 +466,7 @@ const TALONS: Moves = Moves {
 };
 const WRAITH: Moves = Moves {
     ready: "float",
+    poised: "float",
     strike: [
         blow("blast", 0.15),
         blow("throw", 0.35),
@@ -457,19 +476,36 @@ const WRAITH: Moves = Moves {
     cast: blow("cast_in", 0.50),
     ..SPIRIT
 };
-/// Clips of creatures with a skeleton of their own.
-const BEAST: Moves = Moves {
-    ready: "ready",
-    strike: [blow("strike", 0.40); 3],
-    heavy: blow("heavy", 0.70),
-    cast: blow("cast", 0.80),
-    charge: "charge",
-    guard: "guard",
-    hurt: "hit",
-    thrown: blow("fall", 0.92),
-    topple: blow("fall", 0.92),
-    run: ("walk", 1.6),
-};
+/// A creature with a skeleton and clips of its own: how fast its approach is made for, and the second in its
+/// fall at which the body hits the ground.
+const fn beast(pace: f32, lands: f32) -> Moves {
+    Moves {
+        ready: "ready",
+        strike: [
+            blow("strike", 0.40),
+            blow("strike_b", 0.40),
+            blow("strike", 0.40),
+        ],
+        heavy: blow("heavy", 0.70),
+        cast: blow("cast", 0.80),
+        charge: "charge",
+        poised: "charge",
+        guard: "guard",
+        hurt: "hit",
+        struck: "hit",
+        reeling: "stagger",
+        thrown: blow("fall", lands),
+        topple: blow("fall", lands),
+        run: ("run", pace),
+    }
+}
+const SERPENT: Moves = beast(2.6, 0.93);
+const BAT: Moves = beast(5.0, 0.67);
+const WISP: Moves = beast(4.0, 0.70);
+const ROC: Moves = beast(5.0, 1.03);
+const TURTLE: Moves = beast(1.8, 1.13);
+const DRAGON: Moves = beast(3.0, 1.00);
+const QILIN: Moves = beast(6.0, 1.10);
 
 fn moves_of(person: &Person) -> &'static Moves {
     match person.model {
@@ -478,7 +514,13 @@ fn moves_of(person: &Person) -> &'static Moves {
         "linger" => &SPIRIT,
         "stone_guardian" | "mountain_fiend" | "miasma_root" | "dream_eclipse" => &BRUTE,
         "blood_mantis" => &TALONS,
-        _ if person.moves != "human" => &BEAST,
+        "water_serpent" => &SERPENT,
+        "cave_bat" => &BAT,
+        "fire_wisp" => &WISP,
+        "thunder_roc" => &ROC,
+        "moss_turtle" => &TURTLE,
+        "river_demon" => &DRAGON,
+        "thunder_qilin" => &QILIN,
         _ => &WRAITH,
     }
 }
@@ -582,11 +624,12 @@ fn find_room(
     covered: impl Fn(Vec3) -> bool,
 ) -> Posts {
     let open = |p: Vec2, r: f32| place.ground.fits(p, r);
-    let hidden = |spot: Vec2| {
+    let hidden = |spot: Vec2, half: f32| {
+        let reach = (half * 10.0) as i32;
         let mut hidden = 0;
         for up in [0.3, 1.0, 1.6] {
             // a lamp post is a hand's breadth wide and must not slip through
-            for side in -4..=4 {
+            for side in -reach..=reach {
                 let aside = place.frame.right * side as f32 * 0.1;
                 hidden += u32::from(covered(place.stand(spot) + Vec3::Y * up + aside));
             }
@@ -616,13 +659,14 @@ fn find_room(
             }
             for (_, offset) in &formation.allies {
                 let spot = beside(place, hero, *offset);
-                cost += if open(spot, 0.25) { 0.0 } else { 2.0 } + hidden(spot) * 0.2;
+                cost += if open(spot, 0.25) { 0.0 } else { 2.0 } + hidden(spot, 0.4) * 0.2;
             }
             // the two, where they strike from, and what is between them
             for i in 0..=8 {
                 let end = matches!(i, 0 | 2 | 6 | 8);
                 let spot = hero.lerp(foe, i as f32 / 8.0);
-                cost += hidden(spot) * if end { 0.5 } else { 0.06 };
+                let half = if i == 8 { girth.max(0.4) } else { 0.4 };
+                cost += hidden(spot, half) * if end { 0.5 } else { 0.06 };
                 if !open(spot, 0.3) {
                     cost += 0.6;
                 }
@@ -1002,7 +1046,25 @@ fn plan(
 /// the move it is struck with. A drawn blade speaks for itself.
 fn assault_of(intent: EnemyIntent, foe: &str, clip: &str) -> Option<Assault> {
     match intent {
-        EnemyIntent::Special | EnemyIntent::Drain => return Some(Assault::Curse),
+        EnemyIntent::Special => {
+            return Some(match foe {
+                // 碎石妖火
+                "mountain_fiend" => Assault::Art(SkillId::CinderMeteor),
+                // 逆浪压船
+                "river_demon" => Assault::Art(SkillId::TidalDragon),
+                // 瘴雨藤影
+                "miasma_root" => Assault::Art(SkillId::ThornCage),
+                // 开镜反照
+                "mirror_minister" => Assault::Art(SkillId::BladeStorm),
+                // 雷踏九霄
+                "thunder_qilin" => Assault::Art(SkillId::ThunderPrison),
+                // 旧梦潮声
+                "dream_eclipse" => Assault::Art(SkillId::WhaleBreath),
+                // 月影噬灵
+                _ => Assault::Curse,
+            });
+        }
+        EnemyIntent::Drain => return Some(Assault::Curse),
         EnemyIntent::Heavy => return Some(Assault::Slam(1.0)),
         EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => return None,
         EnemyIntent::Strike | EnemyIntent::Brace => {}
@@ -1016,30 +1078,22 @@ fn assault_of(intent: EnemyIntent, foe: &str, clip: &str) -> Option<Assault> {
         | ("cave_bat" | "fire_wisp" | "moss_turtle" | "river_demon", "strike") => {
             Some(Assault::Fangs)
         }
+        // shell and paw come down together; the antlers ram
+        ("moss_turtle", _) | ("thunder_qilin", "strike") => Some(Assault::Slam(0.6)),
         _ => Some(Assault::Claws),
     }
 }
 
 /// What a fighter does while nothing happens.
 fn waiting(state: &BattleState, stats: &PlayerStats, fighter: &Fighter) -> &'static str {
-    let human = !std::ptr::eq(fighter.moves, &BEAST);
+    let moves = fighter.moves;
     match fighter.role {
-        Role::Foe if state.tactics.broken || state.statuses.stunned => {
-            if human {
-                "dizzy"
-            } else {
-                "stagger"
-            }
-        }
-        Role::Foe if state.intent == EnemyIntent::Charge || state.intent == EnemyIntent::Heavy => {
-            if human {
-                fighter.moves.ready
-            } else {
-                "charge"
-            }
+        Role::Foe if state.tactics.broken || state.statuses.stunned => moves.reeling,
+        Role::Foe if matches!(state.intent, EnemyIntent::Charge | EnemyIntent::Heavy) => {
+            moves.poised
         }
         Role::Hero if stats.hp * 10 <= stats.max_hp * 3 && state.phase == Phase::Menu => "tired",
-        _ => fighter.moves.ready,
+        _ => moves.ready,
     }
 }
 
@@ -1251,9 +1305,12 @@ pub(super) fn fall(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
     use crate::game::battle::{
-        ENEMIES, boss_def, creature, tests::status_test_state, ui::layout::tests::canvases,
+        ENEMIES, EnemyDef, boss_def, creature, tests::status_test_state,
+        ui::layout::tests::canvases,
     };
     use crate::game::journey::BossKind;
 
@@ -1270,6 +1327,20 @@ mod tests {
             fallen: false,
             down: 0.0,
         }
+    }
+
+    /// Everyone there is to fight.
+    fn foes() -> impl Iterator<Item = &'static EnemyDef> {
+        let bosses = [
+            BossKind::MountainFiend,
+            BossKind::MoonWraith,
+            BossKind::RiverDemon,
+            BossKind::MiasmaRoot,
+            BossKind::MirrorMinister,
+            BossKind::ThunderQilin,
+            BossKind::DreamEclipse,
+        ];
+        ENEMIES.iter().chain(bosses.map(boss_def))
     }
 
     #[test]
@@ -1294,16 +1365,7 @@ mod tests {
         state.phase = Phase::EnemyActing;
         state.phase_duration = 0.72;
         state.enemy_attacked = true;
-        let bosses = [
-            BossKind::MountainFiend,
-            BossKind::MoonWraith,
-            BossKind::RiverDemon,
-            BossKind::MiasmaRoot,
-            BossKind::MirrorMinister,
-            BossKind::ThunderQilin,
-            BossKind::DreamEclipse,
-        ];
-        for def in ENEMIES.iter().chain(bosses.map(boss_def)) {
+        for def in foes() {
             let foe = fighter(Role::Foe, &creature(def), FAR);
             for intent in [
                 EnemyIntent::Strike,
@@ -1314,6 +1376,57 @@ mod tests {
                 state.executing_intent = intent;
                 let act = plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).unwrap();
                 assert!(act.contact < act.end, "{} {intent:?}", def.name);
+            }
+        }
+    }
+
+    /// Clips in a file of `assets/people`, with their seconds.
+    fn clips(name: &str) -> HashMap<String, f64> {
+        let path = format!("{}/assets/people/{name}.glb", env!("CARGO_MANIFEST_DIR"));
+        let file = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let length = u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
+        let glb: serde_json::Value = serde_json::from_slice(&file[20..20 + length]).unwrap();
+        let seconds = |clip: &serde_json::Value| {
+            let ends = clip["samplers"].as_array().unwrap().iter().map(|s| {
+                let times = s["input"].as_u64().unwrap() as usize;
+                glb["accessors"][times]["max"][0].as_f64().unwrap()
+            });
+            ends.fold(0.0, f64::max)
+        };
+        let clips = glb["animations"].as_array().unwrap().iter();
+        clips
+            .map(|c| (c["name"].as_str().unwrap().to_string(), seconds(c)))
+            .collect()
+    }
+
+    #[test]
+    fn everyone_has_the_clips_they_fight_with() {
+        let party = ["hero", "yueheng", "nanyao", "linger"].map(Person::human);
+        for person in party.into_iter().chain(foes().map(creature)) {
+            let (moves, clips) = (moves_of(&person), clips(person.moves));
+            let has = |clip: &str| {
+                *clips
+                    .get(clip)
+                    .unwrap_or_else(|| panic!("{person:?}: {clip}"))
+            };
+            for clip in [
+                moves.ready,
+                moves.charge,
+                moves.poised,
+                moves.guard,
+                moves.hurt,
+                moves.struck,
+                moves.reeling,
+                moves.run.0,
+            ] {
+                has(clip);
+            }
+            let blows = [moves.heavy, moves.cast, moves.thrown, moves.topple];
+            for blow in moves.strike.into_iter().chain(blows) {
+                assert!(
+                    f64::from(blow.strike) < has(blow.clip),
+                    "{person:?} {blow:?}"
+                );
             }
         }
     }
@@ -1337,9 +1450,35 @@ mod tests {
             Some(Assault::Palm)
         );
         assert_eq!(
-            looks(boss_def(BossKind::ThunderQilin))[0],
+            looks(boss_def(BossKind::ThunderQilin))[1],
             Some(Assault::Claws)
         );
+    }
+
+    #[test]
+    fn a_boss_throws_the_art_its_name_tells_of() {
+        let special = |foe| assault_of(EnemyIntent::Special, foe, "cast");
+        let art = |id| Some(Assault::Art(id));
+        assert_eq!(special("river_demon"), art(SkillId::TidalDragon));
+        assert_eq!(special("thunder_qilin"), art(SkillId::ThunderPrison));
+        assert_eq!(special("moon_wraith"), Some(Assault::Curse));
+        let drain = assault_of(EnemyIntent::Drain, "dream_eclipse", "cast");
+        assert_eq!(drain, Some(Assault::Curse));
+    }
+
+    #[test]
+    fn a_wide_foe_keeps_clear_of_what_stands_in_front() {
+        let place = Place::sketch(&[], |_| false);
+        let screen = &canvases()[0];
+        let formation = formation::formation(screen, &[], "river_demon");
+        let (near, girth) = (Vec2::splat(12.0), 1.3);
+        let free = find_room(&place, near, girth, &formation, |_| false);
+        // a post in front of its shoulder
+        let post = place.stand(free.foe) + place.frame.right * 1.1;
+        let before = |p: Vec3| (p - post).dot(place.frame.right).abs() < 0.08;
+        let posts = find_room(&place, near, girth, &formation, before);
+        let shoulder = place.stand(posts.foe) - post;
+        assert!(shoulder.dot(place.frame.right).abs() > girth - 0.15);
     }
 
     #[test]

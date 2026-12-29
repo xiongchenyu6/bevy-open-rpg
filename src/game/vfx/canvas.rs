@@ -388,6 +388,18 @@ impl Canvas {
         self.index.is_empty()
     }
 
+    /// Turns what `paint` paints from left to right: `x` comes to stand at `across - x`.
+    pub fn mirrored(&mut self, across: f32, paint: impl FnOnce(&mut Self)) {
+        let (points, lights) = (self.position.len(), self.lights.len());
+        paint(self);
+        for point in &mut self.position[points..] {
+            point[0] = across - point[0];
+        }
+        for light in &mut self.lights[lights..] {
+            light.at.x = across - light.at.x;
+        }
+    }
+
     /// What follows is laid over marks of a lower level and under those of a higher one.
     pub fn level(&mut self, level: f32) {
         self.level = level;

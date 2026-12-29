@@ -228,6 +228,10 @@ fn the_enemys_blow_sounds_like_what_is_seen_of_it() {
         (Some(Assault::Palm), &["hit_wind"]),
         (Some(Assault::Slam(1.0)), &["hit_earth"]),
         (Some(Assault::Curse), &["cast_dark", "souls", "hit_dark"]),
+        (
+            Some(Assault::Art(SkillId::StormChain)),
+            &["cast_thunder", "hit_thunder", "hit_thunder"],
+        ),
         (Some(Assault::Blades), &["hit_sword", "hit_sword"]),
         (None, &["hit_sword"]),
     ] {

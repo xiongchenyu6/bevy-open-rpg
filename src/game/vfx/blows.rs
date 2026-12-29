@@ -5,7 +5,10 @@ use std::f32::consts::{PI, TAU};
 use bevy::prelude::*;
 
 use super::{Cue, Effect, Host, canvas::*, skills::*};
-use crate::game::battle::{ENEMY_POS, HERO_POS};
+use crate::game::{
+    battle::{ENEMY_POS, HERO_POS},
+    roguelike::skill::{self, SkillId},
+};
 
 /// From the middle of a body to its feet on screen.
 const FEET: f32 = 104.0;
@@ -599,6 +602,8 @@ pub enum Assault {
     Slam(f32),
     /// Sent across from where the foe stands.
     Curse,
+    /// The foe has mastered one of the arts itself.
+    Art(SkillId),
 }
 
 pub fn assault(kind: Assault, contact: f32) -> Effect {
@@ -612,6 +617,7 @@ pub fn assault(kind: Assault, contact: f32) -> Effect {
             Effect::new(cue, contact + 0.95, move |c, t, cue| slam(c, t, cue, force))
         }
         Assault::Curse => Effect::new(cue, contact + 0.65, curse),
+        Assault::Art(id) => returned(skill::skill(id).vfx, cue),
     }
 }
 

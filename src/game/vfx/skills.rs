@@ -72,8 +72,9 @@ pub fn contact_secs(style: VfxStyle) -> f32 {
     }
 }
 
-pub fn skill(style: VfxStyle, from: Vec3, to: Vec3) -> Effect {
-    let (life, paint): (f32, fn(&mut Canvas, f32, &Cue)) = match style {
+/// How long a skill is seen, and how it is painted.
+fn look(style: VfxStyle) -> (f32, fn(&mut Canvas, f32, &Cue)) {
+    match style {
         VfxStyle::SwordGleam => (1.05, sword_gleam),
         VfxStyle::CinderMeteor => (1.75, cinder_meteor),
         VfxStyle::FrostLance => (1.60, frost_lance),
@@ -94,7 +95,11 @@ pub fn skill(style: VfxStyle, from: Vec3, to: Vec3) -> Effect {
         VfxStyle::Starfall => (1.95, starfall),
         VfxStyle::Eclipse => (1.45, eclipse),
         VfxStyle::SwordArray => (1.75, sword_array),
-    };
+    }
+}
+
+pub fn skill(style: VfxStyle, from: Vec3, to: Vec3) -> Effect {
+    let (life, paint) = look(style);
     let cue = Cue {
         from,
         to,
@@ -102,6 +107,18 @@ pub fn skill(style: VfxStyle, from: Vec3, to: Vec3) -> Effect {
         seed: 0.0,
     };
     Effect::new(cue, life, paint)
+}
+
+/// The same from the other side: a foe does it to the hero, and it lands at `cue.contact`. It has faded 0.8 s
+/// after the hit, so little of it is left when the hero moves on.
+pub fn returned(style: VfxStyle, cue: Cue) -> Effect {
+    let (life, paint) = look(style);
+    let end = cue.contact + (life - contact_secs(style)).min(0.8);
+    let fading = move |c: &mut Canvas, t: f32, cue: &Cue| {
+        c.fade(way(t, end - 0.3, end));
+        paint(c, t, cue);
+    };
+    Effect::new(cue, end, fading).mirrored()
 }
 
 // ---------------------------------------------------------------------------

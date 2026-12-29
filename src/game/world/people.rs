@@ -219,6 +219,46 @@ fn hand_over(
     }
 }
 
+/// A fire somebody carries. It hangs from one of their bones and dies with them.
+#[derive(Component)]
+struct Carried {
+    by: Entity,
+    strength: f32,
+}
+
+/// Creatures that burn, and the bone they burn at.
+fn fire_of(model: &str) -> Option<(&'static str, Glow)> {
+    let (bone, colour, strength, reach) = match model {
+        "fire_wisp" => ("core", LinearRgba::rgb(1.0, 0.42, 0.12), 1.3, 4.5),
+        "river_demon" => ("flame", LinearRgba::rgb(1.0, 0.70, 0.30), 0.9, 3.5),
+        _ => return None,
+    };
+    let glow = Glow {
+        colour,
+        strength,
+        reach,
+    };
+    Some((bone, glow))
+}
+
+fn burn(
+    time: Res<Time>,
+    people: Query<(&PersonLook, &Motion)>,
+    mut fires: Query<(&Carried, &mut Glow)>,
+) {
+    let t = time.elapsed_secs();
+    let flicker = 1.0 + 0.10 * (t * 9.0).sin() * (t * 5.3).cos();
+    for (fire, mut glow) in &mut fires {
+        let alive = people
+            .get(fire.by)
+            .ok()
+            .filter(|(_, motion)| !motion.stay)
+            .map_or(0.0, |(look, _)| 1.0 - look.dissolve);
+        let goal = fire.strength * alive * flicker;
+        glow.strength += (goal - glow.strength) * (1.0 - (-5.0 * time.delta_secs()).exp());
+    }
+}
+
 /// Puts a person into the location, feet at `at`, facing `facing` radians from +x of the map.
 pub fn spawn(
     commands: &mut Commands,
@@ -332,7 +372,7 @@ impl Plugin for PeoplePlugin {
             .add_observer(dress)
             .add_systems(
                 Update,
-                (open_libraries, start, hand_over, animate)
+                (open_libraries, start, hand_over, animate, burn)
                     .chain()
                     .in_set(WorldSet::Show),
             )
@@ -408,6 +448,18 @@ fn dress(
             }
             open.push((child, path));
         }
+    }
+    if let Some((bone, glow)) = fire_of(person.model)
+        && let Some(bone) = bones.get(bone)
+    {
+        let strength = glow.strength;
+        commands.entity(*bone).insert((
+            glow,
+            Carried {
+                by: ready.entity,
+                strength,
+            },
+        ));
     }
     let seed = (at.translation.x * 12.9 + at.translation.z * 78.2)
         .sin()
@@ -559,14 +611,14 @@ fn light(
     places: Res<Assets<Place>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<InkMaterial>>,
-    people: Query<(&PersonLook, &Dressed, &GlobalTransform)>,
-    glows: Query<(&Glow, &GlobalTransform)>,
+    people: Query<(Entity, &PersonLook, &Dressed, &GlobalTransform)>,
+    glows: Query<(&Glow, &GlobalTransform, Option<&Carried>)>,
 ) {
     let Some(place) = places.get(&scenery.place).filter(|_| scenery.ready) else {
         return;
     };
     let mood = &scenery.mood;
-    for (look, dressed, at) in &people {
+    for (person, look, dressed, at) in &people {
         let feet = at.translation();
         let chest = feet + Vec3::Y * 1.1;
         let ground = images
@@ -587,8 +639,10 @@ fn light(
             .chain(
                 glows
                     .iter()
-                    .filter(|(g, _)| g.strength > 0.0)
-                    .map(|(g, p)| {
+                    .filter(|(g, _, fire)| {
+                        g.strength > 0.0 && fire.is_none_or(|fire| fire.by != person)
+                    })
+                    .map(|(g, p, _)| {
                         (
                             p.translation(),
                             g.reach,

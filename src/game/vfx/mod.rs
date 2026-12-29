@@ -84,6 +84,7 @@ pub struct Effect {
     leaving: bool,
     cue: Cue,
     host: Option<Host>,
+    mirrored: bool,
     paint: Painter,
 }
 
@@ -103,8 +104,15 @@ impl Effect {
             leaving: false,
             cue,
             host: None,
+            mirrored: false,
             paint: Box::new(paint),
         }
+    }
+
+    /// Made for somebody on the left who strikes to the right, and done here from right to left.
+    pub fn mirrored(mut self) -> Self {
+        self.mirrored = true;
+        self
     }
 
     /// Goes where `host` goes: `cue.to` is their feet at every moment.
@@ -178,7 +186,17 @@ pub(super) fn play(
         } else {
             0.0
         });
-        (effect.paint)(&mut canvas, effect.age, &cue);
+        if effect.mirrored {
+            let across = cue.from.x + cue.to.x;
+            let cue = Cue {
+                from: cue.from.with_x(cue.to.x),
+                to: cue.to.with_x(cue.from.x),
+                ..cue
+            };
+            canvas.mirrored(across, |c| (effect.paint)(c, effect.age, &cue));
+        } else {
+            (effect.paint)(&mut canvas, effect.age, &cue);
+        }
     }
     canvas.fade(0.0);
 }
@@ -340,6 +358,31 @@ mod tests {
         camera::visibility::VisibilityPlugin, mesh::skinning::SkinnedMeshInverseBindposes,
         state::app::StatesPlugin,
     };
+
+    #[test]
+    fn a_mirrored_effect_goes_from_the_right_to_the_left() {
+        let paint = |c: &mut Canvas, cue: &Cue| {
+            assert!(cue.from.x < cue.to.x, "it is painted as if from the left");
+            c.stroke(&[cue.from, cue.to], 9.0, canvas::even, skills::DUST);
+            c.shine(cue.to, 0xffffff, 1.0, 90.0);
+        };
+        let (from, to) = (Vec3::new(300.0, 0.0, 10.0), Vec3::new(-400.0, 0.0, 40.0));
+        let turned = Cue {
+            from: from.with_x(to.x),
+            to: to.with_x(from.x),
+            contact: 0.0,
+            seed: 0.0,
+        };
+        let mut canvas = Canvas::default();
+        canvas.stain(from, 20.0, skills::DUST);
+        let before = canvas.position.clone();
+        canvas.mirrored(from.x + to.x, |c| paint(c, &turned));
+        assert_eq!(canvas.position[..before.len()], before);
+        let first = canvas.position[before.len()][0];
+        let last = canvas.position.last().unwrap()[0];
+        assert!((first - from.x).abs() < 20.0 && (last - to.x).abs() < 20.0);
+        assert!(canvas.lights[0].at.distance(to) < 0.1);
+    }
 
     #[test]
     fn an_effect_is_seen_in_the_frame_it_begins() {
