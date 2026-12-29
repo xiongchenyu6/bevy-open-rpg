@@ -111,14 +111,14 @@ def stains(img, raw, out):
 def main():
     ap = argparse.ArgumentParser(); [ap.add_argument(n) for n in ("place", "mood", "raw", "work")]
     ap.add_argument("--draft", action="store_true"); ap.add_argument("--seed", type=int); ap.add_argument("--out"); a = ap.parse_args()
-    mood = json.load(open(f"{HERE}/moods.json"))[a.place][a.mood]; seed = a.seed or mood.get("seed", 1)
+    mood = json.load(open(f"{HERE}/places/{a.place}.json"))[a.mood]; beauty = f"{a.raw}/beauty.{a.mood}.png"; seed = a.seed or mood.get("seed", 1)
     painter = os.environ["PAINTER"]; enlarger = os.environ["ENLARGER"]
     # work is kept per layout, wording and seed, so an interrupted run continues and a changed one starts again
-    mark = hashlib.md5(open(f"{a.raw}/beauty.png", "rb").read() + json.dumps([STYLE, END, REFINE, mood, seed]).encode()).hexdigest()[:8]
+    mark = hashlib.md5(open(beauty, "rb").read() + json.dumps([STYLE, END, REFINE, mood, seed]).encode()).hexdigest()[:8]
     work = f"{a.work}/{a.mood}-{mark}"; os.makedirs(work, exist_ok=True); w = lambda n: f"{work}/{n}.png"
-    layout = cv2.imread(f"{a.raw}/beauty.png"); h, wd = layout.shape[:2]
+    layout = cv2.imread(beauty); h, wd = layout.shape[:2]
     if not os.path.exists(w("base")):
-        run(painter, w("raw"), f"{wd}x{h}", seed, " ".join([STYLE, mood["look"], END]), "-r", f"{a.raw}/beauty.png")
+        run(painter, w("raw"), f"{wd}x{h}", seed, " ".join([STYLE, mood["look"], END]), "-r", beauty)
         base, moved = pull_back(layout, cv2.imread(w("raw")), [(192, 24), (96, 12)]); print("layout drift median/p90 px:", moved, flush=True)
         cv2.imwrite(w("base"), base)
     if not os.path.exists(w("large")):

@@ -1,8 +1,8 @@
 """Build one location, render its reference passes and export its walkable ground.
 
-blender -b -P tools/world/place.py -- <place> <outdir> [--scale 42.67] [--only beauty,data,walk] [--samples 48] [--mood night]
+blender -b -P tools/world/place.py -- <place> <outdir> [--scale 42.67] [--only beauty,data,walk] [--samples 48] [--moods night,dream]
 
-Outputs: beauty.png (lit reference for the painter), data.npz (height, normal and object id per pixel),
+Outputs: beauty.<mood>.png (lit reference for the painter), data.npz (height, normal and object id per pixel),
 walk.npz (height, open and reachable cells), place.json (camera, anchors, lamps, objects). export.py turns them into game files.
 """
 import argparse
@@ -54,9 +54,10 @@ MOODS = {  # key light rotation, energy, colour; sky colour, strength; exposure
 }
 
 
-def beauty(out, mood, samples):
+def beauty(out, moods, mood, samples):
     sc = bpy.context.scene
-    key, sky, exposure = MOODS[mood]
+    key, sky, exposure = moods[mood]
+    for o in [o for o in sc.objects if o.type == "LIGHT" and o.name.startswith("sun")]: bpy.data.objects.remove(o)
     sun(*key)
     world = bpy.data.worlds.new("sky"); sc.world = world; world.use_nodes = True
     bg = world.node_tree.nodes["Background"]; bg.inputs[0].default_value, bg.inputs[1].default_value = (*sky[0], 1), sky[1]
@@ -73,7 +74,7 @@ def beauty(out, mood, samples):
         except TypeError:
             continue
     sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.max_bounces = samples, True, 4
-    sc.render.image_settings.file_format = "PNG"; sc.render.filepath = os.path.join(out, "beauty.png")
+    sc.render.image_settings.file_format = "PNG"; sc.render.filepath = os.path.join(out, f"beauty.{mood}.png")
     bpy.ops.render.render(write_still=True)
 
 
@@ -206,11 +207,11 @@ def walk_grid(out, place):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("place"); ap.add_argument("out"); ap.add_argument("--scale", type=float, default=128 / 3)
-    ap.add_argument("--only", default="beauty,data,walk"); ap.add_argument("--samples", type=int, default=48); ap.add_argument("--mood")
+    ap.add_argument("--only", default="beauty,data,walk"); ap.add_argument("--samples", type=int, default=48); ap.add_argument("--moods")
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:]); os.makedirs(a.out, exist_ok=True); steps = a.only.split(",")
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.preferences.addon_enable(module="cycles")
     spec = importlib.util.spec_from_file_location(a.place, os.path.join(HERE, "places", a.place + ".py")); place = importlib.util.module_from_spec(spec); spec.loader.exec_module(place)
-    place.build()
+    place.build(); moods = {**MOODS, **getattr(place, "LIGHTS", {})}; wanted = a.moods.split(",") if a.moods else place.MOODS
     names = {}
     for i, o in enumerate(o for o in bpy.context.scene.objects if o.type == "MESH"):
         o.pass_index = i + 1; names[i + 1] = [o.name, bool(o["walk"]), bool(o["block"])]
@@ -220,11 +221,11 @@ def main():
     if "walk" in steps:
         walk_grid(a.out, place)
     if "beauty" in steps:
-        beauty(a.out, a.mood or place.MOOD, a.samples)
+        for mood in wanted: beauty(a.out, moods, mood, a.samples)
     if "data" in steps:
         data_passes(a.out)
     json.dump({"size": place.SIZE, "centre": place.CENTRE, "scale": a.scale, "elevation": ELEV, "anchors": place.ANCHORS,
-               "lamps": sys.modules["kit"].LAMPS, "key": MOODS[a.mood or place.MOOD][0][0], "objects": names}, open(os.path.join(a.out, "place.json"), "w"), indent=1)
+               "lamps": sys.modules["kit"].LAMPS, "keys": {m: moods[m][0][0] for m in place.MOODS}, "objects": names}, open(os.path.join(a.out, "place.json"), "w"), indent=1)
     print("PLACE", a.place, len(names), "objects", sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"), "faces")
 
 

@@ -26,6 +26,17 @@ def webp(path, bgr, quality):
     assert cv2.imwrite(path, bgr, [cv2.IMWRITE_WEBP_QUALITY, quality]), path
 
 
+def covered(z, meta, walk, x, y):
+    """whether someone standing at x, y is mostly behind other things"""
+    h, w = z.shape; c, el = walk["cell"], meta["elevation"]; ground = walk["height"][int((y - walk["origin"][1]) / c), int((x - walk["origin"][0]) / c)]; seen = 0
+    for up in (0.3, 0.8, 1.3):
+        dx, dy, dz = x - meta["centre"][0], y - meta["centre"][1], ground + up - meta["centre"][2]
+        u = (dx + dy) * .7071 / meta["size"][0] + .5; v = .5 - ((dy - dx) * .7071 * np.sin(el) + dz * np.cos(el)) / meta["size"][1]
+        # the surface seen at this pixel is in front when it lies higher along the line of sight
+        seen += 0 <= u < 1 and 0 <= v < 1 and z[int(v * h), int(u * w)] < ground + up + 0.05
+    return seen < 2
+
+
 def geometry(raw, out):
     meta = json.load(open(f"{raw}/place.json")); d = np.load(f"{raw}/data.npz"); walk = np.load(f"{raw}/walk.npz")
     names = {int(k): v[0].split(".")[0] for k, v in meta["objects"].items()}; ids = d["ids"]
@@ -50,13 +61,16 @@ def geometry(raw, out):
     clear = ndimage.distance_transform_edt(np.pad(grown, 1))[1:-1, 1:-1] * cell - cell / 2
     height = np.clip(np.rint((walk["height"] + 8) * 100), 0, 65535).astype(np.uint16)
     crop = (slice(y0, y1), slice(x0, x1)); gh, gw = height[crop].shape
-    lo = walk["origin"]; e = np.radians(meta["key"][0]), np.radians(meta["key"][2])
-    key = [round(float(v), 4) for v in (np.sin(e[0]) * np.sin(e[1]), -np.sin(e[0]) * np.cos(e[1]), np.cos(e[0]))]
+    lo = walk["origin"]; keys = {}
+    for mood, (tilt, _, turn) in meta["keys"].items():
+        t, r = np.radians(tilt), np.radians(turn); keys[mood] = [round(float(v), 4) for v in (np.sin(t) * np.sin(r), -np.sin(t) * np.cos(r), np.cos(t))]
     head = {"size": meta["size"], "centre": meta["centre"], "elevation": meta["elevation"], "grid": [gw, gh], "cell": cell,
-            "origin": [float(lo[0] + x0 * cell), float(lo[1] + y0 * cell)], "key": key, "lamps": meta["lamps"], "anchors": meta["anchors"]}
+            "origin": [float(lo[0] + x0 * cell), float(lo[1] + y0 * cell)], "keys": keys, "lamps": meta["lamps"], "anchors": meta["anchors"]}
     head = json.dumps(head, separators=(",", ":")).encode()
     body = zlib.compress(height[crop].astype("<u2").tobytes() + np.clip(clear[crop] / 0.02, 0, 255).astype(np.uint8).tobytes(), 9)
     open(f"{out}/ground.place", "wb").write(b"PLC1" + struct.pack("<I", len(head)) + head + body)
+    hidden = [n for n, (x, y, *_ ) in meta["anchors"].items() if covered(d["z"] / 1000 - 8, meta, walk, x, y)]
+    print("anchors hidden behind something:", hidden or "none")
     for f in ("height.webp", "aux.webp", "ground.place"):
         print(f, os.path.getsize(f"{out}/{f}") // 1024, "KB")
 
