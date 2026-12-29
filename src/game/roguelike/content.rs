@@ -408,7 +408,7 @@ const SCENE_SHOAL: StoryScene = StoryScene {
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
-                    "铃声贴着水面传出去。过了很久，礁石后有人哑着嗓子应了一声，是个抱着断桨的小船工。",
+                    "铃声贴着水面传出去，碰着礁石又弹回来。礁石后有人哑着嗓子应了一声，是个抱着断桨的小船工。",
                     "你们把他背上岸。他说其余五个全进了洞，走的时候都在笑。灵儿用他剩下的药替你们理顺了气血。",
                 ],
                 effect: Effect::HealPct(25),
@@ -446,7 +446,7 @@ const SCENE_VOW: StoryScene = StoryScene {
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
-                    "@linger 灵阵嗡的一声亮起来，连洞顶的水珠都泛着光。灵儿低头去看阵纹，看了好一会儿才说：「记住了，不许赖。」",
+                    "@linger 灵阵嗡的一声亮起来，连洞顶的水珠都泛着光。灵儿低头去数阵纹，数完才说：「记住了，不许赖。」",
                     "@villager_m=年长的船工 船工们一个接一个醒来。最年长的那位把贴身藏着的一瓶灵药塞给你，又把人数了两遍：「我们船上的都在。可台边还躺过三个，是邻船的，比我们先来。他们不肯睡，被拖到底下去了。」",
                 ],
                 effect: Effect::GainPotions(1),
@@ -528,7 +528,7 @@ const SCENE_WELL: StoryScene = StoryScene {
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
-                    "老人捂着脸哭了很久。哭完他找来一卷旧图，井下有几条水脉，哪一条通向哪里，他记得清清楚楚。",
+                    "老人捂着脸哭了一场。哭完他找来一卷旧图，井下有几条水脉，哪一条通向哪里，他记得清清楚楚。",
                     "灵儿照着图辨出了瘴气的来路，又教你照水脉的走法运气，一口气比从前长了一截。临走时老人提起笔，在名册上写下今天的日子。这一天，一个名字也没有划掉。",
                 ],
                 effect: Effect::GainMaxMp(8),
@@ -728,7 +728,7 @@ const SCENE_DRUM_OATH: StoryScene = StoryScene {
             outcome: Outcome {
                 lines: &[
                     "南瑶终于转身，把一截褪色鼓绳系在你的剑穗旁。",
-                    "雷滚到头顶，响了很久，没有落下来。",
+                    "雷滚到头顶，闷闷地响，没有落下来。",
                 ],
                 effect: Effect::GainMaxMp(8),
                 daoxin: 0,
@@ -756,7 +756,7 @@ const SCENE_CORRIDOR: StoryScene = StoryScene {
     lines: &[
         "水帘里映着你和灵儿初见的那一夜：客栈的后院，跪在雨里的少女，她递过来的寻路铃。连雨声都是那时候的。",
         "@linger=梦中的灵儿 帘子那边的灵儿抬起头，朝你招手：「这次，别走那么快。」",
-        "水帘中间开着两扇门。左边透出暖红的光，写着「留」；右边一片白光，写着「行」。",
+        "水帘中间开着两扇门。左边那扇红漆门半掩着，写着「留」；右边那扇大敞着，一片白光，写着「行」。",
     ],
     prompt: "你伸手去推——",
     options: &[
@@ -1550,7 +1550,7 @@ pub static EVENTS: [RandomEvent; 22] = [
                 chance: 0.6,
                 success: Outcome {
                     lines: &[
-                        "@villager_m=船工 他低头看了很久，把酒碗倒扣在桌上：「……是我的。那晚有个姑娘把我拖上了岸。」他摸出一瓶药来，「她给的，我没用完。」",
+                        "@villager_m=船工 他低头认了认，把酒碗倒扣在桌上：「……是我的。那晚有个姑娘把我拖上了岸。」他摸出一瓶药来，「她给的，我没用完。」",
                     ],
                     effect: Effect::GainPotions(1),
                     daoxin: 1,
@@ -1643,7 +1643,7 @@ pub static EVENTS: [RandomEvent; 22] = [
                 chance: 1.0,
                 success: Outcome {
                     lines: &[
-                        "你绕了过去。呜咽声渐渐弱了。灵儿落在后面，好一会儿才跟上来，什么也没说。",
+                        "你绕了过去。呜咽声渐渐弱了。灵儿落在后面，拐过弯才跟上来，什么也没说。",
                     ],
                     effect: Effect::None,
                     daoxin: 1,
@@ -1709,7 +1709,7 @@ pub static EVENTS: [RandomEvent; 22] = [
                 chance: 1.0,
                 success: Outcome {
                     lines: &[
-                        "@fox_spirit=白衣女子 她盯着那只瓶子看了很久，才弯腰拾起来：「晚了些。不过，我收下了。」",
+                        "@fox_spirit=白衣女子 她拿鞋尖拨了拨那只瓶子，才弯腰拾起来：「晚了些。不过，我收下了。」",
                     ],
                     effect: Effect::None,
                     daoxin: 0,

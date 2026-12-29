@@ -277,7 +277,7 @@ fn ask(run: &RunState, target: NodeKind) -> &'static str {
         (_, _, NodeKind::Puzzle) => {
             "「前头那件东西，谁也不敢碰。你若能把它弄明白，后来的人就能平平安安地过去。」"
         }
-        (_, _, NodeKind::Story) => "「前头有件事，我看了很久，没看明白。你去看看。」",
+        (_, _, NodeKind::Story) => "「前头有件事，我瞧不明白。你去看看。」",
         (_, _, NodeKind::Event) => {
             "「路上出了件怪事，我走不开。劳你去看一眼，是真是假，总要有个人知道。」"
         }
