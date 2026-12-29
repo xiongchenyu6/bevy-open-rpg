@@ -15,9 +15,13 @@ h1 { font-size:clamp(27px,5vw,58px); letter-spacing:.12em; margin:16px 0; }
 #status { max-width:550px; line-height:1.5; min-height:24px; }
 #start { background:#d5b16c; color:#1a1424; min-width:200px; font-weight:700; }
 #cache-card { width:min(540px,100%); }
-dialog { max-width:min(560px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; background:#181323; color:#f0e6d2; border:1px solid #ceab68; border-radius:12px; padding:24px; }
+dialog { max-width:min(560px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; background:#181323; color:#f0e6d2; color-scheme:dark; border:1px solid #ceab68; border-radius:12px; padding:24px; }
 dialog::backdrop { background:#000b; }
 dialog button { margin:5px; }
+#sound-settings { display:grid; gap:12px; margin:18px 5px; }
+#sound-settings label { display:grid; grid-template-columns:9em 1fr; align-items:center; min-height:32px; }
+#sound-settings input { accent-color:#d5b16c; min-width:0; }
+#sound-settings [type=checkbox] { width:22px; height:22px; }
 #settings-entry { position:fixed; z-index:20; right:max(14px,env(safe-area-inset-right)); top:max(18px,env(safe-area-inset-top)); width:44px; padding:0; }
 #touch-controls { position:fixed; inset:0; pointer-events:none; z-index:10; }
 #move-zone { position:absolute; left:max(6px,env(safe-area-inset-left)); bottom:max(6px,env(safe-area-inset-bottom)); width:28vw; height:34vh; pointer-events:auto; touch-action:none; }
