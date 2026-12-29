@@ -9,7 +9,6 @@ use bevy::prelude::*;
 use super::tactics::Hit;
 use super::{BattleState, EnemyIntent, Phase, PlayerAction, action_duration};
 use crate::game::PlayerStats;
-use crate::game::animation::AnimationHold;
 use crate::game::world::PlaceCamera;
 
 /// Fraction of the hero's sword action at which the blade reaches the enemy.
@@ -35,8 +34,7 @@ const SHAKE_DECAY_SECS: f32 = 0.30;
 /// A second impact inside this window cannot restart the shake.
 const SHAKE_MIN_GAP_SECS: f32 = 0.09;
 const FLASH_SECS: f32 = 0.075;
-const CHROMA_DECAY_PER_SEC: f32 = 0.24;
-const DAMAGE_VIGNETTE_DECAY_PER_SEC: f32 = 2.6;
+const HURT_FLASH_DECAY_PER_SEC: f32 = 2.6;
 pub(super) const LOW_HP_THRESHOLD: f32 = 0.35;
 pub(super) const STREAK_TIMEOUT_SECS: f32 = 6.5;
 pub(super) const STREAK_POP_SECS: f32 = 0.16;
@@ -75,7 +73,7 @@ impl Weight {
         }
     }
 
-    fn reaction(self) -> f32 {
+    pub(super) fn reaction(self) -> f32 {
         match self {
             Self::Light => 0.40,
             Self::Normal => 0.80,
@@ -90,15 +88,6 @@ impl Weight {
             Self::Normal => 0.018,
             Self::Heavy => 0.036,
             Self::Crit => 0.058,
-        }
-    }
-
-    fn chroma_pulse(self) -> f32 {
-        match self {
-            Self::Light => 0.0,
-            Self::Normal => 0.012,
-            Self::Heavy => 0.022,
-            Self::Crit => 0.032,
         }
     }
 }
@@ -185,8 +174,7 @@ pub(crate) struct BattleFeel {
     zoom_peak: f32,
     zoom_age: f32,
     zoom_punch: f32,
-    chroma_pulse: f32,
-    damage_vignette: f32,
+    hurt_flash: f32,
     enemy: Reaction,
     hero: Reaction,
     /// Enemy and hero HP seen last frame; `None` until the first battle frame.
@@ -295,32 +283,10 @@ pub(super) fn low_hp_ratio(hp: i32, max_hp: i32) -> f32 {
     }
 }
 
-/// Computes `(crimson_strength, border_tint)` for the full-screen crimson damage
-/// flash and low-HP heartbeat vignette overlay. Returns `(0.0, alpha 0)` at rest.
-pub(super) fn damage_vignette_params(
-    damage_flash: f32,
-    low_hp_urgency: f32,
-    elapsed_secs: f32,
-) -> (f32, Color) {
-    let low_hp_pulse = if low_hp_urgency > 0.0 {
-        low_hp_urgency.clamp(0.0, 1.0) * (0.45 + 0.55 * (elapsed_secs * 5.2).sin().abs())
-    } else {
-        0.0
-    };
-    let crimson = (damage_flash.clamp(0.0, 1.0) * 0.85 + low_hp_pulse * 0.65).clamp(0.0, 1.0);
-    let alpha = (crimson * 0.54).clamp(0.0, 0.56);
-    let color = Color::srgba(
-        0.62_f32.lerp(0.94, crimson),
-        0.04_f32.lerp(0.02, crimson),
-        0.06_f32.lerp(0.03, crimson),
-        alpha,
-    );
-    (crimson, color)
-}
-
-/// Bounded chromatic impact pulse intensity in `[0.0, 0.038]` (`0.0` at rest).
-pub(super) fn impact_chroma_intensity(chroma_pulse: f32) -> f32 {
-    chroma_pulse.clamp(0.0, 0.038)
+/// How far red soaks into the picture, 0..1: at once after a blow, and like a heartbeat while HP is low.
+pub(super) fn wound(damage_flash: f32, low_hp_urgency: f32, elapsed_secs: f32) -> f32 {
+    let beat = 0.45 + 0.55 * (elapsed_secs * 5.2).sin().abs();
+    (damage_flash.clamp(0.0, 1.0) * 0.85 + low_hp_urgency.clamp(0.0, 1.0) * beat * 0.65).min(1.0)
 }
 
 /// Overshoot pop scale for the Hit-Streak badge (`1.28x` at impact -> `1.0x`).
@@ -384,32 +350,22 @@ impl BattleFeel {
         (1.0 - self.zoom_punch).clamp(1.0 - ZOOM_PUNCH_MAX, 1.0)
     }
 
-    pub(super) fn chroma_pulse(&self) -> f32 {
-        self.chroma_pulse
-    }
-
-    pub(super) fn damage_vignette(&self) -> f32 {
-        self.damage_vignette
+    pub(super) fn hurt_flash(&self) -> f32 {
+        self.hurt_flash
     }
 
     pub(super) fn clock(&self) -> f32 {
         self.shake_clock
     }
 
-    pub(super) fn spike_chroma(&mut self, amount: f32) {
-        if amount > 0.0 {
-            self.chroma_pulse = self.chroma_pulse.max(amount).min(0.036);
-        }
-    }
-
-    pub(super) fn spike_damage_vignette(&mut self, damage: i32, weight: Weight) {
+    pub(super) fn spike_hurt_flash(&mut self, damage: i32, weight: Weight) {
         let scaled = match weight {
             Weight::Heavy | Weight::Crit => 1.0,
             Weight::Light if damage <= 3 => 0.22,
             _ if damage >= 14 => 1.0,
             _ => (0.28 + damage.max(1) as f32 * 0.045).clamp(0.24, 0.92),
         };
-        self.damage_vignette = self.damage_vignette.max(scaled);
+        self.hurt_flash = self.hurt_flash.max(scaled);
     }
 
     pub(super) fn queue(&mut self, cue: HitCue) {
@@ -435,9 +391,7 @@ impl BattleFeel {
         self.shake_gap = (self.shake_gap - real_dt).max(0.0);
         self.stop_gap = (self.stop_gap - real_dt).max(0.0);
         self.trauma = (self.trauma - real_dt / SHAKE_DECAY_SECS).max(0.0);
-        self.chroma_pulse = (self.chroma_pulse - real_dt * CHROMA_DECAY_PER_SEC).max(0.0);
-        self.damage_vignette =
-            (self.damage_vignette - real_dt * DAMAGE_VIGNETTE_DECAY_PER_SEC).max(0.0);
+        self.hurt_flash = (self.hurt_flash - real_dt * HURT_FLASH_DECAY_PER_SEC).max(0.0);
         if self.zoom_peak > 0.0 {
             self.zoom_age += real_dt;
             let u = (self.zoom_age / ZOOM_RECOVERY_SECS).clamp(0.0, 1.0);
@@ -498,12 +452,10 @@ impl BattleFeel {
         let mut stop = cue.weight.hit_stop();
         let mut trauma = cue.weight.trauma();
         let mut zoom = cue.weight.zoom_punch();
-        let mut chroma = cue.weight.chroma_pulse();
         if cue.kill && cue.weight > Weight::Light {
             stop += KILL_EXTRA_STOP_SECS;
             trauma = trauma.max(KILL_TRAUMA);
             zoom = zoom.max(0.082);
-            chroma = chroma.max(0.032);
         }
         // Overlapping impacts take the strongest value instead of adding up,
         // and a burst of hits cannot keep re-freezing the scene.
@@ -520,12 +472,8 @@ impl BattleFeel {
             self.zoom_age = 0.0;
             self.zoom_punch = self.zoom_peak;
         }
-        if chroma > 0.0 {
-            self.spike_chroma(chroma);
-        }
         if cue.target == Target::Hero {
-            self.spike_damage_vignette(cue.damage, cue.weight);
-            self.spike_chroma(if cue.damage <= 3 { 0.006 } else { 0.018 });
+            self.spike_hurt_flash(cue.damage, cue.weight);
         }
         self.fired_impacts.push(FiredImpact {
             target: cue.target,
@@ -727,12 +675,10 @@ fn cues_for(
 pub(super) fn advance(
     time: Res<Time>,
     mut feel: ResMut<BattleFeel>,
-    mut hold: ResMut<AnimationHold>,
     mut streak: Option<ResMut<BattleStreakState>>,
 ) {
     let real_dt = time.delta_secs();
     feel.advance(real_dt);
-    hold.0 = real_dt - feel.dt;
     if let Some(streak) = streak.as_deref_mut() {
         streak.tick(real_dt);
     }
@@ -767,13 +713,11 @@ pub(super) fn shake_camera(feel: Res<BattleFeel>, mut cameras: Query<&mut PlaceC
 /// frozen clock, hit-streak, or camera offset/zoom may leak into another battle or screen.
 pub(super) fn reset(
     mut feel: ResMut<BattleFeel>,
-    mut hold: ResMut<AnimationHold>,
     mut streak: Option<ResMut<BattleStreakState>>,
     #[cfg(target_arch = "wasm32")] mut language: Option<ResMut<BattleLanguage>>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
     feel.clear();
-    hold.0 = 0.0;
     if let Some(streak) = streak.as_deref_mut() {
         streak.clear();
     }
@@ -1138,24 +1082,18 @@ mod tests {
     }
 
     #[test]
-    fn damage_and_low_hp_heartbeat_vignette_curve_responds_and_clears() {
-        // Above 35% HP with no damage flash -> completely invisible at rest.
+    fn red_soaks_in_after_a_blow_and_beats_while_hp_is_low() {
+        // Above 35% HP and unhurt the picture is left alone.
         assert_eq!(low_hp_ratio(80, 100), 0.0);
         assert_eq!(low_hp_ratio(35, 100), 0.0);
-        let (rest_strength, rest_color) = damage_vignette_params(0.0, 0.0, 0.0);
-        assert_eq!(rest_strength, 0.0);
-        assert_eq!(rest_color.alpha(), 0.0);
+        assert_eq!(wound(0.0, 0.0, 1.0), 0.0);
 
-        // Below 35% HP -> urgency rises linearly and heartbeat oscillates over time.
         let urgency = low_hp_ratio(14, 100);
         assert!((urgency - 0.6).abs() < 1e-5, "urgency={urgency}");
-        let (trough, _) = damage_vignette_params(0.0, urgency, 0.0);
-        let (peak, peak_color) =
-            damage_vignette_params(0.0, urgency, std::f32::consts::FRAC_PI_2 / 5.2);
+        let trough = wound(0.0, urgency, 0.0);
+        let peak = wound(0.0, urgency, std::f32::consts::FRAC_PI_2 / 5.2);
         assert!(trough > 0.0 && peak > trough);
-        assert!(peak_color.alpha() > 0.1);
 
-        // Hero damage triggers both damage vignette and chromatic pulse, then decays cleanly to 0.
         let mut feel = BattleFeel::default();
         feel.queue(HitCue {
             target: Target::Hero,
@@ -1165,16 +1103,10 @@ mod tests {
             delay: 0.0,
         });
         feel.advance(0.004);
-        assert!(feel.damage_vignette() > 0.9);
-        assert!(impact_chroma_intensity(feel.chroma_pulse()) > 0.015);
-        let (hurt_strength, hurt_color) =
-            damage_vignette_params(feel.damage_vignette(), 0.0, feel.clock());
-        assert!(hurt_strength > 0.7 && hurt_color.alpha() > 0.35);
-
+        assert!(wound(feel.hurt_flash(), 0.0, feel.clock()) > 0.7);
         for _ in 0..45 {
             feel.advance(1.0 / 60.0);
         }
-        assert_eq!(feel.damage_vignette(), 0.0);
-        assert_eq!(impact_chroma_intensity(feel.chroma_pulse()), 0.0);
+        assert_eq!(feel.hurt_flash(), 0.0);
     }
 }

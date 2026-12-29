@@ -9,18 +9,21 @@ mod tactics;
 mod ui;
 pub(crate) use feel::BattleFeel;
 use feel::{Contact, Target};
-pub(crate) use impact_post::BattleOpticalState;
 use tactics::{EnemyStyle, StrikeKind, Tactics};
 
-use super::animation::{AnimationAssets, AnimationClip, AnimationSystems, SpriteAnimation};
 use super::core::{GameFont, Intent, PlayerStats, Rng};
 use super::journey::{BossKind, Companion};
-use super::lighting::{self, LightingAssets};
-use super::motion;
 use super::roguelike::{FightRank, RunBattleMods, RunCampTactic, RunOutcome, RunState};
-use super::roguelike::{cast::close_place, scene::RunSceneState, skill::Element};
-use super::skill_vfx::{self, SkillVfxAssets, StatusBurstKind, StatusVfxState};
+use super::roguelike::{
+    cast::{Unseen, close_place},
+    scene::RunSceneState,
+    skill::Element,
+};
 use super::state::AppState;
+use super::vfx::{
+    self, blows,
+    status::{self, StatusBurstKind, StatusVfxState},
+};
 use super::world::{Person, WorldSet};
 
 const MENU: [&str; 6] = ["攻击", "御守", "仙术", "绝技", "物品", "逃跑"];
@@ -500,37 +503,6 @@ pub struct BattleAutomationView {
 // Components
 // ---------------------------------------------------------------------------
 
-#[derive(Component)]
-struct BattleEffect {
-    age: f32,
-    duration: f32,
-    start_scale: f32,
-    end_scale: f32,
-    spin: f32,
-    /// Authored sprite alpha, captured on the first visible frame.
-    alpha: Option<f32>,
-}
-
-impl BattleEffect {
-    fn new(duration: f32, start_scale: f32, end_scale: f32, spin: f32) -> Self {
-        Self {
-            age: 0.0,
-            duration,
-            start_scale,
-            end_scale,
-            spin,
-            alpha: None,
-        }
-    }
-
-    /// Stays hidden and frozen until `delay` battle-seconds have passed, so
-    /// an impact appears on the contact frame instead of at the command.
-    fn after(mut self, delay: f32) -> (Self, Visibility) {
-        self.age = -delay;
-        (self, delayed_visibility(delay))
-    }
-}
-
 fn delayed_visibility(delay: f32) -> Visibility {
     if delay > 0.0 {
         Visibility::Hidden
@@ -604,7 +576,12 @@ impl Plugin for BattlePlugin {
             .insert_resource(feel::BattleLanguage::detect_runtime())
             .add_systems(
                 OnEnter(AppState::Battle),
-                (feel::reset, arena::open, spawn_battle),
+                (
+                    feel::reset,
+                    arena::open,
+                    vfx::hang_sheet.run_if(not(resource_exists::<Unseen>)),
+                    spawn_battle,
+                ),
             )
             .add_systems(
                 OnExit(AppState::Battle),
@@ -624,7 +601,6 @@ impl Plugin for BattlePlugin {
                     spawn_contact_impact_juice,
                     sync_status_vfx_state,
                     update_tactical_feedback,
-                    update_battle_effects,
                     update_floating_combat_text,
                     feel::shake_camera,
                     battle_lessons,
@@ -633,16 +609,22 @@ impl Plugin for BattlePlugin {
                     sync_battle_automation_view,
                 )
                     .chain()
-                    .before(AnimationSystems)
                     .in_set(WorldSet::Act)
                     .run_if(in_state(AppState::Battle)),
             )
             .add_systems(
                 Update,
-                (arena::glue, arena::shine)
+                (arena::glue, arena::hold_sheet, arena::shine)
                     .chain()
                     .after(WorldSet::Show)
                     .run_if(in_state(AppState::Battle)),
+            )
+            .add_systems(
+                PostUpdate,
+                arena::follow_blades
+                    .in_set(vfx::Painting)
+                    .after(vfx::play)
+                    .before(vfx::show),
             );
     }
 }
@@ -938,10 +920,6 @@ fn battle_input(
     mut commands: Commands,
     intent: Res<Intent>,
     font: Res<GameFont>,
-    anims: Res<AnimationAssets>,
-    lights: Res<LightingAssets>,
-    vfx_assets: Res<SkillVfxAssets>,
-    mut color_materials: ResMut<Assets<ColorMaterial>>,
     mut state: ResMut<BattleState>,
     mut stats: ResMut<PlayerStats>,
     mut rng: ResMut<Rng>,
@@ -999,9 +977,6 @@ fn battle_input(
         let cast = cast_skill(
             &mut commands,
             &font,
-            &lights,
-            &vfx_assets,
-            &mut color_materials,
             &mut state,
             &mut stats,
             &run,
@@ -1052,8 +1027,6 @@ fn battle_input(
             state.hex_first_hit_used = true;
             let dmg = (((base + run_camp_damage + relic_attack) as f32) * hunter_mul * first_mul)
                 .round() as i32;
-            let heavy_slash =
-                state.tactics.riposte || state.tactics.broken || state.tactics.exposed;
             let dmg = tactical_damage(&mut state, dmg, StrikeKind::Sword, None);
             state.enemy.hp -= dmg;
             state.message = format!(
@@ -1073,15 +1046,6 @@ fn battle_input(
                 state.message.push_str(&line);
             }
             let contact = Contact::of(&state, PlayerAction::Attack);
-            skill_vfx::spawn_melee_vfx(
-                &mut commands,
-                &vfx_assets,
-                &lights,
-                ENEMY_POS,
-                contact.delay,
-                heavy_slash,
-            );
-            spawn_weapon_hit(&mut commands, &anims, &lights, ENEMY_POS, contact.delay);
             spawn_damage_text(
                 &mut commands,
                 &font,
@@ -1094,7 +1058,7 @@ fn battle_input(
                     .message
                     .push_str(&format!("\n林月衡 补上一剑，追加 {extra} 点伤害！"));
                 let followup = contact.followup();
-                spawn_sword_sister_followup(&mut commands, &anims, &lights, followup.delay);
+                commands.spawn(blows::cut(followup.delay, -0.55, 330.0, vfx::skills::MOON));
                 spawn_damage_text(
                     &mut commands,
                     &font,
@@ -1134,8 +1098,7 @@ fn battle_input(
                 ));
             }
             start_player_acting(&mut state, PlayerAction::Guard);
-            skill_vfx::spawn_guard_vfx(&mut commands, &vfx_assets, &lights, HERO_POS);
-            spawn_guard_halo(&mut commands, &lights);
+            commands.spawn(blows::guard());
         }
         2 => {
             // 仙术：展开已习得的秘卷。
@@ -1179,15 +1142,7 @@ fn battle_input(
                     state.message.push_str(&line);
                 }
                 let contact = Contact::of(&state, PlayerAction::Combo);
-                skill_vfx::spawn_ultimate_burst_vfx(
-                    &mut commands,
-                    &vfx_assets,
-                    &lights,
-                    HERO_POS,
-                    ENEMY_POS,
-                    contact.delay,
-                );
-                spawn_combo_impact(&mut commands, &anims, &lights, contact.delay);
+                commands.spawn(blows::ultimate(contact.delay));
                 spawn_damage_text(
                     &mut commands,
                     &font,
@@ -1211,6 +1166,7 @@ fn battle_input(
                 .min(stats.max_hp);
                 let healed = stats.hp - before;
                 state.message = format!("李逍遥 饮下药水，恢复了 {} 点气血。", healed);
+                commands.spawn(blows::blessing(vfx::skills::WOOD, 1.2));
                 spawn_heal_text(
                     &mut commands,
                     &font,
@@ -1349,210 +1305,6 @@ fn start_player_acting(state: &mut BattleState, action: PlayerAction) {
     }
 }
 
-fn spawn_combo_impact(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-    delay: f32,
-) {
-    let duration = AnimationClip::SkillImpact.duration() + 0.34;
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(360.0));
-    sprite.color = Color::srgba(0.96, 0.84, 1.0, 0.98);
-
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact).delayed(delay),
-        BattleEffect::new(duration, 0.82, 1.38, 0.72).after(delay),
-        Transform::from_xyz(ENEMY_POS.x, ENEMY_POS.y + 4.0, 2.9),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    let flash = lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(ENEMY_POS.x, ENEMY_POS.y + 4.0, 2.1),
-        410.0,
-        Color::srgba(0.78, 0.54, 1.0, 0.62),
-        AppState::Battle,
-    );
-    commands
-        .entity(flash)
-        .insert(BattleEffect::new(0.42, 0.34, 1.18, 0.0).after(delay));
-}
-
-fn spawn_sword_sister_followup(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-    delay: f32,
-) {
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(205.0));
-    sprite.color = Color::srgba(1.0, 0.36, 0.25, 0.90);
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact).delayed(delay),
-        BattleEffect::new(0.34, 0.46, 1.08, 1.15).after(delay),
-        Transform::from_xyz(ENEMY_POS.x - 22.0, ENEMY_POS.y + 24.0, 2.85),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    let flash = lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(ENEMY_POS.x - 22.0, ENEMY_POS.y + 24.0, 2.0),
-        250.0,
-        Color::srgba(1.0, 0.28, 0.18, 0.44),
-        AppState::Battle,
-    );
-    commands
-        .entity(flash)
-        .insert(BattleEffect::new(0.28, 0.28, 0.90, 0.0).after(delay));
-}
-
-fn spawn_linger_support_aura(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-) {
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(205.0));
-    sprite.color = Color::srgba(0.46, 0.92, 1.0, 0.74);
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact),
-        BattleEffect::new(0.52, 0.42, 1.05, -0.55),
-        Transform::from_xyz(HERO_POS.x + 58.0, HERO_POS.y + 82.0, 2.7),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    let flash = lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(HERO_POS.x + 58.0, HERO_POS.y + 82.0, 2.0),
-        260.0,
-        Color::srgba(0.38, 0.92, 1.0, 0.42),
-        AppState::Battle,
-    );
-    commands
-        .entity(flash)
-        .insert(BattleEffect::new(0.42, 0.28, 0.96, 0.0));
-}
-
-fn spawn_spirit_witch_support_aura(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-) {
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(185.0));
-    sprite.color = Color::srgba(0.42, 1.0, 0.58, 0.68);
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact),
-        BattleEffect::new(0.36, 0.34, 0.92, -0.72),
-        Transform::from_xyz(HERO_POS.x + 68.0, HERO_POS.y + 82.0, 2.7),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    let flash = lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(HERO_POS.x + 68.0, HERO_POS.y + 82.0, 2.0),
-        210.0,
-        Color::srgba(0.34, 1.0, 0.56, 0.36),
-        AppState::Battle,
-    );
-    commands
-        .entity(flash)
-        .insert(BattleEffect::new(0.30, 0.24, 0.76, 0.0));
-}
-
-fn spawn_guard_halo(commands: &mut Commands, lights: &LightingAssets) {
-    for (size, y, alpha) in [
-        (Vec2::new(150.0, 190.0), 8.0, 0.18),
-        (Vec2::new(170.0, 24.0), -85.0, 0.35),
-    ] {
-        commands.spawn((
-            Sprite {
-                image: lights.orb.clone(),
-                color: Color::srgba(0.72, 0.90, 1.0, alpha),
-                custom_size: Some(size),
-                ..default()
-            },
-            BattleEffect::new(0.95, 0.70, 1.10, 0.0),
-            Transform::from_xyz(HERO_POS.x, HERO_POS.y + y, 2.2),
-            DespawnOnExit(AppState::Battle),
-        ));
-    }
-}
-
-fn spawn_weapon_hit(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-    pos: Vec3,
-    delay: f32,
-) {
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(145.0));
-    sprite.color = Color::srgba(1.0, 0.94, 0.64, 0.78);
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact).delayed(delay),
-        BattleEffect::new(0.34, 0.45, 0.86, -0.9).after(delay),
-        Transform::from_xyz(pos.x, pos.y + 8.0, 2.7),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    let flash = lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(pos.x, pos.y + 8.0, 2.0),
-        180.0,
-        Color::srgba(1.0, 0.78, 0.28, 0.34),
-        AppState::Battle,
-    );
-    commands
-        .entity(flash)
-        .insert(BattleEffect::new(0.24, 0.30, 0.72, 0.0).after(delay));
-}
-
-fn spawn_enemy_strike_impact(
-    commands: &mut Commands,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-    strong: bool,
-    delay: f32,
-) {
-    let size = if strong { 230.0 } else { 175.0 };
-    let mut sprite = anims.sprite(AnimationClip::SkillImpact, Vec2::splat(size));
-    sprite.color = if strong {
-        Color::srgba(1.0, 0.30, 0.18, 0.88)
-    } else {
-        Color::srgba(1.0, 0.55, 0.32, 0.76)
-    };
-    commands.spawn((
-        sprite,
-        SpriteAnimation::once(AnimationClip::SkillImpact).delayed(delay),
-        BattleEffect::new(0.38, 0.50, 1.0, 0.82).after(delay),
-        Transform::from_xyz(HERO_POS.x + 22.0, HERO_POS.y + 58.0, 2.75),
-        DespawnOnExit(AppState::Battle),
-    ));
-
-    let flash = lighting::spawn_light(
-        commands,
-        lights,
-        Vec3::new(HERO_POS.x + 22.0, HERO_POS.y + 58.0, 2.0),
-        if strong { 300.0 } else { 220.0 },
-        if strong {
-            Color::srgba(1.0, 0.22, 0.12, 0.46)
-        } else {
-            Color::srgba(1.0, 0.50, 0.22, 0.34)
-        },
-        AppState::Battle,
-    );
-    commands
-        .entity(flash)
-        .insert(BattleEffect::new(0.30, 0.32, 0.94, 0.0).after(delay));
-}
-
 const DAMAGE_POP: f32 = 0.45;
 const CRIT_POP: f32 = 0.95;
 
@@ -1652,10 +1404,6 @@ fn battle_tick(
     mut commands: Commands,
     feel: Res<BattleFeel>,
     font: Res<GameFont>,
-    anims: Res<AnimationAssets>,
-    lights: Res<LightingAssets>,
-    vfx_assets: Res<SkillVfxAssets>,
-    mut color_materials: ResMut<Assets<ColorMaterial>>,
     mut state: ResMut<BattleState>,
     mut stats: ResMut<PlayerStats>,
     encounter: Option<Res<PendingEncounter>>,
@@ -1760,10 +1508,6 @@ fn battle_tick(
                 spawn_enemy_turn_result_vfx(
                     &mut commands,
                     &font,
-                    &anims,
-                    &lights,
-                    &vfx_assets,
-                    &mut color_materials,
                     turn,
                     state.phase_duration * feel::ENEMY_CONTACT_FRACTION,
                 );
@@ -1810,7 +1554,7 @@ fn battle_tick(
                     .message
                     .push_str(&party_support_message(heal, restored));
                 if let Some(heal) = heal {
-                    spawn_linger_support_aura(&mut commands, &anims, &lights);
+                    commands.spawn(blows::blessing(vfx::skills::WATER, 0.0));
                     spawn_heal_text(
                         &mut commands,
                         &font,
@@ -1819,7 +1563,7 @@ fn battle_tick(
                     );
                 }
                 if let Some(restored) = restored {
-                    spawn_spirit_witch_support_aura(&mut commands, &anims, &lights);
+                    commands.spawn(blows::blessing(vfx::skills::WOOD, 2.4));
                     spawn_heal_text(
                         &mut commands,
                         &font,
@@ -1862,22 +1606,11 @@ fn battle_tick(
 fn spawn_enemy_turn_result_vfx(
     commands: &mut Commands,
     font: &GameFont,
-    anims: &AnimationAssets,
-    lights: &LightingAssets,
-    vfx_assets: &SkillVfxAssets,
-    color_materials: &mut Assets<ColorMaterial>,
     result: EnemyTurnResult,
     contact_delay: f32,
 ) {
     if result.poison_damage > 0 {
-        skill_vfx::spawn_status_burst(
-            commands,
-            color_materials,
-            vfx_assets,
-            lights,
-            StatusBurstKind::Poison,
-            ENEMY_POS + Vec3::new(0.0, 12.0, 2.7),
-        );
+        commands.spawn(status::burst(StatusBurstKind::Poison));
         spawn_floating_combat_text(
             commands,
             font,
@@ -1893,14 +1626,7 @@ fn spawn_enemy_turn_result_vfx(
         );
     }
     if result.burn_damage > 0 {
-        skill_vfx::spawn_status_burst(
-            commands,
-            color_materials,
-            vfx_assets,
-            lights,
-            StatusBurstKind::Burn,
-            ENEMY_POS + Vec3::new(0.0, 12.0, 2.7),
-        );
+        commands.spawn(status::burst(StatusBurstKind::Burn));
         spawn_floating_combat_text(
             commands,
             font,
@@ -1916,19 +1642,11 @@ fn spawn_enemy_turn_result_vfx(
         );
     }
     if let Some(control) = result.control {
-        skill_vfx::spawn_status_burst(
-            commands,
-            color_materials,
-            vfx_assets,
-            lights,
-            control,
-            ENEMY_POS + Vec3::new(0.0, 12.0, 2.7),
-        );
+        commands.spawn(status::burst(control));
     }
     if let Some(attack) = result.attack
         && attack.damage > 0
     {
-        spawn_enemy_strike_impact(commands, anims, lights, attack.strong, contact_delay);
         spawn_damage_text(
             commands,
             font,
@@ -2767,145 +2485,50 @@ fn update_tactical_feedback(
     *seen = (state.tactics.breaks, state.tactics.counters);
 }
 
-/// Spawns directional 2D razor hit-sparks, impact flash star, tapered slash arc
-/// smears, crit cross-glint, kill finisher ring, knockback dust, 75ms sprite
-/// hit-flash, and pitch-escalated contact audio on exact contact frames drained
-/// from `BattleFeel`.
+/// Marks, dust and sound of every blow on the frame it lands.
 fn spawn_contact_impact_juice(
     mut commands: Commands,
     mut feel: ResMut<BattleFeel>,
     mut streak: ResMut<feel::BattleStreakState>,
+    mut shock: ResMut<impact_post::Shock>,
+    state: Res<BattleState>,
 ) {
+    use vfx::skills::{BLOOD, GOLD, STEEL};
     for impact in feel.take_fired_impacts() {
-        let is_crit = impact.weight == feel::Weight::Crit;
-        let is_heavy = impact.weight >= feel::Weight::Heavy;
-        match impact.target {
+        let heavy = impact.weight >= feel::Weight::Heavy;
+        let (at, side, paint, pitch) = match impact.target {
             Target::Enemy => {
-                let (_hits, pitch_speed) = streak.register_hit();
-                feel::dispatch_contact_sfx(impact, pitch_speed);
+                let (_hits, pitch) = streak.register_hit();
+                let paint = if heavy { GOLD } else { STEEL };
+                (blows::Site::foe_feet(), 1.0, paint, pitch)
             }
             Target::Hero => {
-                feel::dispatch_contact_sfx(impact, 1.0);
+                let paint = if state.guarded { STEEL } else { BLOOD };
+                (blows::Site::hero_feet(), -1.0, paint, 1.0)
             }
+        };
+        feel::dispatch_contact_sfx(impact, pitch);
+        if heavy || impact.kill {
+            shock.strike(at, impact.kill || impact.weight == feel::Weight::Crit);
         }
-        let (origin, feet, dir, facing, accent) = match impact.target {
-            Target::Enemy => (
-                ENEMY_POS + Vec3::new(-14.0, 20.0, 0.0),
-                ENEMY_POS + Vec3::new(0.0, -72.0, 0.0),
-                Vec2::new(1.0, 0.28),
-                1.0,
-                match impact.weight {
-                    feel::Weight::Crit => Color::srgba(1.0, 0.86, 0.28, 0.96),
-                    feel::Weight::Heavy => Color::srgba(1.0, 0.56, 0.24, 0.94),
-                    _ => Color::srgba(0.76, 0.94, 1.0, 0.92),
-                },
-            ),
-            Target::Hero => (
-                HERO_POS + Vec3::new(14.0, 26.0, 0.0),
-                HERO_POS + Vec3::new(0.0, -84.0, 0.0),
-                Vec2::new(-1.0, 0.24),
-                -1.0,
-                match impact.weight {
-                    feel::Weight::Crit | feel::Weight::Heavy => Color::srgba(1.0, 0.34, 0.22, 0.96),
-                    _ => Color::srgba(1.0, 0.64, 0.36, 0.92),
-                },
-            ),
-        };
-        let spark_count = match impact.weight {
-            feel::Weight::Light => 5,
-            feel::Weight::Normal => 8,
-            feel::Weight::Heavy => 11,
-            feel::Weight::Crit => 14,
-        };
-        motion::spawn_hit_sparks(
-            &mut commands,
-            origin,
-            dir,
-            spark_count,
-            accent,
-            is_crit,
-            AppState::Battle,
-        );
-        motion::spawn_impact_flash_star(
-            &mut commands,
-            origin,
-            if is_crit {
-                122.0
-            } else if is_heavy {
-                96.0
-            } else {
-                72.0
-            },
-            accent,
-            AppState::Battle,
-        );
-        if impact.weight >= feel::Weight::Normal {
-            motion::spawn_slash_arc_smear(
-                &mut commands,
-                origin,
-                facing,
-                if is_crit { 112.0 } else { 88.0 },
-                accent,
-                is_heavy,
-                AppState::Battle,
+        // spells, the ultimate and afflictions leave marks of their own
+        let sword = state.phase != Phase::EnemyActing
+            && !matches!(
+                state.player_action,
+                Some(PlayerAction::Spell | PlayerAction::Combo)
             );
-            motion::spawn_dust_puffs(
-                &mut commands,
-                feet,
-                -dir,
-                if is_heavy { 5 } else { 3 },
-                Color::srgba(0.84, 0.78, 0.68, 0.56),
-                AppState::Battle,
-            );
-        }
-        if is_crit {
-            motion::spawn_crit_cross_glint(&mut commands, origin, accent, AppState::Battle);
-        }
-        if impact.kill {
-            motion::spawn_kill_finisher_ring(&mut commands, origin, accent, AppState::Battle);
-        }
-    }
-}
-
-fn update_battle_effects(
-    feel: Res<BattleFeel>,
-    mut commands: Commands,
-    mut effects: Query<(
-        Entity,
-        &mut BattleEffect,
-        &mut Sprite,
-        &mut Transform,
-        &mut Visibility,
-    )>,
-) {
-    let dt = feel.dt();
-    for (entity, mut effect, mut sprite, mut transform, mut visibility) in &mut effects {
-        effect.age += dt;
-        if effect.age < -feel::CONTACT_EPSILON_SECS {
-            continue;
-        }
-        effect.age = effect.age.max(0.0);
-        visibility.set_if_neq(Visibility::Inherited);
-        let p = (effect.age / effect.duration).clamp(0.0, 1.0);
-        let eased = 1.0 - (1.0 - p).powi(3);
-
-        transform.scale = Vec3::splat(effect.start_scale.lerp(effect.end_scale, eased));
-        if effect.spin != 0.0 {
-            transform.rotate_z(effect.spin * dt);
-        }
-
-        // Fade from the authored alpha; multiplying the live value every
-        // frame made effects vanish sooner at higher frame rates.
-        let base = *effect.alpha.get_or_insert(sprite.color.alpha());
-        let fade = if p < 0.68 {
-            1.0
-        } else {
-            1.0 - ((p - 0.68) / 0.32).clamp(0.0, 1.0)
-        };
-        sprite.color.set_alpha(base * fade);
-
-        if effect.age >= effect.duration {
-            commands.entity(entity).despawn();
+        if impact.target == Target::Hero || sword || impact.kill {
+            commands.spawn(blows::impact(blows::Hit {
+                at,
+                side,
+                force: if sword || impact.target == Target::Hero {
+                    impact.weight.reaction()
+                } else {
+                    0.5
+                },
+                kill: impact.kill,
+                paint,
+            }));
         }
     }
 }
@@ -3043,9 +2666,6 @@ fn spawn_skill_damage_text(
 fn cast_skill(
     commands: &mut Commands,
     font: &GameFont,
-    lights: &LightingAssets,
-    vfx_assets: &SkillVfxAssets,
-    color_materials: &mut Assets<ColorMaterial>,
     state: &mut BattleState,
     stats: &mut PlayerStats,
     run: &super::roguelike::RunState,
@@ -3059,7 +2679,7 @@ fn cast_skill(
         return false;
     }
     stats.mp -= cost;
-    state.spell_contact_secs = skill_vfx::contact_secs(def.vfx);
+    state.spell_contact_secs = vfx::contact_secs(def.vfx);
     let hex_spell = run.hex_spell_bonus();
     let base = (def.power + skill_mastery_bonus(run) + hex_spell + rng.range(-2, 3)).max(1);
     let name = def.name();
@@ -3171,15 +2791,11 @@ fn cast_skill(
         let status_line = apply_skill_status(state, status, rng);
         state.message.push_str(&status_line);
     }
-    skill_vfx::spawn_skill_vfx(
-        commands,
-        color_materials,
-        vfx_assets,
-        lights,
+    commands.spawn(vfx::skills::skill(
         def.vfx,
-        HERO_POS + Vec3::new(18.0, 38.0, 2.4),
-        ENEMY_POS + Vec3::new(0.0, 12.0, 2.5),
-    );
+        blows::Site::hero_feet(),
+        blows::Site::foe_feet(),
+    ));
     state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
     if let Some(line) = mirror_backlash(state, stats, (before_hp - state.enemy.hp).max(0)) {
         state.message.push_str(&line);
@@ -3332,11 +2948,11 @@ mod tests {
     #[test]
     fn spell_turn_outlasts_the_landing_of_a_long_choreography() {
         let mut state = status_test_state(EncounterKind::Random);
-        state.spell_contact_secs = skill_vfx::contact_secs(skill::VfxStyle::Starfall);
+        state.spell_contact_secs = vfx::contact_secs(skill::VfxStyle::Starfall);
         start_player_acting(&mut state, PlayerAction::Spell);
         assert!(state.phase_duration >= state.spell_contact_secs + SPELL_SETTLE_SECS);
 
-        state.spell_contact_secs = skill_vfx::contact_secs(skill::VfxStyle::StormChain);
+        state.spell_contact_secs = vfx::contact_secs(skill::VfxStyle::StormChain);
         start_player_acting(&mut state, PlayerAction::Spell);
         assert_eq!(state.phase_duration, action_duration(PlayerAction::Spell));
     }
