@@ -1,4 +1,4 @@
-use bevy::prelude::*;
+use bevy::{asset::UntypedAssetId, prelude::*};
 
 // ---------------------------------------------------------------------------
 // Shared font handle
@@ -19,6 +19,12 @@ impl GameFont {
             body: assets.load("fonts/body.ttf"),
             brush: assets.load("fonts/brush.ttf"),
         }
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = UntypedAssetId> {
+        [&self.body, &self.brush]
+            .map(|font| font.id().untyped())
+            .into_iter()
     }
 
     pub fn text_font(&self, size: f32) -> TextFont {

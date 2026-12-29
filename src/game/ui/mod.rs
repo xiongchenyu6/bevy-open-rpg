@@ -1,6 +1,8 @@
 //! Ink and paper: the colours, the canvas and the pieces every screen is made of.
 pub mod ink;
 pub mod pieces;
+#[cfg(test)]
+pub mod trial;
 pub mod unroll;
 pub mod vista;
 
