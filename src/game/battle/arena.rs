@@ -1,8 +1,8 @@
 //! The fight on screen: the same people on the same ground as before it, seen from closer.
 //!
-//! The rules in [`super`] only change [`BattleState`]; this module acts it out. Effects are drawn by the
-//! flat camera, which is glued to the location so that [`HERO_POS`] and [`ENEMY_POS`] are always where the
-//! two stand.
+//! The rules in [`super`] only change [`BattleState`]; this module acts it out. The flat camera above, which
+//! draws numbers and menus, is glued to the location so that [`HERO_POS`] and [`ENEMY_POS`] are always where
+//! the two stand; the sheet that effects are painted on hangs in the location itself.
 
 use bevy::{
     camera::{ClearColorConfig, ScalingMode},
@@ -11,23 +11,27 @@ use bevy::{
 
 use super::super::{
     journey::Companion,
-    lighting::Flare,
     roguelike::{
         cast::{self, Cast, Unseen},
         scene::RunSceneState,
     },
     state::AppState,
+    vfx::{
+        self, Effect, Sheet, Strides,
+        blows::{self, Assault, Edge, Site, Trail},
+        canvas::{Canvas, on_ground, on_stage, seen},
+    },
     world::{
         Motion, Person, PersonLook, Place, PlaceCamera,
         painting::{Glow, Scenery},
-        people::{self, Held},
+        people::{self, Bones, Held},
         view,
     },
 };
 use super::PendingEncounter;
 use super::{
     BattleFeel, BattleState, ENEMY_POS, EncounterKind, EnemyIntent, HERO_POS, Phase, PlayerAction,
-    feel::{self, Target, Weight},
+    feel::{self, FiredImpact, Target, Weight},
 };
 use crate::game::{PlayerStats, roguelike::RunState, world::map_of};
 
@@ -48,6 +52,127 @@ const ALLIES: [(Companion, Vec2); 3] = [
 pub(super) struct Arena {
     /// Picture point that the flat camera's origin lies on.
     origin: Vec2,
+    hero: Vec2,
+    foe: Vec2,
+}
+
+impl Arena {
+    /// From stage space (see [`vfx::canvas`]) into the location. The ground may be higher at one of the
+    /// two; the sheet turns a little so that both stand at the depth they are painted at.
+    fn sheet(&self, place: &Place) -> Transform {
+        let f = place.frame;
+        let near = |p: Vec2| -(place.stand(p) - f.centre).dot(f.view) * PX;
+        let (hero, foe) = (seen(Site::hero_feet()), seen(Site::foe_feet()));
+        let slope = (near(self.foe) - near(self.hero) - (foe.z - hero.z)) / (foe.x - hero.x);
+        let base = near(self.hero) - hero.z - slope * hero.x;
+        let across = (f.right - f.view * slope).normalize();
+        Transform {
+            translation: f.centre + f.right * self.origin.x + f.up * self.origin.y
+                - f.view * base / PX,
+            rotation: Quat::from_mat3(&Mat3::from_cols(across, f.up, across.cross(f.up))),
+            scale: Vec3::splat(1.0 / PX),
+        }
+    }
+}
+
+/// Keeps the sheet that effects are painted on where the two stand, and tells it when one leaves their place.
+pub(super) fn hold_sheet(
+    arena: Option<Res<Arena>>,
+    scenery: Option<Res<Scenery>>,
+    places: Res<Assets<Place>>,
+    fighters: Query<&Fighter>,
+    mut strides: ResMut<Strides>,
+    mut sheets: Query<&mut Transform, With<Sheet>>,
+) {
+    let (Some(arena), Some(place)) = (arena, scenery.and_then(|s| places.get(&s.place))) else {
+        return;
+    };
+    for mut transform in &mut sheets {
+        *transform = arena.sheet(place);
+    }
+    for fighter in &fighters {
+        let on_picture = |p: Vec2| place.frame.plane(place.stand(p));
+        let gone = on_ground((on_picture(fighter.at) - on_picture(fighter.home)) * PX);
+        match fighter.role {
+            Role::Hero => strides.hero = gone,
+            Role::Foe => strides.foe = gone,
+            Role::Ally(_) => {}
+        }
+    }
+}
+
+/// A blade in the axes of the hand's bone: from the guard to the tip, in metres along z.
+fn blade_of(model: &str) -> Option<f32> {
+    Some(match model {
+        "hero" => 0.915,
+        "yueheng" => 0.875,
+        "shadow_swordsman" => 1.055,
+        "nanyao" => 1.049,
+        _ => return None,
+    })
+}
+
+/// Seconds from the victory to the moment the beaten foe begins to vanish. The fight closes after 1.2.
+const PARTING: f32 = 0.65;
+/// How much faster than recorded a body falls.
+const FALLING: f32 = 1.5;
+
+/// Seconds before and after the blow between which the blade leaves a stroke: before, it is drawn back.
+const CUT: f32 = 0.09;
+const FOLLOW_THROUGH: f32 = 0.16;
+
+/// Paints what every swung blade leaves in the air, read from the hand that holds it.
+pub(super) fn follow_blades(
+    arena: Option<Res<Arena>>,
+    scenery: Option<Res<Scenery>>,
+    places: Res<Assets<Place>>,
+    feel: Res<BattleFeel>,
+    mut canvas: ResMut<Canvas>,
+    mut fighters: Query<(&Fighter, &Person, &Bones, &mut Trail)>,
+    hands: Query<&GlobalTransform>,
+) {
+    use vfx::skills::{BLOOD, GOLD, MOON, STEEL, WOOD};
+    let (Some(arena), Some(place)) = (arena, scenery.and_then(|s| places.get(&s.place))) else {
+        return;
+    };
+    let to_sheet = arena.sheet(place).to_matrix().inverse();
+    for (fighter, person, bones, mut trail) in &mut fighters {
+        let Some(tip) = blade_of(person.model) else {
+            continue;
+        };
+        let Some(hand) = bones.get("hand_r").and_then(|e| hands.get(e).ok()) else {
+            continue;
+        };
+        let swinging = fighter.act.filter(|a| {
+            let after = a.clock - a.contact;
+            a.swung && a.reach.is_some() && (-CUT..FOLLOW_THROUGH).contains(&after)
+        });
+        let point = |along: f32| {
+            let p = hand.transform_point(people::GRIP + Vec3::Z * along);
+            on_stage(to_sheet.transform_point3(p))
+        };
+        trail.advance(
+            feel.dt(),
+            swinging.map(|_| Edge {
+                hilt: point(0.12),
+                tip: point(tip),
+            }),
+        );
+        let heavy = fighter.act.is_some_and(|a| a.blow == fighter.moves.heavy);
+        let paint = match (fighter.role, person.model) {
+            (Role::Foe, _) => BLOOD,
+            (_, "yueheng") => MOON,
+            (_, "nanyao") => WOOD,
+            _ if heavy => GOLD,
+            _ => STEEL,
+        };
+        canvas.level(1.0);
+        trail.paint(
+            &mut canvas,
+            if heavy { 0.86 } else { 0.66 },
+            paint.shine(0.3),
+        );
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,8 +190,52 @@ pub(super) struct Fighter {
     facing: f32,
     act: Option<Act>,
     moves: &'static Moves,
+    /// Down for good.
+    fallen: bool,
     /// Seconds since they were beaten.
     down: f32,
+}
+
+impl Fighter {
+    /// Shows a blow that hurts. The one that kills throws the foe down; the hero may still be called back,
+    /// and falls when the fight is lost. Whoever dies of a wound while striking finishes the blow first.
+    fn suffer(&mut self, hit: &FiredImpact, guarded: bool, motion: &mut Motion) -> Option<Effect> {
+        if hit.kill && self.role == Role::Foe && self.act.is_none() {
+            let heavy = hit.weight >= Weight::Heavy;
+            let way = if heavy {
+                self.moves.thrown
+            } else {
+                self.moves.topple
+            };
+            return self.fall(way, motion);
+        }
+        if self.fallen || self.act.is_some_and(|a| !a.swung) {
+            return None;
+        }
+        let clip = match hit.weight {
+            _ if guarded => self.moves.guard,
+            Weight::Light => return None,
+            Weight::Heavy | Weight::Crit if std::ptr::eq(self.moves, &BEAST) => "hit",
+            Weight::Heavy | Weight::Crit => "hit_head",
+            Weight::Normal => self.moves.hurt,
+        };
+        motion.once(clip, 1.0);
+        None
+    }
+
+    /// Goes down and stays there; the dust rises when the body hits the ground.
+    fn fall(&mut self, way: Blow, motion: &mut Motion) -> Option<Effect> {
+        if self.fallen {
+            return None;
+        }
+        self.fallen = true;
+        motion.end_with(way.clip, FALLING);
+        let lands = way.strike / FALLING;
+        Some(blows::tumble(match self.role {
+            Role::Foe => Site::foe(lands),
+            _ => Site::hero(lands),
+        }))
+    }
 }
 
 /// One blow or gesture on the battle's clock.
@@ -117,7 +286,9 @@ struct Moves {
     charge: &'static str,
     guard: &'static str,
     hurt: &'static str,
-    fall: &'static str,
+    /// Off the feet by a heavy blow, or toppling over; the body strikes the ground.
+    thrown: Blow,
+    topple: Blow,
     run: (&'static str, f32),
 }
 
@@ -133,7 +304,8 @@ const SWORD: Moves = Moves {
     charge: "power_up",
     guard: "guard",
     hurt: "hit",
-    fall: "fall_a",
+    thrown: blow("fall_c", 0.60),
+    topple: blow("fall_b", 1.06),
     run: ("run", 4.4),
 };
 const STAFF: Moves = Moves {
@@ -185,7 +357,8 @@ const BEAST: Moves = Moves {
     charge: "charge",
     guard: "guard",
     hurt: "hit",
-    fall: "fall",
+    thrown: blow("fall", 0.92),
+    topple: blow("fall", 0.92),
     run: ("walk", 1.6),
 };
 
@@ -211,7 +384,7 @@ fn weapon_of(model: &str) -> Option<Held> {
     }))
 }
 
-/// The battle's two cameras: the location's below, the flat one for effects and menus above.
+/// The battle's two cameras: the location's below, the flat one for numbers and menus above.
 pub(super) fn open(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -312,13 +485,17 @@ fn find_room(
                     2.0
                 };
             }
-            // nothing painted stands in front of the two or between them
+            // nothing painted stands in front of the two, where they strike from, or between them
             for i in 0..=8 {
-                let end = i % 8 == 0;
+                let end = matches!(i, 0 | 2 | 6 | 8);
                 let spot = hero.lerp(foe, i as f32 / 8.0);
                 for up in [0.3, 1.0, 1.6] {
-                    if covered(place.stand(spot) + Vec3::Y * up) {
-                        cost += if end { 3.0 } else { 0.5 };
+                    // a lamp post is a hand's breadth wide and must not slip through
+                    for side in -4..=4 {
+                        let aside = place.frame.right * side as f32 * 0.1;
+                        if covered(place.stand(spot) + Vec3::Y * up + aside) {
+                            cost += if end { 0.5 } else { 0.06 };
+                        }
                     }
                 }
                 if !open(spot, 0.3) {
@@ -419,11 +596,12 @@ pub(super) fn line_up(
                 facing,
                 act: None,
                 moves: moves_of(&person),
+                fallen: false,
                 down: 0.0,
             },
         ));
         if let Some(weapon) = weapon_of(person.model) {
-            commands.entity(entity).insert(weapon);
+            commands.entity(entity).insert((weapon, Trail::default()));
         }
         entity
     };
@@ -484,7 +662,11 @@ pub(super) fn line_up(
         camera.zoom = ZOOM;
         camera.cut = cast.is_none();
     }
-    commands.insert_resource(Arena { origin });
+    commands.insert_resource(Arena {
+        origin,
+        hero: hero_home,
+        foe: foe_home,
+    });
 }
 
 /// Keeps the flat layer on the ground of the location, through zoom and shake.
@@ -517,30 +699,35 @@ pub(super) fn glue(
 #[derive(Component)]
 pub(super) struct Lit;
 
-/// Spells light up the ground and everyone near.
+/// Effects light up the ground and everyone near.
 pub(super) fn shine(
     arena: Option<Res<Arena>>,
     scenery: Option<Res<Scenery>>,
     places: Res<Assets<Place>>,
-    flares: Query<(&Flare, &Transform), Without<Lit>>,
+    canvas: Res<Canvas>,
     mut lights: Query<(&mut Glow, &mut Transform), With<Lit>>,
 ) {
     let (Some(arena), Some(place)) = (arena, scenery.and_then(|s| places.get(&s.place))) else {
         return;
     };
-    let mut bright: Vec<_> = flares.iter().filter(|(f, _)| f.intensity > 0.05).collect();
-    bright.sort_by(|a, b| b.0.intensity.total_cmp(&a.0.intensity));
+    let mut bright: Vec<_> = canvas.lights.iter().collect();
+    bright.sort_by(|a, b| b.strength.total_cmp(&a.strength));
     for (i, (mut glow, mut transform)) in lights.iter_mut().enumerate() {
-        let Some((flare, at)) = bright.get(i) else {
+        let Some(light) = bright.get(i) else {
             glow.strength = 0.0;
             continue;
         };
-        let feet = arena.origin + (at.translation.truncate() - Vec2::Y * FEET) / PX;
+        let feet = arena.origin + seen(light.at).truncate() / PX;
         transform.translation =
             place.stand(map_of(place.frame.at_height(feet, 0.0))) + Vec3::Y * 1.0;
-        glow.colour = flare.colour;
-        glow.strength = flare.intensity.min(3.0);
-        glow.reach = (flare.radius / PX * 2.2).clamp(2.5, 7.0);
+        glow.colour = Srgba::rgb_u8(
+            (light.colour >> 16) as u8,
+            (light.colour >> 8) as u8,
+            light.colour as u8,
+        )
+        .into();
+        glow.strength = light.strength.min(3.0);
+        glow.reach = (light.reach / PX * 2.2).clamp(2.5, 7.0);
     }
 }
 
@@ -593,9 +780,10 @@ fn plan(
             }
         }
         (Phase::PlayerActing, Role::Ally(who)) => match (who, state.player_action?) {
-            (Companion::SwordSister, PlayerAction::Attack | PlayerAction::Combo)
-                if state.tactics.last_hit.damage > 0 =>
-            {
+            (
+                Companion::SwordSister,
+                PlayerAction::Attack | PlayerAction::Spell | PlayerAction::Combo,
+            ) if state.tactics.last_hit.damage > 0 => {
                 let contact =
                     feel::contact_delay(state, state.player_action?) + feel::FOLLOWUP_GAP_SECS;
                 let side = (foe - fighter.home).normalize_or_zero().perp() * -0.7;
@@ -617,15 +805,39 @@ fn plan(
                 }
                 EnemyIntent::Heavy => act(moves.heavy, contact, near),
                 EnemyIntent::Special | EnemyIntent::Drain => act(moves.cast, contact, None),
-                EnemyIntent::Charge | EnemyIntent::Gather => {
+                EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => {
                     act(blow(moves.charge, 0.2), 0.2, None)
                 }
             }
         }
-        (Phase::EnemyActing, Role::Foe) if !state.statuses.frozen && !state.tactics.broken => {
+        (Phase::EnemyActing, Role::Foe)
+            if state.enemy.hp > 0 && !state.statuses.frozen && !state.tactics.broken =>
+        {
             act(blow(moves.charge, 0.2), 0.2, None)
         }
         _ => None,
+    }
+}
+
+/// What the foe's blow looks like where it lands: it follows what was announced, and for a common strike
+/// the move it is struck with. A drawn blade speaks for itself.
+fn assault_of(intent: EnemyIntent, foe: &str, clip: &str) -> Option<Assault> {
+    match intent {
+        EnemyIntent::Special | EnemyIntent::Drain => return Some(Assault::Curse),
+        EnemyIntent::Heavy => return Some(Assault::Slam(1.0)),
+        EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => return None,
+        EnemyIntent::Strike | EnemyIntent::Brace => {}
+    }
+    match (foe, clip) {
+        (_, "slash_a" | "slash_b" | "slash_c") => None,
+        (_, "slam") => Some(Assault::Slam(0.6)),
+        (_, "dual_cross") => Some(Assault::Blades),
+        (_, "blast" | "throw" | "cast_out") => Some(Assault::Palm),
+        ("water_serpent", _)
+        | ("cave_bat" | "fire_wisp" | "moss_turtle" | "river_demon", "strike") => {
+            Some(Assault::Fangs)
+        }
+        _ => Some(Assault::Claws),
     }
 }
 
@@ -655,6 +867,7 @@ fn waiting(state: &BattleState, stats: &PlayerStats, fighter: &Fighter) -> &'sta
 /// Acts the battle out: walking up, striking on the beat of the rules, reacting, falling.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn perform(
+    mut commands: Commands,
     time: Res<Time>,
     feel: Res<BattleFeel>,
     state: Res<BattleState>,
@@ -691,7 +904,7 @@ pub(super) fn perform(
         *swings = swings.wrapping_add(1);
     }
     let hits = feel.fired_impacts();
-    for (mut fighter, _, mut motion, mut look, mut transform) in &mut fighters {
+    for (mut fighter, person, mut motion, mut look, mut transform) in &mut fighters {
         let fighter = &mut *fighter;
         let target = match fighter.role {
             Role::Hero => Some(Target::Hero),
@@ -711,9 +924,18 @@ pub(super) fn perform(
         };
         if entered {
             fighter.act = plan(&state, fighter, *swings, foe, hero, girth);
+            if let (Phase::EnemyActing, Role::Foe, Some(act)) =
+                (state.phase, fighter.role, fighter.act)
+                && state.enemy_attacked
+                && let Some(kind) = assault_of(state.executing_intent, person.model, act.blow.clip)
+            {
+                commands.spawn(blows::assault(kind, act.contact));
+            }
             match (state.phase, fighter.role) {
                 (Phase::Won, Role::Foe) | (Phase::Lost, Role::Hero) => {
-                    motion.end_with(fighter.moves.fall, 1.3)
+                    if let Some(dust) = fighter.fall(fighter.moves.topple, &mut motion) {
+                        commands.spawn(dust);
+                    }
                 }
                 (Phase::Won, _) => {
                     // a cheer, then they stand at ease
@@ -725,23 +947,14 @@ pub(super) fn perform(
             }
         }
         let over = matches!(state.phase, Phase::Won | Phase::Lost);
-        // blows received
+        let guarded = fighter.role == Role::Hero && state.guarded;
         for hit in hits
             .iter()
-            .filter(|h| Some(h.target) == target && h.damage > 0)
+            .filter(|h| !over && Some(h.target) == target && h.damage > 0)
         {
-            if over || hit.kill || fighter.act.is_some_and(|a| !a.swung) {
-                continue;
+            if let Some(dust) = fighter.suffer(hit, guarded, &mut motion) {
+                commands.spawn(dust);
             }
-            let guarded = fighter.role == Role::Hero && state.guarded;
-            let clip = match hit.weight {
-                _ if guarded => fighter.moves.guard,
-                Weight::Light => continue,
-                Weight::Heavy | Weight::Crit if std::ptr::eq(fighter.moves, &BEAST) => "hit",
-                Weight::Heavy | Weight::Crit => "hit_head",
-                Weight::Normal => fighter.moves.hurt,
-            };
-            motion.once(clip, 1.0);
         }
 
         // where the act has taken them
@@ -804,34 +1017,48 @@ pub(super) fn perform(
         transform.translation = place.stand(fighter.at + nudge) + shiver;
         transform.rotation = people::turned(fighter.facing);
         let frozen = fighter.role == Role::Foe && state.statuses.frozen;
-        motion.frozen = feel.is_hit_stopped() && pose.hurt > 0.0 || frozen && !over;
-        (look.flash, look.flash_amount) = if pose.flash > 0.0 {
-            (LinearRgba::rgb(1.0, 0.96, 0.88), pose.flash * 0.5)
-        } else if frozen {
-            (LinearRgba::rgb(0.45, 0.78, 1.0), 0.42)
+        motion.frozen = feel.is_hit_stopped() && pose.hurt > 0.0 || frozen && !fighter.fallen;
+        // glazes: how bright each colour makes what it covers
+        let (glaze, amount) = if frozen {
+            (LinearRgba::rgb(0.75, 1.5, 2.2), 0.65)
         } else if fighter.role == Role::Foe && state.statuses.burn.turns > 0 {
             (
-                LinearRgba::rgb(1.0, 0.32, 0.05),
-                0.12 + 0.06 * (time.elapsed_secs() * 9.0).sin(),
+                LinearRgba::rgb(2.2, 0.55, 0.10),
+                0.22 + 0.10 * (time.elapsed_secs() * 9.0).sin(),
             )
         } else if fighter.role == Role::Foe && state.statuses.poison.turns > 0 {
-            (LinearRgba::rgb(0.30, 0.75, 0.12), 0.16)
+            (LinearRgba::rgb(0.50, 1.50, 0.25), 0.34)
         } else {
-            (LinearRgba::WHITE, 0.0)
+            (LinearRgba::rgb(1.75, 1.4, 1.0), 0.0)
         };
+        // and a blow lights it up
+        look.flash = glaze * (1.0 + 0.5 * pose.flash);
+        look.flash_amount = (pose.flash * 0.5).max(amount);
+        if fighter.fallen {
+            // nobody has to be able to find a body behind the scenery
+            look.hidden = 0.0;
+        }
         if state.phase == Phase::Won && fighter.role == Role::Foe && fighter.down == 0.0 {
             fighter.down = f32::MIN_POSITIVE;
         }
     }
 }
 
-/// A beaten foe falls first, then it goes. That takes longer than the fight itself.
-pub(super) fn fall(time: Res<Time>, mut fighters: Query<(&mut Fighter, &mut PersonLook)>) {
+/// A beaten foe falls first, then the wind takes the body. That takes longer than the fight itself.
+pub(super) fn fall(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut fighters: Query<(&mut Fighter, &mut PersonLook)>,
+) {
     for (mut fighter, mut look) in &mut fighters {
         if fighter.down > 0.0 {
+            look.flash = LinearRgba::rgb(0.75, 0.95, 1.15);
+            let before = fighter.down;
             fighter.down += time.delta_secs();
-            look.flash = LinearRgba::rgb(0.55, 0.85, 1.0);
-            look.dissolve = ((fighter.down - 0.75) / 0.6).clamp(0.0, 1.0);
+            if (before..fighter.down).contains(&PARTING) {
+                commands.spawn(blows::parting());
+            }
+            look.dissolve = ((fighter.down - PARTING) / 0.5).clamp(0.0, 1.0);
         }
     }
 }
@@ -852,6 +1079,7 @@ mod tests {
             facing: 0.0,
             act: None,
             moves: moves_of(person),
+            fallen: false,
             down: 0.0,
         }
     }
@@ -900,6 +1128,63 @@ mod tests {
                 assert!(act.contact < act.end, "{} {intent:?}", def.name);
             }
         }
+    }
+
+    #[test]
+    fn a_common_strike_looks_like_the_move_it_is_struck_with() {
+        let looks = |def| {
+            let foe = creature(def);
+            moves_of(&foe)
+                .strike
+                .map(|blow| assault_of(EnemyIntent::Strike, foe.model, blow.clip))
+        };
+        let common = |model: &str| looks(ENEMIES.iter().find(|e| e.model == model).unwrap());
+        assert_eq!(common("shadow_swordsman"), [None; 3]);
+        assert_eq!(common("water_serpent"), [Some(Assault::Fangs); 3]);
+        assert_eq!(common("blood_mantis")[0], Some(Assault::Blades));
+        assert_eq!(common("stone_guardian")[0], Some(Assault::Claws));
+        assert_eq!(common("stone_guardian")[1], Some(Assault::Slam(0.6)));
+        assert_eq!(
+            looks(boss_def(BossKind::MoonWraith))[1],
+            Some(Assault::Palm)
+        );
+        assert_eq!(
+            looks(boss_def(BossKind::ThunderQilin))[0],
+            Some(Assault::Claws)
+        );
+    }
+
+    #[test]
+    fn the_blow_that_kills_throws_the_foe_down_once() {
+        let blow = |target| FiredImpact {
+            target,
+            weight: Weight::Heavy,
+            damage: 9,
+            kill: true,
+        };
+        let mut motion = Motion::new("ready");
+        let mut foe = fighter(Role::Foe, &Person::human("stone_guardian"), FAR);
+        let hit = blow(Target::Enemy);
+        assert!(foe.suffer(&hit, false, &mut motion).is_some());
+        assert!(foe.fallen);
+        assert!(
+            foe.suffer(&hit, false, &mut motion).is_none(),
+            "falls twice"
+        );
+
+        let mut hero = fighter(Role::Hero, &Person::human("hero"), Vec2::ZERO);
+        hero.suffer(&blow(Target::Hero), false, &mut motion);
+        assert!(!hero.fallen, "a charm may still call the hero back");
+    }
+
+    #[test]
+    fn a_foe_killed_by_poison_does_not_gather_strength() {
+        let mut state = status_test_state(EncounterKind::Random);
+        let foe = fighter(Role::Foe, &Person::human("stone_guardian"), FAR);
+        state.phase = Phase::EnemyActing;
+        assert!(plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).is_some());
+        state.enemy.hp = 0;
+        assert!(plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).is_none());
     }
 
     #[test]

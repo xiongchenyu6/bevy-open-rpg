@@ -2,24 +2,25 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from generate_web_manifest import generate, resource_group
+from generate_web_manifest import generate, resource_groups
 
 class ManifestTest(unittest.TestCase):
-    def test_actual_runtime_chapter_partition(self):
-        self.assertEqual(resource_group('assets/actors/hero.png'), 'common')
-        for chapter in range(2, 8):
-            self.assertEqual(resource_group(f'assets/ui/anim/chapter{chapter}_sheet.png'), f'chapter{chapter}')
-            self.assertEqual(resource_group(f'assets/ui/chapter{chapter}_art.png'), f'chapter{chapter}')
+    def test_a_file_is_loaded_when_something_shows_it(self):
+        self.assertEqual(resource_groups('index.html'), ['core'])
+        self.assertEqual(resource_groups('assets/people/hero.glb'), ['common'])
+        self.assertEqual(resource_groups('assets/people/CREDITS.txt'), ['optional'])
+        self.assertEqual(resource_groups('assets/places/yuhang_inn/night.webp'), ['chapter1'])
+        self.assertEqual(resource_groups('assets/places/yuhang_inn/height.webp'), ['chapter1', 'chapter7'])
 
     def test_only_what_the_title_shows_is_downloaded_before_the_game_starts(self):
         for path in ('fonts/body.ttf', 'shaders/vista.wgsl', 'ui/ink/name.webp', 'ui/paper/seal.webp'):
-            self.assertEqual(resource_group('assets/' + path), 'core')
+            self.assertEqual(resource_groups('assets/' + path), ['core'])
         for path in ('shaders/place.wgsl', 'ui/ink/namesake.webp', 'ui/paper/scroll.webp', 'ui/ending/love.webp'):
-            self.assertEqual(resource_group('assets/' + path), 'common')
+            self.assertEqual(resource_groups('assets/' + path), ['common'])
 
     def test_the_game_fetches_the_one_painting_of_the_title_that_fits_the_screen(self):
-        self.assertEqual(resource_group('assets/ui/title/wide.webp'), 'common')
-        self.assertEqual(resource_group('assets/ui/title/tall.webp'), 'common')
+        self.assertEqual(resource_groups('assets/ui/title/wide.webp'), ['common'])
+        self.assertEqual(resource_groups('assets/ui/title/tall.webp'), ['common'])
 
     def test_one_changed_file_retains_all_other_addresses(self):
         with tempfile.TemporaryDirectory() as temporary:

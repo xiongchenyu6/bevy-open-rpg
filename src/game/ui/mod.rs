@@ -153,21 +153,6 @@ pub fn rarity_card_frame(
     (node, sliced_image(assets.load(path), 24.0))
 }
 
-/// 9-slice ornate Xuanji compass minimap bezel (`frame_minimap.png`).
-pub fn minimap_frame(assets: &AssetServer, node: Node) -> impl Bundle {
-    (
-        node,
-        sliced_image(assets.load("ui/skins/frame_minimap.png"), 18.0),
-        BoxShadow(vec![ShadowStyle {
-            color: Color::srgba(0.0, 0.0, 0.0, 0.58),
-            x_offset: Val::Px(0.0),
-            y_offset: Val::Px(6.0),
-            spread_radius: Val::Px(1.0),
-            blur_radius: Val::Px(18.0),
-        }]),
-    )
-}
-
 /// 9-slice recessed square item/equipment socket (`slot_socket.png` or `card_selected.png`).
 pub fn slot_socket(assets: &AssetServer, node: Node, selected: bool) -> impl Bundle {
     let (path, border) = if selected {

@@ -84,7 +84,7 @@ class RetentionTests(unittest.TestCase):
             template = root / 'sw.js'
             template.write_text(TOKEN)
             files = {'index.html': 'core', 'assets/fonts/story.otf': 'core',
-                     'assets/ui/ink/name.webp': 'core', 'assets/models/boss.glb': 'common',
+                     'assets/ui/ink/name.webp': 'core', 'assets/people/hero.glb': 'common',
                      'assets/audio/shot.wav': 'common', 'assets/licenses/license.txt': 'optional'}
             for path in files:
                 target = root / path
@@ -92,5 +92,5 @@ class RetentionTests(unittest.TestCase):
                 target.write_bytes(path.encode())
             manifest = generate(root, 'test', template)
             for file in manifest['files']:
-                self.assertEqual(file['group'], files[file['path']])
+                self.assertEqual(file['groups'], [files[file['path']]])
                 self.assertEqual((root / file['url']).read_bytes(), (root / file['path']).read_bytes())

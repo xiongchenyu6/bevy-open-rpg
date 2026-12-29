@@ -59,18 +59,6 @@ for y in range(64):
         pix[x,y]=(4,8,12,int(218*max(0,1-r)**1.65))
 im.save('assets/effects/contact_shadow.png')
 import math
-# Soft engraved hazard ring: colored in-engine, transparency does the shading.
-for name,inner in [('spell-ring-wide',.70)]:
-    im=Image.new('RGBA',(256,256)); pix=im.load()
-    for y in range(256):
-        for x in range(256):
-            dx=(x-127.5)/127.5; dy=(y-127.5)/127.5; r=math.hypot(dx,dy); a=math.atan2(dy,dx)
-            core=math.exp(-((r-(1+inner)/2)/((1-inner)*.27))**2)
-            rim=math.exp(-((r-.98)/.008)**2)*.45
-            etch=(.6+.4*math.sin(a*24+.8))*math.exp(-((r-inner)/.01)**2)
-            alpha=min(1,core*.75+rim+etch*.5)*max(0,min(1,(1-r)/.012))
-            pix[x,y]=(255,255,255,int(alpha*255))
-    im.save(f'assets/effects/{name}.png')
 # Screen-edge vignette: transparent centre, ink corners; stretched over the view.
 im=Image.new('RGBA',(256,144)); pix=im.load()
 for y in range(144):
@@ -79,61 +67,3 @@ for y in range(144):
         t=max(0,min(1,(r-.52)/.48))
         pix[x,y]=(6,9,14,int(150*t*t*(3-2*t)))
 im.save('assets/effects/vignette.png')
-
-# Isometric diamond stone plinth under 2.5D buildings so 45-degree bases blend into terrain.
-im=Image.new('RGBA',(256,160)); pix=im.load()
-for y in range(160):
-    for x in range(256):
-        dx=(x-127.5)/116.0; dy=(y-79.5)/68.0
-        # Rounded isometric diamond distance (L1 + L2 blend)
-        d=0.68*(abs(dx)+abs(dy))+0.32*math.hypot(dx,dy)
-        wobble=0.035*math.sin(x*0.19+y*0.11)+0.02*math.cos(x*0.37-y*0.29)
-        d+=wobble
-        if d<1.0:
-            edge=max(0.0,min(1.0,(1.0-d)/0.22))
-            alpha=edge*edge*(3.0-2.0*edge)
-            # Subtle isometric flagstone joints
-            u=(dx+dy)*5.5; v=(dx-dy)*5.5
-            gx=abs((u-math.floor(u))-0.5); gy=abs((v-math.floor(v))-0.5)
-            seam=1.0-0.24*math.exp(-((min(gx,gy))/0.055)**2)
-            grain=0.94+0.06*math.sin(x*0.63+math.sin(y*0.47)*2.1)
-            rim=1.0+0.12*math.exp(-((d-0.78)/0.07)**2)
-            shade=seam*grain*rim
-            r_c=int(max(0,min(255,96*shade)))
-            g_c=int(max(0,min(255,94*shade)))
-            b_c=int(max(0,min(255,88*shade)))
-            pix[x,y]=(r_c,g_c,b_c,int(168*alpha))
-im.save('assets/effects/courtyard-plinth.png')
-
-# Damp muddy footprints + rainwater glint for opening stage trail.
-im=Image.new('RGBA',(96,96)); d=ImageDraw.Draw(im)
-for cx,cy,ang in [(32,30,-14),(62,62,-10)]:
-    step=Image.new('RGBA',(36,52))
-    sd=ImageDraw.Draw(step)
-    sd.ellipse((8,4,28,31),fill=(24,20,18,185))
-    sd.ellipse((10,33,26,48),fill=(22,18,16,170))
-    sd.arc((6,2,30,33),200,340,fill=(150,175,195,95),width=2)
-    rot=step.rotate(ang,resample=Image.Resampling.BICUBIC,expand=True)
-    im.alpha_composite(rot,(cx-rot.width//2,cy-rot.height//2))
-im.save('assets/effects/wet-footprints.png')
-
-# Rain streak & concentric puddle ripple for rainy chapters.
-im=Image.new('RGBA',(32,96)); pix=im.load()
-for y in range(96):
-    for x in range(32):
-        dx=abs(x-15.5)/3.2
-        vy=math.sin(math.pi*(y+0.5)/96.0)**1.4
-        a=math.exp(-dx*dx)*vy
-        pix[x,y]=(195,220,245,int(165*a))
-im.save('assets/effects/rain-streak.png')
-
-im=Image.new('RGBA',(96,64)); pix=im.load()
-for y in range(64):
-    for x in range(96):
-        r=math.hypot((x-47.5)/44.0,(y-31.5)/27.0)
-        ring1=math.exp(-((r-0.82)/0.065)**2)
-        ring2=0.55*math.exp(-((r-0.48)/0.055)**2)
-        fade=max(0.0,min(1.0,(1.0-r)/0.08))
-        a=min(1.0,ring1+ring2)*fade
-        pix[x,y]=(190,220,240,int(155*a))
-im.save('assets/effects/rain-ripple.png')

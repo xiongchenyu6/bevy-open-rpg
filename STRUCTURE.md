@@ -64,7 +64,12 @@ seals / breakthroughs.
   geography eligibility, chain completion and honest ending echoes.
 - **`dialogue_ui.rs`** — purpose-built skeuomorphic RPG modals switched dynamically by `DialogueSource`: `HorizontalDeck` renders center-screen 3-card painted Merchant Shop Shelves (`Market`: `item_potion.png` + cinnabar price buttons + separate exit button) and 2–4 card horizontal Campfire Tactic Decks (`Rest`: `camp_breath.png` / `camp_sword.png` / `camp_lotus.png` / `camp_drum.png`); `EncounterTome` renders a 2-page Illustrated Encounter/Mechanism Tome (`card_mechanism.png` / `card_relic.png` / speaker portrait + multi-column carved choice tiles); `SpeechScroll` renders bottom-anchored carved-lacquer narrative scrolls (`1–4`, `←/→`, and `↑/↓` keyboard + pointer controls, plus sculpted glossy mini-vital gauges).
 - **`inventory_ui.rs`** — skeuomorphic 9-slice 4-tab RPG Equipment Bag & Codex (`行囊 · 修行录`: `1 命盘` / `2 仙术` / `3 行囊` / `4 缘忆`) with astral Moon-Wheel party stage (`ui/char_stage_halo.png`), 4 square Equipped Relic quick-sockets, 7-chapter cinnabar seal rack, Build Synergy Resonance Dashboard (`流派共鸣总览`), 5-tier rarity-framed 3-column Spell Trading Card wall + live Spell Inspector, and 4-category filterable (`全部/法宝/妖纹/资财`) 4-column RPG Item Bag Grid + 7-archetype hand-painted Treasure Inspector (`relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew` / `item_coin_chest` / `card_relic` / `card_hex` / `item_potion`).
-- **`atlas_ui.rs`** — live GPU cartography texture (`MinimapImage`, `180×96` px, `6×6` px per `30×16` map cell) driving both the overworld top-right Xuanji Compass Minimap (`灵识罗盘`, clickable + `探明 X%` + `[命盘]/[仙术]/[缘忆]` quick-dock) and the full-screen 2-column World Atlas modal (`山河舆图 · 七卷行迹`, toggled via `M` or clicking the minimap: left 7-chapter scroll with seals & vows + right `468×250` tactical stage map, 7-swatch legend, and stage marker ledger).
+- **`atlas/`** — the atlas (`M`, the mountain button, the small map on the HUD) on a painted scroll: a long one read
+  from right to left, on an upright phone a hanging one read downwards. `mod.rs`: `Atlas` (which `View` lies open), keys
+  and presses, `roll` (arrows, wheel, finger, soft ends), silk and rollers cut from `ui/paper/{handscroll,scroll}.webp`,
+  opening and closing. `plan.rs`: where everything lies on every shape of screen. `journey.rs`: the whole way, in colour
+  as far as the party has come. `here.rs`: the map of the present place and the list of `things` on it. `paint.rs` with
+  `shaders/atlas_{trail,land,place}.wgsl`: strokes along a curve, landscapes, small paintings in a wash.
 - **`event.rs`** — `RunDialogue` overlay for chapter cards, stories, events,
   rests and markets. It checks costs before RNG, records resolved choices
   once, settles pending local commissions, and displays selected-choice
@@ -95,7 +100,6 @@ seals / breakthroughs.
   the current authored route beat/place/objective,
   one-shot `open_journey_intro` route dialogue after chapter cards close,
   automatic route progress and nearby interaction hints in the HUD,
-  `sync_run_party_followers` animated 4-head anime companion sprites (`linger-motion.png`, `yueheng-motion.png`, `nanyao-motion.png`) with smooth breadcrumb-trail locomotion, Y-sorted depth, and rainy-night ambient tinting,
   界门 spirit-gate sprite over the portal (boss gates reuse it violet-tinted), fill lights, HUD, and rebuilds losslessly after battles
   (`RunSceneState` persists). `run_scene_movement`: grid movement, marker
   Space/Enter beside a marker fires its payload (battle → `AppState::Battle`;
@@ -153,9 +157,9 @@ seals / breakthroughs.
 ## Shared plugins (`src/game/`)
 
 ### `mod.rs` — `GamePlugin`
-Registers font/lighting/animation assets, `AppState`, persistent
+Registers the font, `AppState`, persistent
 resources (`PlayerStats`, `Rng`, `Intent`), and
-plugins: animation, motion, skill VFX, battle, roguelike.
+plugins: battle effects, battle, roguelike.
 Deliberately no camera/input — `DesktopInputPlugin` (keyboard → `Intent`
 incl. Esc→cancel; spawns `Camera2d` with `ScalingMode::Fixed` 1280×720 so the
 game fills any window) and the capture binary wire those separately. While in
@@ -165,26 +169,18 @@ clamped to the bordered map (`scene::zoom_camera_in/out`, `camera_follow`).
 ### `battle.rs` — `BattlePlugin`
 - `battle/impact_post.rs` (`BattleImpactPostPlugin`) drives the unified `Core2d`
   `FullscreenMaterial` optical post-processing pass (`assets/shaders/battle_impact_post.wgsl`)
-  attached only during `AppState::Battle`: dormant single-sample fast-path when
-  calm, radial shockwave refraction + chromatic fringe, localized thermal
-  heat-haze, spherical ward/frost lens distortion, Einstein-ring gravitational
-  lensing, color wash, and 1–2 frame stylized Xianxia impact motifs.
+  attached only during `AppState::Battle`: on a heavy blow the picture is ink on paper for
+  75 ms and a ripple runs over the ground (`Shock::strike`); red soaks in from the edges of the
+  picture after a blow to the hero and beats while HP is low (`feel::wound`). The UI lies above it.
 - `battle/feel.rs` owns combat feel (`BattleFeel`). Rules still resolve when a
   command is confirmed; `feel::observe` turns each frame's actual HP loss into a
   contact cue (weight Light/Normal/Heavy/Crit, delay to the visible contact), so
   guards, heals and failed casts give no hit feedback. `BattleFeel::advance`
   integrates hit-stop exactly per frame and exposes `dt()`, the battle clock
-  used by the phase timer, actor motion, `BattleEffect`s, float text and
-  `skill_vfx` nodes; `AnimationHold` freezes sprite clips for the same time.
+  used by the phase timer, actor motion, float text and the effects of `vfx`.
   It also owns the capped, rate-limited camera shake, hit flash/squash/recoil
   poses, and HP hidden until contact (`pending_damage`). Tuning is constants at
   the top of the file. `feel::reset` runs on battle enter and exit.
-- `battle/enemy_animation.rs` owns identity-specific enemy atlas construction
-  and phase-clock frame selection. Water-serpent motion has three 8-frame rows
-  (idle, bite, hit), 384px cells. Bite contact follows the existing lunge peak;
-  charge/gather/brace and non-damaging support actions remain idle; the hit row
-  plays from the contact frame of a confirmed hit. Numerical
-  damage resolution stays in `battle.rs`.
 - `ENEMIES[9]` zone pools + 7 boss defs, each with a distinct generated
   `creatures/boss_*.png` cutout; `PendingEncounter{zone, kind}` is the
   entry API.
@@ -217,18 +213,29 @@ clamped to the bordered map (`scene::zoom_camera_in/out`, `camera_follow`).
   heal → `Reward`; defeat tries 檀木符 revive else → `Ending`; flee →
   `RunScene` (blocked in boss fights).
 
-### `skill_vfx.rs` — `SkillVfxPlugin`
+### `vfx/` — `VfxPlugin`
 
-Owns all AAA stylized combat, skill, melee/guard/ultimate, and status VFX
-rendering via `VfxMaterial` (`Material2d` backed by `assets/shaders/vfx_material.wgsl`,
-specialized for true GPU additive `SrcAlpha/One` emission vs alpha contrast
-backing), startup-baked procedural 4-channel periodic noise & curl-flowmap
-atlases, parametric ribbon, ring and beam meshes, 4-stop
-energy ramps, procedural SDF Xianxia runic seals, and 5-beat choreography
-(anticipation → cast burst → travel/channel → contact flash + optical post-pass
-pulse → lingering ember/mist decay) across all 20 `VfxStyle`s, melee slashes,
-guard cupola domes, ultimate sword bursts, 5 `StatusBurstKind`s, and 4
-persistent `StatusAura`s.
+Battle effects, painted with a brush. An `Effect` is a function of time that paints how it looks at its
+age onto the `Canvas`; nothing is remembered between frames, and hit-stop holds it like everything else on
+`BattleFeel::dt`. The canvas becomes one mesh (`Sheet`, `BrushMaterial`, `assets/shaders/brush.wgsl`) that
+stands in the location in 3D, so strokes pass behind and in front of people.
+
+- `canvas.rs` — stage space (pixels, 155 to a metre; y up from the ground, z over the ground to the viewer),
+  `Paint` (ink, body, light) and the primitives: `stroke`, `band`, `ring`, `mark`/`decal`/`arrow`
+  (the twenty pictures of `marks.webp`), `wash`/`stain`/`dusk`, `shadow` (what flies or lies casts one),
+  `spike` (ice), `crag`/`chip` (stone), `flicks`, `dust`, `flame`, `bolt`, `shine`.
+- `skills.rs` — pigments, `contact_secs`, passages that several effects share (`gash`, the common cut;
+  `ice_ring`, `shatter`, `stones`, `soul`) and the twenty choreographies.
+- `blows.rs` — contact marks, `Trail` (the stroke a blade leaves, fed by `arena::follow_blades` from the
+  bone of the hand), guard, ultimate, `blessing` (potions, companions' help), the blows of foes (`Assault`:
+  `arena::assault_of` picks it by the clip the foe strikes with, so a palm does not leave claw marks),
+  `tumble` (a body hits the ground) and `parting`: the ink of a beaten foe blows away while `people.wgsl`
+  wipes the figure and its shadow off the picture (`PersonLook::dissolve`).
+- `status.rs` — lasting afflictions, which fade when they end, and the moment they bite.
+
+`arena::hold_sheet` keeps the sheet on the spot where the two stand and tells how far each has left their
+place (`Strides`), for effects that stay with somebody (`Effect::staying_with`); `arena::shine` turns the
+brightest `Canvas::lights` into lights of the location.
 
 ### `core.rs` — shared types
 `TILE/MAP_W/MAP_H`, `tile_to_world`, `GameFont`, `Intent` (move/confirm/up/
@@ -237,9 +244,6 @@ xorshift `Rng` (drives all run randomness).
 
 ### `journey.rs`
 `MapKind` (the 15 places), `Companion` and `BossKind`.
-
-### `animation.rs` / `ui.rs` (`ShadowAnchor`) / `lighting.rs`
-Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe durations, preserves `walk_resume_frame` stride alternation across brief stops, and exposes `set_phase_frame` so `Battle` locks hero/companion action frames 1:1 to `phase_progress`), contact shadows (`ui::ShadowAnchor::top_down` on overworld maps vs `ShadowAnchor::grounded` pinned to the side-view arena floor line in `Battle`), 2D lights.
 
 ## State / Resources summary
 
@@ -268,8 +272,8 @@ Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe du
   lavapipe (`VK_ICD_FILENAMES=/run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json`);
   the `rogue` preset walks title → card → maps on a cadence script and
   auto-paths through walkable scenes via `RunSceneState.flow`;
-  `rogue-inventory` opens the Esc inventory for a still. `rogue-skill` plays all
-  20 curated effects in catalog order; `rogue-contact` casts eight differently timed skills through the real battle menu to check that damage lands with the visible hit; `rogue-status` uses the real battle menu
+  `rogue-inventory` opens the Esc inventory for a still. `rogue-skill` casts all
+  20 skills through the battle menu (`CAPTURE_SKILL=3,7` picks some) and keeps the frames of each cast; `rogue-contact` casts eight differently timed skills through the real battle menu to check that damage lands with the visible hit; `rogue-status` uses the real battle menu
   and turn loop to prove poison, burn, freeze and stun. An unknown preset name panics
   with the list of valid ones.
 - Terrain regression: `scripts/terrain_harness.sh <out>` runs the terrain
@@ -304,9 +308,12 @@ Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe du
   32-frame atlases; chapter 1 shows `backgrounds/battle-village.png`.
 - `assets/tiles/ai_*_wall.png`, `ground-*.png`, `water_surface.png` — terrain sources
   that `grid.rs` picks by `MapKind`.
-- `assets/ui/skins/` — 16 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、玄机罗盘边框(`frame_minimap`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
-- `assets/ui/cards/` — 15 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷与行囊奇珍检视台;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/罗盘(`map_compass`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
-
+- `assets/ui/skins/` — 15 张九宫格(`NodeImageMode::Sliced` + `VisualBox::BorderBox`)精雕细丝漆器底板、五阶品阶卡框(`card_rarity_common` / `fine` / `superior` / `epic` / `celestial`)、青铜流光血灵架势槽(`bar_frame` + `bar_fill_hp` / `bar_fill_mp` / `bar_fill_gold`)、内凹法宝槽、乌木描金匾额与朱砂印钮(`panel_lacquer` / `card_idle` / `card_selected` / `slot_socket` / `plaque_header` / `btn_cinnabar`)。
+- `assets/ui/cards/` — 15 张 8-bit RGBA 手绘国风插画卡面(`item_potion` / `item_coin_chest` / `camp_breath` / `camp_sword` / `camp_lotus` / `camp_drum` / `card_relic` / `card_hex` / `card_mechanism` 及六大法宝分型立绘 `relic_blade` / `relic_armor` / `relic_mirror_orb` / `relic_talisman_bell` / `relic_sutra_scroll` / `relic_gourd_brew`),驱动集市货架、篝火营策牌组、秘境机关画卷与行囊奇珍检视台;`assets/ui/icons/` 提供攻防/道心/情缘/法宝分型(`relic_mirror` / `relic_scroll` / `relic_bell` / `relic_gourd`)/异常状态(`status_poison` / `burn` / `freeze` / `stun`)/护罩(`buff_shield`)及十系元素八角纹章(`elem_*.png`)。
+- `assets/ui/atlas/` — the country along the journey for the atlas: one picture for every chapter, two for the last,
+  `beyond` for what nobody can know yet, each lying and standing (`_up`), on white, which is where the paper stays bare.
+  `tools/atlas/scenes.py` paints them; its `Plan` repeats the distances of `atlas/plan.rs`, so change both together.
+  The small pictures of the places are `assets/places/<place>/<mood>.small.webp` from `tools/world/thumbs.py`.
 
 ## Presentation polish (2026-10-06)
 
@@ -337,12 +344,6 @@ Atlas animation (`animation.rs` drives non-uniform martial/walk/idle keyframe du
   `assets/backgrounds/battle-*.png`, selected by `EncounterZone`. A single
   generated enemy body avoids overlapping animated body slices. Hero/party
   feet have soft shadows; player attacks have anticipation/recovery and recoil.
-- `animation.rs` uses `actors/hero-motion.png`: 4×6 cells, 256×256 each,
-  eight idle frames (0–7), eight walk frames (8–15), eight sword attack frames
-  (16–23). Attacks play once. Noto Sans CJK SC Regular is shared by all text;
-  its SIL OFL is shipped at `assets/fonts/OFL.txt`.
-- `skill_vfx.rs` keeps the 20 authored timings and replaces hard annulus/triangle
-  fills with softly shaded procedural materials.
 - Proof options: `CAPTURE_SIZE=960x540` exercises viewport scaling;
   `CAPTURE_UI_AUDIT=1` asserts visible command/reward buttons stay on screen
   and writes `ui-audit.txt`. `rogue-polish-inventory` supplies all 22 relics,

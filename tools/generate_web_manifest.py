@@ -3,26 +3,31 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 TOKEN = '/* BUILD_MANIFEST */ null'
 EXCLUDED = {'sw.js', 'asset-manifest.json', 'build.json', 'release-index.json', '.nojekyll'}
-# what the first screen shows; the game reads the same list
-TITLE = [PurePosixPath('assets', line) for line in (Path(__file__).parent / 'title_assets.txt').read_text().split()]
+
+
+TOOLS = Path(__file__).parent
+# what the title screen shows: files and folders under assets/; the game reads the same list
+TITLE = tuple(f'assets/{line}' for line in (TOOLS / 'title_assets.txt').read_text().split())
 # one painting for each shape of screen: the game asks for the one it needs, so nobody waits for the other
-PAINTINGS = PurePosixPath('assets/ui/title')
+PAINTINGS = 'assets/ui/title/'
+# what only some chapters show: "2,7 people/monk.glb"
+CHAPTERS = {f'assets/{path}': [f'chapter{n}' for n in chapters.split(',')]
+            for chapters, path in map(str.split, (TOOLS / 'chapter_files.txt').read_text().splitlines())}
 
 
-def resource_group(path: str):
-    import re
-    chapter = re.match(r'assets/ui/(?:anim/)?chapter([2-7])_', path)
-    if chapter:
-        return 'chapter' + chapter[1]
-    if path.startswith('assets/') and path.endswith(('.txt', '.md', '.json')):
-        return 'optional'
-    asset = PurePosixPath(path)
-    first = any(asset.is_relative_to(root) for root in TITLE) and not asset.is_relative_to(PAINTINGS)
-    return 'core' if first or not path.startswith('assets/') else 'common'
+def resource_groups(path: str):
+    """When a file is loaded: core before the title, common before the first chapter, a chapter's own before it begins."""
+    if path.startswith(PAINTINGS):
+        return ['common']
+    if not path.startswith('assets/') or any(path == file or path.startswith(file + '/') for file in TITLE):
+        return ['core']
+    if path.endswith(('.txt', '.md', '.json')):
+        return ['optional']
+    return CHAPTERS.get(path, ['common'])
 
 
 def generate(root: Path, revision: str, template: Path):
@@ -37,7 +42,7 @@ def generate(root: Path, revision: str, template: Path):
         digest = hashlib.sha256(data).hexdigest()
         url = f'_resources/{digest}/{path.name}'
         entry = {'path': relative, 'sha256': digest, 'bytes': len(data),
-                 'group': resource_group(relative), 'url': url}
+                 'groups': resource_groups(relative), 'url': url}
         immutable = root / url
         immutable.parent.mkdir(parents=True, exist_ok=True)
         immutable.write_bytes(data)

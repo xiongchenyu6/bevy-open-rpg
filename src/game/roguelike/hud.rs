@@ -16,7 +16,7 @@ use super::super::{
 };
 use super::{
     RunState,
-    atlas_ui::{AtlasOpen, HudMinimapButton},
+    atlas::{Action, Atlas, View},
     cast::Unseen,
     dialogue_ui,
     event::RunDialogue,
@@ -99,26 +99,13 @@ const READ: f32 = 2.5;
 const LEAVE: f32 = 0.6;
 const PATCH: f32 = 0.5;
 
-/// A picture of the location with a dot for everyone who matters.
+/// The hero, the way out, or one of the stage's markers.
 #[derive(Component)]
 pub struct MapDot(usize);
 
 const DOTS: usize = 16;
 
-/// Fills `parent` with the location's picture and its dots.
-pub fn location_map(parent: &mut ChildSpawnerCommands, picture: Handle<Image>, dot: f32) {
-    parent
-        .spawn((
-            ImageNode::new(picture),
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-        ))
-        .with_children(|map| map_dots(map, dot));
-}
-
+/// A dot for everyone who matters, on a picture of the location.
 fn map_dots(map: &mut ChildSpawnerCommands, dot: f32) {
     for i in 0..DOTS {
         map.spawn((
@@ -187,7 +174,7 @@ pub(super) fn move_dots(
 }
 
 /// Finds show up once the hero has come near.
-fn seen(scene: &RunSceneState, at: Vec2) -> bool {
+pub fn seen(scene: &RunSceneState, at: Vec2) -> bool {
     scene.at.is_some_and(|hero| hero.distance(at) < 8.0)
 }
 
@@ -330,7 +317,7 @@ pub(super) fn spawn(
             ground,
             Node {
                 position_type: PositionType::Absolute,
-                padding: UiRect::axes(Val::Px(24.0), Val::Px(10.0)),
+                padding: UiRect::new(Val::Px(24.0), Val::Px(56.0), Val::Px(10.0), Val::Px(10.0)),
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(10.0),
                 display: Display::None,
@@ -398,7 +385,7 @@ fn stand(
         if i == 0 {
             button.insert(HudBagButton);
         } else {
-            button.insert(HudMinimapButton);
+            button.insert(Action::Open(View::Journey));
         }
     }
 }
@@ -539,8 +526,8 @@ fn whereabouts(
         .with_children(|hud| {
             hud.spawn((
                 Button,
-                HudMinimapButton,
-                Tooltip("舆图（M）".into()),
+                Action::Open(View::Here),
+                Tooltip("细看此地".into()),
                 map,
                 Node {
                     width: Val::Px(size.x),
@@ -558,9 +545,10 @@ fn whereabouts(
                 ..default()
             })
             .with_children(|below| {
+                // the brush runs dry beyond the words
                 below.spawn((
                     ground,
-                    at_corner(Val::Px(-22.0), Val::Px(-22.0), Val::ZERO, Val::ZERO),
+                    at_corner(Val::Px(-22.0), Val::Px(-64.0), Val::ZERO, Val::ZERO),
                 ));
                 below.spawn((
                     kit.title(
@@ -759,7 +747,7 @@ pub(super) fn update(
     scene: Option<Res<RunSceneState>>,
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
-    atlas: Res<AtlasOpen>,
+    atlas: Res<Atlas>,
     mut roots: Query<&mut Visibility, (With<HudRoot>, Without<Done>)>,
     mut gauges: Query<(&Gauge, &mut Level)>,
     mut lines: Query<(&Line, &mut Text, &mut Node), Without<Errand>>,
@@ -770,7 +758,7 @@ pub(super) fn update(
     let (Some(run), Some(scene)) = (run, scene) else {
         return;
     };
-    let quiet = dialogue.active || inventory.0 || atlas.0;
+    let quiet = dialogue.active || inventory.0 || atlas.is_open();
     for mut visibility in &mut roots {
         visibility.set_if_neq(if quiet {
             Visibility::Hidden
@@ -852,7 +840,7 @@ pub(super) fn point_out(
     player: Option<Res<InteractiveInputState>>,
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
-    atlas: Res<AtlasOpen>,
+    atlas: Res<Atlas>,
     mut notices: MessageReader<Notice>,
     mut badges: Query<
         (&Badge, &mut Pinned, &mut Node, &mut UiTransform),
@@ -866,7 +854,7 @@ pub(super) fn point_out(
     let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
         return;
     };
-    let quiet = dialogue.active || inventory.0 || atlas.0 || !scene.placed;
+    let quiet = dialogue.active || inventory.0 || atlas.is_open() || !scene.placed;
     let above = |at: Vec2, height: f32| place.stand(at) + Vec3::Y * height;
     let shown = |yes: bool| if yes { Display::Flex } else { Display::None };
     let target = scene.target().filter(|_| !quiet);
@@ -876,8 +864,12 @@ pub(super) fn point_out(
             continue;
         };
         let aimed = matches!(target, Some(Target::Marker(i) | Target::Part(i, _)) if i == badge.0);
-        node.display = shown(!quiet && !marker.cleared && !aimed);
         pinned.at = above(marker.at, 2.15);
+        // what is said about it stands in the same spot
+        let told = rising
+            .iter()
+            .any(|(_, _, note, _)| note.at.distance(pinned.at) < 0.5);
+        node.display = shown(!quiet && !marker.cleared && !aimed && !told);
         pinned.lift = bob;
         // far ones stay in the background
         let near = scene
@@ -916,7 +908,8 @@ pub(super) fn point_out(
                 Drawn::after(0.0, 0.18),
                 Node {
                     position_type: PositionType::Absolute,
-                    padding: UiRect::axes(Val::Px(30.0), Val::Px(8.0)),
+                    // the brush runs dry beyond the words
+                    padding: UiRect::new(Val::Px(30.0), Val::Px(58.0), Val::Px(8.0), Val::Px(8.0)),
                     ..default()
                 },
                 GlobalZIndex(8),
@@ -926,7 +919,8 @@ pub(super) fn point_out(
     for (entity, mut note, mut pinned, children) in &mut rising {
         let before = note.age;
         note.age += time.delta_secs();
-        pinned.lift = 34.0 * (1.0 - (-note.age * 3.0).exp());
+        // above the badge of what it is about
+        pinned.lift = 44.0 + 34.0 * (1.0 - (-note.age * 3.0).exp());
         if note.age >= note.life {
             commands.entity(entity).despawn();
         } else if before < note.life - 0.4 && note.age >= note.life - 0.4 {
@@ -943,7 +937,8 @@ pub(super) fn pin(
     footing: Footing,
     scale: Res<UiScale>,
     cameras: Query<(&Camera, &Transform, &Projection), With<PlaceCamera>>,
-    mut labels: Query<(&Pinned, &mut Node, &ComputedNode)>,
+    fixed: Query<(&ComputedNode, &UiGlobalTransform), With<HudRoot>>,
+    mut labels: Query<(&Pinned, &mut Node, &ComputedNode), Without<HudRoot>>,
 ) {
     let (Some(place), Ok((camera, transform, projection))) = (footing.place(), cameras.single())
     else {
@@ -954,13 +949,28 @@ pub(super) fn pin(
     };
     let per_metre = size.y / view::visible_height(projection);
     let eye = place.frame.plane(transform.translation);
+    let taken: Vec<Rect> = fixed
+        .iter()
+        .map(|(node, at)| {
+            let unit = node.inverse_scale_factor();
+            Rect::from_center_size(at.translation * unit, node.size() * unit)
+        })
+        .collect();
     for (pinned, mut node, computed) in &mut labels {
         let spot = (place.frame.plane(pinned.at) - eye) * per_metre;
         let screen = Vec2::new(size.x / 2.0 + spot.x, size.y / 2.0 - spot.y) / scale.0;
-        let own = computed.size() * computed.inverse_scale_factor() / scale.0;
+        let own = computed.size() * computed.inverse_scale_factor();
         let limit = size / scale.0 - own - 6.0;
-        node.left = Val::Px((screen.x - own.x / 2.0).clamp(6.0, limit.x.max(6.0)));
-        node.top = Val::Px((screen.y - own.y - pinned.lift).max(6.0));
+        let left = (screen.x - own.x / 2.0).clamp(6.0, limit.x.max(6.0));
+        let mut top = (screen.y - own.y - pinned.lift).max(6.0);
+        for piece in &taken {
+            let label = Rect::from_corners(Vec2::new(left, top), Vec2::new(left, top) + own);
+            // under the vitals and the map, not on them
+            if piece.min.y < 40.0 && !piece.intersect(label).is_empty() {
+                top = piece.max.y + 4.0;
+            }
+        }
+        (node.left, node.top) = (Val::Px(left), Val::Px(top));
     }
 }
 

@@ -70,8 +70,8 @@ def retain(root, base):
     (root / 'release-index.json').write_text(json.dumps({'releases': [current['version'], *versions]}, indent=2) + '\n')
     old_hashes = {f['sha256'] for f in manifests[0]['files']} if manifests else set()
     report = {}
-    for group in sorted({f['group'] for f in current['files']}):
-        files = {f['sha256']: f for f in current['files'] if f['group'] == group and f.get('encoding') != 'raw'}
+    for group in sorted({group for f in current['files'] for group in f['groups']}):
+        files = {f['sha256']: f for f in current['files'] if group in f['groups'] and f.get('encoding') != 'raw'}
         report[group] = {'total_bytes': sum(f['bytes'] for f in files.values()),
                          'changed_bytes': sum(f['bytes'] for h, f in files.items() if h not in old_hashes)}
     print(json.dumps({'release': current['version'], 'retained_releases': len(versions), 'groups': report}, indent=2))

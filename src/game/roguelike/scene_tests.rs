@@ -2,11 +2,25 @@
 
 use std::time::Duration;
 
-use bevy::state::app::StatesPlugin;
+use bevy::{
+    asset::RenderAssetUsages,
+    image::{CompressedImageFormats, ImageSampler, ImageType},
+    state::app::StatesPlugin,
+};
 
-use super::super::{atlas_ui::AtlasOpen, event, save, stages::STAGES};
+use super::super::{
+    atlas::Atlas,
+    event, save,
+    stages::{STAGES, Stage},
+};
 use super::*;
-use crate::game::{core::GameFont, world::painting::Scenery};
+use crate::game::{
+    core::GameFont,
+    world::{
+        painting::{self, Scenery},
+        place::world,
+    },
+};
 
 const SPAWN: Vec2 = Vec2::new(4.0, 12.0);
 const SPOT: Vec2 = Vec2::new(4.0, 15.0);
@@ -49,7 +63,7 @@ fn app(markers: Vec<SceneMarker>) -> App {
         .insert_resource(PlayerStats::default())
         .init_resource::<Intent>()
         .init_resource::<InventoryOpen>()
-        .init_resource::<AtlasOpen>()
+        .init_resource::<Atlas>()
         .init_resource::<RunDialogue>()
         .add_message::<Notice>()
         .add_message::<Happening>()
@@ -246,6 +260,23 @@ fn a_click_on_somebody_walks_up_and_talks() {
         scene(&app).at.unwrap().distance(SPOT) > 0.5,
         "stops in front of them"
     );
+}
+
+#[test]
+fn a_click_uses_what_was_clicked_and_not_what_stands_beside_it() {
+    let mut app = app(vec![
+        SceneMarker::new(NodeKind::Event, "spot", 0),
+        SceneMarker::new(NodeKind::Spring, "spot", 0),
+    ]);
+    // one who stands in the pond, and a spring on the shore where the hero has to stop
+    let bather = Vec2::new(8.6, 12.0);
+    let mut stage = app.world_mut().resource_mut::<RunSceneState>();
+    stage.markers[0].at = bather;
+    stage.markers[1].at = Vec2::new(7.4, 12.0);
+    set_off(&mut app, bather, Some(Target::Marker(0)));
+    arrive(&mut app);
+    let used: Vec<bool> = scene(&app).markers.iter().map(|m| m.cleared).collect();
+    assert_eq!(used, [true, false]);
 }
 
 #[test]
@@ -467,4 +498,176 @@ fn every_spot_of_every_location_can_be_reached() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The shipped locations: from anything to anything else, a click leads there and uses what was clicked.
+#[test]
+fn a_click_leads_to_anything_in_any_location() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+    let walks = |chapter: usize, index: usize, stage: &Stage| -> Vec<String> {
+        // PLACES-PENDING
+        let Ok(bytes) = std::fs::read(root.join(stage.place).join("ground.place")) else {
+            return Vec::new();
+        };
+        let place = Place::from_bytes(&bytes).unwrap();
+        let mut run = RunState::new(&mut Rng(7));
+        (run.chapter, run.stage) = (chapter, index);
+        // one roll with everything the stage can hold
+        let markers = (1..60)
+            .map(|seed| stage_markers(&mut run, stage, &mut Rng(seed)))
+            .max_by_key(Vec::len)
+            .unwrap_or_default();
+        let mut scene = RunSceneState::new(MapKind::MoonEchoCorridor, markers);
+        scene.place(&place);
+        let spawn = scene.at.unwrap();
+        let mut things: Vec<Target> = (0..scene.markers.len()).map(Target::Marker).collect();
+        things.retain(
+            |t| !matches!(t, Target::Marker(i) if scene.markers[*i].kind == NodeKind::Puzzle),
+        );
+        if let Some(i) = scene
+            .markers
+            .iter()
+            .position(|m| m.kind == NodeKind::Puzzle)
+        {
+            things.extend((0..scene.parts.len()).map(|part| Target::Part(i, part)));
+        }
+        let mut wrong = Vec::new();
+        let mut walk = |from: Vec2, thing: Target| {
+            (scene.at, scene.velocity) = (Some(from), Vec2::ZERO);
+            let to = scene.position_of(thing);
+            if !scene.go(&place, to, Some(thing)) {
+                wrong.push(format!(
+                    "{chapter}-{index} {}: no way from {from} to {thing:?}",
+                    stage.place
+                ));
+                return from;
+            }
+            let mut long = 0.0;
+            let mut at = from;
+            for corner in &scene.route {
+                long += at.distance(*corner);
+                at = *corner;
+            }
+            let frames = (long / RUN * 1.6 + 2.0) * 30.0;
+            for _ in 0..frames as usize {
+                let used = follow(&mut scene, &place, 1.0 / 30.0);
+                if used == Some(thing) {
+                    return scene.at.unwrap();
+                }
+                if scene.route.is_empty() {
+                    break;
+                }
+            }
+            wrong.push(format!(
+                "{chapter}-{index} {}: from {from} to {thing:?} at {to} the hero gets to {} with {} corners left",
+                stage.place, scene.at.unwrap(), scene.route.len()
+            ));
+            scene.at.unwrap()
+        };
+        for first in &things {
+            for second in things.iter().filter(|t| *t != first) {
+                let at = walk(spawn, *first);
+                walk(at, *second);
+            }
+        }
+        wrong
+    };
+    let stages = STAGES.iter().enumerate().flat_map(|(chapter, stages)| {
+        let numbered = stages.iter().enumerate();
+        numbered.map(move |(index, stage)| (chapter, index, stage))
+    });
+    let walks = &walks;
+    let wrong: Vec<String> = std::thread::scope(|all| {
+        let each: Vec<_> = stages
+            .map(|(chapter, index, stage)| all.spawn(move || walks(chapter, index, stage)))
+            .collect();
+        each.into_iter()
+            .flat_map(|one| one.join().unwrap())
+            .collect()
+    });
+    assert!(
+        wrong.is_empty(),
+        "{} of them:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// The shipped locations: wherever somebody can stand, the picture shows ground or at most a puddle.
+#[test]
+fn nobody_can_walk_on_water() {
+    const PUDDLE: f32 = 0.08;
+    /// A gap between two stepping stones is crossed without wet feet.
+    const STRIDE: f32 = 0.4;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+    let mut wrong = Vec::new();
+    for dir in std::fs::read_dir(root).expect("locations") {
+        let dir = dir.expect("a location").path();
+        let read = |file: &str| {
+            std::fs::read(dir.join(file))
+                .unwrap_or_else(|error| panic!("{}/{file}: {error}", dir.display()))
+        };
+        let place = Place::from_bytes(&read("ground.place")).expect("the ground");
+        let picture = Image::from_buffer(
+            &read("height.webp"),
+            ImageType::Extension("webp"),
+            CompressedImageFormats::NONE,
+            false,
+            ImageSampler::default(),
+            RenderAssetUsages::default(),
+        )
+        .expect("the height picture");
+        // what is drawn where this point would be: whether it is firm, and how high it is
+        let drawn = |p: Vec2, height: f32| {
+            let at = place.frame.uv(world(p, height)) * picture.size().as_vec2();
+            let c = picture.get_color_at(at.x as u32, at.y as u32).ok()?;
+            Some((c.to_linear().blue < 0.25, painting::picture_height(c)))
+        };
+        let under_water = |p: Vec2| {
+            const NEAR: f32 = 0.03;
+            let ground = place.ground.height(p) + PUDDLE + NEAR;
+            (0..50).map(|i| ground + i as f32 * 0.05).any(|height| {
+                drawn(p, height).is_some_and(|(firm, seen)| !firm && (seen - height).abs() < NEAR)
+            })
+        };
+        let firm = |p: Vec2| {
+            let ground = place.ground.height(p);
+            drawn(p, ground).is_none_or(|(firm, seen)| firm || seen > ground - PUDDLE)
+        };
+        let over_water = |p: Vec2| {
+            let turns = (0..8).map(|i| Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4));
+            !firm(p) && !turns.into_iter().any(|turn| firm(p + turn * STRIDE))
+        };
+        let step = 0.2;
+        let wet: Vec<Vec2> = (-200..200)
+            .flat_map(|x| (-200..200).map(move |y| Vec2::new(x as f32, y as f32) * step))
+            .filter(|p| place.ground.fits(*p, BODY) && (under_water(*p) || over_water(*p)))
+            .collect();
+        if let Some(first) = wet.first() {
+            wrong.push(format!(
+                "{}: {} spots, one at {first}",
+                dir.file_name().unwrap_or_default().display(),
+                wet.len()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_held_finger_leads_the_hero_and_a_tap_does_not() {
+    let start = Vec2::new(400.0, 300.0);
+    let mut lead = Lead::new(start, 10.0);
+    assert!(!lead.turns(start, 10.2, false), "still a tap");
+    assert!(lead.turns(start, 10.3, false));
+    assert!(!lead.turns(start, 10.35, false), "asked again too soon");
+    assert!(lead.turns(start, 10.45, false));
+}
+
+#[test]
+fn a_finger_on_somebody_keeps_the_errand_until_it_moves_away() {
+    let start = Vec2::new(400.0, 300.0);
+    let mut lead = Lead::new(start, 10.0);
+    assert!(!lead.turns(start + Vec2::splat(4.0), 11.0, true));
+    assert!(lead.turns(start + Vec2::X * 60.0, 11.0, true));
 }

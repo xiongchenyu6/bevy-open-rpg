@@ -1,6 +1,6 @@
 """Paint the pictures of the interface that art.json describes, and prepare the chosen ones for the game.
 
-art.py paint <raw dir> [name or folder ...]     every seed, to <raw dir>/<name>.<seed>.png; PAINTER is the command: <model> <out.png> <WxH> <seed> <prompt>
+art.py paint <raw dir> [name or folder ...]     every seed, to <raw dir>/<name>.<seed>.png; PAINTER is the command: <model> <out.png> <WxH> <seed> <prompt> [-r <picture to paint over>]
 art.py sheet <raw dir> <out.jpg> [name or folder ...]   all seeds side by side, to choose from
 art.py make <raw dir> [name or folder ...]      assets/ui/<name>.webp (events and faces: assets/<name>.webp) from the picked seeds"""
 import json, os, subprocess, sys
@@ -55,19 +55,24 @@ def cut(img, ground):
 
 def make(raw, name, a):
     img = cv2.imread(f"{raw}/{name}.{a['pick']}.png"); kind = a["kind"]; quality = 88
-    if kind == "icon": img = crop(ink(img, 0.25, 0.70), 0.05, True)
+    if kind == "card":  # the painter sometimes leaves the edge of the paper bare
+        y, x = (round(a.get("inset", 0.035) * side) for side in img.shape[:2]); img = img[y:img.shape[0] - y, x:img.shape[1] - x]
+    elif kind == "icon": img = crop(ink(img, 0.25, 0.70), 0.05, True)
     elif kind == "mask": img = crop(ink(img, 0.10, 0.93))
     elif kind == "cut":
         img = crop(cut(img, a["ground"])); img = img[round(a.get("trim", 0) * img.shape[0]):]
+        if a.get("shadow"):  # the one it throws on the ground is left around it like a dark haze
+            img[..., 3] = np.clip((img[..., 3] / 255 - 0.8) / 0.18, 0, 1) * 255
         img[..., :3] = (img[..., :3] * np.array(a.get("tone", [1, 1, 1])[::-1])).astype(np.uint8)
     if kind in ("icon", "mask"): quality = 101  # lossless
     w, h = a["out"]; h = h or round(w * img.shape[0] / img.shape[1]); w = w or round(h * img.shape[1] / img.shape[0])
+    way = cv2.INTER_AREA if w <= img.shape[1] else cv2.INTER_CUBIC
     if img.shape[2] == 4:  # colour under transparent texels must not bleed into the edge
-        alpha = img[..., 3:].astype(np.float32) / 255; pre = cv2.resize(img[..., :3] * alpha, (w, h), interpolation=cv2.INTER_AREA)
-        small = cv2.resize(alpha, (w, h), interpolation=cv2.INTER_AREA)[..., None]
+        alpha = img[..., 3:].astype(np.float32) / 255; pre = cv2.resize(img[..., :3] * alpha, (w, h), interpolation=way)
+        small = np.clip(cv2.resize(alpha, (w, h), interpolation=way), 0, 1)[..., None]
         rgb = np.where(small > 0.004, pre / np.maximum(small, 0.004), 255 if kind != "cut" else 0)
         img = np.dstack([np.clip(rgb, 0, 255), small * 255]).round().astype(np.uint8)
-    else: img = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
+    else: img = cv2.resize(img, (w, h), interpolation=way)
     path = f"{ASSETS}/{'' if name.startswith(('events', 'faces')) else 'ui/'}{name}.webp"; os.makedirs(os.path.dirname(path), exist_ok=True)
     cv2.imwrite(path, img, [cv2.IMWRITE_WEBP_QUALITY, quality]); return w, h, os.path.getsize(path)
 
@@ -80,7 +85,8 @@ if __name__ == "__main__":
                 path = f"{raw}/{name}.{seed}.png"
                 if os.path.exists(path): continue
                 os.makedirs(os.path.dirname(path), exist_ok=True)
-                r = subprocess.run([*os.environ["PAINTER"].split(), "klein", path, a["size"], str(seed), a["prompt"]], capture_output=True, text=True)
+                over = ["-r", f"{raw}/{a['over']}.png"] if "over" in a else []
+                r = subprocess.run([*os.environ["PAINTER"].split(), "klein", path, a["size"], str(seed), a["prompt"], *over], capture_output=True, text=True)
                 if not os.path.exists(path): sys.exit(f"{name}: {r.stderr[-400:]}")
             print("painted", name, flush=True)
     elif what == "sheet":

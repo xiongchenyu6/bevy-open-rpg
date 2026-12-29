@@ -124,11 +124,15 @@ def main():
         run(painter, w("raw"), f"{wd}x{h}", seed, " ".join([STYLE.format(materials=mood.get("materials", MATERIALS)), mood["look"], END]), "-r", w("layout"))
         base, moved = pull_back(layout, cv2.imread(w("raw")), [(192, 24), (96, 12)]); print("layout drift median/p90 px:", moved, flush=True)
         cv2.imwrite(w("base"), base)
-    if not os.path.exists(w("large")):
-        run(enlarger, w("base"), w("x4")); big = cv2.imread(w("x4"))[4 * my:4 * (h - my), 4 * mx:4 * (wd - mx)]; cv2.imwrite(w("large"), cv2.resize(big, (WIDTH, WIDTH * h // wd), interpolation=cv2.INTER_AREA)); os.remove(w("x4"))
-    large = cv2.imread(w("large")); final = w("large")
+    if a.draft:  # soft, but it shows what the final will look like without taking the card for the enlarger
+        base = cv2.imread(w("base"))[my:h - my, mx:wd - mx]; final = w("draft"); cv2.imwrite(final, cv2.resize(base, (WIDTH, WIDTH * h // wd), interpolation=cv2.INTER_LANCZOS4))
+    elif not os.path.exists(w("large")):
+        run(enlarger, w("base"), w("x4")); big = cv2.imread(w("x4"))
+        if big is None or big.shape[:2] != (4 * h, 4 * wd):
+            sys.exit(f"{enlarger}: expected a picture of {4 * wd}x{4 * h}")
+        big = big[4 * my:4 * (h - my), 4 * mx:4 * (wd - mx)]; cv2.imwrite(w("large"), cv2.resize(big, (WIDTH, WIDTH * h // wd), interpolation=cv2.INTER_AREA)); os.remove(w("x4"))
     if not a.draft:
-        large = cv2.copyMakeBorder(large, *[MARGIN] * 4, cv2.BORDER_REFLECT_101); H, W = large.shape[:2]; pw, ph = PART; nx, ny = 4, 4; xs = [round(i * (W - pw) / (nx - 1)) for i in range(nx)]; ys = [round(i * (H - ph) / (ny - 1)) for i in range(ny)]
+        large = cv2.imread(w("large")); large = cv2.copyMakeBorder(large, *[MARGIN] * 4, cv2.BORDER_REFLECT_101); H, W = large.shape[:2]; pw, ph = PART; nx, ny = 4, 4; xs = [round(i * (W - pw) / (nx - 1)) for i in range(nx)]; ys = [round(i * (H - ph) / (ny - 1)) for i in range(ny)]
         text = REFINE.format(detail=mood.get("detail", DETAIL))
 
         def part(i):

@@ -42,7 +42,8 @@ impl Ground {
     pub fn tint(self, colour: Color) -> Color {
         match self {
             Self::Ink => colour,
-            Self::Paper => colour.mix(&ON_PAPER, 0.42),
+            // the lighter a colour, the more ink it needs to be seen on paper
+            Self::Paper => colour.mix(&ON_PAPER, 0.30 + 0.55 * colour.luminance()),
         }
     }
 }
@@ -427,16 +428,42 @@ pub struct Scroll<'a> {
     /// A line below the name.
     pub about: String,
     pub tags: Vec<Gain>,
+    /// Rows kept free for tags: the most that a scroll of the page needs, so that all look alike.
+    pub rows: usize,
     pub size: Vec2,
 }
 
 /// `ui/paper/scroll.webp` and where the paper begins inside its silk.
 const SCROLL: Vec2 = Vec2::new(494.0, 1024.0);
 const SILK: Vec2 = Vec2::new(84.0, 163.0);
+/// Room between two tags.
+const BETWEEN: f32 = 12.0;
 
-/// Widths of silk around the paper of a scroll drawn at this size.
-fn silk(size: Vec2) -> Vec2 {
-    SILK * (size / SCROLL).min_element().min(1.0)
+/// How large the silk of a scroll is drawn. A small one keeps more of its room for the paper.
+fn silk_scale(size: Vec2) -> f32 {
+    (size / SCROLL).min_element().min(1.0) * (size.y / 380.0).clamp(0.55, 1.0)
+}
+
+/// Silk and margin around what is written on a scroll.
+fn edge(size: Vec2) -> Vec2 {
+    SILK * silk_scale(size) + Vec2::new(5.0, 7.0)
+}
+
+/// How many rows these tags need on a scroll of this size.
+pub fn tag_rows(tags: &[Gain], size: Vec2) -> usize {
+    let width = size.x - edge(size).x * 2.0;
+    let (mut rows, mut x) = (tags.len().min(1), 0.0);
+    for gain in tags {
+        let letters = gain.amount();
+        let wide = letters.chars().filter(|c| !c.is_ascii()).count();
+        let own = 30.0 + 19.0 * wide as f32 + 12.0 * (letters.chars().count() - wide) as f32;
+        if x > 0.0 && x + own > width {
+            rows += 1;
+            x = 0.0;
+        }
+        x += own + BETWEEN;
+    }
+    rows
 }
 
 pub fn scroll(
@@ -448,12 +475,19 @@ pub fn scroll(
     below: impl FnOnce(&mut ChildSpawnerCommands, &mut Kit),
 ) -> Entity {
     let Vec2 { x: w, y: h } = card.size;
-    let edge = silk(card.size) + Vec2::new(5.0, 7.0);
+    let scale = silk_scale(card.size);
+    let edge = edge(card.size);
     let paper = card.size - edge * 2.0;
-    let side = paper
-        .x
-        .min(paper.y * if card.about.is_empty() { 0.60 } else { 0.50 });
     let letters = card.name.chars().count() as f32;
+    let name = (paper.x / letters).min(h * 0.082);
+    // the picture takes what the name, the lines and the tags leave
+    let lines: usize = card
+        .about
+        .lines()
+        .map(|line| line.chars().count().div_ceil((paper.x / 17.0) as usize))
+        .sum();
+    let written = name * 1.4 + lines as f32 * 23.0 + card.rows as f32 * 29.0;
+    let side = paper.x.min(paper.y - written).max(paper.y * 0.34);
     let picture = kit.picture(Brush::Blot, kit.assets.load(card.picture));
     parent
         .spawn((
@@ -472,6 +506,7 @@ pub fn scroll(
                 image: kit.assets.load("ui/paper/scroll.webp"),
                 image_mode: NodeImageMode::Sliced(TextureSlicer {
                     border: BorderRect::axes(SILK.x, SILK.y),
+                    max_corner_scale: scale,
                     ..default()
                 }),
                 visual_box: VisualBox::BorderBox,
@@ -490,10 +525,7 @@ pub fn scroll(
                 picture,
                 Drawn::after(wait, 0.45),
             ));
-            sheet.spawn((
-                kit.title(card.name, (paper.x / letters).min(h * 0.082), ON_PAPER),
-                TextLayout::no_wrap(),
-            ));
+            sheet.spawn((kit.title(card.name, name, ON_PAPER), TextLayout::no_wrap()));
             if !card.about.is_empty() {
                 sheet.spawn((
                     kit.words(card.about, 17.0, ON_PAPER),
@@ -504,7 +536,7 @@ pub fn scroll(
                 .spawn(Node {
                     flex_wrap: FlexWrap::Wrap,
                     justify_content: JustifyContent::Center,
-                    column_gap: Val::Px(12.0),
+                    column_gap: Val::Px(BETWEEN),
                     row_gap: Val::Px(4.0),
                     ..default()
                 })

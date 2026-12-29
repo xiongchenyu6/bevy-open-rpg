@@ -1,12 +1,13 @@
 //! The picture of a location and everything that moves in it without being a person.
 
 use bevy::{
-    asset::RenderAssetUsages,
+    asset::{AssetEventSystems, RenderAssetUsages},
     image::{ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster},
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
+    transform::TransformSystems,
 };
 
 use super::{Person, PersonLook, Place, WorldSet, place::Frame};
@@ -103,6 +104,7 @@ struct PaintingUniform {
     key: Vec4,
     shade: Vec4,
     counts: UVec4,
+    pointed: Vec4,
     lamps: [Vec4; LAMPS],
     people: [Vec4; PEOPLE],
     glow_at: [Vec4; GLOWS],
@@ -145,6 +147,13 @@ pub struct Glow {
     /// Metres until it has faded out.
     pub reach: f32,
 }
+
+/// Somebody pointed at the ground: one stroke of the brush shows where.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct Pointed(pub Vec3);
+
+/// Seconds until that stroke has dried up.
+const POINTED_SECS: f32 = 0.8;
 
 /// The location on screen. Ready once [`Scenery::ready`] is true.
 #[derive(Resource)]
@@ -193,6 +202,14 @@ pub fn load(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
     }
 }
 
+/// Metres above the zero level that a pixel of `height.webp` stands for.
+///
+/// Split over red and green, as in place.wgsl: numbers, not colours.
+pub fn picture_height(c: Color) -> f32 {
+    let c = c.to_linear();
+    (c.red * 65280.0 + c.green * 255.0) * 0.01 - 8.0
+}
+
 /// The location without its pictures, for runs that nobody watches.
 pub fn load_ground(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
     Scenery::bare(
@@ -212,11 +229,9 @@ impl Scenery {
         let at = (place.frame.uv(p) * size.as_vec2())
             .clamp(Vec2::ZERO, size.as_vec2() - 1.0)
             .as_uvec2();
-        image.get_color_at(at.x, at.y).is_ok_and(|c| {
-            // the height is split over red and green, as in place.wgsl
-            let c = c.to_srgba();
-            (c.red * 65280.0 + c.green * 255.0) * 0.01 - 8.0 > p.y + 0.14
-        })
+        image
+            .get_color_at(at.x, at.y)
+            .is_ok_and(|c| picture_height(c) > p.y + 0.14)
     }
 
     pub fn bare(name: &str, mood: Mood, place: Handle<Place>) -> Self {
@@ -240,13 +255,21 @@ pub struct PaintingPlugin;
 impl Plugin for PaintingPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<PaintingMaterial>::default())
+            .add_message::<Pointed>()
             .insert_resource(DirectionalLightShadowMap { size: 2048 })
             .add_systems(
                 Update,
                 open.before(WorldSet::Act)
                     .run_if(resource_exists::<Scenery>),
             )
-            .add_systems(PostUpdate, paint.run_if(resource_exists::<Scenery>));
+            .add_systems(
+                PostUpdate,
+                // a light's strength and its place must be of the same frame, and of the one that is drawn
+                paint
+                    .after(TransformSystems::Propagate)
+                    .before(AssetEventSystems)
+                    .run_if(resource_exists::<Scenery>),
+            );
     }
 }
 
@@ -290,6 +313,7 @@ fn open(
             key: place.key(m.picture).extend(m.key_strength.sqrt()),
             shade: Vec4::new(m.shade.red, m.shade.green, m.shade.blue, 1.0),
             counts: UVec4::new(place.lamps.len().min(LAMPS) as u32, 0, 0, 0),
+            pointed: Vec4::W,
             lamps,
             people: [Vec4::ZERO; PEOPLE],
             glow_at: [Vec4::ZERO; GLOWS],
@@ -331,9 +355,11 @@ fn open(
     scenery.ready = true;
 }
 
-/// Moves people, lights and the fade into the painting's shader.
+/// Moves people, lights, the fade and what somebody pointed at into the painting's shader.
 fn paint(
+    time: Res<Time>,
     scenery: Res<Scenery>,
+    mut pointed: MessageReader<Pointed>,
     mut materials: ResMut<Assets<PaintingMaterial>>,
     people: Query<(&Person, &PersonLook, &GlobalTransform)>,
     glows: Query<(&Glow, &GlobalTransform)>,
@@ -342,6 +368,10 @@ fn paint(
         return;
     };
     let u = &mut material.uniform;
+    u.pointed.w = (u.pointed.w + time.delta_secs() / POINTED_SECS).min(1.0);
+    if let Some(Pointed(at)) = pointed.read().last() {
+        u.pointed = at.extend(0.0);
+    }
     u.weather = (&scenery.mood).into();
     u.shade.w = scenery.fade;
     let mut n = 0;
@@ -436,5 +466,28 @@ mod tests {
         let data = image.data.unwrap();
         assert_eq!(data.len(), (512 * 256 + 256 * 128 + 128 * 64) * 4);
         assert_eq!(&data[data.len() - 4..], &[40, 80, 120, 255]);
+    }
+
+    #[test]
+    fn a_painted_height_hides_what_is_lower_and_nothing_higher() {
+        let mut images = Assets::<Image>::default();
+        // 10.00 m above the lowest level of -8 m: a surface two metres high everywhere
+        let [high, low] = 1000u16.to_be_bytes();
+        let size = Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 1,
+        };
+        let mut scenery = Scenery::bare("sketch", Mood::NIGHT, Handle::default());
+        scenery.height = images.add(Image::new_fill(
+            size,
+            TextureDimension::D2,
+            &[high, low, 0, 255],
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::default(),
+        ));
+        let place = Place::sketch(&[], |_| false);
+        let covers = |y: f32| scenery.covers(&images, &place, Vec3::Y * y);
+        assert!(covers(1.7) && !covers(2.1));
     }
 }
