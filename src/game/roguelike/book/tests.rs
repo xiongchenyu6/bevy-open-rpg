@@ -391,7 +391,13 @@ fn a_press_on_a_picture_tells_about_it() {
         tap(&mut app, picture.center());
         assert_eq!(reading(&app).treasure, 8, "{screen}");
         let mut texts = app.world_mut().query::<&Text>();
-        let deed = finds::deed(app.world().resource(), Page::Treasures, 8);
+        let world = app.world();
+        let life = Life {
+            stats: world.resource(),
+            run: world.resource(),
+            place: default(),
+        };
+        let deed = finds::deed(&life, Page::Treasures, 8);
         let whole = |text: &str| text.replace([' ', '\n'], "");
         let told = texts
             .iter(app.world())

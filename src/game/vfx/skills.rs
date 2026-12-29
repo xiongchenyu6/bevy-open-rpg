@@ -34,6 +34,7 @@ pub const WOOD: Paint = Paint::new(0x11210f, 0x44713a, 0xbccb76);
 pub const JADE: Paint = Paint::new(0x123c30, 0x4fa583, 0xe4f6d2);
 pub const VENOM: Paint = Paint::new(0x16240a, 0x5d8f1f, 0xcfe860);
 pub const VENOM_MIST: Paint = Paint::new(0x1d1a2b, 0x4c5a35, 0x9ab25a);
+pub const MIASMA: Paint = Paint::new(0x2b2233, 0x6c6a44, 0xc2ba7e);
 pub const MOON: Paint = Paint::new(0x6a688c, 0xd8d2a8, 0xfffdf0);
 pub const NIGHT: Paint = Paint::new(0x15162a, 0x2c2e4e, 0x6a6c9a);
 pub const CLOUD: Paint = Paint::new(0x5a5c84, 0xa6a8c8, 0xf4f4fa);

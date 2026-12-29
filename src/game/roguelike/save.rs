@@ -1,12 +1,8 @@
-//! Lightweight, zero-dependency mid-run checkpoint persistence (御剑行 · 轮回存档).
+//! The journey is saved while it is walked, so that a closed window or a reloaded page costs nothing: the hero,
+//! the dice, what the journey has brought so far, and the place with what is done in it and where he stands.
 //!
-//! Saves and restores `PlayerStats`, `Rng`, `RunState`, and the active
-//! `RunSceneState` (what the stage holds, what is done and where the hero is) so players can close the desktop window or refresh the browser mid-run
-//! and seamlessly resume from the Title screen (`继续轮回`).
-//!
-//! Permadeath is preserved: entering `AppState::Ending` (victory or defeat)
-//! deletes the active checkpoint. Headless tests and `capture` runs do not
-//! carry `InteractiveInputState` and never read or write user save slots.
+//! A victory deletes the save. After a defeat it holds the next try, before the lost fight. Tests and captures
+//! have no [`InteractiveInputState`](crate::game::InteractiveInputState) and never touch the player's save.
 
 use bevy::prelude::*;
 #[cfg(target_arch = "wasm32")]
@@ -22,7 +18,8 @@ use super::narrative::{Gain, NarrativeKind, NarrativeRecord};
 use super::scene::{RunSceneState, SceneMarker};
 use super::skill::{ALL_SKILLS, SkillId};
 use super::{
-    ALL_RELICS, CHAPTER_COUNT, RunCampTactic, RunChapterVow, RunRouteCommission, RunState,
+    ALL_RELICS, CHAPTER_COUNT, RunCampTactic, RunChapterVow, RunOutcome, RunRouteCommission,
+    RunState,
 };
 
 const SAVE_HEADER: &str = "LOVE_RPG_SAVE_V3";
@@ -392,6 +389,7 @@ pub fn serialize_run(
     lines.push(format!("contacts_helped={}", run.route_contacts_helped));
     lines.push(format!("puzzles_solved={}", run.route_puzzles_solved));
     lines.push(format!("fights_won={}", run.fights_won));
+    lines.push(format!("falls={}", run.falls));
     let lesson_ids: Vec<usize> = run
         .battle_lessons_seen
         .iter()
@@ -576,6 +574,7 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
             "contacts_helped" => run.route_contacts_helped = val.parse().unwrap_or(0),
             "puzzles_solved" => run.route_puzzles_solved = val.parse().unwrap_or(0),
             "fights_won" => run.fights_won = val.parse().unwrap_or(0),
+            "falls" => run.falls = val.parse().unwrap_or(0),
             "lessons" => {
                 run.battle_lessons_seen = parse_usize_list(val)
                     .into_iter()
@@ -840,8 +839,22 @@ pub fn autosave_run_checkpoint(
     }
 }
 
-pub fn clear_checkpoint_on_ending(interactive: Option<Res<crate::game::InteractiveInputState>>) {
-    if interactive.is_some() {
+/// A victory ends the journey. After a defeat the next try already waits in the save.
+pub fn settle_on_ending(
+    interactive: Option<Res<crate::game::InteractiveInputState>>,
+    mut stats: ResMut<PlayerStats>,
+    rng: Res<Rng>,
+    run: Option<ResMut<RunState>>,
+    scene: Option<Res<RunSceneState>>,
+) {
+    let Some(mut run) = run else { return };
+    let kept = interactive.is_some();
+    if matches!(run.outcome, Some(RunOutcome::Defeat)) {
+        run.rise(&mut stats);
+        if kept {
+            write_saved_run(&stats, &rng, &run, scene.as_deref());
+        }
+    } else if kept {
         clear_saved_run();
     }
 }
@@ -893,6 +906,7 @@ mod tests {
         run.stage = 2;
         run.daoxin = 3;
         run.qingyuan = 5;
+        run.falls = 2;
         run.card_shown = true;
         run.relics = vec![Relic::SwordTassel, Relic::PeachHairpin];
         run.hexes = vec![HexMark::BloodRage];
@@ -935,6 +949,7 @@ mod tests {
         assert_eq!(restored.run.stage, 2);
         assert_eq!(restored.run.daoxin, 3);
         assert_eq!(restored.run.qingyuan, 5);
+        assert_eq!(restored.run.falls, 2);
         assert_eq!(restored.run.relics, run.relics);
         assert_eq!(restored.run.hexes, run.hexes);
         assert_eq!(restored.run.skills, run.skills);
@@ -951,6 +966,28 @@ mod tests {
         assert_eq!(restored_scene.facing, 1.5);
         assert_eq!(restored_scene.markers, scene.markers);
         assert_eq!(restored_scene.touched, scene.touched);
+    }
+
+    #[test]
+    fn after_a_defeat_the_next_try_is_whole_but_poorer() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        let mut run = RunState::new(&mut Rng(7));
+        run.outcome = Some(RunOutcome::Defeat);
+        world.insert_resource(run);
+        world.insert_resource(Rng(7));
+        world.insert_resource(PlayerStats {
+            hp: 0,
+            mp: 1,
+            gold: 100,
+            potions: 0,
+            ..PlayerStats::default()
+        });
+        world.run_system_once(settle_on_ending).unwrap();
+        let stats = world.resource::<PlayerStats>();
+        assert_eq!((stats.hp, stats.mp), (stats.max_hp, stats.max_mp));
+        assert_eq!((stats.gold, stats.potions), (67, 2));
+        assert_eq!(world.resource::<RunState>().falls, 1);
     }
 
     #[test]

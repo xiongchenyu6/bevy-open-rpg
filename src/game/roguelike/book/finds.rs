@@ -46,7 +46,7 @@ impl Find {
         }
     }
 
-    fn art(id: SkillId, run: &RunState) -> Self {
+    fn art(id: SkillId, life: &Life) -> Self {
         let def = skill::skill(id);
         let (school, name) = def.name.split_once('·').unwrap_or(("", def.name));
         Self {
@@ -54,18 +54,23 @@ impl Find {
             school,
             name,
             grade: def.grade,
-            deed: format!("{}。", def.desc()),
+            deed: format!("{}。", def.deed(life.stats)),
             lore: art_lore(id),
-            art: Some((def.element, skill_cost(id, run))),
+            art: Some((def.element, skill_cost(id, life.run))),
         }
     }
 }
 
 /// What the page shows, the rarest first.
-fn finds(run: &RunState, page: Page) -> Vec<Find> {
+fn finds(life: &Life, page: Page) -> Vec<Find> {
     let mut finds: Vec<Find> = match page {
-        Page::Treasures => run.relics.iter().map(|r| Find::relic(*r)).collect(),
-        Page::Arts => run.skills.iter().map(|id| Find::art(*id, run)).collect(),
+        Page::Treasures => life.run.relics.iter().map(|r| Find::relic(*r)).collect(),
+        Page::Arts => life
+            .run
+            .skills
+            .iter()
+            .map(|id| Find::art(*id, life))
+            .collect(),
         _ => Vec::new(),
     };
     finds.sort_by_key(|find| std::cmp::Reverse(find.grade));
@@ -73,8 +78,8 @@ fn finds(run: &RunState, page: Page) -> Vec<Find> {
 }
 
 #[cfg(test)]
-pub fn deed(run: &RunState, page: Page, index: usize) -> String {
-    finds(run, page).remove(index).deed
+pub fn deed(life: &Life, page: Page, index: usize) -> String {
+    finds(life, page).remove(index).deed
 }
 
 pub fn count(run: &RunState, page: Page) -> usize {
@@ -99,7 +104,7 @@ pub fn room(at: &Layout, page: Page) -> Rect {
     let mut area = at.written(Side::Right);
     if at.single {
         // below the large one and what is told about it
-        area.min.y += at.plate + if page == Page::Arts { 170.0 } else { 126.0 };
+        area.min.y += at.plate + if page == Page::Arts { 194.0 } else { 126.0 };
     }
     area
 }
@@ -212,7 +217,7 @@ pub fn tell(
     wait: f32,
 ) {
     let chosen = looked_at(life.run, reading);
-    let Some(find) = finds(life.run, reading.page).into_iter().nth(chosen) else {
+    let Some(find) = finds(life, reading.page).into_iter().nth(chosen) else {
         return;
     };
     // a line about its nature needs room too
@@ -283,7 +288,7 @@ fn pictures(
     reading: &Reading,
     wait: f32,
 ) {
-    let finds = finds(life.run, reading.page);
+    let finds = finds(life, reading.page);
     let room = room(at, reading.page);
     let grid = Grid::of(room.size(), finds.len());
     let chosen = looked_at(life.run, reading);

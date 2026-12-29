@@ -774,9 +774,10 @@ fn plan(
             }
         }
         (Phase::PlayerActing, Role::Ally(who)) => match (who, state.player_action?) {
-            (Companion::SwordSister, PlayerAction::Attack | PlayerAction::Combo)
-                if state.tactics.last_hit.damage > 0 =>
-            {
+            (
+                Companion::SwordSister,
+                PlayerAction::Attack | PlayerAction::Spell | PlayerAction::Combo,
+            ) if state.tactics.last_hit.damage > 0 => {
                 let contact =
                     feel::contact_delay(state, state.player_action?) + feel::FOLLOWUP_GAP_SECS;
                 let side = (foe - fighter.home).normalize_or_zero().perp() * -0.7;
