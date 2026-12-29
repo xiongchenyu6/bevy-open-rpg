@@ -1,6 +1,6 @@
 //! What poison, fire, ice and thunder do to someone turn after turn.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
@@ -153,7 +153,7 @@ fn frozen(c: &mut Canvas, t: f32, cue: &Cue) {
         ],
         5.0,
         needle,
-        ICE.alpha((glint * 3.14).sin()).dry(0.0),
+        ICE.alpha((glint * PI).sin()).dry(0.0),
     );
     c.shine(cue.to, 0x8fc8ff, 0.35 * grow, 180.0);
 }

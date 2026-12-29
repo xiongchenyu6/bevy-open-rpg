@@ -1094,7 +1094,7 @@ fn tidal_dragon(c: &mut Canvas, t: f32, cue: &Cue) {
     // struck, it is water again, from the tail to the head
     let broken = way(s, 0.05, 0.46);
     if head > tail + 0.03 {
-        let spine = trace(tail, head, 60, &course);
+        let spine = trace(tail, head, 60, course);
         let wear = |paint: Paint, dry: f32| paint.fading(dry + 1.3 * broken, 1.2 * settle(broken));
         for i in 0..14 {
             let k = (i as f32 + 0.5) / 14.0;

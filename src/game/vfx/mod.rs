@@ -67,8 +67,11 @@ pub struct Effect {
     life: f32,
     cue: Cue,
     host: Option<Host>,
-    paint: Box<dyn Fn(&mut Canvas, f32, &Cue) + Send + Sync>,
+    paint: Painter,
 }
+
+/// Paints an effect as it looks so many seconds after its start.
+type Painter = Box<dyn Fn(&mut Canvas, f32, &Cue) + Send + Sync>;
 
 impl Effect {
     /// Paints with `paint(canvas, seconds since the start, cue)` for `life` seconds.
