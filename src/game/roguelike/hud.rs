@@ -16,7 +16,7 @@ use super::super::{
 };
 use super::{
     RunState,
-    atlas_ui::{AtlasOpen, HudMinimapButton},
+    atlas::{Action, Atlas, View},
     cast::Unseen,
     dialogue_ui,
     event::RunDialogue,
@@ -99,26 +99,13 @@ const READ: f32 = 2.5;
 const LEAVE: f32 = 0.6;
 const PATCH: f32 = 0.5;
 
-/// A picture of the location with a dot for everyone who matters.
+/// The hero, the way out, or one of the stage's markers.
 #[derive(Component)]
 pub struct MapDot(usize);
 
 const DOTS: usize = 16;
 
-/// Fills `parent` with the location's picture and its dots.
-pub fn location_map(parent: &mut ChildSpawnerCommands, picture: Handle<Image>, dot: f32) {
-    parent
-        .spawn((
-            ImageNode::new(picture),
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-        ))
-        .with_children(|map| map_dots(map, dot));
-}
-
+/// A dot for everyone who matters, on a picture of the location.
 fn map_dots(map: &mut ChildSpawnerCommands, dot: f32) {
     for i in 0..DOTS {
         map.spawn((
@@ -187,7 +174,7 @@ pub(super) fn move_dots(
 }
 
 /// Finds show up once the hero has come near.
-fn seen(scene: &RunSceneState, at: Vec2) -> bool {
+pub fn seen(scene: &RunSceneState, at: Vec2) -> bool {
     scene.at.is_some_and(|hero| hero.distance(at) < 8.0)
 }
 
@@ -398,7 +385,7 @@ fn stand(
         if i == 0 {
             button.insert(HudBagButton);
         } else {
-            button.insert(HudMinimapButton);
+            button.insert(Action::Open(View::Journey));
         }
     }
 }
@@ -539,8 +526,8 @@ fn whereabouts(
         .with_children(|hud| {
             hud.spawn((
                 Button,
-                HudMinimapButton,
-                Tooltip("舆图（M）".into()),
+                Action::Open(View::Here),
+                Tooltip("细看此地".into()),
                 map,
                 Node {
                     width: Val::Px(size.x),
@@ -759,7 +746,7 @@ pub(super) fn update(
     scene: Option<Res<RunSceneState>>,
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
-    atlas: Res<AtlasOpen>,
+    atlas: Res<Atlas>,
     mut roots: Query<&mut Visibility, (With<HudRoot>, Without<Done>)>,
     mut gauges: Query<(&Gauge, &mut Level)>,
     mut lines: Query<(&Line, &mut Text, &mut Node), Without<Errand>>,
@@ -770,7 +757,7 @@ pub(super) fn update(
     let (Some(run), Some(scene)) = (run, scene) else {
         return;
     };
-    let quiet = dialogue.active || inventory.0 || atlas.0;
+    let quiet = dialogue.active || inventory.0 || atlas.is_open();
     for mut visibility in &mut roots {
         visibility.set_if_neq(if quiet {
             Visibility::Hidden
@@ -852,7 +839,7 @@ pub(super) fn point_out(
     player: Option<Res<InteractiveInputState>>,
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
-    atlas: Res<AtlasOpen>,
+    atlas: Res<Atlas>,
     mut notices: MessageReader<Notice>,
     mut badges: Query<
         (&Badge, &mut Pinned, &mut Node, &mut UiTransform),
@@ -866,7 +853,7 @@ pub(super) fn point_out(
     let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
         return;
     };
-    let quiet = dialogue.active || inventory.0 || atlas.0 || !scene.placed;
+    let quiet = dialogue.active || inventory.0 || atlas.is_open() || !scene.placed;
     let above = |at: Vec2, height: f32| place.stand(at) + Vec3::Y * height;
     let shown = |yes: bool| if yes { Display::Flex } else { Display::None };
     let target = scene.target().filter(|_| !quiet);

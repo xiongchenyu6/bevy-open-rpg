@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use bevy::state::app::StatesPlugin;
 
-use super::super::{atlas_ui::AtlasOpen, event, save, stages::STAGES};
+use super::super::{atlas::Atlas, event, save, stages::STAGES};
 use super::*;
 use crate::game::{core::GameFont, world::painting::Scenery};
 
@@ -49,7 +49,7 @@ fn app(markers: Vec<SceneMarker>) -> App {
         .insert_resource(PlayerStats::default())
         .init_resource::<Intent>()
         .init_resource::<InventoryOpen>()
-        .init_resource::<AtlasOpen>()
+        .init_resource::<Atlas>()
         .init_resource::<RunDialogue>()
         .add_message::<Notice>()
         .add_message::<Happening>()

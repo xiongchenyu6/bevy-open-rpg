@@ -61,7 +61,18 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-ch6", "a run that starts in chapter 6"),
     ("rogue-ch7", "a run that starts in chapter 7"),
     ("rogue-place-tour", "walk the revealed first location"),
-    ("rogue-atlas", "the world atlas over a chapter-three map"),
+    ("rogue-atlas", "the journey's scroll in chapter three"),
+    ("rogue-atlas-first", "the journey's scroll at the first inn"),
+    ("rogue-atlas-middle", "the journey's scroll in chapter four"),
+    ("rogue-atlas-last", "the journey's scroll at the last gate"),
+    (
+        "rogue-atlas-roll",
+        "the scroll rolled back to an earlier chapter, then to its end",
+    ),
+    (
+        "rogue-atlas-here",
+        "from the journey to the map of the present place and back",
+    ),
     ("rogue-inventory", "the Esc inventory of a young run"),
     (
         "rogue-polish-inventory",
@@ -319,30 +330,11 @@ fn main() {
                 .resource_mut::<NextState<AppState>>()
                 .set(AppState::NodeMap);
         }
-        "rogue-atlas" => {
-            use love_rpg::game::roguelike::{Relic, RunCampTactic, RunChapterVow, RunState};
-            app.world_mut().resource_mut::<CaptureRogue>().0 = true;
-            app.world_mut().resource_mut::<CaptureAtlas>().0 = true;
-            let mut run = {
-                let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
-                rng.0 = 0xA71A_55EE;
-                RunState::new(&mut rng)
-            };
-            run.chapter = 2;
-            run.stage = 1;
-            run.chapter_seals = vec![0, 1];
-            run.record_chapter_vow(0, RunChapterVow::Heart);
-            run.record_chapter_vow(1, RunChapterVow::Resolve);
-            run.set_camp_tactic(RunCampTactic::SwordGuard);
-            run.relics = vec![Relic::KunlunMirror, Relic::SwordSutra, Relic::TortoiseArmor];
-            settle_first_meeting(&mut run);
-            run.card_shown = true;
-            run.accept_journey_task();
-            app.world_mut().insert_resource(run);
-            app.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(AppState::NodeMap);
-        }
+        "rogue-atlas" => open_atlas(&mut app, 2, 1),
+        "rogue-atlas-first" => open_atlas(&mut app, 0, 0),
+        "rogue-atlas-middle" | "rogue-atlas-roll" => open_atlas(&mut app, 3, 3),
+        "rogue-atlas-last" => open_atlas(&mut app, 6, 10),
+        "rogue-atlas-here" => open_atlas(&mut app, 2, 1),
         "rogue-inventory" | "rogue-polish-inventory" => {
             use love_rpg::game::roguelike::{ALL_RELICS, Relic, hex, skill};
             app.world_mut().resource_mut::<CaptureInventory>().0 = true;
@@ -733,14 +725,26 @@ fn main() {
         if matches!(preset, "rogue-polish-inventory" | "rogue-polish-ending")
             && (f == 60 || f == 80)
         {
-            app.world_mut()
-                .write_message(bevy::input::mouse::MouseWheel {
-                    unit: bevy::input::mouse::MouseScrollUnit::Line,
-                    x: 0.0,
-                    y: -40.0,
-                    window: Entity::PLACEHOLDER,
-                    phase: bevy::input::touch::TouchPhase::Moved,
-                });
+            turn_wheel(&mut app, -40.0);
+        }
+        if preset == "rogue-atlas-roll" && (f == 60 || f == 100) {
+            turn_wheel(&mut app, if f == 60 { 60.0 } else { -60.0 });
+        }
+        if preset == "rogue-atlas-here" {
+            // one thing here is settled already
+            if f == 20
+                && let Some(marker) = app
+                    .world_mut()
+                    .resource_mut::<love_rpg::game::roguelike::scene::RunSceneState>()
+                    .markers
+                    .first_mut()
+            {
+                marker.cleared = true;
+            }
+            let mut intent = app.world_mut().resource_mut::<Intent>();
+            intent.confirm = f == 60;
+            intent.down = matches!(f, 90 | 96);
+            intent.cancel = f == 130;
         }
         let path = format!("{}/frame{:05}.png", out, f);
         app.world_mut()
@@ -893,6 +897,29 @@ fn begin_run(app: &mut App, seed: u64, chapter: usize, stage: usize) {
     run.card_shown = true;
     run.accept_journey_task();
     app.world_mut().insert_resource(run);
+}
+
+/// Turns the mouse wheel by this many notches; towards the player is negative.
+fn turn_wheel(app: &mut App, notches: f32) {
+    use bevy::input::{mouse, touch::TouchPhase};
+    app.world_mut().write_message(mouse::MouseWheel {
+        unit: mouse::MouseScrollUnit::Line,
+        x: 0.0,
+        y: notches,
+        window: Entity::PLACEHOLDER,
+        phase: TouchPhase::Moved,
+    });
+}
+
+/// A stage of the journey with every chapter before it settled.
+fn open_atlas(app: &mut App, chapter: usize, stage: usize) {
+    app.world_mut().resource_mut::<CaptureRogue>().0 = true;
+    app.world_mut().resource_mut::<CaptureAtlas>().0 = true;
+    begin_run(app, 0xA71A_55EE, chapter, stage);
+    app.world_mut().resource_mut::<RunState>().chapter_seals = (0..chapter).collect();
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::NodeMap);
 }
 
 /// Opens a stage that holds exactly these markers, past its intro.
@@ -1758,7 +1785,10 @@ fn set_intent(app: &mut App, f: u32) {
                 }
             }
             if app.world().resource::<CaptureAtlas>().0 {
-                use love_rpg::game::roguelike::{atlas_ui::AtlasOpen, event::RunDialogue};
+                use love_rpg::game::roguelike::{
+                    atlas::{Atlas, View},
+                    event::RunDialogue,
+                };
                 if app
                     .world()
                     .get_resource::<RunDialogue>()
@@ -1771,7 +1801,7 @@ fn set_intent(app: &mut App, f: u32) {
                 if f < 16 {
                     intent.move_dir = Some(R);
                 } else if f == 22 {
-                    app.world_mut().resource_mut::<AtlasOpen>().0 = true;
+                    app.world_mut().resource_mut::<Atlas>().open(View::Journey);
                 }
                 return;
             }

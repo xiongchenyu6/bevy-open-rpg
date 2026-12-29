@@ -460,7 +460,7 @@ pub fn walk(
     scene: Option<ResMut<RunSceneState>>,
     footing: Footing,
     inventory: Res<InventoryOpen>,
-    atlas: Res<super::atlas_ui::AtlasOpen>,
+    atlas: Res<super::atlas::Atlas>,
     mut journey: Journey,
 ) {
     let (Some(mut scene), Some(place)) = (scene, footing.place()) else {
@@ -470,7 +470,7 @@ pub fn walk(
     if !scene.placed || journey.run.is_none() {
         return;
     }
-    if journey.dialogue.active || inventory.0 || atlas.0 {
+    if journey.dialogue.active || inventory.0 || atlas.is_open() {
         scene.velocity = Vec2::ZERO;
         scene.route.clear();
         return;
@@ -767,7 +767,7 @@ pub fn watch(
     scene: Option<ResMut<RunSceneState>>,
     footing: Footing,
     inventory: Res<InventoryOpen>,
-    atlas: Res<super::atlas_ui::AtlasOpen>,
+    atlas: Res<super::atlas::Atlas>,
     state: Res<State<AppState>>,
     mut journey: Journey,
 ) {
@@ -778,7 +778,8 @@ pub fn watch(
     let (Some(hero), true) = (scene.at, scene.placed) else {
         return;
     };
-    let busy = journey.dialogue.active || inventory.0 || atlas.0 || scene.battle_marker.is_some();
+    let busy =
+        journey.dialogue.active || inventory.0 || atlas.is_open() || scene.battle_marker.is_some();
     if busy || *state.get() != AppState::RunScene {
         for marker in &mut scene.markers {
             marker.watch.pace = 0.0;
@@ -874,7 +875,7 @@ pub fn point(
     camera: Query<(&Camera, &Transform), With<super::super::world::PlaceCamera>>,
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
-    atlas: Res<super::atlas_ui::AtlasOpen>,
+    atlas: Res<super::atlas::Atlas>,
     prompts: Query<&Interaction, (With<super::hud::Prompt>, Changed<Interaction>)>,
     mut intent: ResMut<Intent>,
 ) {
@@ -884,7 +885,10 @@ pub fn point(
     if prompts.iter().any(|i| *i == Interaction::Pressed) {
         intent.confirm = true;
     }
-    if dialogue.active || inventory.0 || atlas.0 || buttons.iter().any(|i| *i != Interaction::None)
+    if dialogue.active
+        || inventory.0
+        || atlas.is_open()
+        || buttons.iter().any(|i| *i != Interaction::None)
     {
         return;
     }

@@ -17,7 +17,7 @@ with `format!`: `props/landmark-{}.png`, `ui/icons/{}.png`, `ui/chapter{}_art.pn
 | `props/` | 16 `landmark-*` buildings (256², feet at 128,250), gate, chest, spring, statue, lantern, crystal | footprints live in `scene_places.rs` |
 | `shaders/` | terrain, skill effects, battle impact pass | |
 | `tiles/` | 4 `ground-*` textures, `water_surface`, 10 `ai_*_wall` | 512²; `grid::TerrainMaterial` samples a centred 427 px crop in world space |
-| `ui/` | backdrops, chapter 2-7 stills and sheets, 17 cards, 41 icons, 16 nine-slice skins | sheets are 8×4 frames of 640×352 at 16 fps |
+| `ui/` | backdrops, chapter 2-7 stills and sheets, 17 cards, 40 icons, 15 nine-slice skins, landscapes of the atlas | sheets are 8×4 frames of 640×352 at 16 fps |
 
 PNGs must be 8 bits per channel: WebGPU has no 16-bit normalized format, and `scripts/build_web.sh`
 rejects them.
@@ -28,6 +28,7 @@ rejects them.
   effects.
 - `uv run --with pillow python tools/verify_polish_assets.py` checks sheet geometry, alpha, distinct
   frames, environments, icons, effects and the font licence.
+- `tools/atlas/scenes.py paint assets/ui/atlas` (numpy, OpenCV) paints the landscapes of the atlas.
 - `scripts/cutout_harness.sh INPUT OUTPUT [SIZE]` cuts a figure out of its background and checks size
   and coverage.
 
