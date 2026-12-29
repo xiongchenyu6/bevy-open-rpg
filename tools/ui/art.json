@@ -1232,98 +1232,114 @@
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: the roaring open jaws of a beast with long fangs, drawn in dripping cinnabar red strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: the roaring open jaws of a beast with long fangs, drawn in dripping cinnabar red strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/greed_spring": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a three-legged toad with a stream of round square-holed coins pouring out of its mouth, drawn in greedy amber gold strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a three-legged toad with a stream of round square-holed coins pouring out of its mouth, drawn in greedy amber gold strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 2,
+   "inset": 0.07
   },
   "hex/gale_step": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a whirlwind that coils upward with three curved feathers torn loose, drawn in pale jade green strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a whirlwind that coils upward with three curved feathers torn loose, drawn in pale jade green strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/demon_pact": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: an open clawed hand with one staring eye in the middle of its palm, drawn in violet and cinnabar strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: an open clawed hand with one staring eye in the middle of its palm, drawn in violet and cinnabar strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/stone_heart": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a heart of cracked grey rock with ember light in its cracks, drawn in heavy stone grey strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a heart of cracked grey rock with ember light in its cracks, drawn in heavy stone grey strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/blood_tithe": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: one long curved fang with a single drop of blood falling from its tip into a small bowl, drawn in dark red strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: one long curved fang with a single drop of blood falling from its tip into a small bowl, drawn in dark red strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/mist_walk": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a slender fox slipping away into curling mist so that only its head and tail are clear, drawn in pale blue-white strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a slender fox slipping away into curling mist so that only its head and tail are clear, drawn in pale blue-white strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/thunder_brand": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a branching lightning bolt burnt into a round drum skin, drawn in electric violet-white strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a branching lightning bolt burnt into a round drum skin, drawn in electric violet-white strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/lone_star": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: one bright eight-pointed star over a single sharp mountain peak, drawn in cold silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: one bright eight-pointed star over a single sharp mountain peak, drawn in cold silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/moon_bite": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a full moon with a large bite taken out of it by a dark wolf's jaw, drawn in moon-yellow and dark violet strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a full moon with a large bite taken out of it by a dark wolf's jaw, drawn in moon-yellow and dark violet strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/vinegrip": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a thorny vine wound tightly into a ring with small dark leaves, drawn in deep green strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a thorny vine wound tightly into a ring with small dark leaves, drawn in deep green strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/soul_burn": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a tall white-blue soul flame burning inside a broken ring of chains, drawn in icy blue strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a tall white-blue soul flame burning inside a broken ring of chains, drawn in icy blue strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/empty_cup": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: an empty round wine bowl floating above its shadow with a ring of pale light rising out of it, drawn in clear water-blue strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: an empty round wine bowl floating above its shadow with a ring of pale light rising out of it, drawn in clear water-blue strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 1
   },
   "hex/severed_fate": {
    "kind": "card",
    "size": "768x768",
    "out": [384, 384],
    "seeds": 2,
-   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a taut red thread cut through by a thin blade, its two ends curling away, drawn in cinnabar red and silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame."
+   "prompt": "Painted game card illustration of a demonic brand, a glowing tattoo-like emblem: a taut red thread cut through by a thin blade, its two ends curling away, drawn in cinnabar red and silver strokes. The emblem is large, centred and filling most of the picture, painted with bold calligraphic brush strokes that glow softly from inside, fine sparks around it, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no letters, no border, no frame.",
+   "pick": 2,
+   "inset": 0.07
   }
  }
 }
