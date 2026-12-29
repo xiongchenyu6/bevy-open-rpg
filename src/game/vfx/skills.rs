@@ -30,6 +30,8 @@ pub const SCUFF: Paint = Paint::new(0x2a221c, 0x6d5d4b, 0xc9b592);
 pub const CRACK: Paint = Paint::new(0xb4a586, 0x1c1814, 0x0a0a0d);
 pub const WATER: Paint = Paint::new(0x0c2745, 0x2c7aa8, 0xdaf1f0);
 pub const WOOD: Paint = Paint::new(0x11210f, 0x44713a, 0xbccb76);
+/// Medicine.
+pub const JADE: Paint = Paint::new(0x123c30, 0x4fa583, 0xe4f6d2);
 pub const VENOM: Paint = Paint::new(0x16240a, 0x5d8f1f, 0xcfe860);
 pub const VENOM_MIST: Paint = Paint::new(0x1d1a2b, 0x4c5a35, 0x9ab25a);
 pub const MOON: Paint = Paint::new(0x6a688c, 0xd8d2a8, 0xfffdf0);

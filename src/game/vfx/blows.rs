@@ -1,6 +1,6 @@
 //! Blows with the body: what a blade leaves in the air, the instant of contact, guard and ultimate.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
@@ -798,54 +798,102 @@ fn claw(u: f32) -> f32 {
     (u * 7.0).min(1.0) * (1.0 - u).powf(0.6) * (0.86 + 0.14 * (u * 37.0).sin())
 }
 
-/// Something does the hero good, a companion's help or a potion: a ribbon winds down and flecks rise.
-pub fn blessing(paint: Paint, side: f32) -> Effect {
-    Effect::new(Site::hero(0.0), 1.0, move |c, t, cue| {
-        let coil = |x: f32| {
-            let a = side + x * TAU * 1.25;
-            cue.to + around(a) * (74.0 + 26.0 * x) + UP * (250.0 * (1.0 - x) + 12.0)
-        };
-        let k = settle(way(t, 0.0, 0.8)) * 1.02;
-        c.stroke(
-            &trace((k - 0.5).max(0.0), k, 24, coil),
-            17.0,
-            sweep,
-            paint
-                .dry(0.45)
-                .shine(0.2)
-                .flow(t * 200.0)
-                .fading(0.4 + 0.6 * k, way(t, 0.45, 0.95)),
+/// A scroll of cloud as in old embroidery: it climbs `high` from `foot`, then curls in on itself towards
+/// `turn`, -1 or 1.
+fn scroll(foot: Vec3, high: f32, size: f32, turn: f32) -> impl Fn(f32) -> Vec3 {
+    const CLIMB: f32 = 0.40;
+    move |u| {
+        let v = (u - CLIMB) / (1.0 - CLIMB);
+        if v < 0.0 {
+            let up = u / CLIMB;
+            let bow = 0.5 * size * (up * PI).sin().powi(2);
+            foot + UP * high * up - Vec3::X * turn * bow
+        } else {
+            let r = size * (1.0 - 0.72 * v);
+            let a = PI * (1.0 - 2.35 * v);
+            foot + UP * (high + r * a.sin()) + Vec3::X * turn * (size + r * a.cos())
+        }
+    }
+}
+
+/// Something does the hero good, a companion's help or a potion: scrolls of cloud climb on both sides of
+/// the body, and what they carry goes on rising. It starts `late`, when another comes first.
+pub fn blessing(paint: Paint, late: f32) -> Effect {
+    Effect::new(Site::hero(0.0), late + 1.2, move |c, t, cue| {
+        let (t, seed) = (t - late, 9.0 * late);
+        if t < 0.0 {
+            return;
+        }
+        let gone = way(t, 0.60, 1.10);
+        let on = settle(way(t, 0.0, 0.25)) * (1.0 - gone);
+        c.level(-3.0);
+        c.wash(
+            cue.to + UP * 120.0 - NEARER * 60.0,
+            Vec2::new(150.0, 200.0),
+            Paint::new(0, paint.body, paint.light)
+                .shine(0.4)
+                .alpha(0.45 * on),
         );
-        for i in 0..7 {
-            let n = i as f32 + side;
-            let k = way(t, 0.15 + 0.05 * i as f32, 0.62 + 0.05 * i as f32);
+        c.level(-2.0);
+        c.ring(
+            cue.to,
+            70.0 + 62.0 * settle(way(t, 0.0, 0.7)),
+            21.0,
+            seed,
+            5.4,
+            enso,
+            paint.dry(0.75).seed(seed).worn(gone),
+        );
+        for (i, (x, y, z, high, size)) in [
+            (82.0, 2.0, 40.0, 104.0, 47.0),
+            (-88.0, 18.0, 40.0, 88.0, 42.0),
+            (60.0, 128.0, -50.0, 92.0, 36.0),
+            (-56.0, 138.0, -50.0, 106.0, 41.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let n = i as f32 + seed;
+            let start = 0.075 * i as f32;
+            let drawn = settle(way(t, start, start + 0.44));
+            let dried = way(t, start + 0.42, start + 0.88);
+            if drawn <= 0.0 || dried >= 1.0 {
+                continue;
+            }
+            let foot =
+                cue.to + Vec3::new(x + 12.0 * throw(n), y + 16.0 * throw(n + 0.5) + 52.0 * t, z);
+            c.level(if z < 0.0 { -1.0 } else { 1.0 });
+            c.stroke(
+                &trace(0.0, drawn, 40, scroll(foot, high, size, x.signum())),
+                0.56 * size,
+                sweep,
+                paint
+                    .dry(0.62)
+                    .shine(0.2)
+                    .seed(n)
+                    .fading(dried.sqrt(), dried * dried),
+            );
+        }
+        c.level(2.0);
+        for i in 0..10 {
+            let n = i as f32 * 2.4 + seed;
+            let k = way(t, 0.12 + 0.045 * i as f32, 0.66 + 0.05 * i as f32);
             if k > 0.0 && k < 1.0 {
-                let p = cue.to + around(n * 2.4) * 62.0 + UP * (30.0 + 170.0 * k);
+                let p = cue.to
+                    + around(n) * (40.0 + 52.0 * dice(n))
+                    + UP * (20.0 + 230.0 * k * (0.7 + 0.5 * dice(n + 0.3)));
+                let up = (UP + Vec3::X * 0.3 * throw(n)) * (13.0 - 6.0 * k);
                 c.stroke(
-                    &[p - UP * 9.0, p, p + UP * 9.0],
-                    7.0 * (1.0 - k),
+                    &[p - up, p, p + up],
+                    8.0 * (1.0 - k).sqrt(),
                     needle,
-                    paint.dry(0.0).shine(0.4),
+                    Paint::new(paint.body, paint.light, 0xffffff)
+                        .dry(0.0)
+                        .shine(0.3),
                 );
             }
         }
-        c.level(-1.0);
-        let k = way(t, 0.35, 0.95);
-        c.ring(
-            cue.to,
-            50.0 + 70.0 * settle(k),
-            13.0,
-            side,
-            5.5,
-            needle,
-            paint.dry(0.6).alpha(k * 8.0).worn(k),
-        );
-        c.shine(
-            cue.to,
-            paint.body,
-            0.6 * (t * 5.0).min(1.0) * (1.0 - t),
-            200.0,
-        );
+        c.shine(cue.to, paint.light, 1.0 * on, 220.0);
     })
     .staying_with(Host::Hero)
 }
@@ -939,7 +987,7 @@ mod tests {
             assault(Assault::Claws, 0.36),
             assault(Assault::Slam, 0.36),
             assault(Assault::Curse, 0.36),
-            blessing(WATER, 0.0),
+            blessing(WATER, 0.3),
         ] {
             for i in 0..=(effect.life * 60.0) as usize {
                 let mut c = Canvas::default();

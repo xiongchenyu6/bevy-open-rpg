@@ -1164,7 +1164,7 @@ fn battle_input(
                 .min(stats.max_hp);
                 let healed = stats.hp - before;
                 state.message = format!("李逍遥 饮下药水，恢复了 {} 点气血。", healed);
-                commands.spawn(blows::blessing(vfx::skills::WOOD, 1.2));
+                commands.spawn(blows::blessing(vfx::skills::JADE, 0.0));
                 spawn_heal_text(
                     &mut commands,
                     &font,
@@ -1561,7 +1561,7 @@ fn battle_tick(
                     );
                 }
                 if let Some(restored) = restored {
-                    commands.spawn(blows::blessing(vfx::skills::WOOD, 2.4));
+                    commands.spawn(blows::blessing(vfx::skills::WOOD, 0.3));
                     spawn_heal_text(
                         &mut commands,
                         &font,
