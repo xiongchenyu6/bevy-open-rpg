@@ -27,6 +27,8 @@ pub mod scene;
 pub mod screens;
 pub mod skill;
 pub mod stages;
+#[cfg(test)]
+mod web_files;
 
 use super::battle::{EncounterKind, EncounterZone};
 use super::core::Rng;

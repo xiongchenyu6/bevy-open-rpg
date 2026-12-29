@@ -830,7 +830,7 @@ fn apply_run_route_guidance_to_boss(
     message.push_str(&line);
 }
 
-fn encounter_pool(zone: EncounterZone) -> &'static [usize] {
+pub fn encounter_pool(zone: EncounterZone) -> &'static [usize] {
     match zone {
         EncounterZone::Village => &VILLAGE_ENCOUNTERS[..],
         EncounterZone::Bamboo => &BAMBOO_ENCOUNTERS[..],

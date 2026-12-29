@@ -7,10 +7,11 @@ const META = PREFIX + '-manifests';
 const CLIENTS = PREFIX + '-clients';
 const key = (type, id) => new URL('__pwa/' + type + '/' + encodeURIComponent(id), SCOPE).href;
 const blobKey = file => key('sha256', file.sha256);
-const groupOf = file => file.group;
-const allGroups = manifest => [...new Set(manifest.files.map(groupOf))];
+// A tab may still run a release whose manifest names one group for each file.
+const groupsOf = file => file.groups || [file.group];
+const allGroups = manifest => [...new Set(manifest.files.flatMap(groupsOf))];
 const selected = (manifest, encoding, groups) => manifest.files.filter(f =>
-  (!f.encoding || f.encoding === encoding) && (!groups || groups.includes(groupOf(f))));
+  (!f.encoding || f.encoding === encoding) && (!groups || groupsOf(f).some(group => groups.includes(group))));
 const encodingOf = data => data.wasmEncoding === 'raw' ? 'raw' : 'gzip';
 const send = (port, data) => { try { port.postMessage(data); } catch (_) {} };
 let preparation = null;
