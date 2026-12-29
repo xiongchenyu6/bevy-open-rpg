@@ -92,7 +92,7 @@ const PRESETS: &[(&str, &str)] = &[
     ),
     (
         "rogue-foe",
-        "the blows of one foe, CAPTURE_FOE=<its model in assets/people>; the hero only swings the sword",
+        "the blows of one foe, CAPTURE_FOE=<its model in assets/people>; the hero only swings the sword. CAPTURE_SECOND_FORM=1: his first blow brings a boss to its second form",
     ),
     (
         "rogue-status",
@@ -541,6 +541,9 @@ fn main() {
             app.world_mut().resource_mut::<RunBattleMods>().atk_mul = 1.0;
             let mut stats = app.world_mut().resource_mut::<PlayerStats>();
             (stats.max_hp, stats.hp) = (200, 200);
+            if std::env::var_os("CAPTURE_SECOND_FORM").is_some() {
+                (stats.max_hp, stats.hp, stats.atk) = (999, 999, 30_000);
+            }
             app.world_mut().resource_mut::<CaptureFoeProof>().0 = true;
         }
         "rogue-status" => {
@@ -1720,6 +1723,12 @@ fn set_intent(app: &mut App, f: u32) {
     }
 
     if app.world().resource::<CaptureFoeProof>().0 {
+        if f == 170 {
+            let mut stats = app
+                .world_mut()
+                .resource_mut::<love_rpg::game::PlayerStats>();
+            stats.atk = stats.atk.min(16);
+        }
         let menu_open = app
             .world()
             .resource::<love_rpg::game::battle::BattleAutomationView>()

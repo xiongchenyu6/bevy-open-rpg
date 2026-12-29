@@ -184,7 +184,7 @@ fn prepare_encounter(app: &mut App, def: &EnemyDef, kind: EncounterKind, teachin
     } else {
         initial_intent(def, kind)
     };
-    state.tactics = Tactics::new(enemy_style(def), rank == FightRank::Boss);
+    state.tactics = Tactics::new(enemy_style(def), def.stance);
     // Apply real start effects of route-earned relics; this fixture skips renderer spawn.
     state.enemy.hp = (state.enemy.hp - run.opening_strike()).max(1);
     state.enemy.atk = (state.enemy.atk - run.enemy_atk_debuff()).max(1);
