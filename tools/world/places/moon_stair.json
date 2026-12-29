@@ -1,0 +1,14 @@
+{
+  "stair": {
+    "seed": 3,
+    "look": "Deep moonlit ravine, only cold light: silver-blue moonlight on the broad wet stone stair, the round court, the white waterfall and all the rock, indigo shadows in the rock wall, glistening wet treads, still, open, untouched dark blue water with nothing afloat but lotus leaves and the pale reflection of the moon, thin pale-blue light in the carved lines, a quiet violet gleam in the eye-shaped gate; the single warm patch is under the blue cloth awning of the open market stall at the upper left.",
+    "materials": "broad steps of thick pale grey stone blocks on high walls of squared grey stone blocks laid in level courses, wet worn pale stone paving, tall faceted dark rock walls, dripstone, carved stone arches with glowing inlaid lines, still dark water, a few broken pale stone columns and fallen column drums standing in the water, lotus leaves, fern and moss, clumps of small white night flowers with narrow dark leaves, translucent crystal, and one small market stall under a sagging blue cotton cloth with soft folds",
+    "detail": "natural texture of wet rock and plain worn stone, soft moss, gentle highlights on stone edges, smooth dark water"
+  },
+  "wraith": {
+    "seed": 2,
+    "look": "The same ravine under an evil violet moon: saturated purple and magenta light pouring from the eye-shaped gate over the round court, blue-violet shadows, pale lilac rims on stair and arches, dark plum water with a violet moon reflection, the carved lines burning pale blue, the single warm patch under the blue cloth awning of the open market stall at the upper left.",
+    "materials": "broad steps of thick pale grey stone blocks on high walls of squared grey stone blocks laid in level courses, wet worn pale stone paving, tall faceted dark violet rock walls, dripstone, carved stone arches with glowing inlaid lines, still dark water, a few broken pale stone columns and fallen column drums standing in the water, lotus leaves, fern and moss, clumps of small white night flowers with narrow dark leaves, translucent crystal, and one small market stall under a sagging blue cotton cloth with soft folds",
+    "detail": "natural texture of wet rock and plain worn stone, soft moss, gentle highlights on stone edges, smooth dark water"
+  }
+}
