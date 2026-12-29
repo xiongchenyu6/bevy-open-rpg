@@ -81,9 +81,10 @@ pub(super) fn enter(
 fn proclaim(commands: &mut Commands, kit: &mut Kit, room: Rect, name: &str) {
     let count = name.chars().count() as f32;
     // the ground needs a little more than the letters
-    let letter = (room.height() / (count + 0.45)).min(room.width() * 0.36);
-    let size = Vec2::new(letter * 1.42, letter * (count + 0.45));
-    let ground = kit.paint(Brush::Stroke, INK.with_alpha(0.90));
+    let long = count + 0.8;
+    let letter = (room.height() / long).min(room.width() * 0.36);
+    let size = Vec2::new(letter * 1.46, letter * long);
+    let ground = kit.paint(Brush::Dab, INK.with_alpha(0.90));
     let written = |i: f32| 0.14 + 0.09 * i;
     commands
         .spawn((

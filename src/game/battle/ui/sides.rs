@@ -131,10 +131,10 @@ pub(super) fn stand(
 
 /// The ink that the companions' portraits stand on, from the first to the last.
 fn beside(commands: &mut Commands, kit: &mut Kit, first: Rect, last: Rect) {
-    let ground = kit.paint(Brush::Stroke, INK.with_alpha(0.62));
+    let ground = kit.paint(Brush::Dab, INK.with_alpha(0.66));
     let room = Rect::from_corners(
-        first.min - Vec2::new(30.0, 6.0),
-        last.max + Vec2::new(46.0, 2.0),
+        first.min - Vec2::new(24.0, 6.0),
+        last.max + Vec2::new(34.0, 2.0),
     );
     commands.spawn((scope(), ground, Drawn::after(0.05, 0.35), at(room)));
 }
@@ -245,6 +245,8 @@ fn foe(commands: &mut Commands, kit: &mut Kit, layout: &Layout, state: &BattleSt
     let own = layout.foe.size();
     let ring = own.y.min(112.0);
     let inset = ring + 8.0;
+    // beside the seal on its portrait
+    let aside = if rank(state).is_some() { 14.0 } else { 0.0 };
     let ground = kit.paint_facing(Facing::Left, Brush::Stroke, INK.with_alpha(0.78));
     commands
         .spawn((
@@ -340,10 +342,11 @@ fn foe(commands: &mut Commands, kit: &mut Kit, layout: &Layout, state: &BattleSt
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(14.0),
                     height: Val::Px(28.0),
+                    margin: UiRect::right(Val::Px(aside)),
                     ..default()
                 })
                 .with_children(|third| {
-                    let room = own.x - inset - 26.0 - WEAK_SPOTS;
+                    let room = own.x - inset - aside - 26.0 - WEAK_SPOTS;
                     stance(third, kit, state.tactics.limit, room);
                     weak_spots(third, kit, enemy.weak);
                 });

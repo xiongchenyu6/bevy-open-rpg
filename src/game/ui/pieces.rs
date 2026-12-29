@@ -104,6 +104,10 @@ pub fn gain_tag(
     )
 }
 
+/// One of the letters behind the letter that make its edge.
+#[derive(Component)]
+pub struct Edge;
+
 /// Brush letters with an edge of ink, to be read on snow and on black water alike.
 pub fn edged(
     parent: &mut ChildSpawnerCommands,
@@ -121,6 +125,7 @@ pub fn edged(
             for i in 0..8 {
                 let way = Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4) * edge;
                 letters.spawn((
+                    Edge,
                     kit.title(text.clone(), size, INK.with_alpha(colour.alpha())),
                     TextLayout::no_wrap(),
                     Node {

@@ -12,7 +12,11 @@ use super::{
 use crate::game::{
     core::PlayerStats,
     state::AppState,
-    ui::{Canvas, GOLD, PAPER, ink::Kit, pieces},
+    ui::{
+        Canvas, GOLD, PAPER,
+        ink::Kit,
+        pieces::{self, Edge},
+    },
 };
 
 /// What a number is about, which decides how it looks.
@@ -227,7 +231,7 @@ pub(super) fn rise(
     mut commands: Commands,
     mut numbers: Query<(Entity, &mut Number, &mut UiTransform)>,
     inside: Query<&Children>,
-    mut letters: Query<&mut TextColor>,
+    mut letters: Query<(&mut TextColor, Has<Edge>)>,
 ) {
     for (entity, mut number, mut form) in &mut numbers {
         number.age += time.delta_secs();
@@ -249,8 +253,9 @@ pub(super) fn rise(
         let left = ((life - age) / 0.24).clamp(0.0, 1.0);
         if left < 1.0 {
             for letter in inside.iter_descendants(entity) {
-                if let Ok(mut colour) = letters.get_mut(letter) {
-                    colour.0.set_alpha(left);
+                if let Ok((mut colour, edge)) = letters.get_mut(letter) {
+                    // several edges lie on each other and would outlast the letter
+                    colour.0.set_alpha(if edge { left.powi(3) } else { left });
                 }
             }
         }

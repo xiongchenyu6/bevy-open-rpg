@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use super::{
     super::{BattleState, EnemyIntent, Phase, arena::Sight, rules::Answer},
-    Bearing, Foresight, HAZE, around,
+    Bearing, Foresight, HAZE, Late, around,
 };
 use crate::game::{
     state::AppState,
@@ -117,7 +117,6 @@ pub(super) fn announce(
                     height: Val::Px(SIZE.y),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    column_gap: Val::Px(6.0),
                     display: Display::None,
                     ..default()
                 },
@@ -170,18 +169,28 @@ fn write(sign: &mut ChildSpawnerCommands, kit: &mut Kit, omen: Omen, new: bool) 
             colour
         }
     };
-    sign.spawn(kit.icon(icon, 42.0, faded(colour)));
-    if let Some((least, most, eased)) = number {
-        let colour = if eased {
-            Color::srgb(0.66, 0.93, 0.80)
-        } else {
-            TEXT
-        };
-        sign.spawn((
-            kit.title(range(least, most), 34.0, faded(colour)),
-            TextLayout::no_wrap(),
-        ));
+    let mut said = sign.spawn(Node {
+        align_items: AlignItems::Center,
+        column_gap: Val::Px(6.0),
+        ..default()
+    });
+    if new {
+        said.insert((Late(0.24), Visibility::Hidden));
     }
+    said.with_children(|said| {
+        said.spawn(kit.icon(icon, 42.0, faded(colour)));
+        if let Some((least, most, eased)) = number {
+            let colour = if eased {
+                Color::srgb(0.66, 0.93, 0.80)
+            } else {
+                TEXT
+            };
+            said.spawn((
+                kit.title(range(least, most), 34.0, faded(colour)),
+                TextLayout::no_wrap(),
+            ));
+        }
+    });
     if averted {
         // struck out
         let line = kit.paint(Brush::Stroke, GOLD);
