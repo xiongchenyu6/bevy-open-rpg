@@ -9,7 +9,7 @@ with `format!`: `props/landmark-{}.png`, `ui/icons/{}.png`, `ui/chapter{}_art.pn
 |---|---|---|
 | `backgrounds/battle-*.png` | 8 battle environments, chosen by `EncounterZone` | 1024×576 |
 | `creatures/` | 9 enemies (`ai_*`, 256²) and 7 bosses (`boss_*`, 512²) | transparent; enemy rhythm follows the path (`enemy_style`) |
-| `effects/` | contact shadow, vignette; `brush.webp` (bristles, load of paint, paper) and `marks.webp` (5×4 painted marks) for battle effects | drawn by code; the two WebPs are data, not colours: channels are explained in `tools/effects/paint.py` |
+| `effects/` | `brush.webp` (bristles, load of paint, paper) and `marks.webp` (5×4 painted marks) for battle effects | data, not colours: channels are explained in `tools/effects/paint.py` |
 | `fonts/` | Noto Sans CJK SC Regular and its licence | shared by all text |
 | `npcs/` | portraits, also used as map figures | the shown speaker name follows the path (`speaker_name_for_portrait`) |
 | `props/` | 16 `landmark-*` buildings (256², feet at 128,250), gate, chest, spring, statue, lantern, crystal | footprints live in `scene_places.rs` |

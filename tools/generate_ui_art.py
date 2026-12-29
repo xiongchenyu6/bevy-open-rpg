@@ -51,19 +51,3 @@ for name in ['attack','guard','spell','combo','item','flee','health','spirit','c
     else:
         line([(28,10),(15,10),(15,54),(28,54)]); line([(25,32),(55,32)],pale); line([(45,21),(56,32),(45,43)],pale); line([(20,16),(28,20),(28,47),(20,50)],w=2)
     im.resize((64,64),Image.Resampling.LANCZOS).save(out/f'{name}.png')
-# Code-owned soft contact shadow, independent of character artwork.
-im=Image.new('RGBA',(128,64)); pix=im.load()
-for y in range(64):
-    for x in range(128):
-        r=((x-63.5)/63.5)**2+((y-31.5)/31.5)**2
-        pix[x,y]=(4,8,12,int(218*max(0,1-r)**1.65))
-im.save('assets/effects/contact_shadow.png')
-import math
-# Screen-edge vignette: transparent centre, ink corners; stretched over the view.
-im=Image.new('RGBA',(256,144)); pix=im.load()
-for y in range(144):
-    for x in range(256):
-        r=math.hypot((x-127.5)/127.5,(y-71.5)/71.5)/math.sqrt(2)
-        t=max(0,min(1,(r-.52)/.48))
-        pix[x,y]=(6,9,14,int(150*t*t*(3-2*t)))
-im.save('assets/effects/vignette.png')
