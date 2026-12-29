@@ -225,6 +225,10 @@ const PRESETS: &[(&str, &str)] = &[
         "rogue-told-card",
         "a chapter's card. This and the next ones: at CAPTURE_STAGE=0..40, on CAPTURE_PAGE=0..",
     ),
+    (
+        "rogue-told-opening",
+        "the words that open a stage; at frame 60 a companion speaks",
+    ),
     ("rogue-told-story", "the story of a stage"),
     ("rogue-told-event", "whom or what one meets on a stage"),
     ("rogue-told-riddle", "the clues of a mechanism"),
@@ -261,6 +265,7 @@ const PRESETS: &[(&str, &str)] = &[
 /// Presets that open their screen at frame 0 and leave it alone but for these presses.
 fn presses(preset: &str) -> Option<&'static [(u32, KeyCode)]> {
     Some(match preset {
+        "rogue-told-opening" => &[(60, KeyCode::Enter)],
         "rogue-title-sure" => &[(30, KeyCode::ArrowDown), (36, KeyCode::Enter)],
         "rogue-reward-taken" => &[(40, KeyCode::ArrowRight), (60, KeyCode::Enter)],
         "rogue-polish-ending" => &[(40, KeyCode::Enter), (80, KeyCode::Enter)],
@@ -1174,10 +1179,15 @@ fn main() {
         .expect("write UI audit");
     }
 
-    // Flush pending async screenshot read-backs / disk writes.
-    for _ in 0..12 {
+    // the last pictures are still on their way back from the graphics card
+    let begun = std::time::Instant::now();
+    while begun.elapsed().as_secs() < 60 {
         clear_intent(&mut app);
         app.update();
+        let mut waiting = app.world_mut().query::<&Screenshot>();
+        if waiting.iter(app.world()).next().is_none() {
+            break;
+        }
     }
 
     println!("[capture] wrote {frames} frames to {out}");
@@ -1283,7 +1293,7 @@ fn open_told(app: &mut App, what: &str) {
         roguelike::{event::RunDialogue, scene::stage_markers, stages::stage_at},
     };
     let (kind, usual) = match what {
-        "card" => (NodeKind::Guide, 5),
+        "card" | "opening" => (NodeKind::Guide, 5),
         "event" => (NodeKind::Event, 26),
         "riddle" => (NodeKind::Puzzle, 33),
         "after" => (NodeKind::Boss, 4),
@@ -1300,7 +1310,7 @@ fn open_told(app: &mut App, what: &str) {
         marker.cleared = matches!(what, "after" | "cord");
     }
     let mut scene = app.world_mut().resource_mut::<RunSceneState>();
-    scene.intro_shown = what != "card";
+    scene.intro_shown = !matches!(what, "card" | "opening");
     scene.markers = markers;
     let begun = std::time::Instant::now();
     for f in 0.. {
@@ -1317,7 +1327,7 @@ fn open_told(app: &mut App, what: &str) {
     if matches!(what, "after" | "cord") {
         stand_before(app, 0);
     }
-    if matches!(what, "card" | "after" | "cord") {
+    if matches!(what, "card" | "opening" | "after" | "cord") {
         // the curtain with the stage's name goes, and the companions catch up
         for _ in 0..240 {
             app.update();

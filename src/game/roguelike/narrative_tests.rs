@@ -118,7 +118,7 @@ fn narrative_qin_patron_and_listener_receive_different_reunion_skills() {
         assert!(
             run.side_story_echoes()
                 .iter()
-                .any(|s| s.contains("不再只是祝愿"))
+                .any(|s| s.contains("雾真的散了"))
         );
     }
 }

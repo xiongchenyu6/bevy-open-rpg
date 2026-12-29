@@ -9,9 +9,18 @@ use super::{CHAPTER_COUNT, content, graph::NodeKind, scene::SceneMarker};
 /// whoever the spot belongs to; one who sleeps lies right on it.
 pub type Folk = (&'static str, &'static str, &'static str);
 
+/// What the camera shows of a painting: a point of it in hundredths from the upper left corner, and how close.
+#[derive(Clone, Copy)]
+pub struct Sight {
+    pub at: (u8, u8),
+    pub zoom: f32,
+}
+
 pub struct Stage {
     /// Directory in `assets/places`.
     pub place: &'static str,
+    /// What the words that open the stage tell about.
+    pub sight: Sight,
     pub mood: Mood,
     /// Who tells the story, when it is not one of the party, and what they do before.
     pub teller: Option<(&'static str, &'static str)>,
@@ -108,9 +117,25 @@ const fn lit(picture: &'static str, base: Mood) -> Mood {
     Mood { picture, ..base }
 }
 
-const fn stage(place: &'static str, mood: Mood) -> Stage {
+const fn at(x: u8, y: u8) -> Sight {
+    Sight {
+        at: (x, y),
+        zoom: 0.45,
+    }
+}
+
+/// Where the words name things that lie far apart.
+const fn afar(x: u8, y: u8) -> Sight {
+    Sight {
+        at: (x, y),
+        zoom: 0.33,
+    }
+}
+
+const fn stage(place: &'static str, sight: Sight, mood: Mood) -> Stage {
     Stage {
         place,
+        sight,
         mood,
         teller: None,
         story_spot: "story",
@@ -161,20 +186,20 @@ impl Stage {
 
 pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     &[
-        stage("yuhang_inn", lit("night", DRIZZLE))
+        stage("yuhang_inn", at(50, 52), lit("night", DRIZZLE))
             .told_by("linger", "tend")
             .foes(&[SERPENT])
             .folk(&[
                 ("spawn", "aunt", "idle_easy"),
                 ("story", "villager_m", "sit"),
             ]),
-        stage("bamboo_slope", lit("rain", RAIN)),
-        stage("moon_shoal", lit("moon", Mood::NIGHT))
+        stage("bamboo_slope", at(30, 38), lit("rain", RAIN)),
+        stage("moon_shoal", at(66, 34), lit("moon", Mood::NIGHT))
             .events(&[5])
             .foes(&[MAIDEN])
             .puzzle(),
         // the strong foe stands in the middle of the array
-        stage("moon_cave", lit("vow", CAVE))
+        stage("moon_cave", at(48, 46), lit("vow", CAVE))
             .kindles("elite")
             .foes(&[NIGHTMARE])
             .folk(&[
@@ -184,11 +209,12 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
                 ("sleep4", "villager_m", "sleep"),
                 ("sleep5", "villager_m", "sleep"),
             ]),
-        stage("ruined_temple", lit("ember", FIRE)),
+        stage("ruined_temple", at(60, 34), lit("ember", FIRE)),
     ],
     &[
         stage(
             "herb_garden",
+            at(40, 46),
             lit(
                 "dawn",
                 Mood {
@@ -202,6 +228,7 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         .folk(&[("rest", "villager_f", "tend")]),
         stage(
             "harbour",
+            at(52, 80),
             lit(
                 "windlamp",
                 Mood {
@@ -213,35 +240,41 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         .events(&[12, 2])
         .foes(&[SERPENT, MAIDEN])
         .folk(&[("exit", "boatman", "idle_easy")]),
-        stage("moon_stair", lit("stair", CAVE)),
-        stage("moon_cave", lit("tide", CAVE)).events(&[8]).puzzle(),
-        stage("moon_stair", lit("wraith", CAVE)),
+        stage("moon_stair", at(58, 34), lit("stair", CAVE)),
+        stage("moon_cave", at(50, 46), lit("tide", CAVE))
+            .events(&[8])
+            .puzzle(),
+        stage("moon_stair", at(60, 40), lit("wraith", CAVE)),
     ],
     &[
-        stage("ferry", lit("fog", FOG)).told_by("boatman", "idle"),
-        stage("reed_ferry", lit("souls", FOG)).puzzle(),
-        stage("reed_ferry", lit("lanterns", Mood::NIGHT))
+        stage("ferry", at(60, 72), lit("fog", FOG)).told_by("boatman", "idle"),
+        stage("reed_ferry", at(30, 58), lit("souls", FOG)).puzzle(),
+        stage("reed_ferry", at(28, 68), lit("lanterns", Mood::NIGHT))
             .told_by("lantern_girl", "sit")
             .foes(&[SERPENT]),
-        stage("river_islet", lit("tide", FOG))
+        stage("river_islet", afar(50, 40), lit("tide", FOG))
             .events(&[10])
             .foes(&[MAIDEN]),
-        stage("whirlpool", lit("maw", STORM)),
+        stage("whirlpool", at(66, 46), lit("maw", STORM)),
     ],
     &[
-        stage("plague_village", lit("rain", RAIN))
+        stage("plague_village", at(38, 62), lit("rain", RAIN))
             .told_by("old_doctor", "idle")
             .folk(&[("story", "villager_f", "pray")]),
-        stage("buddha_steps", lit("twofires", FIRE)).events(&[7]),
-        stage("drowned_town", lit("blackwater", RAIN)).folk(&[("rest", "villager_m", "sit")]),
-        stage("plague_village", lit("well", DAWN))
+        stage("buddha_steps", at(60, 24), lit("twofires", FIRE)).events(&[7]),
+        stage("drowned_town", at(50, 36), lit("blackwater", RAIN)).folk(&[(
+            "rest",
+            "villager_m",
+            "sit",
+        )]),
+        stage("plague_village", at(44, 32), lit("well", DAWN))
             .told_by("plague_elder", "idle")
             .told_at("well")
             .puzzle(),
-        stage("miasma_pool", lit("miasma", FIRE)),
+        stage("miasma_pool", at(70, 34), lit("miasma", FIRE)),
     ],
     &[
-        stage("night_market", lit("fair", FIRE))
+        stage("night_market", at(68, 30), lit("fair", FIRE))
             .told_by("villager_m", "idle")
             .events(&[20, 4])
             .folk(&[
@@ -249,50 +282,54 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
                 ("market", "city_man", "talk"),
                 ("chest", "guard", "idle"),
             ]),
-        stage("mansion_gate", lit("twomoons", Mood::NIGHT))
+        stage("mansion_gate", at(52, 38), lit("twomoons", Mood::NIGHT))
             .events(&[17])
             .foes(&[SWORD_SHADE, MANTIS]),
-        stage("mirror_gallery", lit("reflections", CAVE))
+        stage("mirror_gallery", at(30, 56), lit("reflections", CAVE))
             .events(&[3])
             .foes(&[MAIDEN])
             .puzzle(),
-        stage("plank_road", lit("chase", DAWN))
+        stage("plank_road", at(40, 56), lit("chase", DAWN))
             .events(&[9])
             .foes(&[SWORD_SHADE]),
-        stage("mirror_court", lit("minister", CAVE)),
+        stage("mirror_court", at(40, 52), lit("minister", CAVE)),
     ],
     &[
-        stage("miao_outpost", lit("highland", DAWN)).folk(&[("rest", "tribal_woman", "idle_easy")]),
-        stage("drum_path", lit("marsh", FOG)).events(&[content::EV_FOX_MARSH]),
-        stage("miao_stockade", lit("bonfire", FIRE))
+        stage("miao_outpost", at(28, 66), lit("highland", DAWN)).folk(&[(
+            "rest",
+            "tribal_woman",
+            "idle_easy",
+        )]),
+        stage("drum_path", at(70, 56), lit("marsh", FOG)).events(&[content::EV_FOX_MARSH]),
+        stage("miao_stockade", at(38, 56), lit("bonfire", FIRE))
             .told_by("tribal_woman", "idle")
             .folk(&[
                 ("guide", "villager_m", "clap"),
                 ("story", "villager_f", "sing"),
             ]),
-        stage("drum_altar", lit("altar", STORM))
+        stage("drum_altar", at(46, 56), lit("altar", STORM))
             .foes(&[THUNDER_ROC])
             .puzzle(),
-        stage("storm_slope", lit("thunder", STORM)),
+        stage("storm_slope", at(48, 52), lit("thunder", STORM)),
     ],
     &[
-        stage("ruined_wall", lit("bleached", GLARE)).foes(&[SERPENT]),
-        stage("water_palace", lit("black", CAVE)),
-        stage("dream_waterway", lit("memory", FOG)),
-        stage("nuwa_altar", lit("mirror", CAVE)).puzzle(),
-        stage("old_palace", lit("lamps", FIRE)).events(&[1]),
-        stage("dream_waterway", lit("scales", FOG)),
-        stage("yuhang_inn", lit("dream", DAWN))
+        stage("ruined_wall", at(58, 34), lit("bleached", GLARE)).foes(&[SERPENT]),
+        stage("water_palace", at(32, 72), lit("black", CAVE)),
+        stage("dream_waterway", at(36, 30), lit("memory", FOG)),
+        stage("nuwa_altar", at(50, 46), lit("mirror", CAVE)).puzzle(),
+        stage("old_palace", at(46, 50), lit("lamps", FIRE)).events(&[1]),
+        stage("dream_waterway", at(40, 36), lit("scales", FOG)),
+        stage("yuhang_inn", at(50, 42), lit("dream", DAWN))
             .told_by("aunt", "idle")
             .events(&[19])
             .foes(&[SERPENT]),
-        stage("nuwa_altar", lit("lifeline", CAVE)),
-        stage("old_palace", lit("hearts", FIRE))
+        stage("nuwa_altar", at(50, 46), lit("lifeline", CAVE)),
+        stage("old_palace", at(54, 42), lit("hearts", FIRE))
             .told_at("event")
             .events(&[15])
             .event_at("story"),
-        stage("final_steps", lit("ascent", FOG)),
-        stage("final_pool", lit("fate", CAVE)),
+        stage("final_steps", at(66, 34), lit("ascent", FOG)),
+        stage("final_pool", afar(50, 44), lit("fate", CAVE)),
     ],
 ];
 

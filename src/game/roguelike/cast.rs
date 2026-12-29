@@ -375,7 +375,6 @@ pub(super) fn enter(
         }
     }
     for mut camera in &mut cameras {
-        camera.target = place.stand(at) + Vec3::Y * 0.9;
         camera.cut = true;
     }
     commands.insert_resource(Cast {
@@ -639,22 +638,45 @@ pub(super) fn light_parts(
     }
 }
 
-/// The camera keeps a little ahead of the hero, and leans in when people talk.
+/// The camera shows what the opening words tell about. Then it keeps a little ahead of the hero, and leans in when
+/// people talk.
 pub(super) fn frame_scene(
     footing: Footing,
+    run: Option<Res<RunState>>,
     scene: Option<Res<RunSceneState>>,
     dialogue: Res<RunDialogue>,
     state: Res<State<AppState>>,
     canvas: Res<Canvas>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
-    let (Some(scene), Some(place)) = (scene, footing.place()) else {
+    let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
         return;
     };
     let (Some(at), AppState::RunScene) = (scene.at, state.get()) else {
         return;
     };
+    let frame = place.frame;
+    let aspect = canvas.0.x / canvas.0.y;
+    let covered = dialogue_ui::covered(&canvas);
+    // to the middle of what the words leave free
+    let aside = |zoom: f32| {
+        let shown = Vec2::new(aspect, 1.0) * view::height_of(aspect) / zoom;
+        let aside = (0.5 - dialogue_ui::open_middle(&canvas, &dialogue)) * shown;
+        frame.right * aside.x - frame.up * aside.y
+    };
+    let told = dialogue.opens && dialogue.page().is_some_and(|page| page.who.is_none());
     for mut camera in &mut cameras {
+        camera.glide = view::GLIDE;
+        if !scene.intro_shown || dialogue.active && told {
+            let sight = &stage_at(run.chapter, run.stage).sight;
+            let away = Vec2::new(sight.at.0.into(), sight.at.1.into()) / 100.0 - 0.5;
+            camera.zoom = sight.zoom.max(view::farthest(frame.size, aspect, covered));
+            camera.covered = covered;
+            camera.target = frame.centre + frame.right * away.x * frame.size.x
+                - frame.up * away.y * frame.size.y
+                + aside(camera.zoom);
+            continue;
+        }
         let mut target = place.stand(at) + Vec3::Y * 0.9;
         if dialogue.active {
             let partner = scene
@@ -666,11 +688,11 @@ pub(super) fn frame_scene(
             }
             // on a tall screen everybody is small
             camera.zoom = if canvas.narrow() { 1.45 } else { 1.22 };
-            camera.covered = dialogue_ui::covered(&canvas);
-            let aspect = canvas.0.x / canvas.0.y;
-            let shown = Vec2::new(aspect, 1.0) * view::height_of(aspect) / camera.zoom;
-            let aside = (0.5 - dialogue_ui::open_middle(&canvas, &dialogue)) * shown;
-            target += place.frame.right * aside.x - place.frame.up * aside.y;
+            camera.covered = covered;
+            target += aside(camera.zoom);
+            if dialogue.opens {
+                camera.glide = 0.7;
+            }
         } else {
             let ahead = scene.velocity * 0.28;
             target += place.stand(at + ahead) - place.stand(at);

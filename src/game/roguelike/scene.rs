@@ -398,7 +398,7 @@ pub fn open_journey_intro(
     if run.stage == 0 && !run.card_shown {
         run.card_shown = true;
         let card = page::pages(content::CHAPTER_CARDS[run.chapter]);
-        dialogue.tell(run.chapter_def().title, card, None);
+        dialogue.open(run.chapter_def().title, card, None);
         return;
     }
     scene.intro_shown = true;
@@ -406,7 +406,7 @@ pub fn open_journey_intro(
     let intro = run.journey_intro();
     let said = Page::script(intro.party_line);
     let partner = said.who.as_ref().map(|(face, _)| event::portrait(face));
-    dialogue.tell(beat.title, vec![Page::new(intro.scene_line), said], partner);
+    dialogue.open(beat.title, vec![Page::new(intro.scene_line), said], partner);
 }
 
 /// The altar at dusk: whoever kept the party from the red cord has fallen, and it is taken along.
@@ -781,7 +781,7 @@ fn open_chest(roll: f32, journey: &mut Journey) {
 }
 
 fn talk_to_guide(scene: &RunSceneState, run: &RunState, dialogue: &mut RunDialogue) {
-    let free = !run.is_route_commission_active() && !run.is_route_commission_completed();
+    let free = run.errand_taken().is_none() && !run.is_route_commission_completed();
     match commission::route_commission_target(scene).filter(|_| free) {
         Some(target) => dialogue.open_errand(scene.map, target, run),
         None => {

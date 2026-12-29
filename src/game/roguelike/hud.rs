@@ -844,9 +844,7 @@ pub(super) fn update(
             Visibility::Hidden
         });
     }
-    let errand = run
-        .active_route_commission
-        .filter(|_| run.is_route_commission_active());
+    let errand = run.errand_taken();
     for (mut node, mut tooltip) in &mut errands {
         let shown = if errand.is_some() {
             Display::Flex
@@ -855,8 +853,8 @@ pub(super) fn update(
         };
         if node.display != shown {
             node.display = shown;
-            if let Some(errand) = errand {
-                tooltip.0 = format!("受人之托：{}", errand.target.label()).into();
+            if let Some(target) = errand {
+                tooltip.0 = format!("受人之托：{}", target.label()).into();
             }
         }
     }

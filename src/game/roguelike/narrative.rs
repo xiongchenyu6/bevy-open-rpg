@@ -341,7 +341,7 @@ impl RunState {
             _ => {}
         }
         if self.qin_stage >= 2 {
-            echoes.push("水亭里那曲《雾散》不再只是祝愿。苏弦背起琴，又上了路。");
+            echoes.push("你去告诉苏弦，雾真的散了，她弹得很像。她笑了笑，背起琴，又上了路。");
         } else if self.qin_stage == 1 {
             echoes.push("赤水渡那支曲子，你只听过上半阕。");
         }

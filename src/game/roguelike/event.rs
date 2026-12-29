@@ -47,6 +47,8 @@ pub struct RunDialogue {
     pub resolved: bool,
     /// What is shown while nobody speaks: a portrait or a picture.
     pub scene: Option<String>,
+    /// The words that open a stage: while nobody speaks, the camera shows what they tell about.
+    pub opens: bool,
     /// The boss attacks when this is over.
     pub boss_battle_after: bool,
     /// The reward for the boss follows when this is over.
@@ -74,6 +76,12 @@ impl RunDialogue {
             scene,
             ..default()
         };
+    }
+
+    /// How a stage begins.
+    pub fn open(&mut self, title: &str, pages: Vec<Page>, scene: Option<String>) {
+        self.tell(title, pages, scene);
+        self.opens = true;
     }
 
     fn ask(
@@ -109,18 +117,19 @@ impl RunDialogue {
     pub fn open_errand(&mut self, map: MapKind, target: NodeKind, run: &RunState) {
         let face = super::stages::guide_actor(map);
         let reward = narrative::promise(commission::reward(map));
+        let [taken, refused] = commission::answers(run, target);
         let choices = vec![
             Choice::new(
-                "「交给我。」",
+                taken,
                 Terms {
                     gains: reward.into_iter().chain([Gain::Favour(1)]).collect(),
                     ..default()
                 },
             ),
-            Choice::new("「我只是问个路。」", Terms::default()),
+            Choice::new(refused, Terms::default()),
         ];
         self.ask(
-            page::name_of(face),
+            commission::guide_name(run, map),
             commission::request(run, map, target),
             choices,
             DialogueSource::Errand { map, target },
@@ -303,16 +312,30 @@ fn camp_care(tactic: RunCampTactic, run: &RunState) -> (Vec<Effect>, i32, i32) {
     }
 }
 
-/// How the night went. The same rest is told in other words the next time.
+/// How a night of rest went at each camp.
+fn quiet_night(run: &RunState) -> &'static str {
+    match (run.chapter, run.stage) {
+        (0, 3) => "火上温着一壶水，你们一人一口传着喝。话越说越少，呼吸越来越匀。",
+        (1, 0) => "你靠着行囊打了个盹。醒来时身上多了一件外衣，火也有人添过了。",
+        (1, 3) => "灵儿搭着你的脉，说慢些，再慢些。谁的眼皮一沉，另一个就摇一下铃。",
+        (2, 1) => "谁也没有催谁。鞋底烤干了，伤口重新裹过，你们才一个个站起来。",
+        (2, 3) => "你们轮流守着火。绳子一直没有解，谁一动，另一个就醒。",
+        (3, 2) => "火上温着一壶水，你们和那汉子一人一口传着喝。谁都没说话，呼吸却慢慢匀了。",
+        (3, 3) => "你背靠着温热的炉砖打了个盹。醒来时身上多了一件外衣，祠堂里的咳声也轻了。",
+        (5, 0) => "灵儿也把手掌贴在地上，贴着贴着就睡着了。你没有叫她。",
+        (5, 3) => "你也跟着数。数到第几下记不清了，只知道手脚都暖了过来。",
+        (6, 0) => "墙缝里的日头一寸一寸挪过去。再站起来时，手脚都是热的。",
+        (6, 2) => "谁也没往水帘那边看。一壶水一人一口传着喝，喝完，呼吸都匀了。",
+        (6, 5) => "你靠着行囊，睡一阵醒一阵。每回睁眼，都听见有人低声数着：四个。",
+        (6, 7) => "灵儿搭着你的脉，说慢些，再慢些。数到后来，她自己先睡着了。",
+        _ => "你们轮流守着火，闭眼调匀呼吸。再站起来时，手脚都是热的。",
+    }
+}
+
+/// How the night went. The same practice is told in other words the next time.
 fn camp_night(tactic: RunCampTactic, run: &RunState) -> &'static str {
     let nights: &[&str] = match tactic {
-        RunCampTactic::Breath => &[
-            "你们轮流守着火，闭眼调匀呼吸。再站起来时，手脚都是热的。",
-            "火上温着一壶水，你们一人一口传着喝。话越说越少，呼吸越来越匀。",
-            "你靠着行囊打了个盹。醒来时身上多了一件外衣，火也有人添过了。",
-            "灵儿搭着你的脉，说慢些，再慢些。数到后来，她自己先睡着了。",
-            "谁也没有催谁。鞋底烤干了，伤口重新裹过，你们才一个个站起来。",
-        ],
+        RunCampTactic::Breath => return quiet_night(run),
         RunCampTactic::SwordGuard if run.party_companions().contains(&Companion::SwordSister) => &[
             "林月衡不说话，只拿剑鞘点你的破绽。点到第十下，你终于挡住了一次。",
             "林月衡隔着火同你拆了三十招。收剑时她看看自己的袖口，那儿多了一道口子：「这一剑，算你的。」",
@@ -533,9 +556,9 @@ fn settle(
     let mut told = page::pages(outcome.lines);
     if kind == NarrativeKind::Event(content::EV_QIN2) && pick == 0 {
         told.push(Page::new(if run.qin_kind > 0 {
-            "@qin_player 苏弦摸出一页曲谱，是托人记下来的：「靠你给的盘缠，我把他们一路带到了城墙下。这支引魂的曲子，你收好。」"
+            "@qin_player 摸出一页曲谱，是托人记下来的：「靠你给的盘缠，我把他们一路带到了城墙下。这支引魂的曲子，你收好。」"
         } else {
-            "@qin_player 苏弦捉住你的手按在弦上，教了一遍指法：「那回你安安静静听完的曲子，就是凝成月轮的灵诀。」"
+            "@qin_player 捉住你的手按在弦上，教了一遍指法：「那回你安安静静听完的曲子，就是凝成月轮的灵诀。」"
         }));
     }
     if kind == NarrativeKind::Event(content::EV_FOX_MARSH) {
@@ -647,7 +670,7 @@ mod tests {
         dialogue.open_errand(MapKind::Village, NodeKind::Event, &run);
         assert!(dialogue.choices[0].terms.gains.contains(&Gain::Favour(1)));
         resolve_choice(&mut dialogue, 0, &mut stats, &mut run, &mut rng);
-        assert!(run.is_route_commission_active());
+        assert!(run.errand_taken().is_some());
         assert!(dialogue.resolved);
         assert_eq!(dialogue.page().unwrap().who.as_ref().unwrap().1, "采药婶");
     }
@@ -657,7 +680,7 @@ mod tests {
         let (mut dialogue, mut stats, mut run, mut rng) = setup();
         dialogue.open_errand(MapKind::Village, NodeKind::Event, &run);
         resolve_choice(&mut dialogue, 1, &mut stats, &mut run, &mut rng);
-        assert!(!run.is_route_commission_active());
+        assert!(run.errand_taken().is_none());
     }
 
     #[test]

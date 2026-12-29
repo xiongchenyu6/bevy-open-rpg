@@ -10,13 +10,15 @@ use bevy::{
 
 use super::super::{
     atlas::Atlas,
-    event, save,
+    cast, event, save,
     stages::{STAGES, Stage},
 };
 use super::*;
 use crate::game::{
     core::GameFont,
+    ui::Canvas,
     world::{
+        PlaceCamera, map_of,
         painting::{self, Scenery},
         place::world,
     },
@@ -728,6 +730,38 @@ fn reopened(app: &App) -> App {
     app
 }
 
+/// Reads on until somebody of the party speaks.
+fn hear_out_the_narration(app: &mut App) {
+    for _ in 0..20 {
+        let dialogue = app.world().resource::<RunDialogue>();
+        if dialogue.page().is_some_and(|page| page.who.is_some()) {
+            return;
+        }
+        app.world_mut().resource_mut::<Intent>().confirm = true;
+        app.update();
+    }
+    panic!("nobody of the party speaks");
+}
+
+#[test]
+fn the_camera_shows_what_the_opening_tells_about_and_then_the_hero() {
+    let mut app = telling(at_stage(2, 1), Vec::new());
+    app.insert_resource(Canvas(Vec2::new(1280.0, 720.0)))
+        .insert_resource(State::new(AppState::RunScene))
+        .add_systems(Update, cast::frame_scene.after(end_chapter));
+    let camera = app.world_mut().spawn(PlaceCamera::default()).id();
+    let shown = |app: &App| {
+        let camera = app.world().get::<PlaceCamera>(camera).unwrap();
+        (map_of(camera.target).distance(SPAWN), camera.zoom)
+    };
+    app.update();
+    let (away, far) = shown(&app);
+    hear_out_the_narration(&mut app);
+    let (beside, near) = shown(&app);
+    assert!(far < 0.5 && near > 1.0, "{far} {near}");
+    assert!(beside < away, "{beside} {away}");
+}
+
 #[test]
 fn a_chapter_begins_with_its_card_once() {
     for chapter in 0..super::super::CHAPTER_COUNT {
@@ -750,11 +784,6 @@ fn what_becomes_of_a_boss_is_told_before_its_reward_even_after_a_break() {
         let stage = super::super::CHAPTERS[chapter].depth - 1;
         let mut run = at_stage(chapter, stage);
         run.current_fight = Some(FightRank::Boss);
-        if clear.after.is_empty() {
-            assert_eq!(chapter, super::super::CHAPTER_COUNT - 1);
-            assert_eq!(run.after_victory(), AppState::Reward);
-            continue;
-        }
         assert_eq!(run.after_victory(), AppState::RunScene);
         let mut app = telling(run, vec![SceneMarker::new(NodeKind::Boss, "spot", 0)]);
         {

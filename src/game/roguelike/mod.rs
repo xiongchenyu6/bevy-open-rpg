@@ -501,7 +501,7 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             objective: "沿暗阶往下，找回那三个船工，赶走断阶下的妖物。",
             way: Some(Way {
                 shut: "石阶上下还有地方没看过。进了洞，再回头就难了。",
-                open: "先送人上船，再回来等潮。",
+                open: "石拱通着洞天，先送人出去上船，再回来等潮。",
             }),
         },
         JourneyBeat {
@@ -524,7 +524,7 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
         JourneyBeat {
             title: "江岸迷雾",
             place: "苏州渡口",
-            objective: "找船家认漕印，问药船去了哪里，河灯为什么倒着走。",
+            objective: "找船家认漕印，问运黑水的漕船去了哪里，河灯为什么倒着走。",
             way: Some(Way {
                 shut: "雾这么大，先别急着上船。渡口还有人没问过。",
                 open: "往赤水渡去，找他儿子。",
@@ -571,7 +571,7 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             objective: "把医札交到老医手里，除掉堵住村路的妖物。",
             way: Some(Way {
                 shut: "病人还等着，村里也不太平，这时候走不得。",
-                open: "上山，去荒寺看那道石印。",
+                open: "老医说，瘴气是从山上荒寺下来的。上山。",
             }),
         },
         JourneyBeat {
@@ -878,7 +878,7 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
             party_line: "李逍遥：五个，一个没少。先把台上那东西赶下来。",
         },
         JourneyIntro {
-            scene_line: "石台后头通往底下的石门推不动，该挂铜环的地方只剩两个豁口。一串三趾的焦脚印出了洞，翻过山梁，进了这座破庙。",
+            scene_line: "石台后头的拱门通到底下，尽头是一道推不动的石门，该挂铜环的地方只剩两个豁口。一串三趾的焦脚印从门边拐出来，翻过山梁，进了这座破庙。塌了顶的偏殿里悬着一团烧红的漩涡，山里人管它叫妖门。",
             party_line: "赵灵儿：和十里坡上的脚印一个模样。环要拿回来，我说过的，一个不少。",
         },
     ],
@@ -918,7 +918,7 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
             party_line: "李逍遥：灯都扶正了，船还往回走。拽它的东西就在这湾里。不把它收拾了，谁也过不了江。",
         },
         JourneyIntro {
-            scene_line: "水流总算顺了。第二天过了晌午，船到江心礁，浪头一个接一个，礁石边横着几条撞碎的船。再往前，就是黑沉沉的洞口。",
+            scene_line: "水流总算顺了。第二天过了晌午，船停在石堤外头，再近就得碎。你们踩着石板上了江心礁，礁石边横着几条撞碎的船。再往前，就是黑沉沉的洞口。",
             party_line: "李逍遥：洞口还挂着铁链。妖怪可不会自己打铁，这地方有人来过。",
         },
         JourneyIntro {
@@ -929,19 +929,19 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
     &[
         JourneyIntro {
             scene_line: "白河村外，雨打得门楼直响。守药路的红衣剑客林月衡横剑一拦：药船迟了半个月，等来的是两张生面孔。",
-            party_line: "林月衡：站住，药呢？……船沉了，就剩这封医札？行，老医在亮灯的那间病屋，拿给他看。路上这些脏东西，归我。",
+            party_line: "林月衡：站住，药呢？……船沉了，就剩这封医札？行，老医在祠堂边上那间草屋，门开着，拿给他看。路上这些脏东西，归我。",
         },
         JourneyIntro {
             scene_line: "老医说，这一带的瘴气，全靠山上荒寺里一道石印压着。爬到半山，雨就落在脚底下了。石阶尽头坐着一尊玉佛，左边的火是金的，右边的火是绿的。",
-            party_line: "林月衡：上回我送大夫打这儿过，两盆火都还是金的。走，上去看看。",
+            party_line: "林月衡：上回我送大夫打这儿过，右边那盆也还是金的。走，上去看看。",
         },
         JourneyIntro {
-            scene_line: "裂缝指的地方是黑水镇。满街的门都钉着木板，水声却在街角一遍遍敲门。",
+            scene_line: "裂缝指的地方是黑水镇。比人还粗的树根爬过屋顶，皮底下一道一道发红。满街的门都钉着木板，水声却在街角一遍遍敲门。",
             party_line: "李逍遥：楼上亮着灯，里头还有人。咱们走板桥过去，脚下留神，这水沾不得。",
         },
         JourneyIntro {
-            scene_line: "钟亭前的妖物一除，下了一个月的雨也停了。夕阳底下，镇上接回来的人都进了祠堂，只有村里那口旧井，没有一个人肯靠近。",
-            party_line: "赵灵儿：病人身上的，镇上水里的，是同一股气味。根子就在这口井下面。",
+            scene_line: "钟亭前的妖物一除，镇上的人敲响了钟，下了一个月的雨这才停了。夕阳底下，接回来的人都进了祠堂，只有村里那口旧井，没有一个人肯靠近。",
+            party_line: "赵灵儿：病人身上的，镇上那些树根里的，是同一股气味。根子就在这口井下面。",
         },
         JourneyIntro {
             scene_line: "沿着水脉走到天黑，尽头是一口红潭。潭边一棵老树，肚子里烧着一团火，根须一直爬进塌了的旧殿。",
@@ -1010,7 +1010,7 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
             party_line: "赵灵儿：祖母教我守泉，画的就是这种阵。可她画的，是一整圈。",
         },
         JourneyIntro {
-            scene_line: "出了牌坊是一座旧宫。天刚擦黑，宫灯一盏接一盏自己亮了，从脚边一直亮到回廊下的石门。",
+            scene_line: "出了牌坊，天却刚擦黑。眼前是一座旧宫，宫灯一盏接一盏自己亮了，从脚边一直亮到回廊下的石门。",
             party_line: "林月衡：这些灯是给我们点的。它知道我们要来，连走哪条路都知道。",
         },
         JourneyIntro {
@@ -1043,7 +1043,7 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChapterClearReward {
     pub seal: &'static str,
-    /// Told where the boss fell. After the last one the ending tells it.
+    /// Told where the boss fell.
     pub after: &'static [&'static str],
     /// The same in a line, above the reward and in the journal.
     pub line: &'static str,
@@ -1059,8 +1059,8 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     ChapterClearReward {
         seal: "余杭赤火印",
         after: &[
-            "赤鬼倒在石阶前，殿里的火跟着矮了下去，只剩几点余烬。",
-            "@linger 灵儿捡起两截铜环，对着余火看断口：「这不是烧出来的。」断口上有一片黑印，像鱼鳞，怎么也擦不掉。",
+            "赤鬼倒在石阶前。偏殿里那团红漩没了人喂，一圈比一圈转得慢。",
+            "@linger 捡起两截铜环，对着火光看断口：「这不是烧出来的。」断口上有一片黑印，像鱼鳞，怎么也擦不掉。",
             "@linger 「药圃的泉水，照得出它从哪儿来。」她把断环包好，望了望山下，「先送他们上船。天快亮了。」",
         ],
         line: "铜环讨了回来，断成两截，断口上一片黑鳞似的印子。底下还有三个人，没有上来。",
@@ -1072,8 +1072,8 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     ChapterClearReward {
         seal: "水月灵誓印",
         after: &[
-            "月影散成一滩清水。门上那只眼睛慢慢闭上了，满洞的紫光也跟着退了下去。",
-            "@linger 灵儿还攥着铃，过了好一会儿才问：「要是它也喊你臭小子呢？」",
+            "月影散成一滩清水。门上那只眼睛慢慢闭上了。",
+            "@linger 还攥着铃，过了好一会儿才问：「要是它也喊你臭小子呢？」",
             "@hero 「那就问它灶上留了什么菜。它答不上来的。」",
             "水里躺着一面阵盘，背面烙着苏州漕印。黑水是坐漕船走的。",
         ],
@@ -1088,10 +1088,10 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         after: &[
             "黑蛟沉下去之前，一头把漩口那半截船顶回了石台边。它下巴底下那盏灯，在水里亮了很久才灭。",
             "@villager_m=船工 最后一个出来的年轻人攥着半截桨不肯撒手：「今儿初几了？我爹还在渡口等着呢。」",
-            "@linger 灵儿替他挽起湿袖子，手停住了：「逍遥哥哥，你来看。」那条胳膊上，全是黑斑。",
+            "@linger 替他挽起湿袖子，手停住了：「逍遥哥哥，你来看。」那条胳膊上，全是黑斑。",
             "药箱底下压着一封白河来的医札，写的正是这种病。",
         ],
-        line: "江心的人都救了出来，老船夫等回了他儿子。那孩子胳膊上的黑斑，和白河来的医札上写的一样。",
+        line: "江心的人都救了出来，芦苇湾那个小丫头等回了爹。老船夫也等回了儿子，只是他胳膊上的黑斑，和白河来的医札上写的一样。",
         hp: 20,
         mp: 3,
         atk: 5,
@@ -1100,9 +1100,9 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     ChapterClearReward {
         seal: "白河清瘴印",
         after: &[
-            "树肚子里的火灭了。红根一截截枯下去，潭水翻了几个泡，慢慢清了，照得见人影。",
+            "树肚子里的火灭了。脚边那几条红根松开了石印，再也不动了。潭水翻了几个泡，慢慢清了，照得见人影。",
             "压在底下的那只木匣，这才拿得出来。抹掉符上的泥，落款清清楚楚：当朝国师。",
-            "@yueheng 林月衡看了很久，把符折好，收进怀里：「这人在京城。我去问他。」",
+            "@yueheng 看了很久，把符折好，收进怀里：「这人在京城。我去问他。」",
             "@hero 「我们去问他。」",
         ],
         line: "母根断了，井水清了。病屋里那个孩子能下地了，老医的方子也连夜送去了苏州。",
@@ -1116,6 +1116,8 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
         after: &[
             "鬼面落地，后头没有脸，只有一面镜子。镜子裂开，四面的铜镜跟着一齐碎了。",
             "关在镜里的人一个个走出来。有个搬货的汉子一边走，一边念着自己媳妇的名字，怕忘了。",
+            "走在最后的是个白发道人。他摊开手，掌心那方朱印正一点点淡下去。",
+            "@taoist 「十三年前，我往水里照了一眼。上岸的，就不是我了。」",
             "案上摊着一张密图，一路画进南疆，图角盖着守鼓族的印。",
         ],
         line: "镜阵碎了。来尚书府门口领人的，从半夜排到天亮。",
@@ -1127,8 +1129,8 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     ChapterClearReward {
         seal: "南疆雷誓印",
         after: &[
-            "石轮从中间裂开，光一圈一圈灭下去。雷麟抬起蹄子，迈过轮边，停了停，又迈了一步。",
-            "@nanyao 南瑶把许愿笺压在断链底下，蹲了一会儿：「还清了。爹，回家吧。」",
+            "石轮咔的一声，从中间裂开一道缝。光还亮着，却再也拽不住它。雷麟抬起蹄子，迈过轮边，停了停，又迈了一步。",
+            "@nanyao 把许愿笺压在断链底下，蹲了一会儿：「还清了。爹，回家吧。」",
             "雷声往远处去了。密图叫雷光照过，现出六条水路，全汇到一个地方：南诏王城底下的心渊。",
         ],
         line: "雷麟走了，那张许愿笺留在了断链底下。运黑水的六条水路，头尾都查清了。",
@@ -1139,7 +1141,14 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
     },
     ChapterClearReward {
         seal: "心渊照影印",
-        after: &[],
+        after: &[
+            "水影散了，门却还开着，光一圈一圈往外漾。四个人腕上的红绳忽然绷直，一截接着一截，连成了一圈。",
+            "@linger 「碑上要的是一个人。」她把手按上门沿，「我们来了四个。」",
+            "南瑶抡起鼓槌，在门框上重重敲了一声。门里学来的那些声音，一下子全乱了。",
+            "门一寸一寸往回合。只剩一道缝的时候，里头还有人喊你，是婶婶的声音：「臭小子。」",
+            "@hero 「灶上留了什么菜？」",
+            "里头没有人答。你把最后一道缝推上了。",
+        ],
         line: "水门合上了，六条水路里的黑水一点点清了。旧城墙上的名字一个接一个淡下去，水里再没有人喊你。",
         hp: 0,
         mp: 0,
@@ -1479,10 +1488,11 @@ impl RunState {
         (self.chapter, self.stage)
     }
 
-    pub fn is_route_commission_active(&self) -> bool {
-        self.active_route_commission.is_some_and(|commission| {
-            (commission.chapter, commission.stage) == self.route_commission_id()
-        })
+    /// What the errand taken on this stage asks for.
+    pub fn errand_taken(&self) -> Option<NodeKind> {
+        self.active_route_commission
+            .filter(|c| (c.chapter, c.stage) == self.route_commission_id())
+            .map(|commission| commission.target)
     }
 
     pub fn is_route_commission_completed(&self) -> bool {
@@ -1664,11 +1674,9 @@ impl RunState {
 
     /// Where a won fight leads. What becomes of a boss is told before anything is handed out.
     pub fn after_victory(&self) -> AppState {
-        let boss = self.current_fight == Some(FightRank::Boss);
-        if boss && !self.chapter_clear_reward().after.is_empty() {
-            AppState::RunScene
-        } else {
-            AppState::Reward
+        match self.current_fight {
+            Some(FightRank::Boss) => AppState::RunScene,
+            _ => AppState::Reward,
         }
     }
 
@@ -1727,11 +1735,11 @@ impl RunState {
             ],
             (0, 3) => [
                 "守阵人在水边生了一堆火。水珠从洞顶落下来，隔很久才响一声，满洞都听得见。",
-                "@linger 灵儿望着水中间那座石台：「小时候跟祖母来，她只许我坐在这儿，不许过去。」她把你的湿袖子扯到火边，「别动，一会儿就干。」",
+                "@linger 望着水中间那座石台：「小时候跟祖母来，她只许我坐在这儿，不许过去。」她把你的湿袖子扯到火边，「别动，一会儿就干。」",
             ],
             (1, 0) => [
                 "茅屋前的火还旺着。守火的村妇往旁边挪了挪，给你们让出半截圆木。",
-                "@linger 灵儿往你手心里放了两片叶子：「左边这片止血，右边这片要命。祖母只教了我一遍。你记住了？」",
+                "@linger 往你手心里放了两片叶子：「左边这片止血，右边这片要命。祖母只教了我一遍。你记住了？」",
             ],
             (1, 3) => [
                 "守阵人那堆火还没熄。绿光从水底透上来，一明一暗，像整座洞天在喘气。",
@@ -1747,15 +1755,15 @@ impl RunState {
             ],
             (3, 2) => [
                 "草棚里坐着个刚逃出来的汉子，见你们来，往火盆边让了让。谁都没说话。板缝底下，黑水一下一下舔着桩子。",
-                "@yueheng 林月衡把干粮掰开，大的那半递给了他，才回头看你的鞋：「脱了，烤干再走。在这种地方，脚要紧。」",
+                "@yueheng 把干粮掰开，大的那半递给了他，才回头看你的鞋：「脱了，烤干再走。在这种地方，脚要紧。」",
             ],
             (3, 3) if self.fox_kind > 0 => [
                 "祠堂前的药炉熄了，砖还是温的。炉台边多了一小捆草药，扎药的绳子上缠着两根白毛。",
-                "@linger 灵儿把白毛绕在指头上，看了一会儿，笑了：「十里坡那位，还记着你呢。」",
+                "@linger 把白毛绕在指头上，看了一会儿，笑了：「十里坡那位，还记着你呢。」",
             ],
             (3, 3) => [
                 "祠堂前的药炉熄了，砖还是温的。你们靠着炉子坐下，窗纸里透出灯光，咳声一阵有，一阵没有。",
-                "@yueheng 林月衡擦着剑，忽然说：「那船药，我等了半个月。往后再有船来，我自己押。」",
+                "@yueheng 擦着剑，忽然说：「那船药，我等了半个月。往后再有船来，我自己押。」",
             ],
             (5, 0) => [
                 "前哨的木门边生着一堆火，旁边横着两段圆木。你们坐下来，从鞋里倒出半把沙土。",
@@ -1767,7 +1775,7 @@ impl RunState {
             ],
             (6, 0) => [
                 "断墙替你们挡住了风。四个人的影子投在晒得发白的砖上，像是这城里还住着人。",
-                "@linger 灵儿把自己那份饭团掰下一半，搁在墙角：「住这儿的人，也该吃饭了。」",
+                "@linger 把自己那份饭团掰下一半，搁在墙角：「住这儿的人，也该吃饭了。」",
             ],
             (6, 2) => [
                 "回廊的墙是一面面落下来的水。水帘后头也生着一堆火，也坐着四个人。",
@@ -2613,7 +2621,7 @@ mod tests {
         }
         let final_scene = content::pick_story(6, content::story_count(6) - 1);
         // The third bell is the water shade's imitation, not a rule of fate.
-        assert!(final_scene.lines[0].contains("模仿寻路铃连响三声"));
+        assert!(final_scene.lines[0].contains("学着寻路铃"));
         // Scenes sit in the order of the stages they take place at.
         assert!(content::pick_story(6, 2).lines[0].contains("灵台"));
         assert!(content::pick_story(6, 4).lines[0].contains("回梦客栈"));
@@ -2710,10 +2718,10 @@ mod tests {
     #[test]
     fn a_favour_is_taken_up_and_settled_once() {
         let mut run = RunState::new(&mut Rng::default());
-        assert!(!run.is_route_commission_active());
+        assert_eq!(run.errand_taken(), None);
         assert!(run.accept_route_commission(NodeKind::Story));
         assert!(!run.accept_route_commission(NodeKind::Story));
-        assert!(run.is_route_commission_active());
+        assert!(run.errand_taken().is_some());
         assert!(!run.complete_route_commission(NodeKind::Rest));
         assert!(run.complete_route_commission(NodeKind::Story));
         assert!(!run.complete_route_commission(NodeKind::Story));

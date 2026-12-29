@@ -779,7 +779,7 @@ fn checkpoint_fingerprint(stats: &PlayerStats, run: &RunState, scene: &RunSceneS
     mix(run.fights_won as u64);
     mix(run.route_contacts_helped as u64);
     mix(run.route_puzzles_solved as u64);
-    mix(u64::from(run.is_route_commission_active()));
+    mix(u64::from(run.errand_taken().is_some()));
     mix(u64::from(run.card_shown));
     mix(u64::from(run.cord_taken));
     // a step of two metres is worth saving
@@ -947,7 +947,7 @@ mod tests {
         assert_eq!(restored.run.skills, run.skills);
         assert_eq!(restored.run.narrative_log.len(), 1);
         assert_eq!(restored.run.narrative_log[0].gains, every_gain());
-        assert!(restored.run.is_route_commission_active());
+        assert!(restored.run.errand_taken().is_some());
         assert_eq!(
             restored.run.active_camp_tactic,
             Some(RunCampTactic::LingerWard)
