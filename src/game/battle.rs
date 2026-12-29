@@ -1164,6 +1164,7 @@ fn battle_input(
                 .min(stats.max_hp);
                 let healed = stats.hp - before;
                 state.message = format!("李逍遥 饮下药水，恢复了 {} 点气血。", healed);
+                commands.spawn(blows::blessing(vfx::skills::WOOD, 1.2));
                 spawn_heal_text(
                     &mut commands,
                     &font,

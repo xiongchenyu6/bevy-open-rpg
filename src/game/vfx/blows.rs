@@ -773,7 +773,7 @@ fn claw(u: f32) -> f32 {
     (u * 7.0).min(1.0) * (1.0 - u).powf(0.6) * (0.86 + 0.14 * (u * 37.0).sin())
 }
 
-/// A companion's help reaches the hero: a ribbon winds down and flecks rise.
+/// Something does the hero good, a companion's help or a potion: a ribbon winds down and flecks rise.
 pub fn blessing(paint: Paint, side: f32) -> Effect {
     Effect::new(Site::hero(0.0), 1.0, move |c, t, cue| {
         let coil = |x: f32| {
