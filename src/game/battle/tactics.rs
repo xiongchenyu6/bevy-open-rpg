@@ -73,14 +73,8 @@ pub(super) struct Tactics {
 }
 
 impl Tactics {
-    pub fn new(style: EnemyStyle, boss: bool) -> Self {
-        let limit = if boss {
-            8
-        } else if style == EnemyStyle::Armored {
-            7
-        } else {
-            6
-        };
+    /// `limit` is the pressure under which the stance breaks.
+    pub fn new(style: EnemyStyle, limit: u8) -> Self {
         Self {
             style,
             pressure: 0,
@@ -119,7 +113,7 @@ impl Tactics {
                 StrikeKind::Breaker => 3,
                 StrikeKind::Burst => 3,
             }) + if counter { 3 } else { 0 }
-                + if weak { 2 } else { 0 }
+                + if weak { 1 } else { 0 }
         };
         self.pressure = self.pressure.saturating_add(pressure).min(self.limit);
         let broke = self.pressure >= self.limit && !self.broken;
@@ -173,7 +167,7 @@ mod tests {
     use super::*;
     #[test]
     fn brace_resists_swords_but_not_breaking_magic() {
-        let mut t = Tactics::new(EnemyStyle::Armored, false);
+        let mut t = Tactics::new(EnemyStyle::Armored, 7);
         assert_eq!(
             t.hit(20, StrikeKind::Sword, EnemyIntent::Brace, false)
                 .damage,
@@ -189,7 +183,7 @@ mod tests {
     }
     #[test]
     fn break_cancels_once_and_followup_cannot_chain_breaks() {
-        let mut t = Tactics::new(EnemyStyle::Assault, false);
+        let mut t = Tactics::new(EnemyStyle::Assault, 6);
         for _ in 0..6 {
             t.hit(10, StrikeKind::Sword, EnemyIntent::Strike, false);
         }
@@ -210,7 +204,7 @@ mod tests {
     }
     #[test]
     fn heavy_guard_creates_one_counter_and_waiting_expires_it() {
-        let mut t = Tactics::new(EnemyStyle::Assault, false);
+        let mut t = Tactics::new(EnemyStyle::Assault, 6);
         t.successful_guard(EnemyIntent::Strike);
         assert!(!t.riposte);
         t.successful_guard(EnemyIntent::Heavy);
@@ -227,9 +221,9 @@ mod tests {
     }
     #[test]
     fn a_weak_element_hurts_more_and_shakes_the_stance() {
-        let mut t = Tactics::new(EnemyStyle::Assault, false);
+        let mut t = Tactics::new(EnemyStyle::Assault, 6);
         let hit = t.hit(20, StrikeKind::Spell, EnemyIntent::Strike, true);
-        assert_eq!((hit.damage, t.pressure), (25, 4));
+        assert_eq!((hit.damage, t.pressure), (25, 3));
     }
     #[test]
     fn enemy_styles_have_different_repeatable_rhythms() {

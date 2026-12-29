@@ -6,6 +6,7 @@ use super::{
     super::{
         BattleFeel, BattleState, Phase, arena::Sight, feel, feel::BattleStreakState, feel::Target,
     },
+    HAZE,
     layout::{layout, nearest_free},
 };
 use crate::game::{
@@ -34,6 +35,8 @@ pub(in crate::game::battle) enum Kind {
     Spirit,
     Poison,
     Burn,
+    /// The haze that he breathes in.
+    Miasma,
     /// The foe's stance gives way.
     Break,
 }
@@ -51,6 +54,7 @@ impl Kind {
             Self::Spirit => Color::srgb(0.42, 0.80, 0.94),
             Self::Poison => Color::srgb(0.72, 0.88, 0.34),
             Self::Burn => Color::srgb(1.0, 0.58, 0.24),
+            Self::Miasma => HAZE,
         }
     }
 
@@ -73,7 +77,7 @@ impl Kind {
             Self::Weak => 46.0 + 24.0 * weight,
             Self::Blow | Self::Art | Self::Wound => 38.0 + 30.0 * weight,
             Self::Follow | Self::Guarded => 34.0 + 14.0 * weight,
-            Self::Heal | Self::Spirit | Self::Poison | Self::Burn => 34.0,
+            Self::Heal | Self::Spirit | Self::Poison | Self::Burn | Self::Miasma => 34.0,
         }
     }
 

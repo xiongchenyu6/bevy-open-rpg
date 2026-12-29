@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use super::{
     super::{BattleState, EnemyIntent, Phase, arena::Sight, rules::Answer},
-    Bearing, Foresight, around,
+    Bearing, Foresight, HAZE, around,
 };
 use crate::game::{
     state::AppState,
@@ -36,6 +36,7 @@ impl Omen {
             EnemyIntent::Drain => ("drain", VIOLET),
             EnemyIntent::Brace => ("guard", SPIRIT),
             EnemyIntent::Gather => ("health", JADE),
+            EnemyIntent::Spread => ("miasma", HAZE),
         }
     }
 
@@ -48,6 +49,7 @@ impl Omen {
             EnemyIntent::Drain => "它要缠住你，伤你的同时吸走灵力",
             EnemyIntent::Brace => "它护着要害出手：剑招只伤得了它一半，仙术照旧",
             EnemyIntent::Gather => "它要歇一口气，恢复一些气血，不会动手",
+            EnemyIntent::Spread => "它要吐出瘴气：雾再浓一层，它还借此养回气血",
         }
     }
 

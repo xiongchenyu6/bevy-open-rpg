@@ -9,10 +9,12 @@
 //! The preset defaults to `rogue`. `PRESETS` describes them all; an unknown name
 //! panics with that list.
 //! Environment: CAPTURE_SIZE=960x540, CAPTURE_UI_AUDIT=1 checks visible button bounds,
-//! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip.
+//! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip,
+//! CAPTURE_TOUCH="118:640,420 150-190:900,300" taps and holds the ground at these frames.
 
 use bevy::{
     camera::RenderTarget,
+    input::touch::{TouchInput, TouchPhase},
     prelude::*,
     render::{
         RenderPlugin,
@@ -35,7 +37,10 @@ use love_rpg::{
             graph::NodeKind,
             scene::{RunSceneState, SceneMarker},
         },
-        world::{Place, painting::Scenery},
+        world::{
+            Place,
+            painting::{Pointed, Scenery},
+        },
     },
 };
 
@@ -86,6 +91,10 @@ const PRESETS: &[(&str, &str)] = &[
          CAPTURE_STAGE=<chapter>.<stage> fights in another location",
     ),
     (
+        "rogue-foe",
+        "the blows of one foe, CAPTURE_FOE=<its model in assets/people>; the hero only swings the sword. CAPTURE_SECOND_FORM=1: his first blow brings a boss to its second form",
+    ),
+    (
         "rogue-status",
         "poison, burn, freeze and stun cast from the battle menu",
     ),
@@ -99,7 +108,7 @@ const PRESETS: &[(&str, &str)] = &[
     ),
     (
         "battle",
-        "a whole fight; CAPTURE_FOE=<0..8 or boss1..boss7>, CAPTURE_PARTY=<0..3> and CAPTURE_STAGE=<chapter>.<stage> \
+        "a whole fight; CAPTURE_FOE=<its model in assets/people>, CAPTURE_PARTY=<0..3> and CAPTURE_STAGE=<chapter>.<stage> \
          say who meets where, here and in every other battle-* preset; CAPTURE_BARE=1 leaves out the interface, CAPTURE_KEYS=1 plays with the keyboard",
     ),
     (
@@ -128,6 +137,10 @@ const PRESETS: &[(&str, &str)] = &[
     ("battle-wounded", "a hero with little life left"),
     ("battle-boss", "a boss enters"),
     ("battle-change", "a boss at half its life"),
+    (
+        "battle-haze",
+        "the root of the miasma in its second form: the haze thickens, bites and is blown thinner",
+    ),
     ("battle-won", "the last blow and the victory"),
     ("battle-lost", "a defeat"),
     (
@@ -188,6 +201,13 @@ struct CaptureStatusProof {
     since_cast: u32,
 }
 
+/// A foe strikes, the hero answers with the sword.
+#[derive(Resource, Default)]
+struct CaptureFoeProof {
+    on: bool,
+    blows: u32,
+}
+
 #[derive(Resource, Default)]
 struct CaptureTacticsProof(bool);
 
@@ -196,6 +216,58 @@ struct CaptureRogue(bool);
 
 #[derive(Resource, Default)]
 struct CaptureInventory(bool);
+
+/// Fingers on the glass, from CAPTURE_TOUCH. The script does not walk then.
+#[derive(Resource, Default)]
+struct CaptureTouch(Vec<Finger>);
+
+#[derive(Clone, Copy)]
+struct Finger {
+    first: u32,
+    last: u32,
+    at: Vec2,
+}
+
+impl CaptureTouch {
+    fn from_env() -> Self {
+        let finger = |text: &str| {
+            let (when, at) = text.split_once(':')?;
+            let (first, last) = when.split_once('-').unwrap_or((when, when));
+            let (x, y) = at.split_once(',')?;
+            Some(Finger {
+                first: first.parse().ok()?,
+                last: last.parse().ok()?,
+                at: Vec2::new(x.parse().ok()?, y.parse().ok()?),
+            })
+        };
+        let text = std::env::var("CAPTURE_TOUCH").unwrap_or_default();
+        Self(
+            text.split_whitespace()
+                .map(|t| finger(t).unwrap_or_else(|| panic!("CAPTURE_TOUCH: {t}")))
+                .collect(),
+        )
+    }
+
+    fn touch(app: &mut App, frame: u32) {
+        let fingers = app.world().resource::<Self>().0.clone();
+        for (id, finger) in (0..).zip(fingers) {
+            let phase = if frame == finger.first {
+                TouchPhase::Started
+            } else if frame == finger.last + 1 {
+                TouchPhase::Ended
+            } else {
+                continue;
+            };
+            app.world_mut().write_message(TouchInput {
+                phase,
+                position: finger.at,
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id,
+            });
+        }
+    }
+}
 
 #[derive(Resource, Default)]
 struct CaptureAtlas(bool);
@@ -303,8 +375,10 @@ fn main() {
     }
     app.init_resource::<CaptureTacticsProof>();
     app.init_resource::<CaptureStatusProof>();
+    app.init_resource::<CaptureFoeProof>();
     app.init_resource::<CaptureRogue>();
     app.init_resource::<CaptureInventory>();
+    app.insert_resource(CaptureTouch::from_env());
     app.init_resource::<CaptureAtlas>();
     app.init_resource::<CaptureRouteMap>();
     app.init_resource::<CaptureStoryProof>();
@@ -529,6 +603,17 @@ fn main() {
             proof.advance_per_cast = true;
             proof.only_casts = order;
             prepare_skill_battle(&mut app, skills, 0xB055_F16D);
+        }
+        "rogue-foe" => {
+            use love_rpg::game::{PlayerStats, roguelike::RunBattleMods};
+            prepare_skill_battle(&mut app, vec![], 0xF0E);
+            app.world_mut().resource_mut::<RunBattleMods>().atk_mul = 1.0;
+            let mut stats = app.world_mut().resource_mut::<PlayerStats>();
+            (stats.max_hp, stats.hp) = (200, 200);
+            if std::env::var_os("CAPTURE_SECOND_FORM").is_some() {
+                (stats.max_hp, stats.hp, stats.atk) = (999, 999, 30_000);
+            }
+            app.world_mut().resource_mut::<CaptureFoeProof>().on = true;
         }
         "rogue-status" => {
             use love_rpg::game::roguelike::skill::SkillId;
@@ -817,6 +902,7 @@ fn main() {
     let audit_ui = std::env::var_os("CAPTURE_UI_AUDIT").is_some();
     for f in 0..frames {
         set_intent(&mut app, f);
+        CaptureTouch::touch(&mut app, f);
         if preset == "rogue-polish-ending" {
             clear_intent(&mut app);
         }
@@ -1031,6 +1117,9 @@ fn open_stage<'a>(
 /// Sends the hero to the nearest thing left to do, by the same walking a click starts. Right after a
 /// fight that a preset has set up there is no scene to walk in yet.
 fn walk_on(app: &mut App) {
+    if !app.world().resource::<CaptureTouch>().0.is_empty() {
+        return;
+    }
     app.world_mut()
         .try_resource_scope(|world, mut scene: Mut<RunSceneState>| {
             let Some(place) = world
@@ -1042,8 +1131,10 @@ fn walk_on(app: &mut App) {
             if scene.placed
                 && scene.route.is_empty()
                 && let Some((to, errand)) = scene.next_goal()
+                && scene.go(place, to, errand)
             {
-                scene.go(place, to, errand);
+                let at = place.stand(to);
+                world.write_message(Pointed(at));
             }
         });
 }
@@ -1061,14 +1152,8 @@ fn prepare_skill_battle(
         RunState::new(&mut rng)
     };
     run.card_shown = true;
-    if let Ok(place) = std::env::var("CAPTURE_STAGE") {
-        let mut at = place
-            .split('.')
-            .map(|n| n.parse::<usize>().ok().and_then(|n| n.checked_sub(1)));
-        let (Some(Some(chapter)), Some(Some(stage))) = (at.next(), at.next()) else {
-            panic!("CAPTURE_STAGE={place} is not <chapter>.<stage>, both counted from 1");
-        };
-        (run.chapter, run.stage) = (chapter, stage);
+    if let Some(at) = wanted_stage() {
+        (run.chapter, run.stage) = at;
     }
     run.accept_journey_task();
     run.skills = skills;
@@ -1088,10 +1173,11 @@ fn prepare_skill_battle(
         atk_mul: 0.01,
         rank: FightRank::Normal,
     });
+    let (kind, foe) = wanted_foe("stone_guardian");
     app.world_mut().insert_resource(PendingEncounter {
         zone: EncounterZone::Bamboo,
-        kind: EncounterKind::Random,
-        foe: 1,
+        kind,
+        foe,
         opening: default(),
     });
     app.world_mut()
@@ -1108,6 +1194,8 @@ struct Fight {
     /// The foe's life and strength, as multiples of its own.
     life: f32,
     force: f32,
+    /// His first blow is this strong, whatever he can do otherwise.
+    first: Option<i32>,
     /// Numbers of the arts he knows.
     arts: Vec<usize>,
     steps: Vec<Step>,
@@ -1116,12 +1204,13 @@ struct Fight {
 fn fight_of(preset: &str) -> Fight {
     use Step::{Cast, Give, Look, LookAt};
     let plain = Fight {
-        foe: "1",
+        foe: "stone_guardian",
         party: 1,
         hp: (96, 120),
         mp: (30, 40),
         life: 3.0,
         force: 0.8,
+        first: None,
         arts: vec![1, 2, 3, 6],
         steps: vec![Look(0, 40), Give(0)],
     };
@@ -1157,17 +1246,17 @@ fn fight_of(preset: &str) -> Fight {
             ..plain
         },
         "battle-drain" => Fight {
-            foe: "8",
+            foe: "lotus_spirit",
             steps: vec![Look(0, 30), Give(1)],
             ..plain
         },
         "battle-special" => Fight {
-            foe: "boss1",
+            foe: "mountain_fiend",
             steps: vec![Look(0, 30), Give(1)],
             ..plain
         },
         "battle-break" => Fight {
-            foe: "5",
+            foe: "blood_mantis",
             steps: vec![
                 Give(0),
                 Give(0),
@@ -1206,13 +1295,32 @@ fn fight_of(preset: &str) -> Fight {
             ..plain
         },
         "battle-boss" => Fight {
-            foe: "boss1",
+            foe: "mountain_fiend",
             steps: vec![Look(0, 200)],
             ..plain
         },
         "battle-change" => Fight {
-            foe: "boss1",
+            foe: "mountain_fiend",
             life: 0.6,
+            ..plain
+        },
+        "battle-haze" => Fight {
+            foe: "miasma_root",
+            hp: (150, 160),
+            mp: (60, 60),
+            life: 1.0,
+            force: 1.0,
+            first: Some(300),
+            arts: vec![1, 2, 14, 9],
+            steps: vec![
+                Give(0),
+                Look(0, 40),
+                Give(1),
+                LookAt(2, 45),
+                Cast(2),
+                Look(1, 40),
+                Give(1),
+            ],
             ..plain
         },
         "battle-won" => Fight {
@@ -1222,7 +1330,7 @@ fn fight_of(preset: &str) -> Fight {
         },
         "battle-lost" => Fight {
             hp: (3, 120),
-            foe: "5",
+            foe: "blood_mantis",
             steps: vec![Look(0, 20), Give(0)],
             ..plain
         },
@@ -1242,6 +1350,9 @@ fn fight_of(preset: &str) -> Fight {
     }
 }
 
+/// What the hero can do with a sword in these fights.
+const ATTACK: i32 = 20;
+
 fn prepare_fight(app: &mut App, preset: &str) {
     use love_rpg::game::{
         battle::BattleLesson,
@@ -1249,30 +1360,10 @@ fn prepare_fight(app: &mut App, preset: &str) {
     };
     let fight = fight_of(preset);
     let wanted = |name: &str| std::env::var(name).ok();
-    let foe = wanted("CAPTURE_FOE").unwrap_or(fight.foe.into());
+    let (kind, foe) = wanted_foe(fight.foe);
     let party = wanted("CAPTURE_PARTY").map_or(fight.party, |n| n.parse().expect("0 to 3"));
-    let boss = foe.strip_prefix("boss").map(|n| {
-        [
-            BossKind::MountainFiend,
-            BossKind::MoonWraith,
-            BossKind::RiverDemon,
-            BossKind::MiasmaRoot,
-            BossKind::MirrorMinister,
-            BossKind::ThunderQilin,
-            BossKind::DreamEclipse,
-        ][n.parse::<usize>().expect("boss1 to boss7") - 1]
-    });
-    let (chapter, stage) = match wanted("CAPTURE_STAGE") {
-        Some(at) => {
-            let (chapter, stage) = at.split_once('.').expect("<chapter>.<stage>");
-            (
-                chapter.parse::<usize>().unwrap() - 1,
-                stage.parse::<usize>().unwrap() - 1,
-            )
-        }
-        // the companions join one after the other
-        None => [(0, 0), (0, 1), (3, 0), (5, 1)][party],
-    };
+    // the companions join one after the other
+    let (chapter, stage) = wanted_stage().unwrap_or([(0, 0), (0, 1), (3, 0), (5, 1)][party]);
     let mut run = {
         let mut rng = app.world_mut().resource_mut::<love_rpg::game::Rng>();
         rng.0 = 0xF1_6417;
@@ -1299,7 +1390,7 @@ fn prepare_fight(app: &mut App, preset: &str) {
             BattleLesson::Break,
         ];
     }
-    let rank = if boss.is_some() {
+    let rank = if matches!(kind, EncounterKind::Boss(_)) {
         FightRank::Boss
     } else if wanted("CAPTURE_ELITE").is_some() {
         FightRank::Elite
@@ -1315,12 +1406,8 @@ fn prepare_fight(app: &mut App, preset: &str) {
     });
     app.world_mut().insert_resource(PendingEncounter {
         zone: EncounterZone::Village,
-        kind: boss.map_or(EncounterKind::Random, EncounterKind::Boss),
-        foe: if boss.is_some() {
-            0
-        } else {
-            foe.parse().expect("a foe from 0 to 8")
-        },
+        kind,
+        foe,
         opening: default(),
     });
     let mut stats = app
@@ -1328,7 +1415,7 @@ fn prepare_fight(app: &mut App, preset: &str) {
         .resource_mut::<love_rpg::game::PlayerStats>();
     (stats.hp, stats.max_hp) = fight.hp;
     (stats.mp, stats.max_mp) = fight.mp;
-    (stats.atk, stats.def, stats.potions) = (20, 8, 3);
+    (stats.atk, stats.def, stats.potions) = (fight.first.unwrap_or(ATTACK), 8, 3);
     if wanted("CAPTURE_KEYS").is_some() {
         let mut keys = ButtonInput::<KeyCode>::default();
         keys.press(KeyCode::ArrowRight);
@@ -1379,6 +1466,11 @@ fn play_fight(app: &mut App, mut script: FightScript) {
     if done {
         script.at = (script.at + 1).min(script.steps.len() - 1);
         script.looked = 0;
+    } else if !menu && script.at > 0 {
+        let mut stats = app
+            .world_mut()
+            .resource_mut::<love_rpg::game::PlayerStats>();
+        stats.atk = stats.atk.min(ATTACK);
     }
     app.world_mut().insert_resource(script);
 }
@@ -1388,6 +1480,34 @@ fn hide_interface(mut roots: Query<&mut Node, Without<ChildOf>>) {
     for mut node in &mut roots {
         node.display = Display::None;
     }
+}
+
+/// CAPTURE_FOE=<model in assets/people>, an ordinary enemy or a boss; `usual` without it.
+fn wanted_foe(usual: &str) -> (EncounterKind, usize) {
+    use love_rpg::game::{
+        battle::{boss_person, foe_person},
+        roguelike::CHAPTERS,
+    };
+    let model = std::env::var("CAPTURE_FOE").unwrap_or(usual.into());
+    let mut bosses = CHAPTERS.iter().flat_map(|chapter| chapter.bosses);
+    if let Some(boss) = bosses.find(|boss| boss_person(**boss).model == model) {
+        return (EncounterKind::Boss(*boss), 0);
+    }
+    let foe = (0..9).find(|&foe| foe_person(foe).model == model);
+    let foe = foe.unwrap_or_else(|| panic!("CAPTURE_FOE={model} is no enemy"));
+    (EncounterKind::Random, foe)
+}
+
+/// CAPTURE_STAGE=<chapter>.<stage>, both counted from 1.
+fn wanted_stage() -> Option<(usize, usize)> {
+    let place = std::env::var("CAPTURE_STAGE").ok()?;
+    let from_one = |n: &str| n.parse::<usize>().ok()?.checked_sub(1);
+    let at = place
+        .split_once('.')
+        .and_then(|(chapter, stage)| from_one(chapter).zip(from_one(stage)));
+    Some(at.unwrap_or_else(|| {
+        panic!("CAPTURE_STAGE={place} is not <chapter>.<stage>, both counted from 1")
+    }))
 }
 
 fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Image>) {
@@ -1977,6 +2097,26 @@ fn set_intent(app: &mut App, f: u32) {
                 .resource_mut::<CaptureStatusProof>()
                 .cast_confirmed = true;
         }
+        return;
+    }
+
+    if app.world().resource::<CaptureFoeProof>().on {
+        let menu_open = app
+            .world()
+            .resource::<love_rpg::game::battle::BattleAutomationView>()
+            .menu_open;
+        let strike = menu_open && f.is_multiple_of(12);
+        let mut proof = app.world_mut().resource_mut::<CaptureFoeProof>();
+        proof.blows += strike as u32;
+        if proof.blows == 2 {
+            let mut stats = app
+                .world_mut()
+                .resource_mut::<love_rpg::game::PlayerStats>();
+            stats.atk = stats.atk.min(16);
+        }
+        let mut intent = app.world_mut().resource_mut::<Intent>();
+        intent.clear();
+        intent.confirm = strike;
         return;
     }
 

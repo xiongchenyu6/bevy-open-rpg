@@ -3,7 +3,8 @@ import math
 
 from kit import *
 
-SIZE, CENTRE, MOODS = (48, 30), (0, 0, 0), ("night",)
+SIZE, CENTRE, MOODS = (48, 30), (0, 0, 0), ("night", "dream")
+LIGHTS = {"dream": (((63, 0, 62), 3.3, (1.0, .73, .44)), ((.46, .44, .68), .75), .1)}
 Q = math.pi / 2
 ANCHORS = {  # x, y, facing in degrees (0 = +X), reach
     "spawn": (-8.0, 1.5, 0), "exit": (17.5, 10.6, 0), "story": (-6.6, -2.6, 180), "market": (3.6, 8.7, 90), "event": (-3.4, 8.8, 90),

@@ -9,16 +9,21 @@ TOKEN = '/* BUILD_MANIFEST */ null'
 EXCLUDED = {'sw.js', 'asset-manifest.json', 'build.json', 'release-index.json', '.nojekyll'}
 
 
-def resource_group(path: str):
-    import re
-    chapter = re.match(r'assets/ui/(?:anim/)?chapter([2-7])_', path)
-    if chapter:
-        return 'chapter' + chapter[1]
-    if path.startswith('assets/') and path.endswith(('.txt', '.md', '.json')):
-        return 'optional'
-    if not path.startswith('assets/') or path.startswith('assets/fonts/') or path == 'assets/ui/title_bg.png':
-        return 'core'
-    return 'common'
+TOOLS = Path(__file__).parent
+# what the title screen shows: files and folders under assets/
+TITLE = tuple(f'assets/{line}' for line in (TOOLS / 'title_assets.txt').read_text().split())
+# what only some chapters show: "2,7 people/monk.glb"
+CHAPTERS = {f'assets/{path}': [f'chapter{n}' for n in chapters.split(',')]
+            for chapters, path in map(str.split, (TOOLS / 'chapter_files.txt').read_text().splitlines())}
+
+
+def resource_groups(path: str):
+    """When a file is loaded: core before the title, common before the first chapter, a chapter's own before it begins."""
+    if not path.startswith('assets/') or any(path == file or path.startswith(file + '/') for file in TITLE):
+        return ['core']
+    if path.endswith(('.txt', '.md', '.json')):
+        return ['optional']
+    return CHAPTERS.get(path, ['common'])
 
 
 def generate(root: Path, revision: str, template: Path):
@@ -33,7 +38,7 @@ def generate(root: Path, revision: str, template: Path):
         digest = hashlib.sha256(data).hexdigest()
         url = f'_resources/{digest}/{path.name}'
         entry = {'path': relative, 'sha256': digest, 'bytes': len(data),
-                 'group': resource_group(relative), 'url': url}
+                 'groups': resource_groups(relative), 'url': url}
         immutable = root / url
         immutable.parent.mkdir(parents=True, exist_ok=True)
         immutable.write_bytes(data)

@@ -6,8 +6,8 @@
 use super::{
     BattleState, EncounterKind, EnemyInstance, EnemyTurnResult, FightRank, MOMENTUM_MAX, News,
     PlayerAction, apply_skill_status, begin_enemy_turn, feel::Target, mirror_backlash,
-    run_camp_damage_bonus, run_camp_guard_mp_bonus, skill_cost, skill_mastery_bonus,
-    sword_sister_followup, tactics::StrikeKind,
+    run_camp_damage_bonus, run_camp_guard_mp_bonus, skill_cost, sword_sister_followup,
+    tactics::StrikeKind,
 };
 use crate::game::{
     core::{PlayerStats, Rng},
@@ -144,11 +144,20 @@ pub(super) fn act(
     }
 }
 
-/// Weighs a blow against stance, openings and weaknesses, and lets it land.
-fn strike(state: &mut BattleState, raw: i32, kind: StrikeKind, element: Option<Element>) -> i32 {
+/// Weighs a blow against stance, openings and weaknesses, and lets it land. An element that the foe cannot
+/// bear blows a layer of its haze away.
+pub(super) fn strike(
+    state: &mut BattleState,
+    raw: i32,
+    kind: StrikeKind,
+    element: Option<Element>,
+) -> i32 {
     let weak = element.is_some_and(|e| state.enemy.weak.contains(&e));
     let damage = state.tactics.hit(raw, kind, state.intent, weak).damage;
     state.enemy.hp -= damage;
+    if weak {
+        state.miasma = state.miasma.saturating_sub(1);
+    }
     damage
 }
 
@@ -227,6 +236,7 @@ fn great_art(
     Deed {
         blow,
         recoil: before - stats.hp,
+        follow: sword_sister_followup(run, stats, &mut state.enemy, dice),
         ..Default::default()
     }
 }
@@ -275,8 +285,8 @@ fn cast(
     let def = skill::skill(id);
     state.news.push(News::Called(short_name(id), Target::Hero));
     stats.mp -= skill_cost(id, run);
-    let power = def.power + skill_mastery_bonus(run) + run.hex_spell_bonus();
-    let base = (power + dice.range(-2, 3)).max(1);
+    let force = def.force(stats) + run.hex_spell_bonus();
+    let base = (force + dice.range(-2, 3)).max(1);
     let armour = state.enemy.def;
     let kind = match def.kind {
         SkillKind::Bind | SkillKind::Flurry | SkillKind::Stun => StrikeKind::Breaker,
@@ -318,12 +328,15 @@ fn cast(
         _ => {}
     }
     if state.enemy.hp > 0
-        && let Some(status) = def.status
+        && let Some(status) = def.affliction(stats)
     {
         apply_skill_status(state, status, dice);
     }
     build_momentum(state);
     deed.recoil = mirror_backlash(state, stats, deed.blow);
+    if deed.blow > 0 {
+        deed.follow = sword_sister_followup(run, stats, &mut state.enemy, dice);
+    }
     deed
 }
 
@@ -445,13 +458,13 @@ pub(super) fn foresee(
     };
     Forecast {
         blow: (bad.blow, good.blow),
-        // with good dice there may be nobody left for her to strike
+        // she meets the foe as the command leaves it; with good dice there may be nobody left to strike
         follow: bad.follow.zip(sword_sister_followup(
             run,
             stats,
             &mut EnemyInstance {
-                hp: state.enemy.max_hp,
-                ..state.enemy.clone()
+                hp: after.enemy.max_hp,
+                ..after.enemy.clone()
             },
             &mut Loaded::new(true),
         )),

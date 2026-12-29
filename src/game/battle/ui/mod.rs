@@ -61,9 +61,10 @@ impl Foresight {
 struct Larder(#[allow(dead_code)] Vec<Handle<Image>>);
 
 fn stock_up(mut commands: Commands, assets: Res<AssetServer>, run: Res<RunState>) {
-    const SIGNS: [&str; 19] = [
-        "combo", "charge", "heavy", "curse", "drain", "health", "spirit", "defence", "counter",
-        "drop", "broken", "poison", "burn", "freeze", "stun", "coin", "resolve", "boss", "camp",
+    const SIGNS: [&str; 20] = [
+        "combo", "charge", "heavy", "curse", "drain", "health", "miasma", "spirit", "defence",
+        "counter", "drop", "broken", "poison", "burn", "freeze", "stun", "coin", "resolve", "boss",
+        "camp",
     ];
     let elements = Element::ALL.map(|element| nature(element).0);
     let icons = SIGNS
@@ -118,6 +119,9 @@ fn around(more: f32) -> Node {
         ..default()
     }
 }
+
+/// The haze of the miasma, on whatever tells of it.
+const HAZE: Color = Color::srgb(0.74, 0.80, 0.42);
 
 /// The colour before anything is painted with it.
 fn hollow(colour: Color) -> Color {

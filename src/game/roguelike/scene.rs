@@ -11,7 +11,10 @@ use super::super::{
     core::{Intent, PlayerStats, Rng},
     journey::MapKind,
     state::AppState,
-    world::{Place, map_of, painting::Scenery},
+    world::{
+        Place, map_of,
+        painting::{Pointed, Scenery},
+    },
 };
 use super::{
     FightRank, RunState, battle_mods_for, commission, content, encounter_kind_for,
@@ -863,8 +866,41 @@ pub fn watch(
     }
 }
 
-/// Clicking or tapping the ground walks there; on something usable, uses it.
+/// A finger or mouse button that stays down on the ground leads the hero along.
+#[derive(Clone, Copy)]
+pub struct Lead {
+    from: Vec2,
+    /// When to look again where it points.
+    next: f32,
+}
+
+impl Lead {
+    /// A tap is over sooner than this.
+    const HOLD: f32 = 0.25;
+    const AGAIN: f32 = 0.1;
+    /// Further than a finger trembles.
+    const DRAG: f32 = 24.0;
+
+    fn new(from: Vec2, now: f32) -> Self {
+        Self {
+            from,
+            next: now + Self::HOLD,
+        }
+    }
+
+    /// Whether the hero turns to where it points now. On an errand he does so only when it moves away.
+    fn turns(&mut self, to: Vec2, now: f32, errand: bool) -> bool {
+        let due = now >= self.next && !(errand && to.distance(self.from) < Self::DRAG);
+        if due {
+            self.next = now + Self::AGAIN;
+        }
+        due
+    }
+}
+
+/// Clicking or tapping the ground walks there, holding on leads along; on something usable, uses it.
 pub fn point(
+    time: Res<Time>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     touches: Option<Res<Touches>>,
     windows: Query<&Window>,
@@ -877,6 +913,8 @@ pub fn point(
     atlas: Res<super::atlas_ui::AtlasOpen>,
     prompts: Query<&Interaction, (With<super::hud::Prompt>, Changed<Interaction>)>,
     mut intent: ResMut<Intent>,
+    mut pointed: MessageWriter<Pointed>,
+    mut lead: Local<Option<Lead>>,
 ) {
     let (Some(mut scene), Some(place)) = (scene, footing.place()) else {
         return;
@@ -884,20 +922,37 @@ pub fn point(
     if prompts.iter().any(|i| *i == Interaction::Pressed) {
         intent.confirm = true;
     }
-    if dialogue.active || inventory.0 || atlas.0 || buttons.iter().any(|i| *i != Interaction::None)
+    let mouse = |pressed: fn(&ButtonInput<MouseButton>, MouseButton) -> bool| {
+        let mouse = mouse.as_ref()?;
+        pressed(mouse, MouseButton::Left)
+            .then(|| windows.iter().next().and_then(Window::cursor_position))
+            .flatten()
+    };
+    let finger = touches.as_ref();
+    let tap = finger
+        .and_then(|t| t.iter_just_pressed().next().map(|t| t.position()))
+        .or_else(|| mouse(ButtonInput::just_pressed));
+    let down = finger
+        .and_then(|t| t.iter().next().map(|t| t.position()))
+        .or_else(|| mouse(ButtonInput::pressed));
+    let busy = dialogue.active
+        || inventory.0
+        || atlas.0
+        || buttons.iter().any(|i| *i != Interaction::None);
+    let Some(cursor) = tap.or(down).filter(|_| !busy) else {
+        *lead = None;
+        return;
+    };
+    let now = time.elapsed_secs();
+    if tap.is_some() {
+        *lead = Some(Lead::new(cursor, now));
+    } else if !lead
+        .as_mut()
+        .is_some_and(|lead| lead.turns(cursor, now, scene.errand.is_some()))
     {
         return;
     }
-    let click = mouse.is_some_and(|m| m.just_pressed(MouseButton::Left));
-    let cursor = touches
-        .and_then(|t| t.iter_just_pressed().next().map(|t| t.position()))
-        .or_else(|| {
-            click
-                .then(|| windows.iter().next().and_then(Window::cursor_position))
-                .flatten()
-        });
-    let (Some(cursor), Ok((camera, transform)), Some(at)) = (cursor, camera.single(), scene.at)
-    else {
+    let (Ok((camera, transform)), Some(at)) = (camera.single(), scene.at) else {
         return;
     };
     let Ok(ray) = camera.viewport_to_world(&GlobalTransform::from(*transform), cursor) else {
@@ -922,7 +977,7 @@ pub fn point(
         .markers
         .iter()
         .enumerate()
-        .filter(|(_, m)| m.is_visitable())
+        .filter(|(_, m)| tap.is_some() && m.is_visitable())
     {
         if marker.kind == NodeKind::Puzzle {
             errand = (0..scene.parts.len())
@@ -934,7 +989,10 @@ pub fn point(
         }
     }
     let goal = errand.map_or(spot, |e| scene.position_of(e));
-    scene.go(place, goal, errand);
+    if scene.go(place, goal, errand) && tap.is_some() {
+        let end = scene.route.last().copied().unwrap_or(goal);
+        pointed.write(Pointed(place.stand(errand.map_or(end, |_| goal))));
+    }
 }
 
 #[cfg(test)]

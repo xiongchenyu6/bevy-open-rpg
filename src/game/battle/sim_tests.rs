@@ -2,7 +2,10 @@
 #[path = "playtest.rs"]
 mod playtest;
 use super::*;
-use crate::game::roguelike::{CHAPTER_CLEAR_REWARDS, battle_mods_for, skill::SkillKind};
+use crate::game::{
+    core::write_table,
+    roguelike::{CHAPTER_CLEAR_REWARDS, battle_mods_for, skill::SkillKind},
+};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug)]
@@ -40,7 +43,7 @@ struct Outcome {
 fn simulation(def: &EnemyDef, kind: EncounterKind, chapter: usize, seed: u64) -> App {
     let mut state = tests::status_test_state(kind);
     state.phase = Phase::Menu;
-    state.tactics = Tactics::new(enemy_style(def), matches!(kind, EncounterKind::Boss(_)));
+    state.tactics = Tactics::new(enemy_style(def), def.stance);
     state.intent = initial_intent(def, kind);
     let mut stats = PlayerStats::default();
     // Same starting bonuses as the title screen's new-run action.
@@ -153,6 +156,9 @@ fn step_for(app: &mut App, intent: Intent, frame_secs: f64) {
 
 fn selected_skill(app: &App, policy: Policy) -> Option<usize> {
     let state = app.world().resource::<BattleState>();
+    if state.tactics.riposte || state.tactics.exposed {
+        return best_attack(app);
+    }
     let stats = app.world().resource::<PlayerStats>();
     let run = app.world().resource::<RunState>();
     let affordable = |id| {
@@ -199,10 +205,34 @@ fn selected_skill(app: &App, policy: Policy) -> Option<usize> {
             }
         }
     }
-    run.skills.iter().position(|id| {
-        stats.mp >= skill_cost(*id, run)
-            && !matches!(skill::skill(*id).kind, SkillKind::Ward | SkillKind::Mend)
-    })
+    best_attack(app)
+}
+
+fn best_attack(app: &App) -> Option<usize> {
+    let state = app.world().resource::<BattleState>();
+    let stats = app.world().resource::<PlayerStats>();
+    let run = app.world().resource::<RunState>();
+    (0..run.skills.len())
+        .filter(|index| {
+            let id = run.skills[*index];
+            stats.mp >= skill_cost(id, run) && !skill::skill(id).protects()
+        })
+        .max_by_key(|index| expected(&skill::skill(run.skills[*index]), state, stats))
+}
+
+/// What a player who reads the descriptions expects of a skill against this foe.
+fn expected(def: &skill::SkillDef, state: &BattleState, stats: &PlayerStats) -> i32 {
+    let halves = if def.kind == SkillKind::Flurry { 5 } else { 2 };
+    let mut hurt = def.force(stats) * halves / 2;
+    if let Some(SkillStatus::Burn { damage, turns } | SkillStatus::Poison { damage, turns }) =
+        def.affliction(stats)
+    {
+        hurt += damage * i32::from(turns);
+    }
+    if state.enemy.weak.contains(&def.element) {
+        hurt = hurt * 5 / 4;
+    }
+    hurt
 }
 
 fn menu_choice(app: &App, policy: Policy) -> usize {
@@ -217,7 +247,14 @@ fn menu_choice(app: &App, policy: Policy) -> usize {
             return 4;
         }
         if state.tactics.riposte || state.tactics.exposed {
-            return 0;
+            // the opening is worth the best he has
+            return if state.momentum >= run.hex_burst_cost() {
+                3
+            } else if best_attack(app).is_some() {
+                2
+            } else {
+                0
+            };
         }
         if matches!(state.intent, EnemyIntent::Heavy | EnemyIntent::Special) {
             return 1;
@@ -688,7 +725,7 @@ fn real_attack_break_interrupts_advertised_special_and_exposes_one_followup() {
 }
 
 #[test]
-#[ignore = "exhaustive real-system combat balance sweep; writes COMBAT_SWEEP_OUT"]
+#[ignore = "exhaustive real-system combat balance sweep; writes foes.csv"]
 fn combat_policy_sweep() {
     let bosses = [
         (&MOUNTAIN_FIEND_BOSS, BossKind::MountainFiend),
@@ -743,9 +780,7 @@ fn combat_policy_sweep() {
         }
         eprintln!("combat sweep finished {}", def.name);
     }
-    let path = std::env::var("COMBAT_SWEEP_OUT")
-        .unwrap_or_else(|_| "/tmp/love-rpg-combat-sweep.csv".into());
-    std::fs::write(&path, csv).expect("write combat sweep CSV");
+    let path = write_table("foes.csv", &csv);
     eprintln!("1536 real-system combat simulations saved to {path}; timeouts: {timeouts}");
     assert_eq!(
         timeouts, 0,
@@ -900,7 +935,7 @@ fn narrative_choices_unlock_distinct_real_builds_without_repeat_rewards() {
 }
 
 #[test]
-#[ignore = "real-system boss sweep of actual narrative rewards; writes NARRATIVE_COMBAT_OUT"]
+#[ignore = "real-system boss sweep of actual narrative rewards; writes vows.csv"]
 fn narrative_reward_combat_sweep() {
     let bosses = [
         (&MOUNTAIN_FIEND_BOSS, BossKind::MountainFiend),
@@ -958,9 +993,7 @@ fn narrative_reward_combat_sweep() {
         }
         eprintln!("narrative combat sweep finished {}", def.name);
     }
-    let path = std::env::var("NARRATIVE_COMBAT_OUT")
-        .unwrap_or_else(|_| "/tmp/love-rpg-narrative-combat.csv".into());
-    std::fs::write(&path, csv).expect("write narrative combat CSV");
+    let path = write_table("vows.csv", &csv);
     for (index, build) in [
         NarrativeBuild::Heart,
         NarrativeBuild::Resolve,
@@ -1091,7 +1124,7 @@ fn side_reward_simulation(
 }
 
 #[test]
-#[ignore = "real-system wounded boss sweep of actual fox/qin chain rewards; writes NARRATIVE_SIDE_COMBAT_OUT"]
+#[ignore = "real-system wounded boss sweep of actual fox/qin chain rewards; writes gifts.csv"]
 fn side_story_reward_combat_sweep() {
     let bosses = [
         (5, &THUNDER_QILIN_BOSS, BossKind::ThunderQilin),
@@ -1143,9 +1176,7 @@ fn side_story_reward_combat_sweep() {
         }
         eprintln!("side-story combat sweep finished {}", def.name);
     }
-    let path = std::env::var("NARRATIVE_SIDE_COMBAT_OUT")
-        .unwrap_or_else(|_| "/tmp/love-rpg-side-narrative-combat.csv".into());
-    std::fs::write(&path, csv).expect("write side-story combat CSV");
+    let path = write_table("gifts.csv", &csv);
     for (index, route) in routes.into_iter().enumerate() {
         let (count, wins, hp, rounds, timeouts) = summaries[index];
         eprintln!(
@@ -1479,9 +1510,10 @@ fn real_escape_success_returns_to_scene_and_failure_spends_enemy_turn() {
 }
 
 #[test]
-fn real_death_revives_once_then_requests_ending_and_cleans_encounter() {
+fn real_death_revives_once_then_ends_the_fight_and_leaves_the_foe_standing() {
     use crate::game::roguelike::Relic;
     let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 0, 12345);
+    app.insert_resource(stage_in_battle());
     app.world_mut().resource_mut::<RunState>().relics = vec![Relic::SandalCharm];
     app.world_mut().resource_mut::<PlayerStats>().hp = 1;
     {
@@ -1523,6 +1555,8 @@ fn real_death_revives_once_then_requests_ending_and_cleans_encounter() {
     assert!(app.world().get_resource::<PendingEncounter>().is_none());
     assert!(app.world().get_resource::<RunBattleMods>().is_none());
     assert_eq!(app.world().resource::<PlayerStats>().hp, 0);
+    let scene = app.world().resource::<RunSceneState>();
+    assert!(scene.battle_marker.is_none() && !scene.markers[0].cleared);
 }
 
 #[test]
@@ -1551,18 +1585,49 @@ fn how_the_sides_met_changes_the_start_of_the_fight() {
     assert!(caught.0 == 0 && caught.1 == 0 && caught.2 > 0);
 }
 
+/// Else nobody would spend spirit on them once the seals have made the sword strong.
 #[test]
-fn mastery_preserves_first_three_chapters_and_grows_damage_and_support_later() {
-    let mut rng = Rng(12345);
-    let mut run = RunState::new(&mut rng);
-    for chapter in 0..3 {
-        run.chapter = chapter;
-        assert_eq!(skill_mastery_bonus(&run), 0);
+fn a_skill_is_worth_more_than_a_plain_blow_in_every_chapter() {
+    let bosses = [
+        &MOUNTAIN_FIEND_BOSS,
+        &MOON_WRAITH_BOSS,
+        &RIVER_DEMON_BOSS,
+        &MIASMA_ROOT_BOSS,
+        &MIRROR_MINISTER_BOSS,
+        &THUNDER_QILIN_BOSS,
+        &DREAM_ECLIPSE_BOSS,
+    ];
+    let mut atk = PlayerStats::default().atk + 2;
+    for (chapter, boss) in bosses.into_iter().enumerate() {
+        let stats = PlayerStats {
+            atk,
+            ..PlayerStats::default()
+        };
+        let plain = atk - boss.def;
+        for id in skill::ALL_SKILLS {
+            let def = skill::skill(id);
+            if def.protects() {
+                continue;
+            }
+            let hits = if def.kind == SkillKind::Flurry { 2 } else { 1 };
+            let hurt = hits * (def.force(&stats) - boss.def / 2)
+                + match def.affliction(&stats) {
+                    Some(
+                        SkillStatus::Burn { damage, turns } | SkillStatus::Poison { damage, turns },
+                    ) => damage * i32::from(turns),
+                    // a lost turn is worth more than any blow
+                    Some(SkillStatus::Freeze { .. } | SkillStatus::Stun { .. }) => plain / 2,
+                    None => 0,
+                };
+            assert!(
+                hurt * 10 >= plain * 12,
+                "{} does {hurt} in chapter {}, a plain blow {plain}",
+                def.name,
+                chapter + 1
+            );
+        }
+        atk += CHAPTER_CLEAR_REWARDS[chapter].atk;
     }
-    run.chapter = 3;
-    assert_eq!(skill_mastery_bonus(&run), 2);
-    run.chapter = 6;
-    assert_eq!(skill_mastery_bonus(&run), 12);
 }
 
 #[test]
@@ -1608,47 +1673,30 @@ fn actual_boss_healing_depletes_one_shared_pool_and_stops_regeneration() {
 }
 
 #[test]
-fn fourth_chapter_mastery_changes_real_damage_and_shield_by_two() {
-    for id in [skill::SkillId::SwordGleam, skill::SkillId::MoonHalo] {
-        let mut results = Vec::new();
-        for chapter in [2, 3] {
-            let mut app = simulation(&ENEMIES[1], EncounterKind::Random, chapter, 12345);
-            app.world_mut().resource_mut::<RunState>().skills = vec![id];
-            {
-                let mut state = app.world_mut().resource_mut::<BattleState>();
-                state.intent = EnemyIntent::Strike;
-                state.enemy.hp = 1000;
-                state.enemy.max_hp = 1000;
-            }
-            for intent in [
-                Intent {
-                    down: true,
-                    ..default()
-                },
-                Intent {
-                    down: true,
-                    ..default()
-                },
-                Intent {
-                    confirm: true,
-                    ..default()
-                },
-                Intent {
-                    confirm: true,
-                    ..default()
-                },
-            ] {
-                step(&mut app, intent);
-            }
-            let state = app.world().resource::<BattleState>();
-            assert!(state.phase == Phase::PlayerActing);
-            results.push((1000 - state.enemy.hp, state.player_shield));
+fn a_ward_holds_its_share_of_the_vigour() {
+    for vigour in [80, 200] {
+        let mut app = simulation(&ENEMIES[1], EncounterKind::Random, 0, 12345);
+        app.world_mut().resource_mut::<RunState>().skills = vec![skill::SkillId::MoonHalo];
+        app.world_mut().resource_mut::<PlayerStats>().max_hp = vigour;
+        let down = || Intent {
+            down: true,
+            ..default()
+        };
+        let confirm = || Intent {
+            confirm: true,
+            ..default()
+        };
+        for intent in [down(), down(), confirm(), confirm()] {
+            step(&mut app, intent);
         }
-        if id == skill::SkillId::SwordGleam {
-            assert_eq!(results[1].0 - results[0].0, 2);
-        } else {
-            assert_eq!(results[1].1 - results[0].1, 2);
-        }
+        let state = app.world().resource::<BattleState>();
+        assert!(state.phase == Phase::PlayerActing);
+        let share = vigour * skill::skill(skill::SkillId::MoonHalo).power / 100;
+        assert!(
+            (share - 2..=share + 4).contains(&state.player_shield),
+            "{} of {vigour}",
+            state.player_shield
+        );
     }
 }
 

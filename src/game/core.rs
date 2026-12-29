@@ -181,6 +181,17 @@ impl Rng {
     }
 }
 
+/// Keeps what a measuring test has found: in SWEEP_OUT, or in target/sweeps. Returns where.
+#[cfg(test)]
+pub fn write_table(name: &str, csv: &str) -> String {
+    let dir = std::env::var_os("SWEEP_OUT").unwrap_or_else(|| "target/sweeps".into());
+    let path = std::path::Path::new(&dir).join(name);
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&path, csv))
+        .expect(name);
+    path.display().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use std::{collections::BTreeSet, fs, path::Path};

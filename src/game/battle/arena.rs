@@ -931,9 +931,10 @@ fn plan(
             }
         }
         (Phase::PlayerActing, Role::Ally(who)) => match (who, state.player_action?) {
-            (Companion::SwordSister, PlayerAction::Attack | PlayerAction::Combo)
-                if state.tactics.last_hit.damage > 0 =>
-            {
+            (
+                Companion::SwordSister,
+                PlayerAction::Attack | PlayerAction::Spell | PlayerAction::Combo,
+            ) if state.tactics.last_hit.damage > 0 => {
                 let contact =
                     feel::contact_delay(state, state.player_action?) + feel::FOLLOWUP_GAP_SECS;
                 let side = (foe - fighter.home).normalize_or_zero().perp() * -0.7;
@@ -955,7 +956,7 @@ fn plan(
                 }
                 EnemyIntent::Heavy => act(moves.heavy, contact, near),
                 EnemyIntent::Special | EnemyIntent::Drain => act(moves.cast, contact, None),
-                EnemyIntent::Charge | EnemyIntent::Gather => {
+                EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => {
                     act(blow(moves.charge, 0.2), 0.2, None)
                 }
             }
@@ -969,17 +970,25 @@ fn plan(
     }
 }
 
-/// What the foe's blow looks like where it lands. A drawn blade speaks for itself.
-fn assault_of(state: &BattleState, foe: &Fighter) -> Option<Assault> {
-    if !state.enemy_attacked {
-        return None;
+/// What the foe's blow looks like where it lands: it follows what was announced, and for a common strike
+/// the move it is struck with. A drawn blade speaks for itself.
+fn assault_of(intent: EnemyIntent, foe: &str, clip: &str) -> Option<Assault> {
+    match intent {
+        EnemyIntent::Special | EnemyIntent::Drain => return Some(Assault::Curse),
+        EnemyIntent::Heavy => return Some(Assault::Slam(1.0)),
+        EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => return None,
+        EnemyIntent::Strike | EnemyIntent::Brace => {}
     }
-    match state.executing_intent {
-        EnemyIntent::Special | EnemyIntent::Drain => Some(Assault::Curse),
-        EnemyIntent::Heavy => Some(Assault::Slam),
-        EnemyIntent::Strike | EnemyIntent::Brace if foe.moves.ready == SWORD.ready => None,
-        EnemyIntent::Strike | EnemyIntent::Brace => Some(Assault::Claws),
-        EnemyIntent::Charge | EnemyIntent::Gather => None,
+    match (foe, clip) {
+        (_, "slash_a" | "slash_b" | "slash_c") => None,
+        (_, "slam") => Some(Assault::Slam(0.6)),
+        (_, "dual_cross") => Some(Assault::Blades),
+        (_, "blast" | "throw" | "cast_out") => Some(Assault::Palm),
+        ("water_serpent", _)
+        | ("cave_bat" | "fire_wisp" | "moss_turtle" | "river_demon", "strike") => {
+            Some(Assault::Fangs)
+        }
+        _ => Some(Assault::Claws),
     }
 }
 
@@ -1047,7 +1056,7 @@ pub(super) fn perform(
         *swings = swings.wrapping_add(1);
     }
     let hits = feel.fired_impacts();
-    for (mut fighter, _, mut motion, mut look, mut transform) in &mut fighters {
+    for (mut fighter, person, mut motion, mut look, mut transform) in &mut fighters {
         let fighter = &mut *fighter;
         let target = match fighter.role {
             Role::Hero => Some(Target::Hero),
@@ -1069,7 +1078,8 @@ pub(super) fn perform(
             fighter.act = plan(&state, fighter, *swings, foe, hero, girth);
             if let (Phase::EnemyActing, Role::Foe, Some(act)) =
                 (state.phase, fighter.role, fighter.act)
-                && let Some(kind) = assault_of(&state, fighter)
+                && state.enemy_attacked
+                && let Some(kind) = assault_of(state.executing_intent, person.model, act.blow.clip)
             {
                 commands.spawn(blows::assault(kind, act.contact));
             }
@@ -1259,6 +1269,30 @@ mod tests {
                 assert!(act.contact < act.end, "{} {intent:?}", def.name);
             }
         }
+    }
+
+    #[test]
+    fn a_common_strike_looks_like_the_move_it_is_struck_with() {
+        let looks = |def| {
+            let foe = creature(def);
+            moves_of(&foe)
+                .strike
+                .map(|blow| assault_of(EnemyIntent::Strike, foe.model, blow.clip))
+        };
+        let common = |model: &str| looks(ENEMIES.iter().find(|e| e.model == model).unwrap());
+        assert_eq!(common("shadow_swordsman"), [None; 3]);
+        assert_eq!(common("water_serpent"), [Some(Assault::Fangs); 3]);
+        assert_eq!(common("blood_mantis")[0], Some(Assault::Blades));
+        assert_eq!(common("stone_guardian")[0], Some(Assault::Claws));
+        assert_eq!(common("stone_guardian")[1], Some(Assault::Slam(0.6)));
+        assert_eq!(
+            looks(boss_def(BossKind::MoonWraith))[1],
+            Some(Assault::Palm)
+        );
+        assert_eq!(
+            looks(boss_def(BossKind::ThunderQilin))[0],
+            Some(Assault::Claws)
+        );
     }
 
     #[test]
