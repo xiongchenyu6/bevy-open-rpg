@@ -8,7 +8,11 @@ use bevy::{
     state::app::StatesPlugin,
 };
 
-use super::super::{atlas_ui::AtlasOpen, event, save, stages::STAGES};
+use super::super::{
+    atlas_ui::AtlasOpen,
+    event, save,
+    stages::{STAGES, Stage},
+};
 use super::*;
 use crate::game::{
     core::GameFont,
@@ -259,6 +263,23 @@ fn a_click_on_somebody_walks_up_and_talks() {
 }
 
 #[test]
+fn a_click_uses_what_was_clicked_and_not_what_stands_beside_it() {
+    let mut app = app(vec![
+        SceneMarker::new(NodeKind::Event, "spot", 0),
+        SceneMarker::new(NodeKind::Spring, "spot", 0),
+    ]);
+    // one who stands in the pond, and a spring on the shore where the hero has to stop
+    let bather = Vec2::new(8.6, 12.0);
+    let mut stage = app.world_mut().resource_mut::<RunSceneState>();
+    stage.markers[0].at = bather;
+    stage.markers[1].at = Vec2::new(7.4, 12.0);
+    set_off(&mut app, bather, Some(Target::Marker(0)));
+    arrive(&mut app);
+    let used: Vec<bool> = scene(&app).markers.iter().map(|m| m.cleared).collect();
+    assert_eq!(used, [true, false]);
+}
+
+#[test]
 fn the_mechanism_resets_on_a_mistake_and_pays_once() {
     let mut app = app(vec![SceneMarker::new(NodeKind::Puzzle, "puzzle1", 0)]);
     app.world_mut()
@@ -477,6 +498,99 @@ fn every_spot_of_every_location_can_be_reached() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The shipped locations: from anything to anything else, a click leads there and uses what was clicked.
+#[test]
+fn a_click_leads_to_anything_in_any_location() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+    let walks = |chapter: usize, index: usize, stage: &Stage| -> Vec<String> {
+        // PLACES-PENDING
+        let Ok(bytes) = std::fs::read(root.join(stage.place).join("ground.place")) else {
+            return Vec::new();
+        };
+        let place = Place::from_bytes(&bytes).unwrap();
+        let mut run = RunState::new(&mut Rng(7));
+        (run.chapter, run.stage) = (chapter, index);
+        // one roll with everything the stage can hold
+        let markers = (1..60)
+            .map(|seed| stage_markers(&mut run, stage, &mut Rng(seed)))
+            .max_by_key(Vec::len)
+            .unwrap_or_default();
+        let mut scene = RunSceneState::new(MapKind::MoonEchoCorridor, markers);
+        scene.place(&place);
+        let spawn = scene.at.unwrap();
+        let mut things: Vec<Target> = (0..scene.markers.len()).map(Target::Marker).collect();
+        things.retain(
+            |t| !matches!(t, Target::Marker(i) if scene.markers[*i].kind == NodeKind::Puzzle),
+        );
+        if let Some(i) = scene
+            .markers
+            .iter()
+            .position(|m| m.kind == NodeKind::Puzzle)
+        {
+            things.extend((0..scene.parts.len()).map(|part| Target::Part(i, part)));
+        }
+        let mut wrong = Vec::new();
+        let mut walk = |from: Vec2, thing: Target| {
+            (scene.at, scene.velocity) = (Some(from), Vec2::ZERO);
+            let to = scene.position_of(thing);
+            if !scene.go(&place, to, Some(thing)) {
+                wrong.push(format!(
+                    "{chapter}-{index} {}: no way from {from} to {thing:?}",
+                    stage.place
+                ));
+                return from;
+            }
+            let mut long = 0.0;
+            let mut at = from;
+            for corner in &scene.route {
+                long += at.distance(*corner);
+                at = *corner;
+            }
+            let frames = (long / RUN * 1.6 + 2.0) * 30.0;
+            for _ in 0..frames as usize {
+                let used = follow(&mut scene, &place, 1.0 / 30.0);
+                if used == Some(thing) {
+                    return scene.at.unwrap();
+                }
+                if scene.route.is_empty() {
+                    break;
+                }
+            }
+            wrong.push(format!(
+                "{chapter}-{index} {}: from {from} to {thing:?} at {to} the hero gets to {} with {} corners left",
+                stage.place, scene.at.unwrap(), scene.route.len()
+            ));
+            scene.at.unwrap()
+        };
+        for first in &things {
+            for second in things.iter().filter(|t| *t != first) {
+                let at = walk(spawn, *first);
+                walk(at, *second);
+            }
+        }
+        wrong
+    };
+    let stages = STAGES.iter().enumerate().flat_map(|(chapter, stages)| {
+        let numbered = stages.iter().enumerate();
+        numbered.map(move |(index, stage)| (chapter, index, stage))
+    });
+    let walks = &walks;
+    let wrong: Vec<String> = std::thread::scope(|all| {
+        let each: Vec<_> = stages
+            .map(|(chapter, index, stage)| all.spawn(move || walks(chapter, index, stage)))
+            .collect();
+        each.into_iter()
+            .flat_map(|one| one.join().unwrap())
+            .collect()
+    });
+    assert!(
+        wrong.is_empty(),
+        "{} of them:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 /// The shipped locations: wherever somebody can stand, the picture shows ground or at most a puddle.
