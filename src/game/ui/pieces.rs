@@ -203,6 +203,12 @@ pub fn pressing(secs: f32) -> UiTransform {
     }
 }
 
+/// Where a seal throws its drops when it is pressed: around its lower left corner.
+pub fn splashed(seal: Rect) -> Rect {
+    let up = Vec2::Y * seal.height() * 0.1;
+    Rect::from_center_size(seal.center() - up, seal.size() * 1.6)
+}
+
 /// Counts the seconds since its seal began to come down.
 #[derive(Component)]
 pub struct Pressed(f32);
@@ -274,59 +280,103 @@ pub fn width(text: &str, size: f32) -> f32 {
     ems.sum::<f32>() * size
 }
 
-/// The parts of a text between which one can pause. Closing marks stay with what they close.
-fn phrases(text: &str) -> Vec<&str> {
+/// Places in a text where a row can end, and how bad that is: after a sentence, at a pause within it, or
+/// before a number. Closing marks stay with what they close.
+fn pauses(text: &str) -> Vec<(usize, f32)> {
+    let mut pauses = Vec::new();
+    let mut before: Option<f32> = None;
+    let mut letters = text.char_indices().peekable();
+    while let Some((at, c)) = letters.next() {
+        let closing = "」』”）》—".contains(c);
+        if let (Some(bad), false) = (before, closing) {
+            pauses.push((at, bad));
+        }
+        before = match c {
+            '。' | '？' | '！' | '：' | '；' | ';' => Some(0.0),
+            '，' | ',' | '—' => Some(50.0),
+            _ if closing => before,
+            ' ' if letters.peek().is_some_and(|(_, n)| n.is_ascii_digit()) => Some(400.0),
+            _ => None,
+        };
+    }
+    pauses.push((text.len(), 0.0));
+    pauses
+}
+
+/// Rows of about the same length for a phrase that is longer than one, so that no letter is left alone.
+fn shared(phrase: &str, size: f32, room: f32) -> Vec<&str> {
+    let long = width(phrase, size);
+    if long <= room {
+        return vec![phrase];
+    }
+    let each = long / (long / room).ceil();
     let mut parts = Vec::new();
     let mut from = 0;
-    let mut paused = false;
-    for (at, c) in text.char_indices() {
-        let closing = "」』”）》—".contains(c);
-        if paused && !closing {
-            parts.push(&text[from..at]);
-            from = at;
+    let mut letters = phrase.char_indices().peekable();
+    while let Some((at, c)) = letters.next() {
+        let Some(&(next, after)) = letters.peek() else {
+            break;
+        };
+        // words of digits stay whole, and no row begins with a mark
+        let apart = c.is_ascii() && after.is_ascii() || "，。；：？！」』”）》、—".contains(after);
+        let half = width(&phrase[at..next], size) * 0.5;
+        if !apart && width(&phrase[from..next], size) + half > each {
+            parts.push(phrase[from..next].trim());
+            from = next;
         }
-        paused = "，；：。？！,;—".contains(c) || paused && closing;
     }
-    parts.push(&text[from..]);
+    parts.push(phrase[from..].trim());
     parts
 }
 
 /// A text in as few rows as fit, broken where one pauses instead of wherever the paper ends. The rows
 /// are about equally long.
 pub fn phrased(text: &str, size: f32, room: f32) -> String {
-    let phrases = phrases(text);
-    let rows = |room: f32| {
-        let mut rows = vec![String::new()];
-        for phrase in &phrases {
-            let row = rows.last_mut().expect("there is always a row");
-            if row.is_empty() || width(row, size) + width(phrase, size) <= room {
-                row.push_str(phrase);
-            } else {
-                rows.push(phrase.to_string());
+    let pauses = pauses(text);
+    // for the text up to each pause: rows, how bad they are, and the pause before the last row
+    let mut best = vec![(0, 0.0, 0)];
+    let begin = |n: usize| if n == 0 { 0 } else { pauses[n - 1].0 };
+    for (to, (end, bad)) in pauses.iter().enumerate() {
+        let mut found = (usize::MAX, 0.0, to);
+        for from in (0..=to).rev() {
+            let long = width(text[begin(from)..*end].trim_end(), size);
+            if long > room && from < to {
+                break;
+            }
+            let bare = ((room - long) / size).max(0.0);
+            let (rows, worse, _) = best[from];
+            let tried = (rows + 1, worse + bad + bare * bare, from);
+            if (tried.0, tried.1) < (found.0, found.1) {
+                found = tried;
             }
         }
-        rows
-    };
-    let fits = |rows: &[String], room: f32| rows.iter().all(|row| width(row, size) <= room);
-    let mut best = rows(room);
-    let mut narrower = room - size;
-    while best.len() > 1 {
-        let tried = rows(narrower);
-        if tried.len() > best.len() || !fits(&tried, narrower) {
-            break;
-        }
-        best = tried;
-        narrower -= size;
+        best.push(found);
     }
-    best.join("\n")
+    let mut rows = Vec::new();
+    let mut to = pauses.len();
+    while to > 0 {
+        let from = best[to].2;
+        rows.push(text[begin(from)..begin(to)].trim_end());
+        to = from;
+    }
+    rows.reverse();
+    let rows = rows.into_iter().flat_map(|row| shared(row, size, room));
+    rows.collect::<Vec<_>>().join("\n")
 }
 
 /// Rows that a text takes when it is `room` wide.
 pub fn rows(text: &str, size: f32, room: f32) -> f32 {
-    let text = phrased(text, size, room);
-    text.lines()
-        .map(|row| (width(row, size) / room).ceil())
-        .sum()
+    phrased(text, size, room).lines().count() as f32
+}
+
+/// Whether a text can be written `room` wide without breaking within a phrase.
+pub fn is_phrased(text: &str, size: f32, room: f32) -> bool {
+    let mut from = 0;
+    pauses(text).into_iter().all(|(end, bad)| {
+        let long = width(text[from..end].trim_end(), size);
+        from = if bad < 100.0 { end } else { from };
+        long <= room
+    })
 }
 
 /// A hanging scroll with a picture, a name in brush letters and tags below.
@@ -458,15 +508,38 @@ mod tests {
                 assert!(!row.starts_with(['」', '，', '。']), "{row}");
             }
         }
-        assert_eq!(phrases("也没有收起剑——道心"), ["也没有收起剑——", "道心"]);
+        assert_eq!(
+            phrased("也没有收起剑——道心", 20.0, 170.0),
+            "也没有收起剑——\n道心"
+        );
     }
 
     #[test]
-    fn a_text_without_a_pause_is_left_to_the_paper() {
+    fn a_row_ends_with_a_sentence_rather_than_within_one() {
+        let text = "林月衡回白河护送药船，南瑶回南疆重修祭道。四人留下约定，哪一地再起水患，便循证物上的印记相会。";
         assert_eq!(
-            phrased("得到法宝的机会减半", 20.0, 100.0),
-            "得到法宝的机会减半"
+            phrased(text, 20.0, 490.0).lines().next(),
+            Some("林月衡回白河护送药船，南瑶回南疆重修祭道。")
         );
-        assert_eq!(rows("得到法宝的机会减半", 20.0, 100.0), 2.0);
+    }
+
+    #[test]
+    fn a_number_keeps_its_measure_word() {
+        assert_eq!(
+            phrased("御守时再多挡 8 点伤害", 20.0, 180.0),
+            "御守时再多挡\n8 点伤害"
+        );
+    }
+
+    #[test]
+    fn a_long_phrase_without_a_pause_is_shared_among_its_rows() {
+        for (text, broken) in [
+            ("得到法宝的机会减半", "得到法宝的\n机会减半"),
+            ("心渊里升起一轮月亮。", "心渊里升起\n一轮月亮。"),
+        ] {
+            assert_eq!(phrased(text, 20.0, 170.0), broken);
+            assert!(!is_phrased(text, 20.0, 170.0));
+            assert!(is_phrased(text, 20.0, 210.0));
+        }
     }
 }

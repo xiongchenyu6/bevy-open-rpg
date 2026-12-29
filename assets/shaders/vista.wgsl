@@ -94,7 +94,8 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let own = size.x / size.y;
     let wide = in.size.x / max(in.size.y, 1.0);
     let part = vec2(min(wide / own, 1.0), min(own / wide, 1.0)) * vista.seen;
-    let spare = (1.0 - vista.seen) * 0.5;
+    // as far as the picture sways
+    let spare = min((1.0 - vista.seen) * 0.5, 0.025);
     let corner = clamp((1.0 - part) * vista.keep, vec2(spare), 1.0 - part - spare);
     let still = corner + in.uv * part;
 
@@ -133,7 +134,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     colour = mix(colour, vec3(0.30, 0.42, 0.50), smoothstep(0.38, 0.78, veil) * lying * far * clear * vista.mist);
 
     // what is written on the left has a calm ground
-    colour *= 1.0 - vista.shade * smoothstep(0.46 / max(wide, 0.6), 0.0, in.uv.x - 0.12);
+    colour *= 1.0 - vista.shade * smoothstep(0.60 / max(wide, 0.6), 0.0, in.uv.x - 0.12);
 
     let screen = vec2(in.uv.x * wide, in.uv.y) + sway;
     if vista.lanterns > 0.0 {
