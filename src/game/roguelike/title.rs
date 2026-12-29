@@ -12,7 +12,7 @@ use crate::game::{
         ink::{Drawn, Kit, Paint, Tone},
         pieces,
         unroll::node,
-        vista::{Canvases, MIST, Scene, Vista},
+        vista::{Canvases, MIST, Scene, Vista, settled},
     },
     web_runtime::{self, Files},
 };
@@ -308,7 +308,7 @@ fn fetch(
     };
     if picture.ready {
         picture.seen += time.delta_secs();
-    } else if picture.files().all(|file| assets.is_loaded(file)) {
+    } else if picture.files().all(|file| settled(&assets, file)) {
         picture.painting.smooth(&mut images);
         picture.ready = true;
     }

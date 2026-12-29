@@ -18,7 +18,7 @@ use crate::game::{
         ink::{Brush, Drawn, Kit, Paint, Tone},
         pieces::{self, Ground, STAMPED},
         unroll::{self, Unroll, Way},
-        vista::{Canvases, Scene, Vista},
+        vista::{Canvases, Scene, Vista, settled},
     },
     world::{Person, PlaceCamera},
 };
@@ -1102,9 +1102,14 @@ fn write_farewell(
                         align_items: AlignItems::Center,
                         ..default()
                     };
-                    let mark = Choice(index);
-                    pieces::stroke(choices, kit, node, index == chosen, mark, |row, kit| {
-                        row.spawn((kit.title(name, 30.0, TEXT), TextLayout::no_wrap()));
+                    let start = now + 0.55 + 0.1 * index as f32;
+                    let marks = (Choice(index), Drawn::after(start, 0.26));
+                    pieces::stroke(choices, kit, node, index == chosen, marks, |row, kit| {
+                        row.spawn((
+                            kit.title(name, 30.0, TEXT),
+                            TextLayout::no_wrap(),
+                            Drawn::after(start + 0.08, 0.2),
+                        ));
                     });
                 }
             });
@@ -1170,7 +1175,7 @@ fn close_ink(
     mut paintings: Query<&mut Visibility, (With<Painting>, Without<Ink>)>,
 ) {
     let files = farewell.files.files();
-    if !farewell.ready && files.into_iter().all(|file| assets.is_loaded(file)) {
+    if !farewell.ready && files.into_iter().all(|file| settled(&assets, file)) {
         farewell.files.smooth(&mut images);
         farewell.ready = true;
     }

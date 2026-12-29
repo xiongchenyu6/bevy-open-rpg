@@ -73,6 +73,25 @@ fn everything_fits_on_every_screen() {
 }
 
 #[test]
+fn a_painting_that_cannot_be_had_does_not_keep_the_title_closed() {
+    let mut app = closed(SHAPES[0], None);
+    let assets = app.world().resource::<AssetServer>();
+    let lost = FirstPicture {
+        painting: Canvases::load(assets, "ui/title/nowhere.webp"),
+        ..FirstPicture::load(assets, Canvas(SHAPES[0]))
+    };
+    app.insert_resource(lost);
+    for _ in 0..2000 {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        wait(&mut app, 0.1);
+        if app.world().resource::<FirstPicture>().listening() {
+            return;
+        }
+    }
+    panic!("the title waits for ever");
+}
+
+#[test]
 fn without_a_saved_journey_one_press_begins_one() {
     let mut app = open_title(None);
     press(&mut app, |keys| keys.confirm = true);
@@ -135,7 +154,9 @@ fn a_digit_stands_for_an_entry_that_is_there() {
 #[test]
 fn a_press_before_the_picture_is_there_decides_nothing() {
     let mut app = closed(SHAPES[0], None);
-    app.world_mut().resource_mut::<FirstPicture>().ready = false;
+    let coming = app.world().resource::<Assets<Image>>().reserve_handle();
+    let mut picture = app.world_mut().resource_mut::<FirstPicture>();
+    (picture.ready, picture.pieces[0]) = (false, coming);
     wait(&mut app, 0.5);
     press(&mut app, |keys| keys.confirm = true);
     wait(&mut app, 0.5);
