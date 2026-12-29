@@ -40,8 +40,6 @@ const CHASE: f32 = 3.5;
 const PATROL: f32 = 0.9;
 /// An enemy goes home this far from its post.
 const LEASH: f32 = 8.0;
-/// Shown while a mechanism is read.
-const MECHANISM: &str = "ui/cards/mechanism.webp";
 
 /// An objective or find of the stage.
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +53,8 @@ pub struct SceneMarker {
     /// Where it is now; known once the location is loaded.
     pub at: Vec2,
     pub facing: f32,
+    /// Where whoever belongs to it sits and which way they look, when that is not the spot itself.
+    pub seat: Option<(Vec2, f32)>,
     pub home: Vec2,
     pub reach: f32,
     pub watch: Watch,
@@ -82,6 +82,7 @@ impl SceneMarker {
             content,
             at: Vec2::ZERO,
             facing: 0.0,
+            seat: None,
             home: Vec2::ZERO,
             reach: 1.6,
             watch: Watch::default(),
@@ -173,9 +174,13 @@ impl RunSceneState {
             marker.home = anchor.at;
             marker.facing = anchor.facing;
             marker.reach = anchor.reach.max(1.5);
+            // nobody walks onto a seat, so it is taken as it is
+            let seat = place.anchors.get(&format!("{}_seat", marker.spot));
+            marker.seat = seat.map(|seat| (seat.at, seat.facing));
         }
         self.parts = puzzle::PARTS
             .iter()
+            .take(puzzle::riddle(self.map).parts.len())
             .filter_map(|p| Some(place.anchor(p, BODY)?.at))
             .collect();
         self.exit = place.anchor("exit", BODY).map(|a| (a.at, a.reach.max(1.2)));
@@ -306,15 +311,14 @@ pub fn stage_markers(run: &mut RunState, stage: &Stage, rng: &mut Rng) -> Vec<Sc
     }
     let zone = map_zone(run.journey_map());
     let mut markers = Vec::new();
+    let mut foes = stage.foes.iter().copied();
     let mut fights = 0;
     for kind in run.journey_marker_plan().iter().copied() {
         let (spot, content) = match kind {
             NodeKind::Fight | NodeKind::Elite => {
-                let foe = if (run.chapter, run.stage) == (0, 0) {
-                    0
-                } else {
-                    battle::roll_foe(zone, run.last_foe, rng)
-                };
+                let foe = foes
+                    .next()
+                    .unwrap_or_else(|| battle::roll_foe(zone, run.last_foe, rng));
                 run.last_foe = Some(foe);
                 fights += usize::from(kind == NodeKind::Fight);
                 (
@@ -326,12 +330,14 @@ pub fn stage_markers(run: &mut RunState, stage: &Stage, rng: &mut Rng) -> Vec<Sc
                     foe,
                 )
             }
-            NodeKind::Event => (
-                "event",
-                run.side_story()
-                    .unwrap_or_else(|| pick_event(stage.events, &run.seen_events, rng)),
-            ),
-            NodeKind::Story => ("story", run.draw_story()),
+            NodeKind::Event => {
+                let fitting = || pick_event(stage.events, &run.seen_events, rng);
+                let Some(event) = run.side_story().or_else(fitting) else {
+                    continue;
+                };
+                (stage.event_spot, event)
+            }
+            NodeKind::Story => (stage.story_spot, run.draw_story()),
             NodeKind::Rest => ("rest", 0),
             NodeKind::Market => ("market", 0),
             _ => continue,
@@ -401,6 +407,32 @@ pub fn open_journey_intro(
     let said = Page::script(intro.party_line);
     let partner = said.who.as_ref().map(|(face, _)| event::portrait(face));
     dialogue.tell(beat.title, vec![Page::new(intro.scene_line), said], partner);
+}
+
+/// The altar at dusk: whoever kept the party from the red cord has fallen, and it is taken along.
+pub fn take_cord(
+    run: Option<ResMut<RunState>>,
+    scene: Option<Res<RunSceneState>>,
+    mut dialogue: ResMut<RunDialogue>,
+) {
+    let (Some(mut run), Some(scene)) = (run, scene) else {
+        return;
+    };
+    let fallen = |m: &SceneMarker| m.kind == NodeKind::Elite && m.cleared;
+    if run.cord_taken
+        || (run.chapter, run.stage) != content::CORD_STAGE
+        || dialogue.active
+        || !scene.placed
+        || !scene.markers.iter().any(fallen)
+    {
+        return;
+    }
+    run.cord_taken = true;
+    dialogue.tell(
+        run.journey_beat().title,
+        page::pages(content::RED_CORD),
+        None,
+    );
 }
 
 /// The boss has fallen: what became of it is told, then its reward follows. A journey that was left in between
@@ -615,18 +647,17 @@ fn leave(scene: &mut RunSceneState, journey: &mut Journey) {
     let here = at.distance(exit) <= reach;
     let arrived = here && !scene.at_exit;
     scene.at_exit = here;
-    if !here || run.is_boss_stage() {
+    let Some(way) = run.journey_beat().way.as_ref().filter(|_| here) else {
         return;
-    }
+    };
     if scene.gate_open() {
         run.complete_journey_task();
         run.stage += 1;
         journey.next.set(AppState::NodeMap);
     } else if arrived {
-        let line = run.journey_beat().gate_line;
         journey
             .notices
-            .write(Notice::new(line, at, crate::game::ui::GOLD_BRIGHT));
+            .write(Notice::new(way.shut, at, crate::game::ui::GOLD_BRIGHT));
     }
 }
 
@@ -638,8 +669,9 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
     let at = scene.at.unwrap_or_default();
     scene.velocity = Vec2::ZERO;
     let marker = scene.markers[index].clone();
-    if marker.at.distance(at) > 0.2 {
-        scene.facing = (marker.at - at).to_angle();
+    let there = marker.seat.map_or(marker.at, |(seat, _)| seat);
+    if there.distance(at) > 0.2 {
+        scene.facing = (there - at).to_angle();
     }
     let kind = marker.kind;
     match kind {
@@ -654,7 +686,7 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
         }
         NodeKind::Boss => {
             let Some(run) = &journey.run else { return };
-            let (title, lines) = content::boss_taunt(run.boss, run.qingyuan > run.daoxin);
+            let (title, lines) = content::boss_taunt(run.boss, run.heart_leads());
             let face = battle::boss_face(run.boss);
             journey
                 .dialogue
@@ -664,15 +696,19 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
         }
         NodeKind::Chest => {
             // one chest in five bites, and one that has bitten stays a mimic until it is beaten
-            let roll = if scene.mimic_awake {
-                0.0
-            } else {
-                journey.rng.unit()
-            };
+            let known = scene.mimic_awake;
+            let roll = if known { 0.0 } else { journey.rng.unit() };
             if roll < 0.20 {
                 scene.mimic_awake = true;
                 let foe = battle::roll_foe(map_zone(scene.map), None, &mut journey.rng);
-                journey.fight(scene, index, NodeKind::Chest, foe, Opening::Caught);
+                let wary = journey
+                    .run
+                    .as_ref()
+                    .is_some_and(|run| run.hex_never_caught());
+                let opening = Opening::Chest {
+                    bites: !known && !wary,
+                };
+                journey.fight(scene, index, NodeKind::Chest, foe, opening);
                 return;
             }
             journey.happenings.write(Happening::Opened(index));
@@ -690,7 +726,7 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
         }
         NodeKind::Story => {
             dialogue.open_story(run.chapter, marker.content);
-            if let Some(teller) = stage_at(run.chapter, run.stage).teller {
+            if let Some((teller, _)) = stage_at(run.chapter, run.stage).teller {
                 dialogue.scene = Some(event::portrait(teller));
             }
         }
@@ -704,16 +740,16 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
                 .min(stats.max_hp - stats.hp)
                 .max(0);
             stats.hp += heal;
-            journey.happenings.write(Happening::Drank(index));
-            journey.notices.write(Notice::new(
-                if heal > 0 {
-                    format!("清水入喉，气血 +{heal}")
-                } else {
-                    "水很清，你喝了个够。".into()
-                },
-                at,
-                crate::game::ui::JADE,
-            ));
+            // it stays for somebody who needs it
+            scene.markers[index].cleared = heal > 0;
+            let said = if heal > 0 {
+                journey.happenings.write(Happening::Drank(index));
+                format!("清水入喉，气血 +{heal}")
+            } else {
+                "水很清，眼下还用不着喝。".into()
+            };
+            let notice = Notice::new(said, at, crate::game::ui::JADE);
+            journey.notices.write(notice);
         }
         _ => {}
     }
@@ -721,6 +757,7 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
         kind,
         NodeKind::Event | NodeKind::Story | NodeKind::Rest | NodeKind::Market
     ) {
+        dialogue.heed_known_arts(run);
         dialogue.pending_commission = Some((scene.map, kind));
     }
 }
@@ -761,13 +798,14 @@ fn talk_to_guide(scene: &RunSceneState, run: &RunState, dialogue: &mut RunDialog
 fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &mut Journey) {
     let Some(run) = &mut journey.run else { return };
     let riddle = puzzle::riddle(scene.map);
+    let picture = Some(format!("ui/cards/{}.webp", riddle.picture));
     // reading the clues comes first
     if scene.markers[marker].content == 0 {
         scene.markers[marker].content = 1;
         journey.dialogue.tell(
             riddle.title,
             riddle.clues.iter().map(Page::new).collect(),
-            Some(MECHANISM.into()),
+            picture,
         );
         return;
     }
@@ -796,9 +834,7 @@ fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &m
             let gains = puzzle::grant_reward(stats, run, &mut journey.rng, scene.map);
             let mut told = vec![Page::new(riddle.solved).with(gains)];
             told.extend(commission::thanks(stats, run, scene.map, NodeKind::Puzzle));
-            journey
-                .dialogue
-                .tell(riddle.title, told, Some(MECHANISM.into()));
+            journey.dialogue.tell(riddle.title, told, picture);
         }
     }
 }

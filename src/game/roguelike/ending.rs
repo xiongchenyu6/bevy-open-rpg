@@ -619,7 +619,7 @@ fn write_life(
 
 fn figures(run: &RunState) -> [(&'static str, String, &'static str); 4] {
     [
-        ("time", spent(run.play_seconds), "这一世走过的时光"),
+        ("time", spent(run.play_seconds), "一路走来的时光"),
         ("fight", run.fights_won.to_string(), "打赢的仗"),
         ("guide", run.route_contacts_helped.to_string(), "帮过的人"),
         ("puzzle", run.route_puzzles_solved.to_string(), "解开的机关"),

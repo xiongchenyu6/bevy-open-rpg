@@ -200,11 +200,7 @@ mod tests {
             }
         }
         // written, not spoken
-        quiet.retain(|line| {
-            !["压着一张字条", "碑上刻着", "临别写了"]
-                .iter()
-                .any(|written| line.contains(written))
-        });
+        quiet.retain(|line| !line.contains("压着一张字条"));
         assert_eq!(quiet, Vec::<&str>::new());
     }
 }

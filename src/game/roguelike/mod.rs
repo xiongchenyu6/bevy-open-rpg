@@ -1,4 +1,4 @@
-//! Roguelike run mode (御剑行·轮回).
+//! Roguelike run mode (御剑行).
 //!
 //! One "run" is: Title → authored chapter journey beats on generated maps →
 //! battles / events / story scenes / rests → chapter boss → next chapter →
@@ -262,7 +262,16 @@ pub struct JourneyBeat {
     pub title: &'static str,
     pub place: &'static str,
     pub objective: &'static str,
-    pub gate_line: &'static str,
+    /// No way leads on from a boss.
+    pub way: Option<Way>,
+}
+
+/// What is said at the way on.
+pub struct Way {
+    /// While something is left to do.
+    pub shut: &'static str,
+    /// When everything is done: where to, and why.
+    pub open: &'static str,
 }
 
 pub const CHAPTERS: [ChapterDef; CHAPTER_COUNT] = [
@@ -418,31 +427,43 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             title: "客栈夜雨",
             place: "余杭客栈后院",
             objective: "后院有动静。墙根是谁，水边又是什么，去看个明白。",
-            gate_line: "院里的事还没了，这一走，婶婶要骂的。",
+            way: Some(Way {
+                shut: "院里的事还没了，这一走，婶婶要骂的。",
+                open: "过了桥，就是十里坡。",
+            }),
         },
         JourneyBeat {
             title: "十里坡旧道",
             place: "竹影山路",
             objective: "药船叫雾卷回了水月洞天。水路走不得，翻过十里坡去找人。",
-            gate_line: "雨还大，坡上也没看完，急不得。",
+            way: Some(Way {
+                shut: "雨还大，坡上也没看完，急不得。",
+                open: "翻过坡去，找那条船。",
+            }),
         },
         JourneyBeat {
             title: "仙汀问影",
             place: "水月洞天外汀",
             objective: "找到药船和船上的人。三枚月晶都点亮，洞门才会开。",
-            gate_line: "门缝里有光，却推不开。汀上的事还没完。",
+            way: Some(Way {
+                shut: "门缝里有光，却推不开。汀上的事还没完。",
+                open: "洞门开了，进去找人。",
+            }),
         },
         JourneyBeat {
             title: "洞天灵誓",
             place: "水月洞天",
             objective: "五个船工笑着走进了洞天。找到他们，把人带出来。",
-            gate_line: "洞里还不太平，丢下他们走不得。",
+            way: Some(Way {
+                shut: "洞里还不太平，丢下他们走不得。",
+                open: "底下还有三个人，往里走。",
+            }),
         },
         JourneyBeat {
             title: "破庙妖门",
             place: "山梁后的破庙",
             objective: "从赤鬼山妖手里夺回石门的铜环，底下还有三个人等着。",
-            gate_line: "破庙妖门已经喷出赤火，此处没有退路。",
+            way: None,
         },
     ],
     &[
@@ -450,31 +471,43 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             title: "药圃晨雾",
             place: "竹篱药圃",
             objective: "用药圃里的泉水照一照断环，再把药田里的妖物赶走。",
-            gate_line: "药田还没收拾干净，灵儿迈不开步子。",
+            way: Some(Way {
+                shut: "药田还没收拾干净，灵儿迈不开步子。",
+                open: "往小港去，得找一条船。",
+            }),
         },
         JourneyBeat {
             title: "渔港风灯",
             place: "余杭小港",
             objective: "去月回廊只剩水路。清开栈桥，找一条肯出港的船。",
-            gate_line: "船家还不敢解缆，先把港里的事料理干净。",
+            way: Some(Way {
+                shut: "船家还不敢解缆，先把港里的事料理干净。",
+                open: "栈桥清开了，上船。",
+            }),
         },
         JourneyBeat {
             title: "月回暗阶",
             place: "月回廊下层",
             objective: "沿暗阶往下，找回那三个船工，赶走断阶下的妖物。",
-            gate_line: "石阶上下还有地方没看过。进了洞，再回头就难了。",
+            way: Some(Way {
+                shut: "石阶上下还有地方没看过。进了洞，再回头就难了。",
+                open: "先送人上船，再回来等潮。",
+            }),
         },
         JourneyBeat {
             title: "灵泉归潮",
             place: "洞天回湾",
-            objective: "清掉水边的妖物，到火边歇口气，等灵泉涨满，深门自开。",
-            gate_line: "潮水还没涨满，深门这会儿推不开。",
+            objective: "清掉水边的妖物，到火边歇口气，再唤醒潮水。潮一满，深门自开。",
+            way: Some(Way {
+                shut: "潮水还没涨满，深门这会儿推不开。",
+                open: "潮满了，深门要开了。",
+            }),
         },
         JourneyBeat {
             title: "月影妖门",
             place: "洞天深门",
             objective: "那个学人说话的东西出来了。截住它，别让它再喊走一个人。",
-            gate_line: "月影魔门已经现形，此处没有退路。",
+            way: None,
         },
     ],
     &[
@@ -482,31 +515,43 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             title: "江岸迷雾",
             place: "苏州渡口",
             objective: "找船家认漕印，问药船去了哪里，河灯为什么倒着走。",
-            gate_line: "雾这么大，先别急着上船。渡口还有人没问过。",
+            way: Some(Way {
+                shut: "雾这么大，先别急着上船。渡口还有人没问过。",
+                open: "往赤水渡去，找他儿子。",
+            }),
         },
         JourneyBeat {
             title: "赤水渡魂",
             place: "赤水渡",
             objective: "扶正引错路的大河灯，送亡魂过渡，留住还活着的人。",
-            gate_line: "水还红着。这会儿开船，等于给河里送人。",
+            way: Some(Way {
+                shut: "水还红着。这会儿开船，等于给河里送人。",
+                open: "灯都顺了，撑船过江。",
+            }),
         },
         JourneyBeat {
             title: "河灯逆流",
             place: "芦苇浅湾",
             objective: "去半沉的船边斩了拽船的妖，看看岸上的灯是谁点的。",
-            gate_line: "就这么走了，岸上那些人今晚还是睡不着。",
+            way: Some(Way {
+                shut: "就这么走了，岸上那些人今晚还是睡不着。",
+                open: "水流顺了，往江心去。",
+            }),
         },
         JourneyBeat {
             title: "江心伏潮",
             place: "苏州江心",
             objective: "登上江心礁，找到进蛟巢的路，弄清洞口铁链是谁拴的。",
-            gate_line: "进了洞，可就没有歇脚的地方了。先把礁上看完。",
+            way: Some(Way {
+                shut: "进了洞，可就没有歇脚的地方了。先把礁上看完。",
+                open: "过了栈桥，就是蛟巢。",
+            }),
         },
         JourneyBeat {
             title: "江雾妖门",
             place: "黑鳞漩口",
             objective: "斗倒河魇蛟，赶在药船沉下去之前，把舱里的人救出来。",
-            gate_line: "江雾妖门已经卷开，此处只剩一战。",
+            way: None,
         },
     ],
     &[
@@ -514,31 +559,43 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             title: "白河药路",
             place: "白河村外",
             objective: "把医札交到老医手里，除掉堵住村路的妖物。",
-            gate_line: "病人还等着，村里也不太平，这时候走不得。",
+            way: Some(Way {
+                shut: "病人还等着，村里也不太平，这时候走不得。",
+                open: "上山，去荒寺看那道石印。",
+            }),
         },
         JourneyBeat {
             title: "玉佛荒阶",
             place: "荒寺石阶",
             objective: "登上荒寺石阶，看看玉佛前的石印出了什么事。",
-            gate_line: "寺里还不清净。就这么下山，它会跟着来。",
+            way: Some(Way {
+                shut: "寺里还不清净。就这么下山，它会跟着来。",
+                open: "裂缝直指黑水镇，下山。",
+            }),
         },
         JourneyBeat {
             title: "黑水残镇",
-            place: "黑水镇外湾",
+            place: "黑水镇水街",
             objective: "沿板桥穿过水街，除掉钟亭前的妖物，接出困在楼上的人。",
-            gate_line: "楼上的人还没都接下来，不能就这么走。",
+            way: Some(Way {
+                shut: "楼上的人还没都接下来，不能就这么走。",
+                open: "楼上的人都下来了，回白河。",
+            }),
         },
         JourneyBeat {
             title: "旧井三铃",
             place: "白河旧井",
             objective: "敲响井边、村门、祠堂的三口铜铃，问清是谁动过这口井。",
-            gate_line: "再往下就是水脉，黑得看不见底。先把村里安顿好。",
+            way: Some(Way {
+                shut: "再往下就是水脉，黑得看不见底。先把村里安顿好。",
+                open: "根须逃进水脉深处了，追。",
+            }),
         },
         JourneyBeat {
             title: "疫火妖门",
             place: "瘴根深潭",
             objective: "烧断瘴母根，还白河村和黑水镇一口干净的水。",
-            gate_line: "疫火妖门已经点燃，此处只剩一战。",
+            way: None,
         },
     ],
     &[
@@ -546,31 +603,43 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             title: "扬州夜市",
             place: "灯市暗巷",
             objective: "去码头找给药船装货的人，问清这批货是替谁运的。",
-            gate_line: "灯还没散，话也没问完，上京不急这一晚。",
+            way: Some(Way {
+                shut: "灯还没散，话也没问完，上京不急这一晚。",
+                open: "账在尚书府库房，上京。",
+            }),
         },
         JourneyBeat {
             title: "尚书府影",
             place: "京城府门",
             objective: "避开正门，从柏树后的侧门潜进尚书府。",
-            gate_line: "门前还有眼睛盯着，这会儿推不得门。",
+            way: Some(Way {
+                shut: "门前还有眼睛盯着，这会儿推不得门。",
+                open: "侧门漏着青光，进去。",
+            }),
         },
         JourneyBeat {
             title: "锁妖镜廊",
             place: "镜阵偏院",
             objective: "穿过镜廊，去库房取账册，再寻路出去。",
-            gate_line: "跨出月洞门，又回到了廊里。它还不肯放人。",
+            way: Some(Way {
+                shut: "跨出月洞门，又回到了廊里。它还不肯放人。",
+                open: "账册拿到了，找路出去。",
+            }),
         },
         JourneyBeat {
             title: "京畿追缉",
             place: "城郊栈道",
             objective: "带着账册往南走，闯过桥那头的埋伏。",
-            gate_line: "怀里揣着账册，别往桥上硬冲。先把这头看清楚。",
+            way: Some(Way {
+                shut: "怀里揣着账册，别往桥上硬冲。先把这头看清楚。",
+                open: "过了桥，一直往南走。",
+            }),
         },
         JourneyBeat {
             title: "照影妖门",
             place: "镜阵中庭",
             objective: "找到照影国师，打碎他的镜阵。",
-            gate_line: "照影妖门已开，退后只会被镜仆合围。",
+            way: None,
         },
     ],
     &[
@@ -578,31 +647,43 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             title: "苗岭驿路",
             place: "南疆前哨",
             objective: "进苗岭，到前哨歇脚备药，赶走拦路的妖物。",
-            gate_line: "再往前就是雷泽，路上没有地方歇脚。先在这里备齐了再走。",
+            way: Some(Way {
+                shut: "再往前就是雷泽，路上没有地方歇脚。先在这里备齐了再走。",
+                open: "跟着南瑶，进雷泽。",
+            }),
         },
         JourneyBeat {
             title: "南诏鼓道",
             place: "百越灵道",
             objective: "沿石板路穿过雷泽，去看看当年锁雷麟的铜柱。",
-            gate_line: "南瑶还不肯走。她等了十三年，不差这一会儿。",
+            way: Some(Way {
+                shut: "南瑶还不肯走。她等了十三年，不差这一会儿。",
+                open: "去旧寨，问祭司。",
+            }),
         },
         JourneyBeat {
             title: "灵蛇旧寨",
             place: "苗岭旧寨",
             objective: "赶走闯进寨子的妖物，到火边问祭司，锁麟阵是谁借出去的。",
-            gate_line: "鼓楼里的鼓还没停，寨里的人都看着你们。这会儿走不得。",
+            way: Some(Way {
+                shut: "鼓楼里的鼓还没停，寨里的人都看着你们。这会儿走不得。",
+                open: "上祭台，敲响那三面鼓。",
+            }),
         },
         JourneyBeat {
             title: "雷鼓祭台",
             place: "雷鼓祭台",
             objective: "赶走占着祭台的妖物，敲响三面石鼓，开出上坡的路。",
-            gate_line: "坡顶的雷一阵紧过一阵。台上的事没做完，上去也是挨劈。",
+            way: Some(Way {
+                shut: "坡顶的雷一阵紧过一阵。台上的事没做完，上去也是挨劈。",
+                open: "鼓响齐了，上坡顶。",
+            }),
         },
         JourneyBeat {
-            title: "雷麟妖门",
+            title: "雷麟断锁",
             place: "灵道终坡",
             objective: "上坡顶，接下雷麟的雷，打碎困住它的石轮。",
-            gate_line: "雷麟妖门已开，退后只会让旧鼓失控。",
+            way: None,
         },
     ],
     &[
@@ -610,67 +691,97 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             title: "南诏残垣",
             place: "王城旧墙",
             objective: "穿过旧城门，去关上放黑水的水门。水边有人喊你，先别应。",
-            gate_line: "城门里暗沉沉的。外头这片水不干净，先别把后背留给它。",
+            way: Some(Way {
+                shut: "城门里暗沉沉的。外头这片水不干净，先别把后背留给它。",
+                open: "穿过城门，往里走。",
+            }),
         },
         JourneyBeat {
             title: "拜月水殿",
             place: "黑水祭台",
             objective: "沿石堤越过月坛，走进亮着灯的水殿。",
-            gate_line: "身后的水还没静。先看清是什么跟着你们。",
+            way: Some(Way {
+                shut: "身后的水还没静。先看清是什么跟着你们。",
+                open: "水殿亮着灯，进去看看。",
+            }),
         },
         JourneyBeat {
             title: "回梦水道",
             place: "旧梦归潮",
             objective: "穿过水帘长廊。廊下有两扇门，想清楚再推。",
-            gate_line: "白光的门推不动。水道还没打算放你们走。",
+            way: Some(Way {
+                shut: "白光的门推不动。水道还没打算放你们走。",
+                open: "白光的门开了。",
+            }),
         },
         JourneyBeat {
             title: "女娲灵台",
             place: "心渊外台",
             objective: "三盏魂灯，熄掉不该亮的那盏。再看看阵纹缺了什么。",
-            gate_line: "灵台上的事还没弄明白，走了也得回来。",
+            way: Some(Way {
+                shut: "灵台上的事还没弄明白，走了也得回来。",
+                open: "牌坊那头有灯，过去看看。",
+            }),
         },
         JourneyBeat {
             title: "旧宫灯引",
             place: "王城旧宫",
             objective: "顺着亮起来的宫灯往里走，去灯树下听听是谁在说话。",
-            gate_line: "石门开着半扇。灯下还有话没听完，先别出去。",
+            way: Some(Way {
+                shut: "石门开着半扇。灯下还有话没听完，先别出去。",
+                open: "石门开着，往里走。",
+            }),
         },
         JourneyBeat {
-            title: "水魔鳞潮",
+            title: "鳞潮将合",
             place: "黑水鳞湾",
             objective: "鳞潮合拢之前，再闯一次水帘长廊。",
-            gate_line: "鳞光还在水上打转，这会儿走不得。",
+            way: Some(Way {
+                shut: "鳞光还在水上打转，这会儿走不得。",
+                open: "趁鳞潮没合拢，快走。",
+            }),
         },
         JourneyBeat {
             title: "梦里客栈",
             place: "回梦客栈",
             objective: "婶婶在院子里等你。过桥之前，把没说完的话说完。",
-            gate_line: "桥就在那边。可院子里还有人等着你，走不脱。",
+            way: Some(Way {
+                shut: "桥就在那边。可院子里还有人等着你，走不脱。",
+                open: "过桥去，别回头。",
+            }),
         },
         JourneyBeat {
             title: "圣姑残阵",
             place: "圣姑旧阵",
             objective: "赶走占住阵心的妖物，把断开的护命线取下来。",
-            gate_line: "红绳还没系上。前头的声音，空着手挡不住。",
+            way: Some(Way {
+                shut: "红绳还没系上。前头的声音，空着手挡不住。",
+                open: "红绳系上了，去石门。",
+            }),
         },
         JourneyBeat {
             title: "众愿照心",
             place: "心渊回廊",
             objective: "石门正在合拢。赶在它关死之前，四个人一起过去。",
-            gate_line: "石门又合上几寸。人没到齐，谁也不许先过去。",
+            way: Some(Way {
+                shut: "石门又合上几寸。人没到齐，谁也不许先过去。",
+                open: "四个人都到了，过门。",
+            }),
         },
         JourneyBeat {
             title: "天蛇祭阶",
             place: "终门祭阶",
             objective: "走完三段祭阶，到终门前去。",
-            gate_line: "祭阶上还有东西跟着，不能把它带进门去。",
+            way: Some(Way {
+                shut: "祭阶上还有东西跟着，不能把它带进门去。",
+                open: "门开了，一起进去。",
+            }),
         },
         JourneyBeat {
             title: "心渊终门",
-            place: "宿命水影",
+            place: "水门石台",
             objective: "斩散水影，关上水门。",
-            gate_line: "终门已亮，这一世的账只能在门内结清。",
+            way: None,
         },
     ],
 ];
@@ -713,7 +824,12 @@ pub const JOURNEY_MARKER_PLANS: [&[&[NodeKind]]; CHAPTER_COUNT] = [
     ],
     &[
         &[NodeKind::Rest, NodeKind::Fight, NodeKind::Market],
-        &[NodeKind::Fight, NodeKind::Elite, NodeKind::Story],
+        &[
+            NodeKind::Fight,
+            NodeKind::Elite,
+            NodeKind::Event,
+            NodeKind::Story,
+        ],
         &[NodeKind::Story, NodeKind::Fight, NodeKind::Elite],
         &[NodeKind::Rest, NodeKind::Elite, NodeKind::Story],
         &[NodeKind::Boss],
@@ -770,8 +886,8 @@ pub const JOURNEY_INTROS: [&[JourneyIntro]; CHAPTER_COUNT] = [
             party_line: "赵灵儿：盆底映出来的就是这里。剩下那三个人，多半是从这条阶上被带下去的。",
         },
         JourneyIntro {
-            scene_line: "又回到救醒船工的那座灵阵前。泉水一寸寸往上涨，满洞都是青绿的光。",
-            party_line: "李逍遥：人都送上船了。可那扇门不关，明晚它还会喊别人。它等潮涨，咱们等它。",
+            scene_line: "又回到救醒船工的那座灵阵前。泉水漫到石圈脚下，就不肯再涨了，满洞都是青绿的光。",
+            party_line: "李逍遥：人都送上船了。可那扇门不关，明晚它还会喊别人。它要等潮涨，咱们就先把潮喊起来。",
         },
         JourneyIntro {
             scene_line: "船已经走了，货摊也空了，只把灯留给你们。门上那只眼睛像烧着了一样，紫光漫过石阶，连水里的月亮都变了颜色。",
@@ -1112,7 +1228,7 @@ impl RunChapterVow {
         match self {
             Self::Heart => "你记着要护的人，它的攻势弱了一成。",
             Self::Resolve => "你认准了这一剑，它的气血先折去近一成。",
-            Self::Twin => "剑和人，你两样都没有放下，它的攻势与气血各折半成。",
+            Self::Twin => "剑和人你都没放下，它攻势与气血各折半成。",
         }
     }
 
@@ -1168,6 +1284,8 @@ pub struct RunState {
     pub current_fight: Option<FightRank>,
     /// The chapter card has been shown for the current chapter.
     pub card_shown: bool,
+    /// Everybody wears a piece of the red cord.
+    pub cord_taken: bool,
     /// Event-pool indices already drawn this run (no repeats until exhausted).
     pub seen_events: Vec<usize>,
     /// Chapter/story indices already viewed this run. Required story nodes draw
@@ -1223,6 +1341,14 @@ pub struct RunState {
 }
 
 impl RunState {
+    /// What can still be found by chance. Two are not: somebody hands them over.
+    pub fn unfound_relics(&self) -> Vec<Relic> {
+        let given = [Relic::BreathSoil, Relic::TigerTalisman];
+        let mut found = ALL_RELICS.to_vec();
+        found.retain(|relic| !self.has_relic(*relic) && !given.contains(relic));
+        found
+    }
+
     pub fn new(rng: &mut Rng) -> Self {
         let chapter = 0;
         let def = &CHAPTERS[chapter];
@@ -1239,6 +1365,7 @@ impl RunState {
             qingyuan: 0,
             current_fight: None,
             card_shown: false,
+            cord_taken: false,
             seen_events: Vec::new(),
             seen_story_scenes: Vec::new(),
             narrative_log: Vec::new(),
@@ -1550,6 +1677,11 @@ impl RunState {
         &CHAPTER_CLEAR_REWARDS[self.chapter.min(CHAPTER_CLEAR_REWARDS.len() - 1)]
     }
 
+    /// Which of the two the hero leans to. The last enemy and the ending both ask.
+    pub fn heart_leads(&self) -> bool {
+        self.qingyuan >= self.daoxin
+    }
+
     /// Where a won fight leads. What becomes of a boss is told before anything is handed out.
     pub fn after_victory(&self) -> AppState {
         let boss = self.current_fight == Some(FightRank::Boss);
@@ -1740,7 +1872,7 @@ impl RunState {
                     c::EV_FOX2_COLD
                 });
             }
-            (2, 5..) => {
+            (2, 6..) => {
                 return Some(if warm {
                     c::EV_FOX3_WARM
                 } else {
@@ -2242,6 +2374,7 @@ impl Plugin for RoguelikePlugin {
                         event::run_dialogue_input,
                         scene::place_stage,
                         scene::open_journey_intro.run_if(hud::curtain_up),
+                        scene::take_cord,
                         scene::end_chapter,
                         atlas::roll,
                         atlas::interact,
@@ -2433,11 +2566,10 @@ mod tests {
                     assert!(plan.iter().all(|kind| !kind.optional()));
                 }
             }
-            assert!(
-                beats.last().is_some_and(|beat| beat.title.contains("门")),
-                "{} should end at a boss gate beat",
-                CHAPTERS[chapter].title
-            );
+            for (stage, beat) in beats.iter().enumerate() {
+                let last = stage + 1 == beats.len();
+                assert_eq!(beat.way.is_none(), last, "the way on from {}", beat.title);
+            }
         }
         assert_eq!(unique_maps.len(), 15);
     }
@@ -2774,7 +2906,7 @@ mod tests {
         assert_eq!(run.side_story(), Some(content::EV_FOX2_WARM));
         assert_eq!(run.fox_stage, 1);
         run.resolve_chain(content::EV_FOX2_WARM, 0, true);
-        run.chapter = 5;
+        run.chapter = 6;
         assert_eq!(run.side_story(), Some(content::EV_FOX3_WARM));
         run.resolve_chain(content::EV_FOX3_WARM, 0, true);
         assert_eq!(run.fox_stage, 3);
@@ -2807,7 +2939,7 @@ mod tests {
         run.chapter = 2;
         assert_eq!(run.side_story(), Some(content::EV_FOX2_COLD));
         run.resolve_chain(content::EV_FOX2_COLD, 1, true);
-        run.chapter = 5;
+        run.chapter = 6;
         assert_eq!(run.side_story(), Some(content::EV_FOX3_COLD));
     }
 }

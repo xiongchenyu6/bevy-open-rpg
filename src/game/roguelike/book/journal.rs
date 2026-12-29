@@ -110,7 +110,7 @@ fn standing(page: &mut ChildSpawnerCommands, kit: &mut Kit, at: &Layout, life: &
         let done = [
             ("fight", CORAL, run.fights_won, "打赢的架"),
             ("puzzle", VIOLET, run.route_puzzles_solved, "解开的机关"),
-            ("guide", JADE, run.route_contacts_helped, "帮过的乡人"),
+            ("guide", JADE, run.route_contacts_helped, "帮过的人"),
         ];
         for (icon, colour, number, about) in done.into_iter().filter(|done| done.2 > 0) {
             tag(
@@ -298,7 +298,7 @@ mod tests {
 
     fn record(chapter: usize, title: &str) -> NarrativeRecord {
         NarrativeRecord {
-            kind: NarrativeKind::Event(0),
+            kind: NarrativeKind::Event(1),
             chapter,
             title: title.into(),
             choice: String::new(),

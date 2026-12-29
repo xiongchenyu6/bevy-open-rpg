@@ -502,7 +502,7 @@ fn write_name(root: &mut ChildSpawnerCommands, kit: &mut Kit, at: &Layout) {
     root.spawn((name, node(at.name), Drawn::after(0.05, 0.50)));
     let side = at.seal.width();
     root.spawn(node(at.seal)).with_children(|place| {
-        pieces::stamp(place, kit, "轮回", side, pieces::pressed_after(0.50));
+        pieces::stamp(place, kit, "逍遥", side, pieces::pressed_after(0.50));
     });
 }
 

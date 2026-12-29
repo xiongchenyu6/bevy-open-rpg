@@ -802,7 +802,8 @@ mod tests {
     fn app(choosing: bool) -> App {
         let mut app = App::new();
         let mut dialogue = RunDialogue::default();
-        dialogue.open_event(0, &RunState::new(&mut Rng::default()));
+        // 「仙丹」贩子: two pages, somebody speaks and then the story goes on
+        dialogue.open_event(12, &RunState::new(&mut Rng::default()));
         dialogue.idx = if choosing {
             dialogue.pages.len() - 1
         } else {

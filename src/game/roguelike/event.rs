@@ -17,7 +17,7 @@ use crate::game::journey::MapKind;
 pub enum DialogueSource {
     #[default]
     Plain,
-    /// Index into [`content::EVENTS`].
+    /// The number of one of [`content::EVENTS`].
     Event(usize),
     /// Story scene in the current chapter’s authored sequence.
     Story {
@@ -95,6 +95,15 @@ impl RunDialogue {
         };
     }
 
+    /// The answers offer what they will give: spirit, where the hero has the art already.
+    pub fn heed_known_arts(&mut self, run: &RunState) {
+        for gain in self.choices.iter_mut().flat_map(|c| &mut c.terms.gains) {
+            if matches!(gain, Gain::Skill(id) if run.skills.contains(id)) {
+                *gain = Gain::MaxMp(narrative::KNOWN_ART);
+            }
+        }
+    }
+
     pub fn open_errand(&mut self, map: MapKind, target: NodeKind, run: &RunState) {
         let face = super::stages::guide_actor(map);
         let reward = narrative::promise(commission::reward(map));
@@ -117,15 +126,15 @@ impl RunDialogue {
         );
     }
 
-    pub fn open_event(&mut self, index: usize, run: &RunState) {
-        let event = &content::EVENTS[index];
+    pub fn open_event(&mut self, id: usize, run: &RunState) {
+        let event = content::event(id);
         let choices = event
             .options
             .iter()
             .enumerate()
             .map(|(pick, option)| {
                 let success = Outcome {
-                    effect: gift(index, pick, run).unwrap_or(option.success.effect),
+                    effect: gift(id, pick, run).unwrap_or(option.success.effect),
                     ..option.success
                 };
                 let terms = narrative::terms(
@@ -134,7 +143,7 @@ impl RunDialogue {
                     option.chance,
                     option.failure.as_ref(),
                 );
-                let note = match (index, pick) {
+                let note = match (id, pick) {
                     (content::EV_FOX2_COLD, 0) => Some("也许她还肯再信你一次"),
                     (content::EV_QIN1, 0) => Some("她会记得这份盘缠"),
                     (content::EV_QIN1, 1) => Some("她会记得有人听完了"),
@@ -147,8 +156,8 @@ impl RunDialogue {
             event.title,
             page::pages(event.lines),
             choices,
-            DialogueSource::Event(index),
-            format!("events/{index:02}.webp"),
+            DialogueSource::Event(id),
+            format!("events/{id:02}.webp"),
         );
     }
 
@@ -382,11 +391,11 @@ pub(crate) fn resolve_choice(
 ) {
     match dialogue.source {
         DialogueSource::Plain => {}
-        DialogueSource::Event(index) => {
-            let option = &content::EVENTS[index].options[pick];
+        DialogueSource::Event(id) => {
+            let option = &content::event(id).options[pick];
             settle(
                 dialogue,
-                NarrativeKind::Event(index),
+                NarrativeKind::Event(id),
                 pick,
                 option.cost,
                 stats,
@@ -398,7 +407,7 @@ pub(crate) fn resolve_choice(
                         Some(failure) if !lucky => failure,
                         _ => option.success,
                     };
-                    if let Some(effect) = gift(index, pick, run) {
+                    if let Some(effect) = gift(id, pick, run) {
                         outcome.effect = effect;
                     }
                     (outcome, lucky)
@@ -510,17 +519,24 @@ fn settle(
             "@qin_player 苏弦捉住你的手按在弦上，教了一遍指法：「那回你安安静静听完的曲子，就是凝成月轮的灵诀。」"
         }));
     }
+    if kind == NarrativeKind::Event(content::EV_FOX_MARSH) {
+        told.push(Page::new(if run.fox_kind > 0 {
+            "白狐在那头等着，等最后一个人也过来了，才把尾巴一甩，钻进草里。"
+        } else {
+            "那头的草动了动。白影拖着一条腿，已经走远了。"
+        }));
+    }
     let mut gains: Vec<Gain> = paid.into_iter().collect();
     gains.extend(narrative::apply_outcome(&outcome, stats, run, rng));
     let title = match kind {
-        NarrativeKind::Event(index) => {
-            run.resolve_chain(index, pick, lucky);
-            if index == content::EV_FOX2_COLD && run.fox_kind == 2 {
+        NarrativeKind::Event(id) => {
+            run.resolve_chain(id, pick, lucky);
+            if id == content::EV_FOX2_COLD && run.fox_kind == 2 {
                 told.push(Page::new(
                     "@fox_spirit=阿狸 她走出几步，又回过头来：「我叫阿狸。下回见了，别只站着看。」",
                 ));
             }
-            content::EVENTS[index].title
+            content::event(id).title
         }
         NarrativeKind::Story(chapter, roll) => {
             let vow = RunChapterVow::from_scores(outcome.daoxin, outcome.qingyuan);

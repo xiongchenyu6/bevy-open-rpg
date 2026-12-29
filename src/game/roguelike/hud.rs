@@ -786,8 +786,11 @@ pub(super) fn update(
             Line::Mp => format!("{}/{}", stats.mp, stats.max_mp),
             Line::Gold => stats.gold.to_string(),
             Line::Potions => stats.potions.to_string(),
-            Line::Task if scene.gate_open() => "此地事了，沿路离开".into(),
-            Line::Task => String::new(),
+            Line::Task => {
+                let way = run.journey_beat().way.as_ref();
+                let open = way.filter(|_| scene.gate_open());
+                open.map_or(String::new(), |way| way.open.into())
+            }
         };
         if text.0 != now {
             node.display = if now.is_empty() {

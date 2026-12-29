@@ -63,6 +63,8 @@ pub enum Opening {
     Ambush,
     /// The enemy ran the party down.
     Caught,
+    /// A chest came to life. It bites only somebody who did not expect it.
+    Chest { bites: bool },
 }
 
 /// What the way the sides met does to the start. Returns the hero's momentum.
@@ -82,10 +84,16 @@ fn open_fight(
             ));
             1
         }
-        Opening::Caught => {
-            let hurt = (stats.max_hp * 6 / 100).max(1).min(stats.hp - 1);
-            stats.hp -= hurt;
-            message.push_str(&format!("\n【遭袭】被它追上，先挨了一下，气血 -{hurt}。"));
+        Opening::Caught | Opening::Chest { .. } => {
+            let chest = opening != Opening::Caught;
+            message.push_str(if chest {
+                "\n箱盖自己张开，露出两排牙。"
+            } else {
+                "\n没能甩开它，先挨了一下。"
+            });
+            if opening != (Opening::Chest { bites: false }) {
+                stats.hp -= (stats.max_hp * 6 / 100).max(1).min(stats.hp - 1);
+            }
             0
         }
     }
@@ -1535,7 +1543,7 @@ fn battle_tick(
                 {
                     state.boss_phase2 = true;
                     // 终章水影读你这一世的道心与情缘，决定用哪种方式压垮你。
-                    state.eclipse_heart = run.qingyuan > run.daoxin;
+                    state.eclipse_heart = run.heart_leads();
                     let heart = state.eclipse_heart;
                     state.message = boss_phase2_transform(boss, &mut state.enemy, heart);
                     if boss == BossKind::MiasmaRoot {

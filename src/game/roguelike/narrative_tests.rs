@@ -18,26 +18,23 @@ fn setup() -> (RunDialogue, PlayerStats, RunState, Rng) {
 
 #[test]
 fn narrative_paid_options_charge_on_success_and_failure() {
-    // All authored monetary contracts, including chess stake and story aid.
+    // every price an event asks
     let contracts = [
-        (0, 0, 30),
         (2, 1, 25),
         (4, 0, 50),
-        (6, 0, 40),
         (7, 0, 20),
         (10, 0, 10),
-        (11, 0, 10),
         (12, 0, 30),
         (content::EV_FOX3_COLD, 1, 40),
         (content::EV_QIN1, 0, 20),
     ];
     for (index, pick, fee) in contracts {
-        assert_eq!(content::EVENTS[index].options[pick].cost, Cost::Gold(fee));
+        assert_eq!(content::event(index).options[pick].cost, Cost::Gold(fee));
         for seed in 1..=64 {
             let (mut d, mut stats, mut run, _) = setup();
             let mut rng = Rng(seed);
             let mut predictor = Rng(seed);
-            let option = &content::EVENTS[index].options[pick];
+            let option = &content::event(index).options[pick];
             let outcome = if predictor.chance(option.chance) {
                 option.success
             } else {
@@ -59,7 +56,7 @@ fn narrative_paid_options_charge_on_success_and_failure() {
 
 #[test]
 fn narrative_unaffordable_choices_do_not_change_progress_or_rng() {
-    for (index, pick) in [(0, 0), (content::EV_FOX1, 0), (content::EV_QIN1, 0)] {
+    for (index, pick) in [(4, 0), (content::EV_FOX1, 0), (content::EV_QIN1, 0)] {
         let (mut d, mut stats, mut run, mut rng) = setup();
         stats.gold = 0;
         stats.potions = 0;
@@ -94,7 +91,7 @@ fn a_second_chance_with_the_fox_changes_its_last_meeting() {
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert_eq!(stats.potions, before - 1);
     assert_eq!(run.fox_kind, 2);
-    run.chapter = 5;
+    run.chapter = 6;
     assert_eq!(run.side_story(), Some(content::EV_FOX3_WARM));
     d.open_event(content::EV_FOX3_WARM, &run);
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
@@ -208,7 +205,7 @@ fn narrative_local_commission_waits_for_affordable_resolved_choice() {
     let (mut d, mut stats, mut run, mut rng) = setup();
     stats.gold = 0;
     run.accept_route_commission(NodeKind::Event);
-    d.open_event(0, &run);
+    d.open_event(12, &run);
     d.pending_commission = Some((MapKind::RiverTown, NodeKind::Event));
     resolve_choice(&mut d, 0, &mut stats, &mut run, &mut rng);
     assert!(!run.is_route_commission_completed());
@@ -270,13 +267,13 @@ fn narrative_reward_audit() {
             }
         }
     }
-    for index in 0..content::EVENTS.len() {
+    for event in &content::EVENTS {
         for pick in 0..2 {
             let (mut d, mut stats, mut run, mut rng) = setup();
-            if index == content::EV_QIN2 {
+            if event.id == content::EV_QIN2 {
                 run.qin_kind = 1;
             }
-            d.open_event(index, &run);
+            d.open_event(event.id, &run);
             let preview = promised(&d, pick);
             resolve_choice(&mut d, pick, &mut stats, &mut run, &mut rng);
             assert!(d.resolved);
@@ -285,7 +282,7 @@ fn narrative_reward_audit() {
                 "event,1,{},{},{},{},{}",
                 quote(record.title.clone()),
                 quote(record.choice.clone()),
-                quote(cost(content::EVENTS[index].options[pick].cost)),
+                quote(cost(event.options[pick].cost)),
                 quote(preview),
                 quote(narrative::in_words(&record.gains))
             ));
@@ -293,4 +290,39 @@ fn narrative_reward_audit() {
     }
     let path = crate::game::core::write_table("choices.csv", &(rows.join("\n") + "\n"));
     eprintln!("{} choices saved to {path}", rows.len() - 1);
+}
+
+#[test]
+fn a_known_art_is_offered_as_what_it_gives() {
+    let mut rng = Rng(1);
+    let mut run = RunState::new(&mut rng);
+    let mut d = RunDialogue::default();
+    d.open_story(1, 0);
+    let taught = |d: &RunDialogue| {
+        let mut gains = d.choices.iter().flat_map(|choice| &choice.terms.gains);
+        gains.any(|gain| matches!(gain, Gain::Skill(_)))
+    };
+    assert!(taught(&d));
+    d.heed_known_arts(&run);
+    assert!(taught(&d), "nobody knows it yet");
+    run.skills = super::super::skill::ALL_SKILLS.to_vec();
+    d.heed_known_arts(&run);
+    assert!(!taught(&d));
+    assert!(
+        d.choices[0]
+            .terms
+            .gains
+            .contains(&Gain::MaxMp(narrative::KNOWN_ART))
+    );
+}
+
+#[test]
+fn a_present_is_never_found_by_chance() {
+    let mut rng = Rng(3);
+    let mut run = RunState::new(&mut rng);
+    let mut stats = PlayerStats::default();
+    let mut found = || narrative::grant_random_relic(&mut stats, &mut run, &mut rng);
+    while !matches!(found(), Gain::Gold(_)) {}
+    assert_eq!(run.relics.len(), super::super::ALL_RELICS.len() - 2);
+    assert!(!run.has_relic(Relic::BreathSoil) && !run.has_relic(Relic::TigerTalisman));
 }

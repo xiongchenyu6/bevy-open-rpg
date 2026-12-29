@@ -54,6 +54,8 @@ pub struct EventOption {
 
 #[derive(Clone, Copy)]
 pub struct RandomEvent {
+    /// Its number in saved journeys and in the name of its picture. The number of one that is gone is not given again.
+    pub id: usize,
     pub title: &'static str,
     pub lines: &'static [&'static str],
     pub options: &'static [EventOption],
@@ -62,6 +64,13 @@ pub struct RandomEvent {
 // ---------------------------------------------------------------------------
 // Chapter cards: told once, on the first stage of a chapter
 // ---------------------------------------------------------------------------
+
+/// Where the red cord hangs that everybody wears on the last stages.
+pub const CORD_STAGE: (usize, usize) = (6, 7);
+pub const RED_CORD: &[&str] = &[
+    "妖物一退，断了的红绳还挂在桩子上。南瑶把它解下来，一人分了一截。",
+    "@nanyao 「系在腕上，打死结。谁听见有人喊自己，先摸摸它。」",
+];
 
 pub const CHAPTER_CARDS: [&[&str]; 7] = [
     &[
@@ -427,7 +436,7 @@ const SCENE_VOW: StoryScene = StoryScene {
     title: "洞天灵誓",
     lines: &[
         "石台上的灵阵只剩一线光。五个船工睡在台边，呼吸轻得几乎听不见。光暗一分，他们的气就弱一分。",
-        "@linger 灵儿把掌心按上阵纹，光却没有变亮。她读着石台边的刻字：「此阵不认修为，只认真话。守阵的人，要在这里许一个做得到的诺。」",
+        "@linger 灵儿把掌心按上阵纹，光却没有变亮。「我认得这种阵。它不看修为，只听真话。守阵的人，要在这里许一个做得到的诺。」",
         "@linger 她想了想，先开了口：「我想把他们一个不少地送回家。」光亮了一分。她转头看着你，等你说下去。",
     ],
     prompt: "你把手也按了上去——",
@@ -467,7 +476,7 @@ const SCENE_STAIR: StoryScene = StoryScene {
     lines: &[
         "暗阶贴着湿石壁往下，每一级都留着半枚足印，只有脚尖，没有脚跟。",
         "@linger 灵儿蹲下来看：「他是被拎着走的，脚跟一直没沾地。这一路都在拿脚尖勾石阶，想停下来。」",
-        "足印到供台前就断了，旁边刻着三道歪歪的划痕。还没找到的，正好是三个人。石阶底下哗啦一响，有东西上了岸。",
+        "足印到供台前就断了，旁边多了三道歪歪的划痕。还没找到的，正好是三个人。石阶底下哗啦一响，有东西上了岸。",
     ],
     prompt: "湿漉漉的脚步一级一级近了，你——",
     options: &[
@@ -1007,48 +1016,9 @@ pub fn pick_story(chapter: usize, roll: usize) -> &'static StoryScene {
 // Random events (「遇」 nodes) — drawn from this pool with the run RNG
 // ---------------------------------------------------------------------------
 
-pub const EVENTS: [RandomEvent; 29] = [
+pub static EVENTS: [RandomEvent; 22] = [
     RandomEvent {
-        title: "山间酒肆",
-        lines: &[
-            "@fox_spirit=老板娘 半山腰竟有一间酒肆，老板娘笑吟吟地招呼：「客官，来碗醉仙酿？」",
-            "酒香醇厚，可这荒山野岭的酒肆，总透着几分古怪。",
-        ],
-        options: &[
-            EventOption {
-                label: "豪饮三碗",
-                cost: Cost::Gold(30),
-                chance: 0.65,
-                success: Outcome {
-                    lines: &["@fox_spirit=老板娘 酒入愁肠，百脉俱畅！老板娘还多送了你一坛。"],
-                    effect: Effect::HealPct(40),
-                    daoxin: 0,
-                    qingyuan: 0,
-                },
-                failure: Some(Outcome {
-                    lines: &["酒里有蒙汗药！你挣扎着逃出，酒肆化作一缕青烟。"],
-                    effect: Effect::DamagePct(15),
-                    daoxin: 0,
-                    qingyuan: 0,
-                }),
-            },
-            EventOption {
-                label: "只讨碗水，道谢离开",
-                cost: Cost::Free,
-                chance: 1.0,
-                success: Outcome {
-                    lines: &[
-                        "@fox_spirit=老板娘 老板娘眼中闪过一丝赞许：「小郎君心定，送你一句：前路莫贪。」",
-                    ],
-                    effect: Effect::None,
-                    daoxin: 1,
-                    qingyuan: 0,
-                },
-                failure: None,
-            },
-        ],
-    },
-    RandomEvent {
+        id: 1,
         title: "断镜里的人",
         lines: &[
             "石门旁立着一面断镜，裂成许多片。每一片里都有一个你：有的还端着盘子，有的头发已经白了。",
@@ -1087,6 +1057,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
+        id: 2,
         title: "落难货郎",
         lines: &[
             "沙地上拖着一道湿印，从水边一直拖到晒鱼架前。架子底下散着几只布包，没有人去捡。",
@@ -1124,6 +1095,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
+        id: 3,
         title: "古镜残光",
         lines: &[
             "满廊的镜子都照得出你，只有地上这面碎镜照不出。裂纹后头站着个白发道人，正隔着铜面，慢慢朝你伸出一只手掌。",
@@ -1166,6 +1138,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
+        id: 4,
         title: "没人看的摊子",
         lines: &[
             "离告示牌几步远，地上铺着一块布，摆满了看不出用处的旧货。摊前没有人，只有一口木箱搁在布角。",
@@ -1206,6 +1179,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
+        id: 5,
         title: "溺水的萤火",
         lines: &[
             "芦苇边的浅水里，一点萤光正往下沉。是只萤灯小妖，翅膀湿透了，扑腾一下，又暗一分。",
@@ -1247,46 +1221,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
-        title: "无名棋局",
-        lines: &[
-            "山亭石桌上摆着一盘残棋，对面坐着个看不清面目的白衣人。",
-            "@final_oracle=白衣人 「试棋先付四十文。能破此局，我传你一手剑招；破不了，也没有退钱的规矩。」",
-        ],
-        options: &[
-            EventOption {
-                label: "落子",
-                cost: Cost::Gold(40),
-                chance: 0.5,
-                success: Outcome {
-                    lines: &[
-                        "@final_oracle=白衣人 你一子破局！白衣人抚掌：「妙。」指尖点上你的剑脊。",
-                    ],
-                    effect: Effect::GainAtk(2),
-                    daoxin: 1,
-                    qingyuan: 0,
-                },
-                failure: Some(Outcome {
-                    lines: &["三手之后满盘皆输。白衣人笑着收走了你的钱袋子一角。"],
-                    effect: Effect::None,
-                    daoxin: 0,
-                    qingyuan: 0,
-                }),
-            },
-            EventOption {
-                label: "掀不动这浑水，绕亭而过",
-                cost: Cost::Free,
-                chance: 1.0,
-                success: Outcome {
-                    lines: &["@final_oracle=白衣人 身后传来一声轻笑：「知进退，也算一种棋力。」"],
-                    effect: Effect::GainDef(1),
-                    daoxin: 0,
-                    qingyuan: 0,
-                },
-                failure: None,
-            },
-        ],
-    },
-    RandomEvent {
+        id: 7,
         title: "佛前香火",
         lines: &[
             "玉佛座前的石印裂成几瓣，缝里透着绿光。最长的一道直指山下，山下是黑水镇。",
@@ -1325,14 +1260,15 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
+        id: 8,
         title: "灵泉眼",
         lines: &[
             "石碑旁有一口圆石盆，盆里的水半明半暗，像盛着半个月亮，闻着有淡淡的药香。",
-            "碑上刻着八个字：「一人一瓢，多取者噬。」",
+            "@linger 灵儿看了看碑上那弯月牙：「这水是拿月光养着的。一人只能舀一瓢，舀多了，它要咬人。」",
         ],
         options: &[
             EventOption {
-                label: "依言取一瓢饮",
+                label: "听她的，只舀一瓢",
                 cost: Cost::Free,
                 chance: 1.0,
                 success: Outcome {
@@ -1363,6 +1299,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
+        id: 9,
         title: "煮不热的汤",
         lines: &[
             "镖车翻在桥头，箭插了一地。老镖头守着车，眼睛却盯着那堆火。",
@@ -1405,6 +1342,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
+        id: 10,
         title: "老蛟说书",
         lines: &[
             "一圈木桩围着块白石碑，碑上贴着船家的渡符，边角被浪打湿了。你伸手去按，礁石边的水忽然往上一拱，一头老蛟把下巴搁上岸，背上还驮着半座塌亭子。",
@@ -1450,50 +1388,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
-        title: "山神庙求签",
-        lines: &[
-            "小小山神庙，签筒擦得锃亮。庙祝是个打瞌睡的老猴儿，尾巴卷着蒲扇。",
-            "@old_monkey 「求签十文，灵不灵看缘分。」它眼也不睁地说。",
-        ],
-        options: &[
-            EventOption {
-                label: "诚心求一签",
-                cost: Cost::Gold(10),
-                chance: 0.6,
-                success: Outcome {
-                    lines: &[
-                        "@old_monkey 上上签：「剑下留情，身后有灯。」老猴儿难得睁眼：「好签，沾点仙气去。」",
-                    ],
-                    effect: Effect::GainMaxMp(6),
-                    daoxin: 1,
-                    qingyuan: 0,
-                },
-                failure: Some(Outcome {
-                    lines: &[
-                        "@old_monkey 下下签：「前路见血。」老猴儿把十文钱退给你一半：「签凶，半价。」",
-                    ],
-                    effect: Effect::GainGold(5),
-                    daoxin: 0,
-                    qingyuan: 0,
-                }),
-            },
-            EventOption {
-                label: "不求签，给山神像掸掸灰",
-                cost: Cost::Free,
-                chance: 1.0,
-                success: Outcome {
-                    lines: &[
-                        "@old_monkey 老猴儿的蒲扇停了停：「比求签的强。」它从供桌下摸出一枚野果丹递给你。",
-                    ],
-                    effect: Effect::GainPotions(1),
-                    daoxin: 1,
-                    qingyuan: 0,
-                },
-                failure: None,
-            },
-        ],
-    },
-    RandomEvent {
+        id: 12,
         title: "「仙丹」贩子",
         lines: &[
             "@villager_m=仙丹小贩 桌边的小贩左右看看，神神秘秘地掀开一角布：「九转还魂丹！吃一粒，多活十年。三十文！」",
@@ -1534,87 +1429,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
-        title: "迷路的书生",
-        lines: &[
-            "书生抱着一摞书在岔路口打转，已经把同一棵歪脖子树路过了四回。",
-            "@scholar 「在下进京赶考……敢问侠士，哪条路向北？」他的干粮早吃完了。",
-        ],
-        options: &[
-            EventOption {
-                label: "分他干粮，送他一程",
-                cost: Cost::Free,
-                chance: 1.0,
-                success: Outcome {
-                    lines: &["书生千恩万谢，临别写了一幅字相赠：「侠之大者」。字真不错。"],
-                    effect: Effect::None,
-                    daoxin: 1,
-                    qingyuan: 1,
-                },
-                failure: None,
-            },
-            EventOption {
-                label: "指个方向，顺便请教兵法韬略",
-                cost: Cost::Free,
-                chance: 0.7,
-                success: Outcome {
-                    lines: &["书生眼睛一亮，就着树影讲了半个时辰的攻守之道，竟颇有见地。"],
-                    effect: Effect::GainDef(2),
-                    daoxin: 0,
-                    qingyuan: 0,
-                },
-                failure: Some(Outcome {
-                    lines: &["书生讲得兴起，从孙子讲到棋谱，天黑了才放你走。"],
-                    effect: Effect::None,
-                    daoxin: 0,
-                    qingyuan: 0,
-                }),
-            },
-        ],
-    },
-    RandomEvent {
-        title: "雨夜狐宅",
-        lines: &[
-            "@fox_spirit=狐妇人 暴雨夜，荒山里竟有座亮着灯的宅子。开门的妇人狐眼微挑：「借宿？」",
-            "@fox_spirit=狐妇人 「饭菜管够，只一条规矩——天亮前，莫回头看厨房。」",
-        ],
-        options: &[
-            EventOption {
-                label: "守规矩，吃饱睡好",
-                cost: Cost::Free,
-                chance: 1.0,
-                success: Outcome {
-                    lines: &["一夜无梦。晨起宅子已化雾散去，你躺在干爽的草坡上，怀里多了个食盒。"],
-                    effect: Effect::HealPct(30),
-                    daoxin: 0,
-                    qingyuan: 0,
-                },
-                failure: None,
-            },
-            EventOption {
-                label: "半夜偏要回头看一眼",
-                cost: Cost::Free,
-                chance: 0.5,
-                success: Outcome {
-                    lines: &[
-                        "@fox_spirit=狐妇人 厨房里，九条雪白的尾巴正在颠勺。狐妇人叹气：「罢了，看都看了，搭把手。」",
-                        "你帮忙烧了半夜火，学了一手药膳。",
-                    ],
-                    effect: Effect::GainMaxHp(10),
-                    daoxin: 0,
-                    qingyuan: 1,
-                },
-                failure: Some(Outcome {
-                    lines: &[
-                        "@fox_spirit=狐妇人 「说了莫回头。」宅子连人带床把你请了出去，暴雨浇了个透心凉。",
-                    ],
-                    effect: Effect::DamagePct(15),
-                    daoxin: 0,
-                    qingyuan: 0,
-                }),
-            },
-        ],
-    },
-    RandomEvent {
+        id: 15,
         title: "没点的灯",
         lines: &[
             "满地的小灯都亮着，只有最边上那盏还是黑的。这回你看清了，灯座上刻着三个字：李逍遥。",
@@ -1653,44 +1468,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
-        title: "岩蜂酿蜜",
-        lines: &[
-            "峭壁上垂着一巢金红色的岩蜜，蜂群嗡鸣如雷，蜜香隔着十步都闻得到。",
-            "崖下有蜂螫落的野兽白骨——但也有前人搭到一半的采蜜木架。",
-        ],
-        options: &[
-            EventOption {
-                label: "借木架攀上去取蜜",
-                cost: Cost::Free,
-                chance: 0.6,
-                success: Outcome {
-                    lines: &["得手！岩蜜入口，伤处的钝痛竟一点点化开了。"],
-                    effect: Effect::HealPct(40),
-                    daoxin: 0,
-                    qingyuan: 0,
-                },
-                failure: Some(Outcome {
-                    lines: &["蜂群炸了窝！你抱头滚下木架，肿着半边脸落荒而逃。"],
-                    effect: Effect::DamagePct(20),
-                    daoxin: 0,
-                    qingyuan: 0,
-                }),
-            },
-            EventOption {
-                label: "在崖下拾些落蜜便走",
-                cost: Cost::Free,
-                chance: 1.0,
-                success: Outcome {
-                    lines: &["石缝里的落蜜混着草屑，味道差些，胜在安稳。"],
-                    effect: Effect::HealPct(15),
-                    daoxin: 0,
-                    qingyuan: 0,
-                },
-                failure: None,
-            },
-        ],
-    },
-    RandomEvent {
+        id: 17,
         title: "影壁旁的轿子",
         lines: &[
             "影壁旁停着三顶轿子。火盆还烧着，桌上的茶还温，轿夫却一个都不见。离你最近的那顶，轿帘轻轻动了一下。",
@@ -1735,50 +1513,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
-        title: "古战场遗骸",
-        lines: &[
-            "荒草掩着一片古战场，断戟锈甲间，尚有几具无人收敛的骸骨。",
-            "一柄断刀插在土里，刀柄上系着褪色的红绳——像是谁的定情之物。",
-        ],
-        options: &[
-            EventOption {
-                label: "收敛骸骨，立冢焚香",
-                cost: Cost::Free,
-                chance: 1.0,
-                success: Outcome {
-                    lines: &[
-                        "三座小冢立起时，荒草间的阴风忽然停了。",
-                        "夜里你梦见一队卸甲的兵，朝你抱拳而去。",
-                    ],
-                    effect: Effect::GainDef(1),
-                    daoxin: 2,
-                    qingyuan: 0,
-                },
-                failure: None,
-            },
-            EventOption {
-                label: "翻检遗物，寻些还能用的",
-                cost: Cost::Free,
-                chance: 0.65,
-                success: Outcome {
-                    lines: &[
-                        "锈甲下压着一只未曾腐烂的军囊，里头是半袋军饷。",
-                        "你把红绳断刀留在了原地。",
-                    ],
-                    effect: Effect::GainGold(65),
-                    daoxin: -1,
-                    qingyuan: 0,
-                },
-                failure: Some(Outcome {
-                    lines: &["指尖刚触到军囊，锈甲哗啦一声塌了，惊起满地磷火燎了你一下。"],
-                    effect: Effect::DamagePct(10),
-                    daoxin: -1,
-                    qingyuan: 0,
-                }),
-            },
-        ],
-    },
-    RandomEvent {
+        id: 19,
         title: "药船靠岸",
         lines: &[
             "@villager_m=船工 桌边站着个船工，衣裳是干的，正往碗里倒酒：「今天水路顺，药早早就送到了，人也一个没少。来，喝一碗！」",
@@ -1830,6 +1565,7 @@ pub const EVENTS: [RandomEvent; 29] = [
         ],
     },
     RandomEvent {
+        id: 20,
         title: "悬赏皇榜",
         lines: &[
             "告示牌上新贴了一张皇榜，浆糊还没干。上头写着：白河疫祸，皆河妖所为；斩得妖首者，按头计赏。",
@@ -1874,55 +1610,10 @@ pub const EVENTS: [RandomEvent; 29] = [
             },
         ],
     },
+    // --- 有始有终的奇遇：由 RunState::side_story 按进度带出，不在各程的 events 里 ---
+    // EV_FOX1 · 白狐初遇(第一卷)
     RandomEvent {
-        title: "虎口樵夫",
-        lines: &[
-            "林中传来呼救——一只吊睛白虎把樵夫逼上了树，树干已经开始咔咔作响。",
-            "怪的是，白虎并不扑咬，只围着树打转，喉咙里呜呜作声，似有冤屈。",
-        ],
-        options: &[
-            EventOption {
-                label: "拔剑逼退白虎",
-                cost: Cost::Free,
-                chance: 0.75,
-                success: Outcome {
-                    lines: &[
-                        "白虎与你对峙片刻，竟衔起树下一只被夹伤的虎崽，一瘸一拐地走了。",
-                        "@villager_m=樵夫 樵夫下树后面红耳赤：「那夹子……是俺下的。」",
-                    ],
-                    effect: Effect::GainGold(30),
-                    daoxin: 1,
-                    qingyuan: 0,
-                },
-                failure: Some(Outcome {
-                    lines: &[
-                        "白虎虚晃一爪，劲风扫过肩头，火辣辣地疼——但它终究只是护崽，并未下死手。",
-                    ],
-                    effect: Effect::DamagePct(10),
-                    daoxin: 0,
-                    qingyuan: 0,
-                }),
-            },
-            EventOption {
-                label: "先看清再动手——顺着虎的目光找",
-                cost: Cost::Free,
-                chance: 1.0,
-                success: Outcome {
-                    lines: &[
-                        "你在草丛里找到被兽夹夹住的虎崽，撬开铁夹。白虎伏低了头，樵夫在树上大气不敢出。",
-                        "母虎衔崽离去前，回头长啸一声，山鸣谷应。",
-                    ],
-                    effect: Effect::GainAtk(1),
-                    daoxin: 1,
-                    qingyuan: 1,
-                },
-                failure: None,
-            },
-        ],
-    },
-    // --- 链式奇遇(不入随机池，由 RunState::draw_chain_or_event 按进度触发) ---
-    // 22 EV_FOX1 · 白狐初遇(第一卷)
-    RandomEvent {
+        id: 22,
         title: "雪尾白狐",
         lines: &[
             "雨声里夹着细弱的呜咽。水洼边架着一只捕兽的竹笼，笼门落下来，压住了一只雪尾白狐的后腿，血顺着竹条往下淌。",
@@ -1959,8 +1650,9 @@ pub const EVENTS: [RandomEvent; 29] = [
             },
         ],
     },
-    // 23 EV_FOX2_WARM · 白衣回礼(苏州起，救过)
+    // EV_FOX2_WARM · 白衣回礼(苏州起，救过)
     RandomEvent {
+        id: 23,
         title: "白衣回礼",
         lines: &[
             "雾里先看见一把红伞，撑开了搁在地上。伞边站着一位白衣女子，见了你，眉眼一弯，发间一对白耳朵抖了抖。",
@@ -1999,8 +1691,9 @@ pub const EVENTS: [RandomEvent; 29] = [
             },
         ],
     },
-    // 24 EV_FOX2_COLD · 白影避走(苏州起，未救)
+    // EV_FOX2_COLD · 白影避走(苏州起，未救)
     RandomEvent {
+        id: 24,
         title: "雾中旧识",
         lines: &[
             "雾里搁着一把撑开的红伞。伞边站着一位白衣女子，一条腿不敢着力。她先看见了你，往雾里退了半步。",
@@ -2037,8 +1730,9 @@ pub const EVENTS: [RandomEvent; 29] = [
             },
         ],
     },
-    // 25 EV_FOX3_WARM · 狐仙赠丹(南疆起，善缘)
+    // EV_FOX3_WARM · 阿狸还礼(心渊外，善缘)
     RandomEvent {
+        id: 25,
         title: "阿狸还礼",
         lines: &[
             "小洲上的老树开满白花，树下站着一个白衣女子，银发间立着一对狐耳。看见你们，她先笑了。",
@@ -2077,8 +1771,9 @@ pub const EVENTS: [RandomEvent; 29] = [
             },
         ],
     },
-    // 26 EV_FOX3_COLD · 妖狐拦路(南疆起，未和解)
+    // EV_FOX3_COLD · 白狐旧账(心渊外，未和解)
     RandomEvent {
+        id: 26,
         title: "白狐旧账",
         lines: &[
             "小洲的老树底下站着一个白衣女子，一条腿使不上力。那双琥珀色的眼睛，你认得。",
@@ -2121,8 +1816,9 @@ pub const EVENTS: [RandomEvent; 29] = [
             },
         ],
     },
-    // 27 EV_QIN1 · 盲女琴师(苏州至京城)
+    // EV_QIN1 · 盲女琴师(苏州)
     RandomEvent {
+        id: 27,
         title: "盲女琴师",
         lines: &[
             "柳树下的青石上横着一张旧琴，弹琴的是位盲女，眼上蒙着白纱。琴声一起，水上那些白灯就漂得慢了。",
@@ -2160,8 +1856,9 @@ pub const EVENTS: [RandomEvent; 29] = [
             },
         ],
     },
-    // 28 EV_QIN2 · 旧曲重逢(心渊外，已听过琴)
+    // EV_QIN2 · 旧曲重逢(心渊外，已听过琴)
     RandomEvent {
+        id: 28,
         title: "旧曲重逢",
         lines: &[
             "小洲上弹的，正是渡口那支曲子。你们刚走过木桥，琴声就停了，苏弦站在亭子外头，侧耳听着你们的脚步。",
@@ -2195,6 +1892,41 @@ pub const EVENTS: [RandomEvent; 29] = [
                     effect: Effect::HealPct(30),
                     daoxin: 1,
                     qingyuan: 0,
+                },
+                failure: None,
+            },
+        ],
+    },
+    // EV_FOX_MARSH · 水边白影(雷泽，两次相遇之后)
+    RandomEvent {
+        id: 29,
+        title: "水边白影",
+        lines: &[
+            "石板路到这里断了半截。水边一点白影，先你们一步停在那儿——是十里坡那只雪尾白狐。",
+            "它不往前走，低头看看脚前那块石板，又抬头看看你。",
+        ],
+        options: &[
+            EventOption {
+                label: "停下来，看它在看什么",
+                cost: Cost::Free,
+                chance: 1.0,
+                success: Outcome {
+                    lines: &["石板缝里有一丝蓝光，一明一灭。你教大家绕开它走。"],
+                    effect: Effect::None,
+                    daoxin: 1,
+                    qingyuan: 0,
+                },
+                failure: None,
+            },
+            EventOption {
+                label: "跟着它的脚印走",
+                cost: Cost::Free,
+                chance: 1.0,
+                success: Outcome {
+                    lines: &["它走一步，停一停。它绕开的那几块石板，缝里都有一丝蓝光，一明一灭。"],
+                    effect: Effect::None,
+                    daoxin: 0,
+                    qingyuan: 1,
                 },
                 failure: None,
             },
@@ -2286,8 +2018,14 @@ pub fn boss_taunt(
     }
 }
 
-/// 链式奇遇的固定下标(EVENTS 尾部；不进入随机池)。
-pub const CHAIN_START: usize = 22;
+pub fn event(id: usize) -> &'static RandomEvent {
+    let mut events = EVENTS.iter();
+    events
+        .find(|event| event.id == id)
+        .unwrap_or_else(|| panic!("no event has the number {id}"))
+}
+
+/// Events that belong to a side story.
 pub const EV_FOX1: usize = 22;
 pub const EV_FOX2_WARM: usize = 23;
 pub const EV_FOX2_COLD: usize = 24;
@@ -2295,6 +2033,8 @@ pub const EV_FOX3_WARM: usize = 25;
 pub const EV_FOX3_COLD: usize = 26;
 pub const EV_QIN1: usize = 27;
 pub const EV_QIN2: usize = 28;
+/// The fox shows the way through the marsh.
+pub const EV_FOX_MARSH: usize = 29;
 
 /// Which companion a story is about when nobody else tells it.
 pub fn story_partner(chapter: usize, roll: usize) -> &'static str {
@@ -2374,38 +2114,37 @@ pub const ENDING_LOVE: Ending = Ending {
     seal: "情归人间",
     picture: "ui/ending/love.webp",
     lines: &[
-        "宿命水影溃散时，你没有去看它沉没，而是转身向山下跑。",
-        "渡口的灯还亮着。你与灵儿并肩走到灯下，腕上的铃应着江风轻响——",
-        "心渊模仿的告别铃已经消散，两枚真正的寻路铃仍一呼一应。",
-        "「回来啦？」「回来了。这次，带你看真正的月亮。」",
-        "林月衡带白河医札回乡复诊，南瑶返回南疆守鼓。你和灵儿把药船名册交给婶婶，补完这一夜救人的约定。",
-        "后来余杭的孩子都说，雾散那晚，渡口有两个影子并肩踏月而行。",
+        "水影散开的时候，你没有回头看它。四个人踩着祭阶往下跑，谁也没有松手。",
+        "墙根下给你们指过路的人朝这边点了点头，和墙上的名字一起淡了。",
+        "余杭渡口的灯还亮着。婶婶站在灯下，张口就骂：「臭小子，还知道回来？」那碗面底下卧着两个蛋。这一回，碗实实在在递到了你手里。",
+        "林月衡住了一晚，天不亮就押着药船回白河去了。南瑶回山上守鼓，说哪天雷麟肯来听了，一定喊上你们。",
+        "傍晚你划船带灵儿出去。「平安回来了，还你。」你把寻路铃放进她手心。她收下了铃，却没有把手抽回去。",
     ],
 };
 
 pub const ENDING_RESOLVE: Ending = Ending {
     name: "剑照心渊",
-    seal: "孤剑证道",
+    seal: "剑守夜路",
     picture: "ui/ending/resolve.webp",
     lines: &[
-        "水影沉没，心渊澄明。你把木剑插在渊口，像立了一块无字碑。",
-        "千百执念自剑身流过，再无一丝能撼动你的剑心。",
-        "下山时，四人各自报了平安。林月衡回白河护药路，南瑶回族中修锁阵，灵儿带泉水样本回药圃复查。",
-        "你把借来的寻路铃还给灵儿，谢她一路照应。你们各有要守的地方，没有谁被独自留在心渊。",
-        "此后江湖传闻：有位无名剑客，斩妖不留名，过村不饮酒，只在每年雾起之夜，回余杭替婶婶守一晚渡口。",
+        "水影沉下去，水面再没有映出别的脸。你还剑入鞘，四个人原路走出来，一个都不少。",
+        "余杭渡口，婶婶远远看见你，先骂了一句臭小子，才拿围裙去擦眼睛。",
+        "你解下寻路铃，灵儿又替你系了回去：「路还没走完呢。哪天不走了，再还我。」",
+        "林月衡押着药船回了白河。南瑶回山上守鼓，那座石轮，再没有人去修。",
+        "后来走山路的人说，天亮前最险的那道岭上，常有个背剑的人站着，等人都过去了才走。问他名字，他说自己是客栈跑堂的。",
     ],
 };
 
 pub const ENDING_BOTH: Ending = Ending {
     name: "执剑逐月",
-    seal: "道情双全",
+    seal: "一个不少",
     picture: "ui/ending/both.webp",
     lines: &[
-        "水影散尽，心渊里升起一轮从未有人见过的月亮。",
-        "你没有留在山上，也没有收起剑——道心与情缘，原来从不必二选其一。",
-        "你与灵儿并肩走回渡口：一手牵她，一手仗剑，再难的路也不必独走。",
-        "林月衡回白河护送药船，南瑶回南疆重修祭道。四人留下约定，哪一地再起水患，便循证物上的印记相会。",
-        "多年后，南疆到余杭的山道太平无事。夜里赶路的人说，总有一对剑侣踏月而行：剑光为灯，铃声为路。",
+        "水影一散，水里那个从来不动的月亮跟着碎了。天上那一个，正慢慢落下去。",
+        "石门外头，天快亮了，灯还没有灭。四个人并排走出去，这一回，谁也没有走在最后。",
+        "婶婶煮了一大锅面，四只碗，个个底下卧着蛋。她骂了句臭小子，往你碗里多添了一勺。",
+        "林月衡押药船，南瑶守鼓，各有各的忙。可每年起雾的时候，客栈后院那张桌子边，总是坐满四个人。",
+        "夜里赶路的人说，十里坡上常有两个影子，一个背着剑，一个系着铃。听见铃响，就知道前头的路能走。",
     ],
 };
 

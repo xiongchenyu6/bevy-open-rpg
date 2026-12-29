@@ -732,7 +732,7 @@ fn main() {
                 0x51_6EED,
                 1,
                 1,
-                &[(NodeKind::Guide, "guide", 0), (NodeKind::Event, "event", 1)],
+                &[(NodeKind::Guide, "guide", 0), (NodeKind::Event, "event", 2)],
             );
         }
         "rogue-puzzle" => {
@@ -2347,31 +2347,31 @@ fn decisions() -> Vec<love_rpg::game::roguelike::narrative::NarrativeRecord> {
     };
     [
         (0, Story(0, 0), 1),
-        (0, Event(0), 0),
-        (0, Event(6), 0),
+        (0, Event(22), 0),
+        (0, Story(0, 1), 1),
+        (0, Event(5), 0),
+        (0, Story(0, 2), 0),
         (1, Story(1, 0), 0),
-        (1, Event(8), 0),
+        (1, Event(12), 1),
         (1, Story(1, 1), 0),
-        (1, Event(5), 1),
-        (2, Event(10), 0),
-        (2, Event(22), 0),
+        (1, Event(8), 0),
         (2, Story(2, 0), 0),
-        (2, Event(4), 1),
+        (2, Event(23), 0),
+        (2, Event(27), 0),
+        (2, Event(10), 0),
         (3, Story(3, 0), 1),
-        (3, Event(23), 0),
-        (3, Event(13), 0),
-        (4, Event(27), 0),
+        (3, Event(7), 0),
+        (3, Story(3, 1), 0),
         (4, Story(4, 0), 0),
-        (4, Story(4, 1), 1),
         (4, Event(20), 0),
-        (5, Event(25), 0),
-        (5, Story(5, 0), 0),
+        (4, Event(17), 1),
+        (4, Story(4, 1), 1),
     ]
     .into_iter()
     .map(|(chapter, kind, pick)| {
         let (title, choice, outcome) = match kind {
             Event(index) => {
-                let event = &content::EVENTS[index];
+                let event = content::event(index);
                 let option = &event.options[pick.min(event.options.len() - 1)];
                 (event.title, option.label, option.success)
             }

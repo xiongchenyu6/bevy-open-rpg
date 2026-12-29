@@ -25,7 +25,7 @@ fn main() {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "御剑行 · 轮回".into(),
+                    title: "御剑行".into(),
                     resolution: (1280u32, 720u32).into(),
                     ..default()
                 }),

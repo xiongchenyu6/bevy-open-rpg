@@ -930,14 +930,6 @@
    "pick": 4,
    "tone": [0.92, 1.0, 0.8]
   },
-  "events/00": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a small thatched tavern halfway up a misty mountain at dusk, warm lantern light in the doorway, stacked wine jars, the tip of a white fox tail just vanishing behind the door curtain. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
   "events/01": {
    "kind": "card",
    "size": "768x768",
@@ -979,15 +971,6 @@
    "seeds": 2,
    "pick": 1
   },
-  "events/06": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of an unfinished game of go with black and white stones on a stone table in a mountain pavilion at dusk, one figure in white robes sits opposite, a wide veiled bamboo hat hides the face. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3,
-   "pick": 3,
-   "inset": 0.06
-  },
   "events/07": {
    "kind": "card",
    "size": "768x768",
@@ -1021,36 +1004,11 @@
    "seeds": 2,
    "pick": 1
   },
-  "events/11": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a tiny mountain shrine with a bamboo cup full of fortune sticks, an old monkey in a patched robe dozing beside it with a palm-leaf fan. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 2,
-   "inset": 0.06
-  },
   "events/12": {
    "kind": "card",
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of a roadside pedlar's tray with one big glossy bright red pill on yellow silk, a basket of hawthorn berries half hidden behind it. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
-  "events/13": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a thin young Confucian scholar in a long pale blue robe and a black cloth cap, hugging a tall stack of thread-bound books at a fork of a forest road beside a crooked old tree, looking lost. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 3,
-   "pick": 1
-  },
-  "events/14": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a lone old house with lit windows on a bare mountain in heavy night rain, on the bright paper window of the kitchen the shadow of nine fox tails. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
    "seeds": 2,
    "pick": 1
   },
@@ -1062,14 +1020,6 @@
    "seeds": 2,
    "pick": 1
   },
-  "events/16": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a huge golden-red honeycomb hanging from a cliff in the sun, wild bees around it, an old half-built wooden scaffold below. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
   "events/17": {
    "kind": "card",
    "size": "768x768",
@@ -1077,15 +1027,6 @@
    "prompt": "Painted game illustration of a giant purple lingzhi mushroom with a golden rim growing from a crack in a sheer cliff, withered vines beside it, clouds far below. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
    "seeds": 2,
    "pick": 1
-  },
-  "events/18": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of an old battlefield overgrown with tall grass, rusted armour and broken halberds, a broken sabre with a faded red cord on its grip standing in the ground. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 2,
-   "inset": 0.05
   },
   "events/19": {
    "kind": "card",
@@ -1100,14 +1041,6 @@
    "size": "768x768",
    "out": [448, 448],
    "prompt": "Painted game illustration of a wooden notice board under the roof of a rainy roadside pavilion with one big yellow imperial notice showing an ink drawing of a demon face, rough swordsmen resting below it. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
-   "seeds": 2,
-   "pick": 1
-  },
-  "events/21": {
-   "kind": "card",
-   "size": "768x768",
-   "out": [448, 448],
-   "prompt": "Painted game illustration of a white tiger circling below a tree in a forest while a frightened woodcutter clings to a high branch. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, muted deep colours with one vivid accent, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no border, no frame.",
    "seeds": 2,
    "pick": 1
   },

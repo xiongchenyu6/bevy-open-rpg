@@ -50,8 +50,6 @@
 4 people/plague_elder.webp
 3 people/river_demon.glb
 3 people/river_demon.webp
-3 people/scholar.glb
-3 people/scholar.webp
 1,2,5,6,7 people/shadow_swordsman.glb
 1,2,5,6,7 people/shadow_swordsman.webp
 4 people/shrine_keeper.glb
@@ -66,10 +64,10 @@
 6 people/tribal_chief.webp
 6 people/tribal_woman.glb
 6 people/tribal_woman.webp
-2,3,4 people/villager_f.glb
-2,3,4 people/villager_f.webp
-1,2,3,4,5,6,7 people/villager_m.glb
-1,2,3,4,5,6,7 people/villager_m.webp
+2,3,4,6 people/villager_f.glb
+2,3,4,6 people/villager_f.webp
+1,2,4,5,6,7 people/villager_m.glb
+1,2,4,5,6,7 people/villager_m.webp
 1,2,3,7 people/water_serpent.glb
 1,2,3,7 people/water_serpent.webp
 1 places/bamboo_slope/aux.webp

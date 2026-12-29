@@ -1,5 +1,4 @@
 //! What choices cost and give, and the journal of this life's decisions.
-use super::ALL_RELICS;
 use super::content::{Effect, Outcome};
 use super::{Relic, RunCampTactic, RunChapterVow, RunState, skill, skill::SkillId};
 use crate::game::core::{PlayerStats, Rng};
@@ -218,6 +217,9 @@ pub struct NarrativeRecord {
     pub gains: Vec<Gain>,
 }
 
+/// Spirit for an art that is taught a second time.
+pub const KNOWN_ART: i32 = 2;
+
 /// What an effect promises.
 pub fn promise(effect: Effect) -> Vec<Gain> {
     vec![match effect {
@@ -405,9 +407,9 @@ pub fn apply_effect(
         Effect::RandomRelic => grant_random_relic(stats, run, rng),
         Effect::Relic(relic) => grant_relic(relic, stats, run),
         Effect::LearnSkill(id) if run.skills.contains(&id) => {
-            stats.max_mp += 2;
-            stats.mp = (mp + 2 + (stats.max_mp / 4).max(1)).min(stats.max_mp);
-            return vec![Gain::MaxMp(2), Gain::Mp(stats.mp - mp)];
+            stats.max_mp += KNOWN_ART;
+            stats.mp = (mp + KNOWN_ART + (stats.max_mp / 4).max(1)).min(stats.max_mp);
+            return vec![Gain::MaxMp(KNOWN_ART), Gain::Mp(stats.mp - mp)];
         }
         Effect::LearnSkill(id) => {
             run.skills.push(id);
@@ -416,18 +418,14 @@ pub fn apply_effect(
     }]
 }
 
-/// Grant a random unowned relic (falls back to gold when the collection is complete).
+/// Grant a relic that is found by chance, or gold when there is none left.
 pub fn grant_random_relic(stats: &mut PlayerStats, run: &mut RunState, rng: &mut Rng) -> Gain {
-    let unowned: Vec<_> = ALL_RELICS
-        .iter()
-        .copied()
-        .filter(|r| !run.has_relic(*r))
-        .collect();
-    if unowned.is_empty() {
+    let unfound = run.unfound_relics();
+    if unfound.is_empty() {
         stats.gold += 50;
         return Gain::Gold(50);
     }
-    let relic = unowned[rng.range(0, unowned.len() as i32 - 1) as usize];
+    let relic = unfound[rng.range(0, unfound.len() as i32 - 1) as usize];
     grant_relic(relic, stats, run)
 }
 

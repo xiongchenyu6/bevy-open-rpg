@@ -39,9 +39,10 @@ fn chapter_files() -> String {
             }
             let map = JOURNEY_MAPS[chapter][index];
             people.insert(guide_actor(map));
-            people.extend(stage.teller);
+            people.extend(stage.teller.map(|(who, _)| who));
             people.extend(stage.folk.iter().map(|(_, who, _)| *who));
-            people.extend(stage.events.iter().filter_map(|event| event_actor(*event)));
+            let met = stage.events.iter().filter_map(|event| event_actor(*event));
+            people.extend(met.map(|(who, _)| who));
             let foes = battle::encounter_pool(map_zone(map));
             people.extend(foes.iter().map(|foe| battle::foe_person(*foe).model));
         }
