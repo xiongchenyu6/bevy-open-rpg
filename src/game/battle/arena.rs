@@ -62,6 +62,8 @@ pub(super) struct Arena {
     pub flank: Option<Vec2>,
     /// Metres that the foe rises where it soars.
     pub headroom: f32,
+    /// Whether everyone walked here from the road. Otherwise the picture has changed.
+    pub afoot: bool,
     formation: Formation,
 }
 
@@ -70,6 +72,7 @@ impl Arena {
         Self {
             flank: acts::flank(place, &formation, (posts.hero, posts.foe), foe.girth),
             headroom: formation.headroom(foe.model),
+            afoot: posts.afoot,
             origin: place.frame.plane(place.stand(posts.hero)) + Vec2::new(0.0, FEET / PX)
                 - HERO_POS.truncate() / PX,
             hero: posts.hero,
@@ -326,14 +329,17 @@ pub(super) fn line_up(
     );
     let ahead = (posts.foe - posts.hero).normalize_or_zero();
 
-    // whoever is already on the map walks over; the others step in from the side
+    // whoever is already on the map walks over; the others step in from the side, and all of them do where it is
+    // too far to walk
     let mut enlist = |role: Role, person: Person, home: Vec2, there: Option<Entity>| {
         let away = if role == Role::Foe { ahead } else { -ahead };
         let facing = stance(&place.frame, -away, role == Role::Foe).to_angle();
         let known = there.and_then(|e| bodies.get(e).ok());
         // a chest that bites is replaced by what was in it
         let known = known.filter(|(_, _, p)| p.model == person.model);
-        let at = known.map_or(home + away * 1.6, |(_, t, _)| map_of(t.translation));
+        let at = known
+            .filter(|_| posts.afoot)
+            .map_or(home + away * 1.6, |(_, t, _)| map_of(t.translation));
         let entity = match known {
             Some((entity, ..)) => entity,
             None => {
@@ -404,12 +410,12 @@ pub(super) fn line_up(
     let arena = Arena::new(place, &posts, &foe, formation);
     for mut camera in &mut cameras {
         arena.aim(place, &mut camera);
-        camera.cut = cast.is_none();
+        camera.cut = cast.is_none() || !posts.afoot;
     }
     commands.insert_resource(arena);
 }
 
-/// Another shape of the screen is another formation: everyone walks over.
+/// Another shape of the screen is another formation: everyone walks over, or is there at once.
 pub(super) fn regroup(
     arena: Option<ResMut<Arena>>,
     scenery: Option<Res<Scenery>>,
@@ -454,10 +460,14 @@ pub(super) fn regroup(
                 .find(|(ally, _)| *ally == who)
                 .map_or(fighter.home, |(_, at)| *at),
         };
+        if !posts.afoot {
+            (fighter.at, fighter.act) = (fighter.home, None);
+        }
     }
     *arena = Arena::new(place, &posts, &foe, formation);
     for mut camera in &mut cameras {
         arena.aim(place, &mut camera);
+        camera.cut |= !posts.afoot;
     }
 }
 

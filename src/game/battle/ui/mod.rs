@@ -244,7 +244,13 @@ impl Plugin for BattleUiPlugin {
                         commands::teach,
                     )
                         .chain(),
-                    (moments::enter, moments::close, moments::swoop).chain(),
+                    (
+                        moments::wash,
+                        moments::enter,
+                        moments::close,
+                        moments::swoop,
+                    )
+                        .chain(),
                     intent::announce.run_if(moments::introduced),
                     (news::listen, news::tell.run_if(moments::introduced)).chain(),
                     (numbers::land, numbers::count).chain(),

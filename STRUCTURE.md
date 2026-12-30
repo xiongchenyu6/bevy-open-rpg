@@ -165,8 +165,9 @@ takes one away, a broken stance all of them.
 - `posts.rs` — where in the location the fight takes place: open ground near the meeting point where nobody is hidden
   by something painted and something stands in the picture above their heads (`worth`). `posts_tests.rs` asks every
   fight of the journey on every screen.
-- `arena.rs` — sends everyone there and holds camera, sheet and lights. `Sight` tells the interface where the two are
-  on the screen, and where there is room for a sign.
+- `arena.rs` — sends everyone there and holds camera, sheet and lights. They walk when it is a few steps and nothing is
+  in the way (`Posts::afoot`); otherwise the picture changes under ink (`moments::wash`). `Sight` tells the interface
+  where the two are on the screen, and where there is room for a sign.
 - `acts.rs` — acts the fight out. `plan` turns what the rules decided into an `Act`, a way through the blow leg by leg
   with its clips; `perform` moves everyone along it, and `waiting` is how they stand in between.
 - `moves.rs` — how each of them fights: clips with the second at which they strike and how far they reach, how they
@@ -180,7 +181,7 @@ takes one away, a broken stance all of them.
   foe's facing it with health, stance and weak spots, the companions, all afflictions), `intent.rs` (the foe's next move
   over its head with what it takes, crossed out when the chosen command prevents it), `commands.rs` (six commands or
   the arts in their place, the strip that says what would come of the chosen one, the lessons of the first fight),
-  `news.rs` (one line at the top), `moments.rs` (a boss steps up, victory, defeat) and `numbers.rs`.
+  `news.rs` (one line at the top), `moments.rs` (other ground, a boss steps up, victory, defeat) and `numbers.rs`.
 - `sim_tests.rs`, `playtest.rs` — whole fights and journeys through the real systems without a picture. The sweeps are
   `#[ignore]`d tests; `scripts/balance.sh` plays them and prints who wins how often. They use fixed seeds, so a change
   that leaves the rules alone leaves the tables alone.

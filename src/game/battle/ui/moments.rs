@@ -1,9 +1,12 @@
-//! Moments when the picture belongs to one thing: a boss steps up, a fight is won or lost.
+//! Moments when the picture belongs to one thing: it goes to other ground, a boss steps up, a fight is won or lost.
 
 use bevy::{prelude::*, text::LineHeight};
 
 use super::{
-    super::{BattleState, EncounterKind, Phase, arena::Sight},
+    super::{
+        BattleState, EncounterKind, Phase,
+        arena::{Arena, Sight},
+    },
     Bearing, Late, around,
 };
 use crate::game::{
@@ -16,6 +19,41 @@ use crate::game::{
     },
     world::{Bones, Person},
 };
+
+/// Ink over the screen that has been opening for so many seconds.
+#[derive(Component)]
+pub(super) struct Wash(f32);
+
+/// Seconds until it is gone.
+const OPENS: f32 = 0.6;
+
+/// Where nobody walked over to the ground of the fight, the picture comes out of ink.
+pub(super) fn wash(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut kit: Kit,
+    canvas: Res<Canvas>,
+    arena: Option<Res<Arena>>,
+    mut washes: Query<(Entity, &mut Wash)>,
+) {
+    for (entity, mut wash) in &mut washes {
+        wash.0 += time.delta_secs();
+        if wash.0 >= OPENS {
+            commands.entity(entity).despawn();
+        }
+    }
+    if arena.is_some_and(|arena| arena.is_added() && !arena.afoot) {
+        // they stand in the lower half
+        let from = canvas.0 * Vec2::new(0.5, 0.6);
+        commands.spawn((
+            Wash(0.0),
+            kit.cover(INK, from, canvas.0),
+            Drawn::after(0.0, OPENS),
+            DespawnOnExit(AppState::Battle),
+            GlobalZIndex(60),
+        ));
+    }
+}
 
 /// Waits until everybody stands there, for so many seconds already.
 #[derive(Component)]

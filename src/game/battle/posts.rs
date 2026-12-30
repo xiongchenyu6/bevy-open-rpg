@@ -25,6 +25,16 @@ pub(super) struct Posts {
     pub hero: Vec2,
     pub foe: Vec2,
     pub allies: Vec<(Companion, Vec2)>,
+    /// Whether they walk there from where the two met.
+    pub afoot: bool,
+}
+
+/// Metres that people gladly walk to a fight.
+const STROLL: f32 = 6.0;
+
+/// Nobody runs across the whole place to a fight, or through a wall.
+fn walkable(place: &Place, from: Vec2, to: Vec2) -> bool {
+    from.distance(to) < STROLL + 0.1 && place.ground.clear_line(from, to, 0.2)
 }
 
 /// What the painting shows at a point of the picture.
@@ -184,8 +194,7 @@ pub(super) fn find(
 ) -> Posts {
     /// Metres between two rings around the meeting place, near it and far from it.
     const RINGS: (f32, f32) = (0.4, 0.8);
-    /// Up to here they walk gladly; every metre further counts for more than two.
-    const STROLL: f32 = 6.0;
+    /// Every metre further than a stroll counts for more than two.
     const FURTHER: f32 = 2.5;
     const FURTHEST: f32 = 18.0;
     /// Metres that the best view is worth.
@@ -292,6 +301,7 @@ pub(super) fn find(
             .iter()
             .map(|(who, offset)| (*who, beside_him(hero, *offset).0))
             .collect(),
+        afoot: walkable(place, near, hero),
     }
 }
 

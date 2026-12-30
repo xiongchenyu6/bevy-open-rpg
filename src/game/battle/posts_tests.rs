@@ -105,6 +105,15 @@ fn a_fight_moves_a_few_steps_to_have_a_hall_behind_it_but_not_across_the_place()
 }
 
 #[test]
+fn people_walk_a_few_steps_to_a_fight_and_never_through_anything() {
+    let ditch = Place::sketch(&[], |p| (p.x - 8.0).abs() < 0.5);
+    let walk = |from: f32, to: f32| walkable(&ditch, Vec2::new(from, 12.0), Vec2::new(to, 12.0));
+    assert!(walk(9.0, 14.0));
+    assert!(!walk(9.0, 17.0), "too far");
+    assert!(!walk(7.0, 9.0), "over the ditch");
+}
+
+#[test]
 fn still_water_shows_what_stands_beyond_it() {
     let place = Place::sketch(&[], |_| false);
     let up = place.frame.up.y;
@@ -248,6 +257,8 @@ struct Found {
     striking: Vec<(&'static str, f32)>,
     /// Metres of the picture between where the others stand and where the formation wants them.
     aside: Vec<(&'static str, f32)>,
+    /// Whether they walk there.
+    afoot: bool,
 }
 
 /// The bodies as one sees them, by model and the direction they look in.
@@ -333,6 +344,7 @@ static FIGHTS: LazyLock<Vec<Found>> = LazyLock::new(|| {
                     aside: companions
                         .chain([aside(foe.model, posts.foe, formation.foe)])
                         .collect(),
+                    afoot: posts.afoot,
                 });
             }
         }
@@ -414,4 +426,13 @@ fn hardly_a_fight_takes_place_on_bare_floor() {
     );
     let all = spots.iter().map(|(view, _)| *view).collect::<Vec<_>>();
     assert!(mean(&all) > 0.5, "{:.2} on the whole", mean(&all));
+}
+
+/// The picture goes elsewhere for a chest in its corner, but the road leads into the fights that everybody has.
+#[test]
+fn people_walk_over_to_nearly_every_fight() {
+    let met = FIGHTS.iter().filter(|f| !f.what.contains(" chest "));
+    let (walked, cut): (Vec<_>, Vec<_>) = met.partition(|f| f.afoot);
+    let cut: Vec<_> = cut.iter().map(|f| f.what.as_str()).collect();
+    assert!(cut.len() * 50 < walked.len(), "{}", cut.join("\n"));
 }
