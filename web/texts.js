@@ -12,6 +12,7 @@ const TEXTS = {
     outdated: '游戏刚刚更新过，请重新打开这个页面。',
     incomplete: '有些画面没有送到。请看看网络是否通畅，再打开一次。',
     broken: '画面没能打开。请关掉其他占用显卡的网页或程序，再打开一次。',
+    lost: '画面中断了。走到这里，都存好了，重新打开就能接着走。',
     noGraphics: {
       wechat: '在微信里还玩不了：请点右上角的“…”，选“在浏览器打开”。',
       ios: '要玩《御剑行》，请先把系统升级到 iOS 26 或更新的版本。',
@@ -48,6 +49,7 @@ const TEXTS = {
     outdated: 'The game has just been updated. Please open this page again.',
     incomplete: 'Some of the pictures have not arrived. Check your connection, then open the page again.',
     broken: 'The picture could not be opened. Close other pages or programs that use the graphics card, then try again.',
+    lost: 'The picture was interrupted. Your journey is saved: open the page again to carry on.',
     noGraphics: {
       wechat: 'The game cannot run inside WeChat: tap “…” at the top right and open the page in your browser.',
       ios: 'To play, please update this iPhone to iOS 26 or later.',

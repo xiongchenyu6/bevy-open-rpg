@@ -138,7 +138,8 @@ async function open({weights = {}, pictures, change: always = async () => {}, fi
 async function visitor(browser, {width = 1280, height = 720, phone = false, language = 'zh-CN', graphics = true, line, agent, standIn, ...more} = {}) {
   const context = await browser.newContext({viewport: {width, height}, hasTouch: phone, isMobile: phone, locale: language, userAgent: agent, ...more});
   await context.addInitScript(({graphics, line, standIn}) => {
-    const gpu = {all: {requestAdapter: async () => ({})}, none: undefined, blocked: {requestAdapter: async () => null}}[graphics === true ? 'all' : graphics || 'none'];
+    window.GPUAdapter = class { async requestDevice() { return {lost: new Promise(tell => { window.takeThePicture = tell; })}; } };
+    const gpu = {all: {requestAdapter: async () => new GPUAdapter()}, none: undefined, blocked: {requestAdapter: async () => null}}[graphics === true ? 'all' : graphics || 'none'];
     Object.defineProperty(navigator, 'gpu', {value: gpu});
     if (line) Object.defineProperty(navigator, 'connection', {value: Object.assign(new EventTarget(), {saveData: false, type: 'wifi'}, line)});
     window.standIn = standIn;

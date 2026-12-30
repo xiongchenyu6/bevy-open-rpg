@@ -262,7 +262,7 @@ body:has(:is([data-state=noGraphics], [data-state=noDevice])) #install { display
 #install-steps .icon { flex: none; }
 #install-steps b { flex: none; width: calc(38 * var(--u)); height: calc(38 * var(--u)); display: grid; place-content: center; font: 400 calc(23 * var(--u)) / 1 var(--brush); color: var(--paper); background: url(assets/ui/paper/seal.webp) 0 0 / 100% 100%; }
 #chapter-text { margin-top: calc(6 * var(--u)); text-wrap: balance; }
-#chapter-stroke { width: 100%; height: calc(66 * var(--u)); margin-top: calc(14 * var(--u)); }
+:is(#chapter-stroke, #lost-again) { width: 100%; height: calc(66 * var(--u)); margin-top: calc(14 * var(--u)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition-duration: .01s !important; }

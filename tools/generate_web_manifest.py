@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 TOKEN = '/* BUILD_MANIFEST */ null'
-EXCLUDED = {'sw.js', 'asset-manifest.json', 'build.json', 'release-index.json', '.nojekyll'}
+EXCLUDED = {'sw.js', 'asset-manifest.json', 'build.json', 'release-index.json', 'share.jpg', '.nojekyll'}
 
 
 TOOLS = Path(__file__).parent

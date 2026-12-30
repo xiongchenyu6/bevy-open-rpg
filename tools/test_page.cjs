@@ -161,6 +161,19 @@ story('a game that does not open says what can be done', {standIn: {breaks: true
   await says(page, '#begin', '重新打开');
 });
 
+story('a game whose picture the browser has taken away can be opened again', async page => {
+  await begin(page);
+  await page.evaluate(async () => {
+    await new GPUAdapter().requestDevice();
+    window.takeThePicture({reason: 'unknown'});
+  });
+  await page.waitForSelector('#lost[open]');
+  assert.match(await page.textContent('#lost-text'), /都存好了/);
+  assert.equal(await page.textContent('#lost-again strong'), '重新打开');
+  await Promise.all([page.waitForEvent('load'), page.click('#lost-again')]);
+  await page.waitForSelector('#begin.told');
+});
+
 story('a picture of the title that does not come is told as well', async (page, site, context) => {
   await context.addInitScript(() => Object.defineProperty(navigator, 'serviceWorker', {value: undefined}));
   site.fault = name => name === 'assets/ui/title/tall.webp' ? 503 : undefined; // on a wide window only the game loads it

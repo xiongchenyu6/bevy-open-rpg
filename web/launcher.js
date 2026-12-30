@@ -107,6 +107,21 @@ function stepAside() {
   cover.addEventListener('transitionend', event => { if (event.target === cover) cover.remove(); });
 }
 
+// Now and then a browser takes the graphics away from a page, above all from one that waited in the background of a
+// phone. The game cannot draw after that.
+const requestDevice = window.GPUAdapter?.prototype.requestDevice;
+if (requestDevice) GPUAdapter.prototype.requestDevice = async function (...wishes) {
+  const device = await requestDevice.apply(this, wishes);
+  void device.lost.then(({reason}) => { if (reason !== 'destroyed') $('lost').showModal(); });
+  return device;
+};
+onLanguage(() => {
+  say($('lost-text'), text('lost'));
+  write($('lost-again'), name('reopen'));
+});
+$('lost').oncancel = event => event.preventDefault();
+$('lost-again').onclick = () => location.reload();
+
 // Whoever had lost the connection does not have to press again when it is back.
 addEventListener('online', () => { if (state === 'interrupted') void go(); });
 // Before anything has been chosen, the keyboard means the one large button.

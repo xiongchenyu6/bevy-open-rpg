@@ -3,6 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>御剑行</title>
+<!-- What a chat shows for the address. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="御剑行">
+<meta property="og:description" content="一部在浏览器里就能玩的水墨仙侠。A painted tale of swords, love and rebirth, played in the browser.">
+<meta property="og:url" content="https://xiongchenyu6.github.io/bevy-open-rpg/">
+<meta property="og:image" content="https://xiongchenyu6.github.io/bevy-open-rpg/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="御剑行：一部在浏览器里就能玩的水墨仙侠。A painted tale of swords, love and rebirth, played in the browser.">
 <meta name="theme-color" content="#111719">
@@ -113,6 +122,11 @@
   <button type="button" class="close" data-label="close"><i class="icon close"></i></button>
   <h2 id="install-title" data-name="install"></h2>
   <ol></ol>
+</dialog>
+
+<dialog id="lost" class="sheet small" aria-labelledby="lost-text">
+  <p id="lost-text"></p>
+  <button id="lost-again" type="button" class="stroke long"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
 </dialog>
 
 <p id="said" class="unseen" role="status"></p>
