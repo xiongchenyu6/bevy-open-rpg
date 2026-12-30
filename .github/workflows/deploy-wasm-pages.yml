@@ -31,7 +31,7 @@ jobs:
   build-web:
     name: Build WebAssembly package
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -81,6 +81,16 @@ jobs:
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium)"
           node --test tools/test_page.cjs tools/test_saved_copy.cjs
           node tools/test_sound.cjs
+
+      # The fat-LTO release link peaks past the runner's RAM — without swap
+      # the VM gets OOM-terminated mid-link (SIGTERM/exit 143).
+      - name: Add swap for the fat-LTO link
+        run: |
+          sudo fallocate -l 12G /mnt/extra-swap
+          sudo chmod 600 /mnt/extra-swap
+          sudo mkswap /mnt/extra-swap
+          sudo swapon /mnt/extra-swap
+          free -h
 
       - name: Build web artifacts
         env:
