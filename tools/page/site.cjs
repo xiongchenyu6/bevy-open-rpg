@@ -116,12 +116,15 @@ async function open({weights = {}, pictures, change: always = async () => {}, fi
       await fault.opened;
       return fault.broken ? response.destroy() : response.end(data.subarray(data.length / 2));
     }
-    for (let at = 0; at < data.length && site.speed < Infinity; at += site.speed / 20) {
+    let sent = 0;
+    while (sent < data.length && site.speed < Infinity) {
       if (response.destroyed) return;
-      response.write(data.subarray(at, at + site.speed / 20));
+      const part = data.subarray(sent, sent + site.speed / 20);
+      response.write(part);
+      sent += part.length;
       await new Promise(done => setTimeout(done, 50));
     }
-    response.end(site.speed < Infinity ? undefined : data);
+    response.end(data.subarray(sent));
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   site.url = `http://127.0.0.1:${server.address().port}${HOME}`;

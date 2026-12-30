@@ -478,7 +478,7 @@ story('saving them all can be stopped, and goes on later', async (page, site) =>
 story('a stage that is wanted now comes before all that is being saved, which goes on afterwards', {weights: {stage: 9e5}}, async (page, site) => {
   await begin(page);
   await here(page, 'common', 'stage1.1');
-  site.speed = 2e6;
+  site.speed = 5e5; // all of it takes half a minute, and one stage a second or two
   await page.click('#open-settings');
   await page.click('#save-all');
   await says(page, '#save-all', '停下');
@@ -486,6 +486,7 @@ story('a stage that is wanted now comes before all that is being saved, which go
   await setOut(page, '7.1');
   await travelled(page, '7.1');
   assert.equal(await page.evaluate(async () => (await (await import('./store.js')).look(['all'])).ready), false);
+  site.speed = Infinity;
   await here(page, 'all');
 });
 
