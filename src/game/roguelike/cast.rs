@@ -11,20 +11,20 @@ use super::super::{
     battle,
     journey::{BossKind, Companion},
     state::AppState,
-    ui::Canvas,
     world::{
-        Motion, Person, PersonLook, PlaceCamera, map_of,
+        Held, Motion, Person, PersonLook, Place, PlaceCamera, map_of,
         painting::{self, Glow, Scenery, SceneryPart},
         people, view,
     },
 };
 use super::{
-    RunState, dialogue_ui,
+    RunState,
     event::RunDialogue,
     graph::NodeKind,
     puzzle,
     scene::{Footing, Happening, RunSceneState, turn},
     stages::{FOX, event_actor, goes_away, guide_actor, stage_at},
+    staging::Camp,
 };
 
 /// Metres a second at which each gait's feet stay planted.
@@ -49,6 +49,8 @@ pub struct Cast {
     actors: HashMap<usize, Entity>,
     /// Where the hero has been, newest first, 0.2 m apart.
     trail: VecDeque<Vec2>,
+    /// The companions' places around a camp fire, as long as they rest there.
+    pub(super) seats: Vec<Vec2>,
 }
 
 struct Fellow {
@@ -134,6 +136,11 @@ impl Cast {
 
     pub(in crate::game) fn actor(&self, marker: usize) -> Option<Entity> {
         self.actors.get(&marker).copied()
+    }
+
+    /// Where the companions are.
+    pub(super) fn party(&self) -> impl Iterator<Item = Vec2> {
+        self.party.iter().map(|fellow| fellow.at)
     }
 
     pub(in crate::game) fn companion(&self, who: Companion) -> Option<Entity> {
@@ -222,6 +229,19 @@ pub(in crate::game) fn close_place(
     commands.remove_resource::<Cast>();
 }
 
+/// Where the hero came from when he appears at `at`, newest first.
+pub(super) fn way_here(place: &Place, at: Vec2, facing: f32) -> VecDeque<Vec2> {
+    let back = -Vec2::from_angle(facing);
+    (0..24)
+        .map(|i| place.ground.slide(at, back * i as f32 * 0.2, 0.25))
+        .collect()
+}
+
+/// How far back on the hero's way the companion number `i` walks.
+pub(super) fn in_line(i: usize) -> usize {
+    ((i + 1) as f32 * SPACING / 0.2) as usize
+}
+
 /// Places everyone once the location is known.
 pub(super) fn enter(
     mut commands: Commands,
@@ -246,16 +266,13 @@ pub(super) fn enter(
         entity
     };
     let hero = person(Person::human("hero"), at, scene.facing);
-    let back = Vec2::from_angle(scene.facing + std::f32::consts::PI);
-    let trail: VecDeque<Vec2> = (0..24)
-        .map(|i| place.ground.slide(at, back * i as f32 * 0.2, 0.25))
-        .collect();
+    let trail = way_here(place, at, scene.facing);
     let party = run
         .party_companions()
         .iter()
         .enumerate()
         .map(|(i, who)| {
-            let spot = trail[((i + 1) as f32 * SPACING / 0.2) as usize % trail.len()];
+            let spot = trail[in_line(i) % trail.len()];
             let entity = person(Person::human(companion_model(*who)), spot, scene.facing);
             Fellow {
                 who: *who,
@@ -390,6 +407,9 @@ pub(super) fn enter(
     }
     if stage.puzzle {
         for (part, spot) in scene.parts.iter().enumerate() {
+            // it stands before whoever stands on the spot
+            let facing = puzzle::PARTS.get(part).and_then(|p| place.anchors.get(*p));
+            let ahead = facing.map_or(Vec2::ZERO, |a| Vec2::from_angle(a.facing) * 1.2);
             commands.spawn((
                 OnStage,
                 PartLight(part),
@@ -398,7 +418,7 @@ pub(super) fn enter(
                     strength: 0.0,
                     reach: 4.5,
                 },
-                Transform::from_translation(place.stand(*spot) + Vec3::Y * 1.1),
+                Transform::from_translation(place.stand(*spot + ahead) + Vec3::Y * 1.6),
             ));
         }
     }
@@ -410,6 +430,7 @@ pub(super) fn enter(
         party,
         actors,
         trail,
+        seats: Vec::new(),
     });
 }
 
@@ -429,6 +450,15 @@ fn gait(speed: f32, robed: bool) -> (&'static str, f32) {
     }
 }
 
+/// Somebody draws or sheathes.
+fn arm(mut body: EntityCommands, model: &str, holds: bool, armed: bool) {
+    if holds && !armed {
+        body.remove::<Held>();
+    } else if let Some(weapon) = battle::weapon_of(model).filter(|_| armed && !holds) {
+        body.insert(weapon);
+    }
+}
+
 /// Shows the hero and lets the companions come along.
 pub(super) fn follow_hero(
     time: Res<Time>,
@@ -437,8 +467,9 @@ pub(super) fn follow_hero(
     footing: Footing,
     run: Option<Res<RunState>>,
     scene: Option<Res<RunSceneState>>,
+    dialogue: Res<RunDialogue>,
     cast: Option<ResMut<Cast>>,
-    mut bodies: Query<(&mut Transform, &mut Motion)>,
+    mut bodies: Query<(Entity, &mut Transform, &mut Motion, Has<Held>)>,
 ) {
     let (Some(run), Some(scene), Some(place), Some(mut cast)) = (run, scene, footing.place(), cast)
     else {
@@ -447,10 +478,16 @@ pub(super) fn follow_hero(
     let Some(at) = scene.at else { return };
     let dt = time.delta_secs().max(1e-4);
     let cast = &mut *cast;
-    if let Ok((mut transform, mut motion)) = bodies.get_mut(cast.hero) {
+    let camp = Camp::of(&run, &scene, &dialogue);
+    if let Ok((_, mut transform, mut motion, holds)) = bodies.get_mut(cast.hero) {
         transform.translation = place.stand(at);
         transform.rotation = people::turned(scene.facing);
-        (motion.idle, motion.pace) = gait(scene.velocity.length(), false);
+        (motion.idle, motion.pace) = match &camp {
+            Some(camp) => (camp.does(None), 1.0),
+            None => gait(scene.velocity.length(), false),
+        };
+        let armed = camp.as_ref().is_some_and(|camp| camp.armed(None));
+        arm(commands.entity(cast.hero), "hero", holds, armed);
     }
     while cast.trail[0].distance(at) >= 0.2 {
         let next = cast.trail[0] + (at - cast.trail[0]).clamp_length_max(0.2);
@@ -486,9 +523,22 @@ pub(super) fn follow_hero(
             pace: 0.0,
         });
     }
+    if camp.is_none() {
+        cast.seats.clear();
+    } else if let Some(camp) = camp.as_ref().filter(|_| cast.seats.is_empty()) {
+        let party: Vec<Companion> = cast.party.iter().map(|fellow| fellow.who).collect();
+        let ours = |entity| entity == cast.hero || cast.party.iter().any(|f| f.entity == entity);
+        let others = bodies.iter().filter(|(entity, ..)| !ours(*entity));
+        let others = others.map(|(_, transform, ..)| map_of(transform.translation));
+        let near = others.filter(|other| other.distance(camp.fire) < 3.0);
+        let taken: Vec<Vec2> = std::iter::once(at).chain(near).collect();
+        cast.seats = camp.seats(place, &taken, &party);
+    }
     for i in 0..cast.party.len() {
-        let steps = ((i + 1) as f32 * SPACING / 0.2) as usize;
-        let goal = cast.trail[steps.min(cast.trail.len() - 1)];
+        let mut goal = cast.trail[in_line(i).min(cast.trail.len() - 1)];
+        if let Some(seat) = cast.seats.get(i) {
+            goal = *seat;
+        }
         let others: Vec<Vec2> = std::iter::once(at)
             .chain(
                 cast.party
@@ -502,7 +552,12 @@ pub(super) fn follow_hero(
         let mut way = goal - fellow.at;
         let resting = scene.velocity.length() < 0.3;
         // near enough while everyone rests: stay, do not shuffle
-        if resting && (way.length() < 0.55 || fellow.pace < 0.1 && way.length() < 0.9) {
+        let (near, still) = if camp.is_some() {
+            (0.12, 0.3)
+        } else {
+            (0.55, 0.9)
+        };
+        if resting && (way.length() < near || fellow.pace < 0.1 && way.length() < still) {
             way = Vec2::ZERO;
         }
         let wanted = if way == Vec2::ZERO {
@@ -530,10 +585,10 @@ pub(super) fn follow_hero(
         if fellow.at.distance(goal) > 6.0 {
             fellow.at = place.ground.nearest_open(goal, 0.24).unwrap_or(goal);
         }
-        let look = if fellow.pace > 0.3 {
-            way
-        } else {
-            at - fellow.at
+        let look = match &camp {
+            _ if fellow.pace > 0.3 => way,
+            Some(camp) => camp.looks_at(at, fellow.who) - fellow.at,
+            None => at - fellow.at,
         };
         if look.length() > 0.1 {
             fellow.facing = turn(
@@ -543,11 +598,18 @@ pub(super) fn follow_hero(
                 dt,
             );
         }
-        if let Ok((mut transform, mut motion)) = bodies.get_mut(fellow.entity) {
+        if let Ok((_, mut transform, mut motion, holds)) = bodies.get_mut(fellow.entity) {
             transform.translation = place.stand(fellow.at);
             transform.rotation = people::turned(fellow.facing);
-            (motion.idle, motion.pace) =
-                gait(fellow.pace.min(before.distance(fellow.at) / dt + 0.2), true);
+            (motion.idle, motion.pace) = match &camp {
+                Some(camp) if fellow.pace == 0.0 => (camp.does(Some(fellow.who)), 1.0),
+                _ => gait(fellow.pace.min(before.distance(fellow.at) / dt + 0.2), true),
+            };
+            let armed = camp
+                .as_ref()
+                .is_some_and(|camp| camp.armed(Some(fellow.who)));
+            let model = companion_model(fellow.who);
+            arm(commands.entity(fellow.entity), model, holds, armed);
         }
     }
 }
@@ -674,74 +736,11 @@ pub(super) fn light_parts(
             right != riddle.quench
         });
         let goal = match part {
-            _ if lit => 1.5 + (time.elapsed_secs() * 2.1).sin() * 0.15,
+            None if lit => 1.5 + (time.elapsed_secs() * 2.1).sin() * 0.15,
+            Some(_) if lit => 4.2 + (time.elapsed_secs() * 2.1).sin() * 0.4,
             None => 0.2,
             Some(_) => 0.0,
         };
         glow.strength += (goal - glow.strength) * (1.0 - (-5.0 * time.delta_secs()).exp());
-    }
-}
-
-/// The camera shows what the opening words tell about. Then it keeps a little ahead of the hero, and leans in when
-/// people talk.
-pub(super) fn frame_scene(
-    footing: Footing,
-    run: Option<Res<RunState>>,
-    scene: Option<Res<RunSceneState>>,
-    dialogue: Res<RunDialogue>,
-    state: Res<State<AppState>>,
-    canvas: Res<Canvas>,
-    mut cameras: Query<&mut PlaceCamera>,
-) {
-    let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
-        return;
-    };
-    let (Some(at), AppState::RunScene) = (scene.at, state.get()) else {
-        return;
-    };
-    let frame = place.frame;
-    let aspect = canvas.0.x / canvas.0.y;
-    let covered = dialogue_ui::covered(&canvas);
-    // to the middle of what the words leave free
-    let aside = |zoom: f32| {
-        let shown = Vec2::new(aspect, 1.0) * view::height_of(aspect) / zoom;
-        let aside = (0.5 - dialogue_ui::open_middle(&canvas, &dialogue)) * shown;
-        frame.right * aside.x - frame.up * aside.y
-    };
-    let told = dialogue.opens && dialogue.page().is_some_and(|page| page.who.is_none());
-    for mut camera in &mut cameras {
-        camera.glide = view::GLIDE;
-        if !scene.intro_shown || dialogue.active && told {
-            let sight = &stage_at(run.chapter, run.stage).sight;
-            let away = Vec2::new(sight.at.0.into(), sight.at.1.into()) / 100.0 - 0.5;
-            camera.zoom = sight.zoom.max(view::farthest(frame.size, aspect, covered));
-            camera.covered = covered;
-            camera.target = frame.centre + frame.right * away.x * frame.size.x
-                - frame.up * away.y * frame.size.y
-                + aside(camera.zoom);
-            continue;
-        }
-        let mut target = place.stand(at) + Vec3::Y * 0.9;
-        if dialogue.active {
-            let partner = scene
-                .target()
-                .map(|t| scene.position_of(t))
-                .filter(|p| p.distance(at) < 3.0);
-            if let Some(partner) = partner {
-                target = target.lerp(place.stand(partner) + Vec3::Y * 0.9, 0.5);
-            }
-            // on a tall screen everybody is small
-            camera.zoom = if canvas.narrow() { 1.45 } else { 1.22 };
-            camera.covered = covered;
-            target += aside(camera.zoom);
-            if dialogue.opens {
-                camera.glide = 0.7;
-            }
-        } else {
-            let ahead = scene.velocity * 0.28;
-            target += place.stand(at + ahead) - place.stand(at);
-            (camera.zoom, camera.covered) = (1.0, 0.0);
-        }
-        camera.target = target;
     }
 }

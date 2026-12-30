@@ -188,6 +188,14 @@ impl Place {
 
 #[cfg(test)]
 impl Place {
+    /// A location as the game brings it.
+    pub fn shipped(name: &str) -> Self {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+        let file = root.join(name).join("ground.place");
+        let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        Self::from_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
     /// Level ground 24 m square, dry except where `wet` says.
     pub fn sketch(anchors: &[(&str, Vec2)], wet: impl Fn(Vec2) -> bool) -> Self {
         const N: usize = 96;

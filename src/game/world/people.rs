@@ -173,6 +173,27 @@ impl Held {
     }
 }
 
+/// A mesh in somebody's hand.
+#[derive(Component)]
+struct InHand(Entity);
+
+/// Whoever no longer holds a thing has an empty hand.
+fn lay_down(
+    mut commands: Commands,
+    mut empty: RemovedComponents<Held>,
+    parts: Query<(Entity, &InHand)>,
+    mut people: Query<&mut Dressed>,
+) {
+    for person in empty.read() {
+        for (part, _) in parts.iter().filter(|(_, hand)| hand.0 == person) {
+            commands.entity(part).despawn();
+        }
+        if let Ok(mut dressed) = people.get_mut(person) {
+            dressed.held.clear();
+        }
+    }
+}
+
 /// Middle of the closed fist in the axes of the hand's bone.
 pub const GRIP: Vec3 = Vec3::new(-0.030, 0.082, 0.0);
 
@@ -180,11 +201,11 @@ fn hand_over(
     mut commands: Commands,
     assets: Res<AssetServer>,
     scenery: Option<Res<Scenery>>,
-    mut people: Query<(&mut Held, &Bones, &mut Dressed)>,
+    mut people: Query<(Entity, &mut Held, &Bones, &mut Dressed)>,
     mut materials: ResMut<Assets<InkMaterial>>,
 ) {
     let Some(scenery) = scenery else { return };
-    for (mut held, bones, mut dressed) in &mut people {
+    for (person, mut held, bones, mut dressed) in &mut people {
         let Some(hand) = bones.get("hand_r").filter(|_| !held.given) else {
             continue;
         };
@@ -205,6 +226,7 @@ fn hand_over(
                 outline,
             });
             let mut part = commands.spawn((
+                InHand(person),
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
                 Transform::from_translation(GRIP),
@@ -372,7 +394,7 @@ impl Plugin for PeoplePlugin {
             .add_observer(dress)
             .add_systems(
                 Update,
-                (open_libraries, start, hand_over, animate, burn)
+                (open_libraries, start, lay_down, hand_over, animate, burn)
                     .chain()
                     .in_set(WorldSet::Show),
             )

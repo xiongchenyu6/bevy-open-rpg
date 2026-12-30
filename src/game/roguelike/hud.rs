@@ -9,7 +9,7 @@ use super::super::{
     state::AppState,
     ui::{
         CORAL, Canvas, GOLD, HEALTH, INK, JADE, MUTED, PAPER, SPIRIT, TEXT, Tooltip, VERMILION,
-        VIOLET,
+        VIOLET, even,
         ink::{Brush, Drawn, Foreseen, Kit, Level, Paint, Tone},
     },
     world::{PlaceCamera, painting::Scenery, view},
@@ -85,6 +85,10 @@ impl Plate<'_, '_> {
     }
 }
 
+/// What there is to do of one kind; it fades when all of it is done.
+#[derive(Component)]
+pub(super) struct Goal(NodeKind);
+
 /// The mark for having done all there was of one kind.
 #[derive(Component)]
 pub(super) struct Done(NodeKind);
@@ -101,7 +105,15 @@ pub(super) struct Pinned {
 }
 
 #[derive(Component)]
-pub(super) struct Badge(usize);
+pub(super) struct Badge {
+    marker: usize,
+    /// Every part of a mechanism has its own.
+    part: Option<usize>,
+}
+
+/// Pressing it leads the hero to the nearest thing of this kind.
+#[derive(Component)]
+pub(super) struct Leads(pub NodeKind);
 
 /// What the hero can do right now. Pressing it does it.
 #[derive(Component)]
@@ -131,6 +143,8 @@ const DRAW_BACK: f32 = 0.9;
 const READ: f32 = 2.5;
 const LEAVE: f32 = 0.6;
 const PATCH: f32 = 0.5;
+/// Longest line of the aim under the small map.
+const AIM_LETTERS: f32 = 14.5;
 
 /// The hero, the way out, or one of the stage's markers.
 #[derive(Component)]
@@ -311,14 +325,21 @@ pub(super) fn spawn(
     };
     let picture = scenery.map(|s| s.picture.clone()).unwrap_or_default();
     stand(&mut commands, &mut kit, &canvas, &run, &scene, picture);
-    for (i, marker) in scene.markers.iter().enumerate() {
-        if !has_badge(marker.kind) {
-            continue;
-        }
+    let parts = puzzle::riddle(scene.map).parts.len();
+    let badges = scene.markers.iter().enumerate();
+    let badges = badges.filter(|(_, marker)| has_badge(marker.kind));
+    for (badge, marker) in badges.flat_map(|(i, marker)| {
+        let parts: Vec<Option<usize>> = match marker.kind {
+            NodeKind::Puzzle => (0..parts).map(Some).collect(),
+            _ => vec![None],
+        };
+        let badge = move |part| (Badge { marker: i, part }, marker);
+        parts.into_iter().map(badge)
+    }) {
         let ground = kit.paint(Brush::Blot, INK.with_alpha(0.84));
         commands
             .spawn((
-                Badge(i),
+                badge,
                 Pinned {
                     at: Vec3::ZERO,
                     lift: 0.0,
@@ -561,6 +582,8 @@ fn whereabouts(
             goals.push(marker.kind);
         }
     }
+    // what one may do comes after what has to be done
+    goals.sort_by_key(|kind| !kind.needed());
     commands
         .spawn((
             HudRoot { narrow },
@@ -629,36 +652,44 @@ fn whereabouts(
                     });
                 below.spawn((
                     Line::Task,
-                    kit.words("", 17.0, JADE),
-                    TextLayout::no_wrap(),
-                    Node {
-                        display: Display::None,
-                        ..default()
-                    },
+                    kit.words("", if narrow { 14.0 } else { 16.0 }, TEXT),
+                    TextLayout::justify(Justify::Center),
+                    Node::default(),
                 ));
             });
         });
 }
 
 fn goal(row: &mut ChildSpawnerCommands, kit: &Kit, kind: NodeKind) {
+    let (size, about) = if kind.needed() {
+        (28.0, format!("{}，点一下就过去", kind.label()))
+    } else {
+        (22.0, format!("{}，去不去随你", kind.label()))
+    };
     row.spawn((
-        Interaction::default(),
-        Tooltip(kind.label().into()),
+        Button,
+        Leads(kind),
+        Tooltip(about.into()),
         Node {
-            width: Val::Px(28.0),
-            height: Val::Px(28.0),
+            width: Val::Px(size),
+            height: Val::Px(size),
+            align_self: AlignSelf::Center,
             ..default()
         },
     ))
     .with_children(|goal| {
-        goal.spawn(kit.icon(marker_icon(kind), 28.0, marker_colour(kind)));
+        goal.spawn((
+            Goal(kind),
+            UiTransform::default(),
+            kit.icon(marker_icon(kind), size, marker_colour(kind)),
+        ));
         goal.spawn((
             Done(kind),
-            ImageNode::new(kit.assets.load("ui/icons/confirm.webp")).with_color(VERMILION),
+            ImageNode::new(kit.assets.load("ui/icons/confirm.webp")).with_color(JADE),
             Visibility::Hidden,
             Node {
-                width: Val::Px(30.0),
-                height: Val::Px(30.0),
+                width: Val::Px(size + 2.0),
+                height: Val::Px(size + 2.0),
                 ..at_corner(Val::Px(4.0), Val::Auto, Val::Px(2.0), Val::Auto)
             },
         ));
@@ -711,7 +742,7 @@ fn title(commands: &mut Commands, kit: &mut Kit, canvas: &Canvas, run: &RunState
                 Node {
                     position_type: PositionType::Absolute,
                     top: Val::Px((canvas.0.y + round) * 0.5 + 6.0),
-                    max_width: Val::Px((canvas.0.x * 0.8).min(560.0)),
+                    max_width: Val::Px(even(beat.objective, 21.0, (canvas.0.x * 0.8).min(560.0))),
                     ..default()
                 },
             ));
@@ -799,7 +830,9 @@ pub(super) fn update(
     atlas: Res<Atlas>,
     mut roots: Query<&mut Visibility, (With<HudRoot>, Without<Done>)>,
     mut plate: Plate,
-    mut lines: Query<(&Line, &mut Text, &mut Node), Without<Errand>>,
+    time: Res<Time>,
+    mut lines: Query<(&Line, &mut Text, &TextFont, &mut Node, &mut TextColor), Without<Errand>>,
+    mut goals: Query<(&Goal, &mut ImageNode, &mut UiTransform)>,
     mut ticks: Query<(&Done, &mut Visibility), Without<HudRoot>>,
     mut errands: Query<(&mut Node, &mut Tooltip), With<Errand>>,
 ) {
@@ -815,32 +848,51 @@ pub(super) fn update(
         });
     }
     plate.show(&stats, stats.hp);
-    for (line, mut text, mut node) in &mut lines {
+    for (line, mut text, font, mut node, mut colour) in &mut lines {
         let now = match line {
             Line::Gold => stats.gold.to_string(),
             Line::Potions => stats.potions.to_string(),
             Line::Task => {
-                let way = run.journey_beat().way.as_ref();
-                let open = way.filter(|_| scene.gate_open());
-                open.map_or(String::new(), |way| way.open.into())
+                let beat = run.journey_beat();
+                let open = beat.way.as_ref().filter(|_| scene.gate_open());
+                colour.set_if_neq(TextColor(if open.is_some() { JADE } else { TEXT }));
+                open.map_or(beat.objective, |way| way.open).into()
             }
         };
         if text.0 != now {
-            node.display = if now.is_empty() {
-                Display::None
-            } else {
-                Display::Flex
-            };
+            if let (Line::Task, FontSize::Px(size)) = (line, font.font_size) {
+                node.max_width = Val::Px(even(&now, size, size * AIM_LETTERS));
+            }
             text.0 = now;
         }
     }
+    let all = |kind| {
+        let mut of_kind = scene.markers.iter().filter(|m| m.kind == kind);
+        of_kind.all(|m| m.cleared)
+    };
+    // at a closed way on, what is missing makes itself felt
+    let beat = if scene.is_held_up() {
+        1.0 + 0.16 * (time.elapsed_secs() * 7.0).sin().max(0.0)
+    } else {
+        1.0
+    };
+    for (goal, mut icon, mut form) in &mut goals {
+        let left = goal.0.needed() && !all(goal.0);
+        let scale = Vec2::splat(if left { beat } else { 1.0 });
+        if form.scale != scale {
+            form.scale = scale;
+        }
+        let colour = if all(goal.0) {
+            MUTED.with_alpha(0.55)
+        } else {
+            marker_colour(goal.0)
+        };
+        if icon.color != colour {
+            icon.color = colour;
+        }
+    }
     for (done, mut visibility) in &mut ticks {
-        let all = scene
-            .markers
-            .iter()
-            .filter(|m| m.kind == done.0)
-            .all(|m| m.cleared);
-        visibility.set_if_neq(if all {
+        visibility.set_if_neq(if all(done.0) {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -862,12 +914,10 @@ pub(super) fn update(
     }
 }
 
-/// Badges over objectives, the hint for what can be used, and passing notices.
+/// Badges over objectives, and the hint for what can be used.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn point_out(
     time: Res<Time>,
-    mut commands: Commands,
-    mut kit: Kit,
     run: Option<Res<RunState>>,
     scene: Option<Res<RunSceneState>>,
     footing: Footing,
@@ -875,15 +925,15 @@ pub(super) fn point_out(
     dialogue: Res<RunDialogue>,
     inventory: Res<InventoryOpen>,
     atlas: Res<Atlas>,
-    mut notices: MessageReader<Notice>,
     mut badges: Query<
-        (&Badge, &mut Pinned, &mut Node, &mut UiTransform),
+        (&Badge, &mut Pinned, &mut Node, &mut UiTransform, &Children),
         (Without<Prompt>, Without<Rising>),
     >,
+    mut icons: Query<&mut ImageNode>,
     mut prompts: Query<(&mut Pinned, &mut Node), (With<Prompt>, Without<Rising>)>,
     mut keys: Query<&mut Node, (With<PromptKey>, Without<Pinned>)>,
     mut words: Query<&mut Text, With<PromptText>>,
-    mut rising: Query<(Entity, &mut Rising, &mut Pinned, &Children), Without<Prompt>>,
+    rising: Query<&Pinned, (With<Rising>, Without<Badge>, Without<Prompt>)>,
 ) {
     let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
         return;
@@ -893,22 +943,40 @@ pub(super) fn point_out(
     let shown = |yes: bool| if yes { Display::Flex } else { Display::None };
     let target = scene.target().filter(|_| !quiet);
     let bob = (time.elapsed_secs() * 2.4).sin() * 3.0;
-    for (badge, mut pinned, mut node, mut form) in &mut badges {
-        let Some(marker) = scene.markers.get(badge.0) else {
+    for (badge, mut pinned, mut node, mut form, inside) in &mut badges {
+        let Some(marker) = scene.markers.get(badge.marker) else {
             continue;
         };
-        let aimed = matches!(target, Some(Target::Marker(i) | Target::Part(i, _)) if i == badge.0);
-        pinned.at = above(marker.at, 2.15);
+        let (thing, at) = match badge.part {
+            Some(part) => match scene.parts.get(part) {
+                Some(at) => (Target::Part(badge.marker, part), *at),
+                None => continue,
+            },
+            None => (Target::Marker(badge.marker), marker.at),
+        };
+        pinned.at = above(at, 2.15);
         // what is said about it stands in the same spot
-        let told = rising
-            .iter()
-            .any(|(_, _, note, _)| note.at.distance(pinned.at) < 0.5);
-        node.display = shown(!quiet && !marker.cleared && !aimed && !told);
+        let told = rising.iter().any(|said| said.at.distance(pinned.at) < 0.5);
+        let over = marker.cleared || badge.part.is_some_and(|p| scene.refused.contains(&p));
+        node.display = shown(!quiet && !over && target != Some(thing) && !told);
         pinned.lift = bob;
+        let lit = badge.part.is_some_and(|part| scene.touched.contains(&part));
+        for icon in inside {
+            if let Ok(mut icon) = icons.get_mut(*icon) {
+                let colour = if lit {
+                    JADE
+                } else {
+                    marker_colour(marker.kind)
+                };
+                if icon.color != colour {
+                    icon.color = colour;
+                }
+            }
+        }
         // far ones stay in the background
         let near = scene
             .at
-            .map_or(0.0, |at| 1.0 - (at.distance(marker.at) - 4.0) / 8.0);
+            .map_or(0.0, |hero| 1.0 - (hero.distance(at) - 4.0) / 8.0);
         form.scale = Vec2::splat(near.clamp(0.72, 1.0));
     }
     for (mut pinned, mut node) in &mut prompts {
@@ -923,18 +991,34 @@ pub(super) fn point_out(
         }
     }
     // the key means nothing to a finger
-    let by_hand = player.is_some_and(|p| p.pointer_active());
+    let finger = player.is_some_and(|p| p.finger);
     for mut node in &mut keys {
-        node.display = shown(!by_hand);
+        node.display = shown(!finger);
     }
+}
+
+/// What the world answers rises from the place it comes from, and dries up again.
+pub(super) fn speak(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut kit: Kit,
+    canvas: Res<Canvas>,
+    footing: Footing,
+    mut notices: MessageReader<Notice>,
+    mut rising: Query<(Entity, &mut Rising, &mut Pinned, &Children)>,
+) {
+    let Some(place) = footing.place() else { return };
     for notice in notices.read() {
         let life = 1.6 + notice.text.chars().count() as f32 * 0.06;
         let ground = kit.paint(Brush::Stroke, INK.with_alpha(0.86));
+        let most = (canvas.0.x - 110.0).min(560.0);
+        let longest = notice.text.lines().map(|line| even(line, 21.0, most));
+        let wide = longest.fold(0.0, f32::max);
         commands
             .spawn((
                 Rising { age: 0.0, life },
                 Pinned {
-                    at: above(notice.at, 2.0),
+                    at: place.stand(notice.at) + Vec3::Y * 2.0,
                     lift: 0.0,
                 },
                 scope(),
@@ -948,7 +1032,14 @@ pub(super) fn point_out(
                 },
                 GlobalZIndex(8),
             ))
-            .with_child(kit.words(notice.text.clone(), 21.0, notice.colour));
+            .with_child((
+                kit.words(notice.text.clone(), 21.0, notice.colour),
+                TextLayout::justify(Justify::Center),
+                Node {
+                    max_width: Val::Px(wide),
+                    ..default()
+                },
+            ));
     }
     for (entity, mut note, mut pinned, children) in &mut rising {
         let before = note.age;

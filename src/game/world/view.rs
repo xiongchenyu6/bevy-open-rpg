@@ -95,6 +95,19 @@ fn bounds(painting: Vec2, half: Vec2, covered: f32) -> (Vec2, Vec2) {
     (low.min(middle), high.max(middle))
 }
 
+/// The share of the screen that has to be covered from below when the camera looks at this height of the
+/// picture and shows `half` to each side.
+pub fn ends(painting: Vec2, half: Vec2, height: f32) -> f32 {
+    ((RIM - painting.y / 2.0 - (height - half.y)) / (2.0 * half.y)).max(0.0)
+}
+
+/// The point nearest to `goal` that the camera may look at when it shows `half` to each side and this share of
+/// the screen is covered from below.
+pub fn within(painting: Vec2, half: Vec2, covered: f32, goal: Vec2) -> Vec2 {
+    let (low, high) = bounds(painting, half, covered);
+    goal.clamp(low, high)
+}
+
 /// The smallest zoom at which the painting still fills what is not covered of the screen.
 pub fn farthest(painting: Vec2, aspect: f32, covered: f32) -> f32 {
     let shown = Vec2::new(aspect, 1.0 - covered) * height_of(aspect);

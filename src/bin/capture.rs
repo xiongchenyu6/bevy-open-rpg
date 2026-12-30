@@ -204,7 +204,10 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-market", "a market marker"),
     ("rogue-rest", "a rest marker with the late party"),
     ("rogue-guide", "a route contact who offers a local errand"),
-    ("rogue-puzzle", "a required route mechanism"),
+    (
+        "rogue-puzzle",
+        "a mechanism on the road, CAPTURE_PAGE=0.. of its parts already lit",
+    ),
     (
         "rogue-side-fox",
         "paid fox repair, its receipt and the journal",
@@ -234,6 +237,14 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-told-riddle", "the clues of a mechanism"),
     ("rogue-told-after", "what becomes of a boss"),
     ("rogue-told-cord", "the red cord is taken along"),
+    (
+        "rogue-told-road",
+        "the stage as one walks through it; CAPTURE_PAGE=1 at the closed way on",
+    ),
+    (
+        "rogue-told-night",
+        "a camp; at frame 40 the night is spent in the way of answer CAPTURE_PAGE",
+    ),
     ("rogue-title", "the title before the first journey"),
     (
         "rogue-title-saved",
@@ -266,6 +277,7 @@ const PRESETS: &[(&str, &str)] = &[
 fn presses(preset: &str) -> Option<&'static [(u32, KeyCode)]> {
     Some(match preset {
         "rogue-told-opening" => &[(60, KeyCode::Enter)],
+        "rogue-told-night" => &[(40, KeyCode::Enter)],
         "rogue-title-sure" => &[(30, KeyCode::ArrowDown), (36, KeyCode::Enter)],
         "rogue-reward-taken" => &[(40, KeyCode::ArrowRight), (60, KeyCode::Enter)],
         "rogue-polish-ending" => &[(40, KeyCode::Enter), (80, KeyCode::Enter)],
@@ -828,6 +840,9 @@ fn main() {
                 2,
                 &[(NodeKind::Puzzle, "puzzle1", 0)],
             );
+            let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+            scene.touched = (0..asked_page()).collect();
+            scene.markers[0].content = usize::from(asked_page() > 0);
         }
         "rogue-side-fox" | "rogue-side-funds" | "rogue-side-qin" | "rogue-story-reward" => {
             use love_rpg::game::roguelike::{RunState, content, event::RunDialogue};
@@ -1298,6 +1313,7 @@ fn open_told(app: &mut App, what: &str) {
         "riddle" => (NodeKind::Puzzle, 33),
         "after" => (NodeKind::Boss, 4),
         "cord" => (NodeKind::Elite, 37),
+        "night" => (NodeKind::Rest, 25),
         _ => (NodeKind::Story, 3),
     };
     let (chapter, stage) = place_in_journey(asked_stage().unwrap_or(usual));
@@ -1305,7 +1321,7 @@ fn open_told(app: &mut App, what: &str) {
     run.card_shown = what != "card";
     run.boss = run.chapter_def().bosses[0];
     let mut markers = stage_markers(&mut run, stage_at(chapter, stage), &mut Rng(7));
-    if !matches!(what, "card" | "opening") {
+    if !matches!(what, "card" | "opening" | "road") {
         markers.retain(|marker| marker.kind == kind);
     }
     for marker in &mut markers {
@@ -1314,6 +1330,16 @@ fn open_told(app: &mut App, what: &str) {
     let mut scene = app.world_mut().resource_mut::<RunSceneState>();
     scene.intro_shown = !matches!(what, "card" | "opening");
     scene.markers = markers;
+    if what == "road" {
+        for _ in 0..200 {
+            app.update();
+        }
+        if asked_page() == 1 {
+            let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+            scene.at = scene.exit.map(|(at, _)| at);
+        }
+        return;
+    }
     let begun = std::time::Instant::now();
     for f in 0.. {
         if app.world().resource::<RunDialogue>().active {
@@ -1335,9 +1361,17 @@ fn open_told(app: &mut App, what: &str) {
             app.update();
         }
     }
-    let page = std::env::var("CAPTURE_PAGE").map_or(0, |n| n.parse().expect("a page"));
+    let page = asked_page();
     let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
+    if what == "night" {
+        (dialogue.idx, dialogue.selected) = (dialogue.pages.len() - 1, page);
+        return;
+    }
     dialogue.idx = page.min(dialogue.pages.len() - 1);
+}
+
+fn asked_page() -> usize {
+    std::env::var("CAPTURE_PAGE").map_or(0, |n| n.parse().expect("a page"))
 }
 
 /// Puts the hero where the fight for this marker begins.

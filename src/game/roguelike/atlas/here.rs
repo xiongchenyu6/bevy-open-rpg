@@ -484,7 +484,7 @@ fn spot(
 
 fn tick(parent: &mut ChildSpawnerCommands, kit: &Kit, size: f32) {
     parent.spawn((
-        ImageNode::new(kit.assets.load("ui/icons/confirm.webp")).with_color(VERMILION),
+        ImageNode::new(kit.assets.load("ui/icons/confirm.webp")).with_color(JADE),
         Node {
             position_type: PositionType::Absolute,
             right: Val::Px(-size * 0.25),

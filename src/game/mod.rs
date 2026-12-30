@@ -55,6 +55,8 @@ impl Plugin for GamePlugin {
 #[derive(Resource, Default)]
 pub struct InteractiveInputState {
     pub pointer_warm_secs: f32,
+    /// A finger touched the screen last, not a key or the mouse.
+    pub finger: bool,
 }
 
 impl InteractiveInputState {
@@ -79,10 +81,18 @@ impl Plugin for DesktopInputPlugin {
 
 fn track_pointer_motion(
     time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    touches: Res<Touches>,
     mut moved: MessageReader<bevy::window::CursorMoved>,
     mut state: ResMut<InteractiveInputState>,
 ) {
-    if moved.read().count() > 0 {
+    let moved = moved.read().count() > 0;
+    if touches.any_just_pressed() {
+        state.finger = true;
+    } else if moved || keys.get_just_pressed().len() > 0 {
+        state.finger = false;
+    }
+    if moved {
         state.pointer_warm_secs = 0.22;
     } else {
         state.pointer_warm_secs = (state.pointer_warm_secs - time.delta_secs()).max(0.0);

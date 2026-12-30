@@ -55,6 +55,16 @@ impl Page {
         }
     }
 
+    /// What one finds there.
+    fn about(self) -> &'static str {
+        match self {
+            Self::Hero => "修为、同伴与彼此的心意",
+            Self::Treasures => "一路寻来的法宝",
+            Self::Arts => "已经学会的招式",
+            Self::Journal => "走过的路，许下的诺言",
+        }
+    }
+
     fn icon(self) -> &'static str {
         match self {
             Self::Hero => "story",
@@ -389,7 +399,7 @@ fn spawn_bookmark(book: &mut ChildSpawnerCommands, kit: &mut Kit, at: &Layout, p
         motion::Bookmark::new(page),
         Button,
         Action::Turn(page),
-        Tooltip(format!("{}（{}）", page.name(), page as usize + 1).into()),
+        Tooltip(format!("{}（{}）", page.about(), page as usize + 1).into()),
         Node {
             flex_direction: ways.0,
             align_items: ways.1,

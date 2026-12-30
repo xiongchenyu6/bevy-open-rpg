@@ -14,7 +14,7 @@ pub mod people;
 pub mod place;
 pub mod view;
 
-pub use people::{Bones, Motion, Person, PersonLook};
+pub use people::{Bones, Held, Motion, Person, PersonLook};
 pub use place::{Anchor, Place, map_of, world};
 pub use view::PlaceCamera;
 

@@ -28,6 +28,7 @@ pub mod save;
 pub mod scene;
 pub mod skill;
 pub mod stages;
+pub mod staging;
 pub mod title;
 #[cfg(test)]
 mod web_files;
@@ -2367,7 +2368,7 @@ impl Plugin for RoguelikePlugin {
                         cast::follow_hero,
                         cast::animate_others,
                         cast::light_parts,
-                        cast::frame_scene,
+                        staging::frame_scene,
                     )
                         .chain(),
                     (
@@ -2375,6 +2376,7 @@ impl Plugin for RoguelikePlugin {
                         hud::update,
                         hud::move_dots,
                         hud::point_out,
+                        hud::speak,
                         hud::lift_veil,
                         dialogue_ui::update,
                         dialogue_ui::animate,

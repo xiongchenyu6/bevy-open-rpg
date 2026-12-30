@@ -109,10 +109,16 @@ pub struct RunSceneState {
     pub markers: Vec<SceneMarker>,
     /// Parts of the mechanism that are lit.
     pub touched: Vec<usize>,
+    /// Parts that turned out not to be the one, where a single one is asked for. Never saved.
+    pub refused: Vec<usize>,
+    /// Never saved.
+    mistakes: usize,
     /// One-shot authored intro of this stage.
     pub intro_shown: bool,
     /// The marker whose battle is under way. Never saved.
     pub battle_marker: Option<usize>,
+    /// Whom or what the hero used last. Never saved.
+    pub used: Option<Target>,
     /// The stage's chest has shown itself to be a mimic and is still alive.
     pub mimic_awake: bool,
     /// Metres a second, from here on nothing is saved.
@@ -197,23 +203,51 @@ impl RunSceneState {
         self.placed = true;
     }
 
-    pub fn progress(&self) -> (usize, usize) {
-        let required = || self.markers.iter().filter(|m| !m.kind.optional());
-        (required().filter(|m| m.cleared).count(), required().count())
+    /// What still keeps the way on closed, each kind once.
+    pub fn missing(&self) -> Vec<NodeKind> {
+        let mut left = Vec::new();
+        for marker in &self.markers {
+            if marker.kind.needed() && !marker.cleared && !left.contains(&marker.kind) {
+                left.push(marker.kind);
+            }
+        }
+        left
     }
 
     pub fn gate_open(&self) -> bool {
-        let (done, all) = self.progress();
-        done == all
+        self.missing().is_empty()
+    }
+
+    /// The hero stands at the way on and it is closed.
+    pub fn is_held_up(&self) -> bool {
+        self.at_exit && !self.gate_open()
+    }
+
+    /// Whether a part of the mechanism can still be tried.
+    pub fn untried(&self, part: usize) -> bool {
+        !self.touched.contains(&part) && !self.refused.contains(&part)
+    }
+
+    /// The nearest thing of this kind that is left to do.
+    pub fn nearest(&self, kind: NodeKind) -> Option<Target> {
+        let at = self.at?;
+        let markers = self.markers.iter().enumerate();
+        let left = markers.filter(|(_, marker)| marker.kind == kind && !marker.cleared);
+        let things = left.flat_map(|(i, _)| match kind {
+            NodeKind::Puzzle => (0..self.parts.len())
+                .filter(|part| self.untried(*part))
+                .map(|part| Target::Part(i, part))
+                .collect(),
+            _ => vec![Target::Marker(i)],
+        });
+        let far = |thing: &Target| self.position_of(*thing).distance_squared(at);
+        things.min_by(|a, b| far(a).total_cmp(&far(b)))
     }
 
     /// How far away something is, if the hero can use it from here.
     pub fn reaches(&self, target: Target) -> Option<f32> {
         let (open, reach) = match target {
-            Target::Part(i, part) => (
-                !self.markers[i].cleared && !self.touched.contains(&part),
-                1.5,
-            ),
+            Target::Part(i, part) => (!self.markers[i].cleared && self.untried(part), 1.5),
             Target::Marker(i) => {
                 let marker = &self.markers[i];
                 let reach = if marker.is_foe() { 2.2 } else { marker.reach };
@@ -235,6 +269,12 @@ impl RunSceneState {
             .filter_map(|thing| Some((self.reaches(thing)?, thing)))
             .min_by(|(a, _), (b, _)| a.total_cmp(b))
             .map(|(_, thing)| thing)
+    }
+
+    /// Who the hero is talking to, or the thing in question, if they are still beside each other.
+    pub fn partner(&self) -> Option<Vec2> {
+        let at = self.position_of(self.used?);
+        (self.at?.distance(at) < 3.0).then_some(at)
     }
 
     pub fn position_of(&self, target: Target) -> Vec2 {
@@ -655,13 +695,16 @@ fn leave(scene: &mut RunSceneState, journey: &mut Journey) {
         run.stage += 1;
         journey.next.set(AppState::NodeMap);
     } else if arrived {
+        let left: Vec<_> = scene.missing().iter().map(|kind| kind.label()).collect();
+        let text = format!("{}\n还差：{}", way.shut, left.join("、"));
         journey
             .notices
-            .write(Notice::new(way.shut, at, crate::game::ui::GOLD_BRIGHT));
+            .write(Notice::new(text, at, crate::game::ui::GOLD_BRIGHT));
     }
 }
 
 fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) {
+    scene.used = Some(target);
     let index = match target {
         Target::Marker(index) => index,
         Target::Part(marker, part) => return touch_part(scene, marker, part, journey),
@@ -813,18 +856,24 @@ fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &m
     match puzzle::touch(&riddle, &mut scene.touched, part) {
         puzzle::Step::Held => {
             journey.happenings.write(Happening::Touched(part));
+            let (done, all) = (scene.touched.len(), riddle.answer.len());
             journey.notices.write(Notice::new(
-                format!("{}有了回应", riddle.parts[part]),
+                format!("{}亮了，{done}/{all}", riddle.parts[part]),
                 at,
                 crate::game::ui::JADE,
             ));
         }
         puzzle::Step::Broken => {
             run.puzzle_mistakes += 1;
+            if riddle.answer.len() == 1 {
+                scene.refused.push(part);
+            }
+            let hint = riddle.hints[scene.mistakes.min(1)];
+            scene.mistakes += 1;
             journey.happenings.write(Happening::Broke);
             journey
                 .notices
-                .write(Notice::new(riddle.hint, at, crate::game::ui::CORAL));
+                .write(Notice::new(hint, at, crate::game::ui::CORAL));
         }
         puzzle::Step::Solved => {
             scene.markers[marker].cleared = true;
@@ -975,7 +1024,7 @@ impl Lead {
 }
 
 /// Clicking or tapping the ground walks there, holding on leads along; on something usable, uses it.
-pub fn point(
+pub(super) fn point(
     time: Res<Time>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     touches: Option<Res<Touches>>,
@@ -988,6 +1037,7 @@ pub fn point(
     inventory: Res<InventoryOpen>,
     atlas: Res<super::atlas::Atlas>,
     prompts: Query<&Interaction, (With<super::hud::Prompt>, Changed<Interaction>)>,
+    leads: Query<(&Interaction, &super::hud::Leads), Changed<Interaction>>,
     mut intent: ResMut<Intent>,
     mut pointed: MessageWriter<Pointed>,
     mut lead: Local<Option<Lead>>,
@@ -997,6 +1047,13 @@ pub fn point(
     };
     if prompts.iter().any(|i| *i == Interaction::Pressed) {
         intent.confirm = true;
+    }
+    let asked = leads.iter().find(|(i, _)| **i == Interaction::Pressed);
+    if let Some(thing) = asked.and_then(|(_, leads)| scene.nearest(leads.0)) {
+        let goal = scene.position_of(thing);
+        if scene.go(place, goal, Some(thing)) {
+            pointed.write(Pointed(place.stand(goal)));
+        }
     }
     let mouse = |pressed: fn(&ButtonInput<MouseButton>, MouseButton) -> bool| {
         let mouse = mouse.as_ref()?;
@@ -1057,7 +1114,7 @@ pub fn point(
     {
         if marker.kind == NodeKind::Puzzle {
             errand = (0..scene.parts.len())
-                .find(|p| !scene.touched.contains(p) && near(scene.parts[*p]))
+                .find(|p| scene.untried(*p) && near(scene.parts[*p]))
                 .map(|p| Target::Part(i, p))
                 .or(errand);
         } else if near(marker.at) {

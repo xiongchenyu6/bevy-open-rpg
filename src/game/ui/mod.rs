@@ -103,6 +103,7 @@ pub fn show_tooltips(
         &UiGlobalTransform,
         &InheritedVisibility,
     )>,
+    buttons: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<Button>>,
     mut panels: Query<(&mut Node, &mut Visibility, &ComputedNode), With<TooltipPanel>>,
     mut texts: Query<&mut Text, With<TooltipText>>,
 ) {
@@ -146,16 +147,20 @@ pub fn show_tooltips(
     };
     // measured in the last frame, so a new text settles within one
     let size = slip.size() * slip.inverse_scale_factor();
-    let half = computed.size() * 0.5;
-    let low = (transform.translation - half) * computed.inverse_scale_factor();
-    let high = (transform.translation + half) * computed.inverse_scale_factor();
-    let edge = canvas.0 - size - 8.0;
-    node.left = Val::Px(((low.x + high.x - size.x) * 0.5).clamp(8.0, edge.x.max(8.0)));
-    node.top = Val::Px(if high.y + 8.0 > edge.y {
-        (low.y - size.y - 8.0).max(8.0)
-    } else {
-        high.y + 8.0
-    });
+    let area = |node: &ComputedNode, at: &UiGlobalTransform| {
+        let unit = node.inverse_scale_factor();
+        Rect::from_center_size(at.translation * unit, node.size() * unit)
+    };
+    let about = area(computed, transform);
+    let others: Vec<Rect> = buttons
+        .iter()
+        .filter(|(node, _, seen)| seen.get() && node.size() != Vec2::ZERO)
+        .map(|(node, at, _)| area(node, at))
+        // neither what is explained nor what it is a part of
+        .filter(|other| !other.contains(about.center()))
+        .collect();
+    let at = beside(about, size, canvas.0, &others);
+    (node.left, node.top) = (Val::Px(at.x), Val::Px(at.y));
     *visibility = Visibility::Visible;
     if let Ok(mut text) = texts.single_mut()
         && text.0 != tooltip.0
@@ -164,9 +169,94 @@ pub fn show_tooltips(
     }
 }
 
+/// Where a slip of `size` explains `about`: below it, or else above or at its sides, wherever it stays on the
+/// canvas and covers the fewest of the `others`.
+fn beside(about: Rect, size: Vec2, canvas: Vec2, others: &[Rect]) -> Vec2 {
+    const GAP: f32 = 8.0;
+    let edge = (canvas - size - GAP).max(Vec2::splat(GAP));
+    let mid = about.center() - size * 0.5;
+    let (low, high) = (about.min - size - GAP, about.max + GAP);
+    [
+        Vec2::new(mid.x, high.y),
+        Vec2::new(mid.x, low.y),
+        Vec2::new(low.x, mid.y),
+        Vec2::new(high.x, mid.y),
+    ]
+    .map(|at| {
+        let at = at.clamp(Vec2::splat(GAP), edge);
+        let slip = Rect::from_corners(at, at + size);
+        let covers = |other: &Rect| !slip.intersect(*other).is_empty();
+        let hides = others.iter().filter(|other| covers(other)).count();
+        (covers(&about), hides, at)
+    })
+    .into_iter()
+    .min_by_key(|(itself, hides, _)| (*itself, *hides))
+    .map_or(mid, |(_, _, at)| at)
+}
+
+/// Width at which centred Chinese words of `size` break into lines of about the same length, `most` wide at the
+/// longest: no lone word is left for the last line.
+pub fn even(words: &str, size: f32, most: f32) -> f32 {
+    let count = words.chars().count() as f32;
+    let lines = (count / (most / size).floor()).ceil().max(1.0);
+    (((count / lines).ceil() + 0.5) * size).min(most)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hint_never_covers_the_button_beside_what_it_explains() {
+        let canvas = Vec2::new(1280.0, 720.0);
+        let slip = Vec2::new(200.0, 40.0);
+        let column: Vec<Rect> = (0..4)
+            .map(|i| {
+                Rect::new(
+                    1130.0,
+                    160.0 + 80.0 * i as f32,
+                    1260.0,
+                    224.0 + 80.0 * i as f32,
+                )
+            })
+            .collect();
+        let row: Vec<Rect> = (0..5)
+            .map(|i| {
+                Rect::new(
+                    400.0 + 90.0 * i as f32,
+                    630.0,
+                    480.0 + 90.0 * i as f32,
+                    710.0,
+                )
+            })
+            .collect();
+        for buttons in [column, row] {
+            for (i, about) in buttons.iter().enumerate() {
+                let mut others = buttons.clone();
+                others.remove(i);
+                let at = beside(*about, slip, canvas, &others);
+                let slip = Rect::from_corners(at, at + slip);
+                assert!(Rect::from_corners(Vec2::ZERO, canvas).union(slip).max == canvas);
+                assert!(
+                    buttons.iter().all(|b| slip.intersect(*b).is_empty()),
+                    "{i}: {slip:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn centred_words_leave_no_lone_word_for_the_last_line() {
+        for count in 20..80 {
+            let words = "字".repeat(count);
+            let row = (even(&words, 21.0, 560.0) / 21.0).floor() as usize;
+            let last = count % row;
+            assert!(
+                count <= row || last == 0 || last * 2 >= row,
+                "{count}: {row}, {last}"
+            );
+        }
+    }
 
     #[test]
     fn the_interface_stays_readable_on_every_screen() {

@@ -6,8 +6,8 @@
 //!                                                    under the key that `roguelike/save.rs` names
 //! ```
 //!
-//! The way up to that stage is settled with the first choice or the second by turns and the growth of every
-//! chapter, but without what a player would have found on the road.
+//! The way up to that stage has been walked: its stories are told, with the first choice or the second by turns,
+//! and every chapter has made the hero stronger, but he has none of the finds of the road.
 use bevy::prelude::*;
 use love_rpg::{
     DesktopInputPlugin, GamePlugin,
@@ -15,6 +15,7 @@ use love_rpg::{
         AppState, PlayerStats, Rng,
         roguelike::{
             CHAPTER_CLEAR_REWARDS, CHAPTERS, RunState, event,
+            graph::NodeKind,
             save::serialize_run,
             scene::{RunSceneState, stage_markers},
             skill::ALL_SKILLS,
@@ -28,22 +29,36 @@ fn journey_at(chapter: usize, stage: usize) -> (PlayerStats, Rng, RunState) {
     let mut rng = Rng(0x28_2026_5EED);
     let mut run = RunState::new(&mut rng);
     let mut stats = PlayerStats::default();
-    for (act, clear) in CHAPTER_CLEAR_REWARDS.iter().enumerate().take(chapter) {
-        run.chapter = act;
-        event::settle_story(act, 0, act % 2, &mut stats, &mut run, &mut rng);
-        stats.max_hp += clear.hp;
-        stats.max_mp += clear.mp;
-        stats.atk += clear.atk;
-        stats.def += clear.def;
-        run.chapter_seals.push(act);
+    let depths = CHAPTERS.iter().enumerate().take(chapter + 1);
+    let way = depths.flat_map(|(act, def)| (0..def.depth).map(move |at| (act, at)));
+    for (act, at) in way.take_while(|at| *at != (chapter, stage)) {
+        (run.chapter, run.stage) = (act, at);
+        for marker in stage_markers(&mut run, stage_at(act, at), &mut rng) {
+            let story = marker.content;
+            match marker.kind {
+                NodeKind::Story => {
+                    event::settle_story(act, story, act % 2, &mut stats, &mut run, &mut rng);
+                }
+                NodeKind::Event => {
+                    run.see_event(story);
+                    run.resolve_chain(story, act % 2, true);
+                }
+                _ => {}
+            }
+        }
+        if run.is_boss_stage() {
+            let clear = CHAPTER_CLEAR_REWARDS[act];
+            stats.max_hp += clear.hp;
+            stats.max_mp += clear.mp;
+            stats.atk += clear.atk;
+            stats.def += clear.def;
+            run.chapter_seals.push(act);
+        }
     }
     run.chapter = chapter;
     run.stage = stage;
     run.boss = run.chapter_def().bosses[0];
-    if stage > 0 {
-        event::settle_story(chapter, 0, 0, &mut stats, &mut run, &mut rng);
-        run.card_shown = true;
-    }
+    run.card_shown = stage > 0;
     run.skills = ALL_SKILLS[..(1 + chapter * 2).min(ALL_SKILLS.len())].to_vec();
     run.fights_won = (chapter * 4 + stage) as u32;
     stats.hp = stats.max_hp;

@@ -525,7 +525,8 @@ fn moves_of(person: &Person) -> &'static Moves {
     }
 }
 
-fn weapon_of(model: &str) -> Option<Held> {
+/// What somebody fights with.
+pub fn weapon_of(model: &str) -> Option<Held> {
     Some(Held::new(match model {
         "hero" => "sword_hero",
         "yueheng" => "sword_moon",

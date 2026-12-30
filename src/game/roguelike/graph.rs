@@ -21,6 +21,11 @@ impl NodeKind {
         matches!(self, NodeKind::Chest | NodeKind::Spring | NodeKind::Guide)
     }
 
+    /// The way on stays closed until it is done. A fire or a stall is an offer, not a duty.
+    pub fn needed(self) -> bool {
+        !self.optional() && !matches!(self, NodeKind::Rest | NodeKind::Market)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             NodeKind::Fight => "拦路的妖物",

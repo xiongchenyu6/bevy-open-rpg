@@ -32,6 +32,7 @@ use super::vfx::{
     status::{self, MIASMA_MAX, StatusBurstKind, StatusVfxState},
 };
 use super::world::{Person, WorldSet};
+pub(in crate::game) use arena::weapon_of;
 
 // ---------------------------------------------------------------------------
 // Data

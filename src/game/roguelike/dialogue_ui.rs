@@ -10,10 +10,11 @@ use super::{
     narrative::{Gain, Terms},
     page::{Choice, Page},
     skill,
+    staging::Side,
 };
 use crate::game::{
     InteractiveInputState,
-    core::Intent,
+    core::{Intent, PlayerStats},
     ui::{
         Canvas, GOLD, INK, MUTED, TEXT, VERMILION,
         ink::{Brush, Drawn, Kit, Tone},
@@ -160,10 +161,14 @@ pub struct Painted {
     page: usize,
     picture: Option<(String, bool)>,
     answers: bool,
+    side: Side,
+    /// Height of the ink, more than usual where the painting ends early.
+    ink: f32,
 }
 
-/// Where things are for the size of the screen.
+/// Where things are for the size of the screen and the side of the portrait.
 struct Layout {
+    side: Side,
     /// Height of the band, and how much of it lies below its ragged edge.
     band: f32,
     written: f32,
@@ -174,9 +179,10 @@ struct Layout {
     text: f32,
 }
 
-fn layout(canvas: &Canvas) -> Layout {
-    if canvas.narrow() {
+fn layout(canvas: &Canvas, side: Side) -> Layout {
+    let mut at = if canvas.narrow() {
         Layout {
+            side,
             band: 356.0,
             written: 252.0,
             picture: (212.0, 12.0, 312.0),
@@ -185,6 +191,7 @@ fn layout(canvas: &Canvas) -> Layout {
         }
     } else if canvas.short() {
         Layout {
+            side,
             band: 206.0,
             written: 169.0,
             picture: (232.0, 24.0, 6.0),
@@ -193,35 +200,68 @@ fn layout(canvas: &Canvas) -> Layout {
         }
     } else {
         Layout {
+            side,
             band: 250.0,
             written: 205.0,
             picture: (332.0, 32.0, 8.0),
             words: (384.0, ((canvas.0.x - 384.0 - 860.0).max(96.0))),
             text: 25.0,
         }
+    };
+    if side == Side::Right {
+        let (wide, left, bottom) = at.picture;
+        at.picture = (wide, canvas.0.x - left - wide, bottom);
+        at.words = (at.words.1, at.words.0);
     }
+    at
 }
 
 /// Share of the screen that the words cover from below.
 pub(super) fn covered(canvas: &Canvas) -> f32 {
-    layout(canvas).written / canvas.0.y
+    layout(canvas, Side::Left).written / canvas.0.y
 }
 
-/// The middle of what a conversation leaves free of the screen, in shares of it from the upper left corner.
-/// Answers that are still to come count, so that the people need not move again when they appear.
-pub(super) fn open_middle(canvas: &Canvas, dialogue: &RunDialogue) -> Vec2 {
-    let at = layout(canvas);
-    let answers = dialogue.choices.len() as f32;
-    let cards = dialogue.choices.iter().any(|c| c.card.is_some());
-    let mut open = canvas.0 - Vec2::new(0.0, at.band);
-    match (dialogue.choices.is_empty(), canvas.narrow()) {
-        (true, _) => {}
-        (_, true) if cards => {}
-        (_, true) => open.y -= answers * (ROW + GAP),
-        (_, false) if cards => open.x = at.words.0,
-        (_, false) => open.x -= ANSWERS + EDGE,
+/// What a conversation leaves free of the screen for the people, with the portrait on this side of the words.
+/// Answers and gifts that are still to come count, so that nobody has to move when they appear.
+pub(super) fn room(canvas: &Canvas, dialogue: &RunDialogue, side: Side) -> Rect {
+    let at = layout(canvas, Side::Left);
+    let (wide, left, bottom) = at.picture;
+    let (floor, head) = (canvas.0.y - at.band, canvas.0.y - bottom - wide);
+    let answers = dialogue.choices.len();
+    let cards = scrolls(canvas, dialogue);
+    let promised = dialogue.choices.iter().flat_map(|c| &c.terms.gains);
+    let given = dialogue.pages.iter().flat_map(|page| &page.gains);
+    let gifts = promised.chain(given).any(|gain| prize(*gain).is_some());
+    if canvas.narrow() {
+        let mut free = if answers == 0 { head } else { floor };
+        if cards > 0 {
+            let size = scroll_size(canvas, &at, cards, answers - cards);
+            let across = ((canvas.0.x - 16.0) / (size.x + 6.0)).floor().max(1.0);
+            free -= (cards as f32 / across).ceil() * (size.y + 4.0) + 14.0;
+        } else {
+            free -= answers as f32 * (ROW + GAP);
+        }
+        if gifts {
+            free = free.min(floor - gift_size(canvas, &at, 1).y - 14.0);
+        }
+        return Rect::new(0.0, 0.0, canvas.0.x, free);
     }
-    (open / 2.0 / canvas.0).max(Vec2::splat(0.18))
+    let free = if cards > 0 || gifts {
+        Rect::new(0.0, 0.0, at.words.0 - 20.0, head)
+    } else if answers > 0 {
+        Rect::new(0.0, 0.0, canvas.0.x - EDGE - ANSWERS, head)
+    } else {
+        Rect::new(left + wide, 0.0, canvas.0.x, floor)
+    };
+    match side {
+        Side::Left => free,
+        Side::Right => Rect::new(
+            canvas.0.x - free.max.x,
+            free.min.y,
+            canvas.0.x - free.min.x,
+            free.max.y,
+        ),
+    }
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -230,6 +270,7 @@ pub fn update(
     mut kit: Kit,
     canvas: Res<Canvas>,
     dialogue: Res<RunDialogue>,
+    stats: Option<Res<PlayerStats>>,
     interactive: Option<Res<InteractiveInputState>>,
     mut painted: Local<Painted>,
     mut roots: Query<&mut Visibility, With<DialogueRoot>>,
@@ -257,9 +298,11 @@ pub fn update(
                 .map(|scene| (scene.clone(), !scene.starts_with("faces/"))),
         }),
         answers: dialogue.in_choice(),
+        side: dialogue.shot.map(|shot| shot.side).unwrap_or_default(),
+        ink: dialogue.shot.map_or(0.0, |shot| shot.covered) * canvas.0.y,
     };
     let first = now.open && !painted.open;
-    let fresh = first || now.canvas != painted.canvas;
+    let fresh = first || now.canvas != painted.canvas || now.side != painted.side;
     if now.open != painted.open {
         // the pictures of what will be offered arrive while the words are read
         *cards = dialogue
@@ -270,7 +313,7 @@ pub fn update(
             .collect();
     }
     if now != *painted {
-        let mut at = layout(&canvas);
+        let mut at = layout(&canvas, now.side);
         if now.picture.is_none() {
             // nobody stands beside the words
             let side = (at.words.0 + at.words.1) * 0.5;
@@ -278,7 +321,7 @@ pub fn update(
         }
         for (entity, part, mut node) in &mut parts {
             let changed = match part {
-                Part::Band => fresh,
+                Part::Band => fresh || now.ink != painted.ink,
                 Part::Picture => {
                     fresh || now.picture != painted.picture || now.answers != painted.answers
                 }
@@ -300,7 +343,7 @@ pub fn update(
                         left: Val::Px(0.0),
                         right: Val::Px(0.0),
                         bottom: Val::Px(0.0),
-                        height: Val::Px(at.band),
+                        height: Val::Px(at.band.max(now.ink + at.band - at.written)),
                         ..default()
                     };
                     paint_band(parent, &mut kit);
@@ -337,23 +380,36 @@ pub fn update(
                         ..default()
                     };
                     let typed = interactive.is_some();
-                    let cue = if canvas.narrow() { -6.0 } else { -40.0 };
+                    // at a stall one counts what is left
+                    let trades = dialogue.source == DialogueSource::Market;
+                    let purse = stats.as_ref().filter(|_| trades).map(|s| s.gold);
+                    // the drop falls beside the words, never on the portrait
+                    let cue = match now.side {
+                        _ if canvas.narrow() => -6.0,
+                        Side::Left => -40.0,
+                        Side::Right => 0.0,
+                    };
                     write_words(
                         parent,
                         &mut kit,
                         &dialogue,
                         page,
                         (at.text, cue),
+                        purse,
                         typed,
                         wait,
                     );
                 }
                 Part::Answers => {
-                    let cards = dialogue.choices.iter().any(|c| c.card.is_some());
-                    *node = answers_node(&canvas, &at, cards || !now.answers);
+                    let cards = scrolls(&canvas, &dialogue) > 0 || !now.answers;
+                    *node = answers_node(&canvas, &at, cards);
                     if !now.answers && canvas.narrow() {
                         // beside the portrait
-                        node.left = Val::Px(at.picture.0 + at.picture.1);
+                        let beside = Val::Px(at.picture.0 + EDGE_ON_A_PHONE);
+                        match now.side {
+                            Side::Left => node.left = beside,
+                            Side::Right => node.right = beside,
+                        }
                     }
                     if now.answers {
                         write_answers(parent, &mut kit, &canvas, &at, &dialogue);
@@ -440,13 +496,35 @@ fn write_words(
     dialogue: &RunDialogue,
     page: &Page,
     (size, cue): (f32, f32),
+    purse: Option<u32>,
     typed: bool,
     wait: f32,
 ) {
-    match &page.who {
-        Some((_, name)) => parent.spawn(kit.title(name.clone(), 34.0, GOLD)),
-        None => parent.spawn(kit.title(dialogue.title.clone(), 28.0, MUTED)),
+    let name = match &page.who {
+        Some((_, name)) => kit.title(name.clone(), 34.0, GOLD),
+        None => kit.title(dialogue.title.clone(), 28.0, MUTED),
     };
+    parent
+        .spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(30.0),
+            ..default()
+        })
+        .with_children(|line| {
+            line.spawn(name);
+            if let Some(purse) = purse {
+                let about = "身上的铜钱";
+                pieces::tag(
+                    line,
+                    kit,
+                    Ground::Ink,
+                    "coin",
+                    GOLD,
+                    purse.to_string(),
+                    about,
+                );
+            }
+        });
     let text: Vec<char> = page.text.chars().collect();
     let shown = if typed { 0 } else { text.len() };
     parent
@@ -526,18 +604,15 @@ fn answers_node(canvas: &Canvas, at: &Layout, cards: bool) -> Node {
         ..default()
     };
     if cards {
+        let (left, right, justify_content) = match at.side {
+            _ if canvas.narrow() => (8.0, 8.0, JustifyContent::Center),
+            Side::Left => (at.words.0 - 20.0, 8.0, JustifyContent::FlexStart),
+            Side::Right => (8.0, at.words.1 - 20.0, JustifyContent::FlexEnd),
+        };
         Node {
-            left: Val::Px(if canvas.narrow() {
-                8.0
-            } else {
-                at.words.0 - 20.0
-            }),
-            right: Val::Px(8.0),
-            justify_content: if canvas.narrow() {
-                JustifyContent::Center
-            } else {
-                JustifyContent::FlexStart
-            },
+            left: Val::Px(left),
+            right: Val::Px(right),
+            justify_content,
             align_items: AlignItems::FlexEnd,
             flex_wrap: FlexWrap::Wrap,
             column_gap: Val::Px(6.0),
@@ -545,8 +620,14 @@ fn answers_node(canvas: &Canvas, at: &Layout, cards: bool) -> Node {
             ..base
         }
     } else {
+        let (left, right) = match at.side {
+            _ if canvas.narrow() => (Val::Auto, Val::Px(14.0)),
+            Side::Left => (Val::Auto, Val::Px(EDGE)),
+            Side::Right => (Val::Px(EDGE), Val::Auto),
+        };
         Node {
-            right: Val::Px(if canvas.narrow() { 14.0 } else { EDGE }),
+            left,
+            right,
             width: Val::Px(ANSWERS),
             max_width: Val::Percent(94.0),
             flex_direction: FlexDirection::Column,
@@ -559,17 +640,38 @@ fn answers_node(canvas: &Canvas, at: &Layout, cards: bool) -> Node {
 /// Width of the answers, and their distance from the edge of a wide screen.
 const ANSWERS: f32 = 660.0;
 const EDGE: f32 = 56.0;
+/// Room between the portrait and the edge of a tall screen.
+const EDGE_ON_A_PHONE: f32 = 12.0;
+/// How high scrolls that lie side by side on a tall screen reach: the people stand above them.
+const ONE_ROW: f32 = 290.0;
 /// Width of the stroke that leaves a page of scrolls.
 const LEAVE: f32 = 168.0;
 /// Room between two answers, and what an answer without a scroll needs in height.
 const GAP: f32 = 8.0;
 const ROW: f32 = 64.0;
 
+/// How many answers are scrolls. More than a row of them would hide everybody on a tall screen.
+fn scrolls(canvas: &Canvas, dialogue: &RunDialogue) -> usize {
+    let count = dialogue.choices.iter().filter(|c| c.card.is_some()).count();
+    if canvas.narrow() && count > 3 {
+        0
+    } else {
+        count
+    }
+}
+
 /// The largest size at which `count` scrolls and `beside` strokes fit above the band.
 fn scroll_size(canvas: &Canvas, at: &Layout, count: usize, beside: usize) -> Vec2 {
-    let left = if canvas.narrow() { 16.0 } else { at.words.0 };
+    let left = if canvas.narrow() {
+        16.0
+    } else {
+        at.words.0.max(at.words.1)
+    };
     let across = canvas.0.x - left - 24.0;
-    let up = canvas.0.y - at.band - 30.0;
+    let mut up = canvas.0.y - at.band - 30.0;
+    if canvas.narrow() && count <= 3 {
+        up = up.min(ONE_ROW);
+    }
     let strokes = beside as f32 * (LEAVE + GAP);
     let count = count.max(1);
     let mut best = 0.0_f32;
@@ -597,7 +699,7 @@ fn write_answers(
     at: &Layout,
     dialogue: &RunDialogue,
 ) {
-    let scrolls = dialogue.choices.iter().filter(|c| c.card.is_some()).count();
+    let scrolls = scrolls(canvas, dialogue);
     let size = scroll_size(canvas, at, scrolls, dialogue.choices.len() - scrolls);
     let tags = |choice: &Choice| {
         let terms = &choice.terms;
@@ -614,7 +716,7 @@ fn write_answers(
     for (index, choice) in dialogue.choices.iter().enumerate() {
         let chosen = index == dialogue.selected;
         let wait = 0.05 * index as f32;
-        match choice.card {
+        match choice.card.filter(|_| scrolls > 0) {
             Some(card) => {
                 pieces::scroll(
                     parent,
@@ -641,7 +743,10 @@ fn write_answers(
                         Val::Percent(100.0)
                     },
                     min_height: Val::Px(60.0),
-                    padding: UiRect::axes(Val::Px(38.0), Val::Px(9.0)),
+                    padding: UiRect {
+                        left: Val::Px(if choice.card.is_some() { 84.0 } else { 38.0 }),
+                        ..UiRect::axes(Val::Px(38.0), Val::Px(9.0))
+                    },
                     flex_direction: FlexDirection::Column,
                     justify_content: JustifyContent::Center,
                     row_gap: Val::Px(3.0),
@@ -654,6 +759,20 @@ fn write_answers(
                     chosen,
                     Action::Answer(index),
                     |row, kit| {
+                        if let Some(card) = choice.card {
+                            let picture = kit.assets.load(card_picture(card));
+                            row.spawn((
+                                kit.picture(Brush::Blot, picture),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(22.0),
+                                    top: Val::Px(6.0),
+                                    width: Val::Px(52.0),
+                                    height: Val::Px(52.0),
+                                    ..default()
+                                },
+                            ));
+                        }
                         row.spawn(kit.words(choice.label.clone(), 22.0, TEXT));
                         write_terms(row, kit, choice);
                     },
@@ -721,6 +840,18 @@ fn write_terms(row: &mut ChildSpawnerCommands, kit: &mut Kit, choice: &Choice) {
 #[derive(Component)]
 pub struct Lifted(usize);
 
+/// The size of what is received, when it is `count` things at once.
+fn gift_size(canvas: &Canvas, at: &Layout, count: usize) -> Vec2 {
+    if !canvas.narrow() {
+        return scroll_size(canvas, at, count, 0);
+    }
+    // one above the other, beside the portrait
+    let wide = canvas.0.x - at.picture.0 - EDGE_ON_A_PHONE - 24.0;
+    let high = (canvas.0.y - at.band - 30.0) / count as f32 - GAP;
+    let h = high.min(wide * 1.52);
+    Vec2::new(h / 1.52, h)
+}
+
 /// Received relics and skills are unrolled above the words.
 fn show_prizes(
     parent: &mut ChildSpawnerCommands,
@@ -730,16 +861,7 @@ fn show_prizes(
     page: &Page,
 ) {
     let prizes: Vec<_> = page.gains.iter().filter_map(|gain| prize(*gain)).collect();
-    let count = prizes.len().max(1);
-    let size = if canvas.narrow() {
-        // one above the other, beside the portrait
-        let wide = canvas.0.x - at.picture.0 - at.picture.1 - 24.0;
-        let high = (canvas.0.y - at.band - 30.0) / count as f32 - GAP;
-        let h = high.min(wide * 1.52);
-        Vec2::new(h / 1.52, h)
-    } else {
-        scroll_size(canvas, at, count, 0)
-    };
+    let size = gift_size(canvas, at, prizes.len().max(1));
     for (index, (picture, name, about)) in prizes.into_iter().enumerate() {
         pieces::scroll(
             parent,
@@ -861,13 +983,20 @@ mod tests {
             (390.0, 844.0),
         ] {
             let canvas = Canvas::fit(Vec2::from(screen)).0;
-            let at = open_middle(&canvas, dialogue) * canvas.0;
-            let band = layout(&canvas).band;
-            if canvas.narrow() {
-                assert!(at.y + 100.0 < canvas.0.y - band - count * ROW, "{screen:?}");
-            } else {
-                assert!(at.x + 100.0 < canvas.0.x - EDGE - ANSWERS, "{screen:?}");
-                assert!(at.y + 100.0 < canvas.0.y - band, "{screen:?}");
+            let band = layout(&canvas, Side::Left).band;
+            for side in [Side::Left, Side::Right] {
+                let room = room(&canvas, dialogue, side);
+                assert!(room.width() > 230.0 && room.height() > 200.0, "{screen:?}");
+                if canvas.narrow() {
+                    assert!(room.max.y <= canvas.0.y - band - count * ROW, "{screen:?}");
+                    continue;
+                }
+                assert!(room.max.y <= canvas.0.y - band, "{screen:?}");
+                let answers = canvas.0.x - EDGE - ANSWERS;
+                match side {
+                    Side::Left => assert!(room.max.x <= answers, "{screen:?}"),
+                    Side::Right => assert!(room.min.x >= canvas.0.x - answers, "{screen:?}"),
+                }
             }
         }
     }
@@ -941,7 +1070,7 @@ mod tests {
             Vec2::new(480.0, 1039.0),
         ] {
             let canvas = Canvas(size);
-            let at = layout(&canvas);
+            let at = layout(&canvas, Side::Left);
             for count in 1..=4 {
                 let scroll = scroll_size(&canvas, &at, count, 1);
                 let across = size.x - at.words.0.min(16.0) - 8.0;

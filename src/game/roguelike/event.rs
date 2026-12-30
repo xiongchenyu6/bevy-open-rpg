@@ -10,6 +10,7 @@ use super::graph::NodeKind;
 use super::narrative::{self, Cost, Gain, NarrativeKind, NarrativeRecord, Terms};
 use super::page::{self, Choice, Page};
 use super::skill::SkillId;
+use super::staging::Shot;
 use super::{RunCampTactic, RunChapterVow, RunState};
 use crate::game::journey::MapKind;
 
@@ -59,6 +60,8 @@ pub struct RunDialogue {
     pub refusal: Option<String>,
     /// A key pressed to read on must not pick an answer as well.
     pub choice_guard_secs: f32,
+    /// How the camera shows it, once it is chosen.
+    pub shot: Option<Shot>,
 }
 
 pub fn portrait(face: &str) -> String {

@@ -10,8 +10,9 @@ use bevy::{
 
 use super::super::{
     atlas::Atlas,
-    cast, event, save,
+    event, save,
     stages::{STAGES, Stage},
+    staging,
 };
 use super::*;
 use crate::game::{
@@ -459,22 +460,13 @@ fn a_mimic_stays_a_mimic_until_it_is_beaten() {
     assert!(scene(&app).markers[0].cleared && !scene(&app).mimic_awake);
 }
 
-fn shipped(place: &str) -> Place {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("assets/places")
-        .join(place)
-        .join("ground.place");
-    let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
-    Place::from_bytes(&bytes).unwrap_or_else(|error| panic!("{place}: {error}"))
-}
-
 /// The shipped locations: everything a stage puts somewhere can be walked to.
 #[test]
 fn every_spot_of_every_location_can_be_reached() {
     let mut wrong = Vec::new();
     for (chapter, stages) in STAGES.iter().enumerate() {
         for (index, stage) in stages.iter().enumerate() {
-            let place = shipped(stage.place);
+            let place = Place::shipped(stage.place);
             let mut run = RunState::new(&mut Rng(7));
             (run.chapter, run.stage) = (chapter, index);
             let mut needed: Vec<String> = (1..60)
@@ -518,7 +510,7 @@ fn every_spot_of_every_location_can_be_reached() {
 #[test]
 fn a_click_leads_to_anything_in_any_location() {
     let walks = |chapter: usize, index: usize, stage: &Stage| -> Vec<String> {
-        let place = shipped(stage.place);
+        let place = Place::shipped(stage.place);
         let mut run = RunState::new(&mut Rng(7));
         (run.chapter, run.stage) = (chapter, index);
         // one roll with everything the stage can hold
@@ -746,7 +738,7 @@ fn the_camera_shows_what_the_opening_tells_about_and_then_the_hero() {
     let mut app = telling(at_stage(2, 1), Vec::new());
     app.insert_resource(Canvas(Vec2::new(1280.0, 720.0)))
         .insert_resource(State::new(AppState::RunScene))
-        .add_systems(Update, cast::frame_scene.after(end_chapter));
+        .add_systems(Update, staging::frame_scene.after(end_chapter));
     let camera = app.world_mut().spawn(PlaceCamera::default()).id();
     let shown = |app: &App| {
         let camera = app.world().get::<PlaceCamera>(camera).unwrap();
