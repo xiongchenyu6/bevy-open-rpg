@@ -201,9 +201,9 @@ pub(in crate::game::battle) fn layout(canvas: &Canvas) -> Layout {
         }
         Shape::Tall => {
             let line = h - 12.0 - 40.0;
-            let left = w * 0.5 - 237.0;
-            let [attack, guard, arts, great] = row(left, line, [80.0; 4], 6.0);
-            let [elixir, flee] = row(left + 344.0, line + 6.0, [62.0; 2], 6.0);
+            let left = w * 0.5 - 226.5;
+            let [attack, guard, arts, great] = row(left, line, [76.0; 4], 5.0);
+            let [elixir, flee] = row(left + 324.0, line + 6.0, [62.0; 2], 5.0);
             let friends = if w < 640.0 { w - 180.0 } else { own + 24.0 };
             Layout {
                 shape,
@@ -212,7 +212,7 @@ pub(in crate::game::battle) fn layout(canvas: &Canvas) -> Layout {
                 foe: rect(w - MARGIN - 456.0, 130.0, 456.0, 108.0),
                 news: rect(w * 0.5 - 234.0, 242.0, 468.0, 32.0),
                 commands: [attack, guard, arts, great, elixir, flee],
-                outlook: rect(left, line - 40.0 - 74.0, 474.0, 64.0),
+                outlook: rect(left, line - 40.0 - 74.0, 453.0, 64.0),
                 note: rect(left + 6.0, line - 40.0 - 160.0, 300.0, 78.0),
             }
         }
@@ -267,14 +267,14 @@ pub(in crate::game::battle) fn art_layout(canvas: &Canvas, count: usize) -> ArtL
             } else {
                 (80.0, 76.0)
             };
-            let size = Vec2::new(110.0, slip);
+            let size = Vec2::new(108.0, slip);
             let arts = slips(w * 0.5, h - 12.0, size, 8.0, count, MOST / 2);
             let top = arts[0].min.y - 8.0;
-            let left = w * 0.5 - 232.0;
+            let left = w * 0.5 - 228.0;
             ArtLayout {
                 arts,
-                outlook: rect(left, top - strip, 396.0, strip),
-                back: rect(left + 404.0, top - 62.0, 60.0, 60.0),
+                outlook: rect(left, top - strip, 388.0, strip),
+                back: rect(left + 396.0, top - 62.0, 60.0, 60.0),
             }
         }
     }
@@ -382,8 +382,9 @@ pub(in crate::game::battle) mod tests {
     }
 
     #[test]
-    fn a_finger_hits_every_command_and_art() {
+    fn a_finger_hits_every_command_and_art_without_touching_the_edge() {
         for canvas in canvases() {
+            let screen = Rect::from_corners(Vec2::ZERO, canvas.0).inflate(-MARGIN);
             let arts = art_layout(&canvas, 8);
             for piece in layout(&canvas)
                 .commands
@@ -392,6 +393,11 @@ pub(in crate::game::battle) mod tests {
                 .chain([&arts.back])
             {
                 assert!(piece.width().min(piece.height()) >= 60.0, "{piece:?}");
+                assert!(
+                    screen.contains(piece.min) && screen.contains(piece.max),
+                    "{piece:?} is at the edge of {:?}",
+                    canvas.0
+                );
             }
         }
     }
