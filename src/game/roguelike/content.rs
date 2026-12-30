@@ -581,7 +581,7 @@ const SCENE_GALLERY: StoryScene = StoryScene {
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
-                    "活人的衣襟往右掩，死人的才往左。站在你面前的这个月衡，掩反了。你的剑先到了，她散成一地碎光，只剩账册落在地上。",
+                    "活人的衣襟往右掩，死人的才往左。站在你面前的这个月衡，掩反了，连胸口的金凤都换了边。你的剑先到了，她散成一地碎光，只剩账册落在地上。",
                     "@yueheng:firm 从镜子里跨出来，拾起账册，先低头理了理自己的衣襟：「往左掩？呸，晦气。」",
                 ],
                 effect: Effect::GainAtk(2),
