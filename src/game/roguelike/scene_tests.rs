@@ -807,6 +807,29 @@ fn whoever_changes_his_mind_on_the_way_never_gets_stuck() {
     });
 }
 
+/// Whoever runs past a corner of his way does not circle around it.
+#[test]
+fn a_corner_beside_a_runner_is_soon_reached() {
+    let start = Vec2::splat(12.0);
+    let place = Place::sketch(&[("spawn", start)], |_| false);
+    for (rate, away, turn) in [30.0, 60.0, 120.0].into_iter().flat_map(|rate| {
+        let aways = [0.2, 0.24, 0.28, 0.34, 0.5].into_iter();
+        aways.flat_map(move |away| [80.0f32, 90.0, 110.0].map(|turn| (rate, away, turn)))
+    }) {
+        let mut scene = hero_at(&place, start);
+        let corner = start + Vec2::from_angle(turn.to_radians()) * away;
+        (scene.velocity, scene.hurries) = (Vec2::X * RUN, true);
+        scene.route = vec![corner, start + Vec2::Y * 6.0];
+        for _ in 0..rate as usize {
+            follow(&mut scene, &place, 1.0 / rate);
+        }
+        assert!(
+            scene.route.len() < 2,
+            "at {rate} pictures a second he circles around a corner {away} m beside him, {turn} degrees off"
+        );
+    }
+}
+
 /// A finger that rests on water, on a wall or on a roof leads the hero up to it, and there he stays.
 #[test]
 fn a_hand_that_rests_never_makes_the_hero_run_to_and_fro() {
