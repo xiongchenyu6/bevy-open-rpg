@@ -411,6 +411,8 @@ struct Moves {
     topple: Blow,
     /// Clip of the approach, and the metres a second it is made for.
     run: (&'static str, f32),
+    /// Metres it keeps between its side and the hero when it strikes as a foe.
+    reach: f32,
 }
 
 const SWORD: Moves = Moves {
@@ -431,6 +433,7 @@ const SWORD: Moves = Moves {
     thrown: blow("fall_c", 0.60),
     topple: blow("fall_b", 1.06),
     run: ("run", 4.4),
+    reach: 0.32,
 };
 const STAFF: Moves = Moves {
     ready: "staff_ready",
@@ -497,9 +500,15 @@ const fn beast(pace: f32, lands: f32) -> Moves {
         thrown: blow("fall", lands),
         topple: blow("fall", lands),
         run: ("run", pace),
+        reach: 0.32,
     }
 }
-const SERPENT: Moves = beast(2.6, 0.93);
+/// It hardly leaves its place: its neck comes out of the coil and reaches across.
+const SERPENT: Moves = Moves {
+    run: ("creep", 1.4),
+    reach: 2.6,
+    ..beast(4.4, 0.93)
+};
 const BAT: Moves = beast(5.0, 0.67);
 const WISP: Moves = beast(4.0, 0.70);
 const ROC: Moves = beast(5.0, 1.03);
@@ -1027,7 +1036,7 @@ fn plan(
         }
         (Phase::EnemyActing, Role::Foe) if state.enemy_attacked => {
             let contact = state.phase_duration * feel::ENEMY_CONTACT_FRACTION;
-            let near = to(hero, girth + 0.32);
+            let near = to(hero, girth + moves.reach);
             match state.executing_intent {
                 EnemyIntent::Strike | EnemyIntent::Brace => {
                     act(moves.strike[state.enemy_turns as usize % 3], contact, near)
