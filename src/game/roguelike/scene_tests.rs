@@ -12,7 +12,7 @@ use super::super::{
     atlas::Atlas,
     event, save,
     stages::{STAGES, Stage},
-    staging,
+    staging, standing,
 };
 use super::*;
 use crate::game::{
@@ -538,6 +538,7 @@ fn a_click_leads_to_anything_in_any_location() {
             .unwrap_or_default();
         let mut scene = RunSceneState::new(run.journey_map(), markers);
         scene.place(&place);
+        scene.make_room(&place, standing::crowd(&run, &scene, &place));
         let spawn = scene.at.unwrap();
         let mut things: Vec<Target> = (0..scene.markers.len()).map(Target::Marker).collect();
         things.retain(

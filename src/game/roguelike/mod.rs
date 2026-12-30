@@ -30,6 +30,7 @@ pub mod scene;
 pub mod skill;
 pub mod stages;
 pub mod staging;
+mod standing;
 pub mod title;
 #[cfg(test)]
 mod web_files;
@@ -2375,6 +2376,8 @@ impl Plugin for RoguelikePlugin {
                         cast::follow_hero,
                         cast::animate_others,
                         cast::go_free,
+                        cast::make_room,
+                        cast::look_up,
                         cast::light_parts,
                         staging::frame_scene,
                     )

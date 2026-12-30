@@ -13,7 +13,9 @@ use super::super::{
     state::AppState,
     web_runtime,
     world::{
-        Place, map_of,
+        Place,
+        ground::Ground,
+        map_of,
         painting::{Pointed, Scenery},
     },
 };
@@ -33,13 +35,22 @@ use super::{
 pub const BODY: f32 = 0.28;
 /// Room he takes while he walks: less than ways are planned with, so that nobody hangs in a narrow passage.
 const SLIM: f32 = BODY - 0.08;
+/// Metres a second: a few steps are walked, a longer way is run.
+const WALK: f32 = 1.5;
 const RUN: f32 = 4.2;
+/// Metres up to which a way is a few steps.
+const NEAR: f32 = 3.4;
+/// How much faster the hero can get in a second: setting off takes him a step, and so does standing still.
+const SURGE: f32 = 12.0;
 /// Metres at which an enemy sees the hero in front of it.
 const SIGHT: f32 = 4.6;
 const CHASE: f32 = 3.5;
 const PATROL: f32 = 0.9;
 /// An enemy goes home this far from its post.
 const LEASH: f32 = 8.0;
+
+/// Metres from which a part of the mechanism can be touched.
+const PART_REACH: f32 = 1.5;
 
 /// An objective or find of the stage.
 #[derive(Clone, Debug, PartialEq)]
@@ -125,6 +136,12 @@ pub struct RunSceneState {
     pub velocity: Vec2,
     /// Corners still to walk to after a click.
     pub route: Vec<Vec2>,
+    /// The way is long enough to run.
+    hurries: bool,
+    /// Who stands around, and how much room each takes.
+    pub crowd: Vec<(Vec2, f32)>,
+    /// The location's ground without the room they take.
+    ground: Option<Ground>,
     /// Marker to use on arrival.
     pub errand: Option<Target>,
     pub exit: Option<(Vec2, f32)>,
@@ -260,7 +277,7 @@ impl RunSceneState {
     /// How far away something is, if the hero can use it from here.
     pub fn reaches(&self, target: Target) -> Option<f32> {
         let (open, reach) = match target {
-            Target::Part(i, part) => (!self.markers[i].cleared && self.untried(part), 1.5),
+            Target::Part(i, part) => (!self.markers[i].cleared && self.untried(part), PART_REACH),
             Target::Marker(i) => {
                 let marker = &self.markers[i];
                 let reach = if marker.is_foe() { 2.2 } else { marker.reach };
@@ -327,14 +344,45 @@ impl RunSceneState {
                 .filter(|_| self.gate_open()))
     }
 
+    /// The ground between the people who stand on it.
+    pub fn ground<'a>(&'a self, place: &'a Place) -> &'a Ground {
+        self.ground.as_ref().unwrap_or(&place.ground)
+    }
+
+    /// From now on everybody walks around these people.
+    pub fn make_room(&mut self, place: &Place, crowd: Vec<(Vec2, f32)>) {
+        let mut ground = place.ground.clone();
+        for (at, room) in &crowd {
+            ground.keep_off(*at, *room);
+        }
+        (self.crowd, self.ground) = (crowd, Some(ground));
+    }
+
     /// Sets off for a point, to use something there.
     pub fn go(&mut self, place: &Place, to: Vec2, errand: Option<Target>) -> bool {
-        let route = self.at.and_then(|at| place.ground.path(at, to, BODY));
-        let found = route.is_some();
-        if let Some(route) = route {
-            (self.route, self.errand) = (route, errand);
+        let Some(at) = self.at else { return false };
+        let Some(mut route) = self.ground(place).path(at, to, BODY) else {
+            return false;
+        };
+        if let Some((errand, from)) = errand.and_then(|e| Some((e, self.talks_from(e)?))) {
+            stop_short(at, &mut route, self.position_of(errand), from);
         }
-        found
+        let long = length_of(at, &route);
+        // a finger that leads him along does not make him change his gait with every step
+        let runs = self.velocity.length() > WALK * 1.2;
+        self.hurries = long > if runs { NEAR * 0.6 } else { NEAR };
+        (self.route, self.errand) = (route, errand);
+        true
+    }
+
+    /// Metres between the hero and what he uses. He runs into enemies.
+    fn talks_from(&self, target: Target) -> Option<f32> {
+        match target {
+            Target::Marker(i) if self.markers[i].is_foe() => None,
+            Target::Marker(i) => Some(self.markers[i].reach - 0.2),
+            Target::Part(..) => Some(PART_REACH - 0.2),
+            Target::Bystander(i) => Some(self.bystanders[i].reach - 0.2),
+        }
     }
 }
 
@@ -615,8 +663,8 @@ pub fn walk(
         return;
     }
     if journey.dialogue.active || inventory.0 || atlas.is_open() {
-        scene.velocity = Vec2::ZERO;
         scene.route.clear();
+        step(scene, place, Vec2::ZERO, time.delta_secs());
         return;
     }
     // the face-off is over: the boss fight begins
@@ -656,14 +704,13 @@ pub fn walk(
 /// One step along the route. Names what the hero set off for as soon as it is within reach.
 fn follow(scene: &mut RunSceneState, place: &Place, dt: f32) -> Option<Target> {
     let corner = *scene.route.first()?;
-    let way = corner - scene.at.unwrap_or_default();
+    let at = scene.at.unwrap_or_default();
+    let way = corner - at;
     let last = scene.route.len() == 1;
-    // slow down into the final spot instead of stopping dead
-    let speed = if last {
-        RUN.min(way.length() * 5.0 + 0.8)
-    } else {
-        RUN
-    };
+    let gait = if scene.hurries { RUN } else { WALK };
+    // the last step brings him to a stand
+    let left = length_of(at, &scene.route);
+    let speed = gait.min((SURGE * left).sqrt() + 0.25);
     let before = scene.at;
     step(scene, place, way.normalize_or_zero() * speed, dt);
     let left = corner - scene.at.unwrap_or_default();
@@ -674,7 +721,8 @@ fn follow(scene: &mut RunSceneState, place: &Place, dt: f32) -> Option<Target> {
     let there = scene
         .errand
         .filter(|errand| scene.reaches(*errand).is_some());
-    if scene.route.is_empty() || (last && there.is_some()) {
+    let runs_into = |errand: &Target| scene.talks_from(*errand).is_none();
+    if scene.route.is_empty() || last && there.as_ref().is_some_and(runs_into) {
         scene.route.clear();
         scene.errand = None;
         return there;
@@ -686,16 +734,35 @@ fn screen_direction(place: &Place, screen: Vec2) -> Vec2 {
     place.frame.ground_direction(screen)
 }
 
-/// One step of the hero with a short run-up and stop.
+/// Lets the last leg of a way end `far` from somebody instead of in them.
+fn stop_short(from: Vec2, route: &mut [Vec2], of: Vec2, far: f32) {
+    let last = route.len().checked_sub(2).map_or(from, |i| route[i]);
+    if let Some(end) = route.last_mut() {
+        let mut spots = (0..=40).map(|i| last.lerp(*end, i as f32 / 40.0));
+        *end = spots.find(|spot| spot.distance(of) <= far).unwrap_or(*end);
+    }
+}
+
+/// Metres from a point along the corners of a way to its end.
+fn length_of(from: Vec2, route: &[Vec2]) -> f32 {
+    let starts = std::iter::once(&from).chain(route);
+    starts.zip(route).map(|(a, b)| a.distance(*b)).sum()
+}
+
+/// One step of the hero. He turns at once, but gets going and stops within a stride.
 fn step(scene: &mut RunSceneState, place: &Place, wanted: Vec2, dt: f32) {
     let Some(at) = scene.at else { return };
-    let gain = 1.0 - (-dt * if wanted == Vec2::ZERO { 18.0 } else { 14.0 }).exp();
-    scene.velocity += (wanted - scene.velocity) * gain;
-    if scene.velocity.length_squared() < 0.01 {
+    let speed = scene.velocity.length();
+    let speed = (wanted.length()).clamp(speed - SURGE * dt, speed + SURGE * dt);
+    let before = scene.velocity.normalize_or_zero();
+    let ahead = wanted.normalize_or(before);
+    let gain = 1.0 - (-14.0 * dt).exp();
+    scene.velocity = before.lerp(ahead, gain).normalize_or(ahead) * speed;
+    if speed < 0.1 && wanted == Vec2::ZERO {
         scene.velocity = Vec2::ZERO;
         return;
     }
-    let to = place.ground.slide(at, scene.velocity * dt, SLIM);
+    let to = scene.ground(place).slide(at, scene.velocity * dt, SLIM);
     if wanted != Vec2::ZERO {
         scene.facing = turn(scene.facing, wanted.to_angle(), 13.0, dt);
     }
@@ -744,7 +811,7 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
         Target::Bystander(who) => return chat(scene, who, journey),
     };
     let at = scene.at.unwrap_or_default();
-    scene.velocity = Vec2::ZERO;
+    scene.velocity = scene.velocity.clamp_length_max(WALK);
     let marker = scene.markers[index].clone();
     let there = marker.seat.map_or(marker.at, |(seat, _)| seat);
     if there.distance(at) > 0.2 {
@@ -859,7 +926,7 @@ fn chat(scene: &mut RunSceneState, who: usize, journey: &mut Journey) {
     if let Some(at) = scene.at.filter(|at| at.distance(who.at) > 0.2) {
         scene.facing = (who.at - at).to_angle();
     }
-    scene.velocity = Vec2::ZERO;
+    scene.velocity = scene.velocity.clamp_length_max(WALK);
     let Some((_, name)) = &who.says.who else {
         return;
     };

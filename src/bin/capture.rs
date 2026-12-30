@@ -12,6 +12,7 @@
 //! CAPTURE_TOOLTIP=1 rests a pointer on the first element that has a tooltip, other words on the
 //! first whose tooltip has them.
 //! CAPTURE_TOUCH="118:640,420 150-190:900,300" taps and holds the ground at these frames.
+//! CAPTURE_TIMES=1 prints how long the graphics card worked on each pass of a frame.
 
 use bevy::{
     camera::RenderTarget,
@@ -41,7 +42,7 @@ use love_rpg::{
             scene::{RunSceneState, SceneMarker, Target},
         },
         world::{
-            Place,
+            Bones, Person, Place, PlaceCamera, map_of,
             painting::{Pointed, Scenery},
         },
     },
@@ -235,6 +236,15 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-told-story", "the story of a stage"),
     ("rogue-told-event", "whom or what one meets on a stage"),
     ("rogue-told-riddle", "the clues of a mechanism"),
+    ("rogue-told-market", "a merchant"),
+    (
+        "rogue-folk",
+        "everybody who stands at CAPTURE_STAGE=0..40, one picture each, CAPTURE_ZOOM=1.9 times as close as on the road",
+    ),
+    (
+        "rogue-walk",
+        "the full party walks through CAPTURE_WALK=x:y,x:y at CAPTURE_STAGE=0..40, without enemies",
+    ),
     (
         "rogue-told-after",
         "what becomes of a boss; without CAPTURE_PAGE from the moment it begins",
@@ -397,6 +407,122 @@ impl CaptureTouch {
     }
 }
 
+/// Everybody at the stage, in the order they are looked at.
+#[derive(Resource, Default)]
+struct CaptureFolk {
+    all: Vec<(Entity, String)>,
+    frame: usize,
+}
+
+impl CaptureFolk {
+    /// Frames the camera stays with one of them; the last is kept.
+    const EACH: usize = 8;
+
+    /// Counts a frame, and names the one whose picture is to be taken in it.
+    fn next(&mut self) -> Option<String> {
+        self.frame += 1;
+        let (_, name) = self.all.get(self.frame / Self::EACH)?;
+        (self.frame % Self::EACH == Self::EACH - 1).then(|| name.clone())
+    }
+}
+
+/// The largest roll of what a stage can hold.
+fn everybody_at(run: &mut RunState) -> Vec<SceneMarker> {
+    use love_rpg::game::{
+        Rng,
+        roguelike::{scene::stage_markers, stages::stage_at},
+    };
+    let stage = stage_at(run.chapter, run.stage);
+    let rolls = (1..60).map(|seed| stage_markers(run, stage, &mut Rng(seed)));
+    rolls.max_by_key(Vec::len).unwrap_or_default()
+}
+
+/// Points of the map to walk to, the next one last.
+#[derive(Resource)]
+struct CaptureWalk(Vec<Vec2>);
+
+fn map_point(text: &str) -> Vec2 {
+    let (x, y) = text.split_once(':').expect("CAPTURE_WALK=x:y,x:y");
+    Vec2::new(x.parse().expect("x"), y.parse().expect("y"))
+}
+
+/// Sets off for the next point after a short rest at the last.
+fn walk_through(
+    mut walk: ResMut<CaptureWalk>,
+    mut rested: Local<u32>,
+    scenery: Option<Res<Scenery>>,
+    places: Res<Assets<Place>>,
+    scene: Option<ResMut<RunSceneState>>,
+) {
+    const REST: u32 = 18;
+    let (Some(scenery), Some(mut scene)) = (scenery, scene) else {
+        return;
+    };
+    let stands = scene.placed && scene.route.is_empty() && scene.velocity == Vec2::ZERO;
+    *rested = if stands { *rested + 1 } else { 0 };
+    if let Some(place) = places.get(&scenery.place).filter(|_| *rested > REST)
+        && let Some(to) = walk.0.pop()
+    {
+        scene.go(place, to, None);
+    }
+}
+
+/// Keeps the camera on one after the other, instead of on the hero.
+fn look_at_everybody(
+    mut folk: ResMut<CaptureFolk>,
+    people: Query<(Entity, &Person, &Transform)>,
+    mut cameras: Query<&mut PlaceCamera>,
+) {
+    if folk.all.is_empty() {
+        let mut all: Vec<_> = people.iter().collect();
+        all.sort_by(|a, b| a.2.translation.x.total_cmp(&b.2.translation.x));
+        let named = all.into_iter().enumerate().map(|(i, (entity, who, at))| {
+            let at = map_of(at.translation);
+            (
+                entity,
+                format!("{i:02}-{}-{:.1},{:.1}", who.model, at.x, at.y),
+            )
+        });
+        folk.all = named.collect();
+        folk.frame = 0;
+    }
+    let zoom = std::env::var("CAPTURE_ZOOM").map_or(1.9, |n| n.parse().expect("CAPTURE_ZOOM"));
+    let now = folk.all.get(folk.frame / CaptureFolk::EACH);
+    let Some((_, _, at)) = now.and_then(|(entity, _)| people.get(*entity).ok()) else {
+        return;
+    };
+    for mut camera in &mut cameras {
+        (camera.target, camera.zoom) = (at.translation + Vec3::Y * 0.9, zoom);
+        (camera.covered, camera.cut) = (0.0, true);
+    }
+}
+
+/// CAPTURE_TIMES=1: the middle and the shortest time of every pass, in milliseconds.
+fn print_times(app: &App) {
+    use bevy::diagnostic::DiagnosticsStore;
+    let mut lines = Vec::new();
+    for kept in app.world().resource::<DiagnosticsStore>().iter() {
+        let path = kept.path().as_str();
+        let mut took: Vec<f64> = kept.values().copied().collect();
+        if !path.ends_with("elapsed_gpu") || took.is_empty() {
+            continue;
+        }
+        took.sort_by(f64::total_cmp);
+        lines.push((path.to_string(), took[took.len() / 2], took[0]));
+    }
+    lines.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let all = lines
+        .iter()
+        .fold((0.0, 0.0), |all, line| (all.0 + line.1, all.1 + line.2));
+    println!(
+        "[times] {:7.3} ms, at best {:7.3}  everything",
+        all.0, all.1
+    );
+    for (path, middle, best) in lines {
+        println!("[times] {middle:7.3} ms, at best {best:7.3}  {path}");
+    }
+}
+
 #[derive(Resource, Default)]
 struct CaptureAtlas(bool);
 
@@ -501,8 +627,13 @@ fn main() {
             hover_first_tooltip.after(bevy::ui::UiSystems::Focus),
         );
     }
+    let times = std::env::var_os("CAPTURE_TIMES").is_some();
+    if times {
+        app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
+    }
     app.init_resource::<CaptureTacticsProof>();
     app.init_resource::<CaptureStatusProof>();
+    app.init_resource::<CaptureFolk>();
     app.init_resource::<CaptureFoeProof>();
     app.init_resource::<CaptureRogue>();
     app.init_resource::<CaptureBook>();
@@ -826,6 +957,35 @@ fn main() {
             stats.hp = (stats.max_hp - 30).max(1);
             stats.mp = (stats.max_mp - 12).max(0);
         }
+        "rogue-folk" => {
+            use love_rpg::game::world::WorldSet;
+
+            let (chapter, stage) = place_in_journey(asked_stage().unwrap_or(0));
+            let mut run = open_stage(&mut app, 0x701D, chapter, stage, &[]);
+            run.boss = run.chapter_def().bosses[0];
+            let everything = everybody_at(&mut run);
+            app.world_mut().resource_mut::<RunSceneState>().markers = everything;
+            app.add_systems(
+                Update,
+                look_at_everybody
+                    .after(WorldSet::Act)
+                    .before(WorldSet::Show),
+            );
+        }
+        "rogue-walk" => {
+            let (chapter, stage) = place_in_journey(asked_stage().unwrap_or(0));
+            let mut run = open_stage(&mut app, 0x701D, chapter, stage, &[]);
+            let mut everybody = everybody_at(&mut run);
+            everybody
+                .retain(|m| !matches!(m.kind, NodeKind::Fight | NodeKind::Elite | NodeKind::Boss));
+            app.world_mut().resource_mut::<RunSceneState>().markers = everybody;
+            let stops = std::env::var("CAPTURE_WALK").unwrap_or_default();
+            app.insert_resource(CaptureWalk(stops.split(',').rev().map(map_point).collect()));
+            app.add_systems(
+                Update,
+                walk_through.before(love_rpg::game::world::WorldSet::Act),
+            );
+        }
         "rogue-guide" => {
             open_stage(
                 &mut app,
@@ -1002,6 +1162,22 @@ fn main() {
         }
     }
 
+    if preset == "rogue-folk" {
+        let begun = std::time::Instant::now();
+        let mut people = app.world_mut().query::<(&Person, Has<Bones>)>();
+        let mut calm = 0;
+        // skins come after bodies
+        while calm < 40 {
+            assert!(begun.elapsed().as_secs() < 120, "nobody comes");
+            std::thread::sleep(Duration::from_millis(10));
+            app.update();
+            let mut all = people.iter(app.world()).peekable();
+            let here = all.peek().is_some() && all.all(|(_, dressed)| dressed);
+            calm = if here { calm + 1 } else { 0 };
+        }
+        app.world_mut().resource_mut::<CaptureFolk>().frame = 0;
+    }
+
     if app.world().resource::<CaptureRunAudit>().0 {
         run_full_audit(&mut app, frames, &out, &handle);
         return;
@@ -1051,8 +1227,11 @@ fn main() {
             // back to the journey, and out of the atlas
             intent.cancel = matches!(f, 130 | 170);
         }
+        let folk = app.world_mut().resource_mut::<CaptureFolk>().next();
         let mut proof = app.world_mut().resource_mut::<CaptureStatusProof>();
-        let path = if proof.only_casts.is_empty() {
+        let path = if preset == "rogue-folk" {
+            folk.map(|name| format!("{out}/{name}.png"))
+        } else if proof.only_casts.is_empty() {
             Some(format!("{out}/frame{f:05}.png"))
         } else {
             // two seconds from the frame of the command
@@ -1208,6 +1387,9 @@ fn main() {
         }
     }
 
+    if times {
+        print_times(&app);
+    }
     println!("[capture] wrote {frames} frames to {out}");
 }
 
@@ -1314,6 +1496,7 @@ fn open_told(app: &mut App, what: &str) {
         "card" | "opening" => (NodeKind::Guide, 5),
         "event" => (NodeKind::Event, 26),
         "riddle" => (NodeKind::Puzzle, 33),
+        "market" => (NodeKind::Market, 0),
         "after" => (NodeKind::Boss, 4),
         "cord" => (NodeKind::Elite, 37),
         "night" => (NodeKind::Rest, 25),

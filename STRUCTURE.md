@@ -28,13 +28,20 @@ water or wall (`tools/world/README.md`). `assets/places/<place>/` holds `ground.
 heights, lamps, named spots), `height.webp`, `aux.webp` and for every light the painting and its light map.
 Map coordinates are metres; +x runs to the lower right of the picture, +y to the upper right.
 
-- `place.rs` reads the location file; `ground.rs` moves people on the walkable ground, along edges and by paths.
-- `painting.rs` with `shaders/painting.wgsl` shows the picture and what moves in it: water, wind, rain, mist, lamps,
-  shadows, and the stroke where somebody pointed (`Pointed`). `Mood` is light and weather, `Glow` a light that moves.
+- `place.rs` reads the location file; `ground.rs` moves people on the walkable ground, along edges, by paths, and
+  around whoever stands in the way (`keep_off`).
+- `painting.rs` with `shaders/painting.wgsl` shows the picture and what moves in it: water, wind, flames, boats, mist,
+  lamps, shadows, and the stroke where somebody pointed (`Pointed`). `Mood` is light and weather, `Glow` a light that
+  moves, `Quench` a place where the painting loses its light and its fires go out. The blue channel of `height.webp`
+  says what a pixel is (`shaders/place.wgsl`): leaves, a flame, the air it licks into, a boat, a lamp afloat, water.
+- `marks.rs` lays a dark touch under every foot and body and rings on the water people step into; `rain.rs` lets it
+  rain in strokes; `fire.rs` tears tongues and sparks off the painted flames. Each has its shader of the same name.
 - `people.rs` with `shaders/people.wgsl`: `people/<name>.glb` and its painted skin `<name>.webp`, inked outline, light
-  taken from the painting around the person, hidden by what stands in front. All humans share the clips of
-  `people/human.glb`, matched by the names of the bones; creatures bring their own. `Motion` says what somebody does,
-  `PersonLook` what the story does to their looks, `Held` what they have in hand.
+  taken from the painting around the person. What stands in front hides them, softly where it is leaves or a flame, and
+  leaves a thin line; what does not reach their knees hides nothing (`painting::hides` is the same rule for tests). All
+  humans share the clips of `people/human.glb`, matched by the names of the bones; creatures bring their own. `Motion`
+  says what somebody does, `Gaze` where they look, `PersonLook` what the story does to their looks, `Held` what they
+  have in hand.
 - `view.rs`: the camera at the painter's angle. It never shows what lies beyond the painting, except below a
   conversation that covers it (`PlaceCamera::covered`). `Lens` leads from the location to the interface.
 
@@ -61,11 +68,17 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
   A spot `<name>_seat` in the place's `ground.place` seats whoever belongs to `<name>`.
   Its tests pin which story and which meeting is told at which stage.
 - **`scene.rs`** — the rules of a stage on foot, without a picture: `RunSceneState` (marks, where the hero is, what
-  of the mechanism is lit), walking by key and by click, meeting foes, using what is near, leaving. A fight settles
-  its mark only when it is won; a chest that proved to be a mimic stays one. `watch` steers the capture driver.
+  of the mechanism is lit), walking by key and by click (short ways at a walk), meeting foes, using what is near,
+  leaving. `make_room` says who is walked around. A fight settles its mark only when it is won; a chest that proved to
+  be a mimic stays one. `watch` steers the capture driver.
+- **`standing.rs`** — who stands where, and what they do there: the party at the start, everybody a stage holds, the
+  freed and the fallen after a boss. Its test looks at all of them on all stages, at the hero wherever he stops to
+  talk, and at the party around every fire: the painting hides nobody by more than a tenth, and nobody stands in a
+  fire. When it fails, the spot in `ground.place` has to move (`MOVED` in `tools/world/places/<place>.py`).
 - **`cast.rs`** — puts the stage on the screen: location, hero, companions, locals, foes and finds, how they walk and
-  turn to each other, the lights of the mechanism, and `frame_scene`, which keeps whoever talks in the part of the
-  screen that the conversation leaves free.
+  turn to each other, and the lights of the mechanism.
+- **`staging.rs`** — how a stage is played to the audience: `frame_scene` keeps whoever talks in the part of the screen
+  that the conversation leaves free, `Camp` gives everybody a seat and something to do at a fire.
 - **`hud.rs`** — vitals, the next thing to do, the small map, names and hints next to people, the title of a location.
 - **`page.rs`**, **`event.rs`**, **`dialogue_ui.rs`** — a conversation: its pages and answers, what an answer does,
   and how it looks. Costs are checked before the dice; an answer is settled once. A line may name who speaks

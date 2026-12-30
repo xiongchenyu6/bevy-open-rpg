@@ -7,13 +7,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     NodeKind, RunState,
-    cast::{companion_model, freed},
+    cast::companion_model,
     content,
     narrative::{NarrativeKind, NarrativeRecord},
     page::{self, Page},
     puzzle,
     scene::stage_markers,
     stages::{STAGES, event_actor, guide_actor, map_zone, stage_at},
+    standing::freed,
 };
 use crate::game::{battle, core::Rng};
 
