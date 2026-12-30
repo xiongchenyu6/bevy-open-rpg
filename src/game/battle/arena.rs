@@ -27,6 +27,7 @@ use super::super::{
         Motion, Person, PersonLook, Place, PlaceCamera,
         painting::{Glow, Scenery},
         people::{self, Bones, Held},
+        place::Frame,
         view,
     },
 };
@@ -35,11 +36,12 @@ use super::{
     BattleFeel, BattleState, EncounterKind, EnemyIntent, HERO_POS, Phase, PlayerAction, cues,
     feel::{self, FiredImpact, Target, Weight},
     formation::{self, Formation},
+    posts::{self, Posts, crowds, picture_of},
     ui::moments::Entrance,
 };
 use crate::game::{
     PlayerStats,
-    roguelike::{RunState, skill::SkillId},
+    roguelike::{FightRank, RunState, skill::SkillId},
     sound::Sound,
     ui,
     world::map_of,
@@ -160,11 +162,6 @@ impl Sight<'_, '_> {
         let (.., model) = self.feet(Target::Enemy)?;
         Some(self.arena.as_ref()?.formation.after(model))
     }
-}
-
-/// Where someone's feet are in the picture, in metres.
-fn picture_of(place: &Place, at: Vec2) -> Vec2 {
-    place.frame.plane(place.stand(at))
 }
 
 /// Keeps the sheet that effects are painted on where the two stand, and tells it when one leaves their place.
@@ -391,8 +388,8 @@ const fn blow(clip: &'static str, strike: f32) -> Blow {
 
 /// How someone fights.
 #[derive(Debug)]
-struct Moves {
-    ready: &'static str,
+pub(super) struct Moves {
+    pub ready: &'static str,
     strike: [Blow; 3],
     heavy: Blow,
     /// Thrown from where they stand.
@@ -522,7 +519,7 @@ const TURTLE: Moves = beast(1.8, 1.13);
 const DRAGON: Moves = beast(3.0, 1.00);
 const QILIN: Moves = beast(6.0, 1.10);
 
-fn moves_of(person: &Person) -> &'static Moves {
+pub(super) fn moves_of(person: &Person) -> &'static Moves {
     match person.model {
         "hero" | "yueheng" => &SWORD,
         "shadow_swordsman" => &SHADOW,
@@ -543,13 +540,18 @@ fn moves_of(person: &Person) -> &'static Moves {
 
 /// What somebody fights with.
 pub fn weapon_of(model: &str) -> Option<Held> {
-    Some(Held::new(match model {
+    held_by(model).map(Held::new)
+}
+
+/// The name of what someone holds in the right hand.
+pub(super) fn held_by(model: &str) -> Option<&'static str> {
+    Some(match model {
         "hero" => "sword_hero",
         "yueheng" => "sword_moon",
         "shadow_swordsman" => "sword_blood",
         "nanyao" => "staff_witch",
         _ => return None,
-    }))
+    })
 }
 
 /// The battle's two cameras: the location's below, the flat one for numbers and menus above.
@@ -613,107 +615,6 @@ pub(super) fn close(
     }
 }
 
-/// Ground point at a flat offset from another one.
-fn beside(place: &Place, from: Vec2, flat: Vec2) -> Vec2 {
-    let plane = picture_of(place, from) + flat / PX;
-    let mut spot = from;
-    for _ in 0..8 {
-        spot = map_of(place.frame.at_height(plane, place.ground.height(spot)));
-    }
-    spot
-}
-
-/// Where everyone stands in the location.
-#[derive(Debug)]
-struct Posts {
-    hero: Vec2,
-    foe: Vec2,
-    allies: Vec<(Companion, Vec2)>,
-}
-
-/// Finds room for the fight near where the two met: open ground, nothing painted in front of anyone, and
-/// everyone where the formation wants them on the screen.
-fn find_room(
-    place: &Place,
-    near: Vec2,
-    girth: f32,
-    formation: &Formation,
-    covered: impl Fn(Vec3) -> bool,
-) -> Posts {
-    let open = |p: Vec2, r: f32| place.ground.fits(p, r);
-    let hidden = |spot: Vec2, half: f32| {
-        let reach = (half * 10.0) as i32;
-        let mut hidden = 0;
-        for up in [0.3, 1.0, 1.6] {
-            // a lamp post is a hand's breadth wide and must not slip through
-            for side in -reach..=reach {
-                let aside = place.frame.right * side as f32 * 0.1;
-                hidden += u32::from(covered(place.stand(spot) + Vec3::Y * up + aside));
-            }
-        }
-        hidden as f32
-    };
-    let room = view::room(place.frame.size, formation.half_view());
-    let mut best = (f32::MAX, near, beside(place, near, formation.foe));
-    for ring in 0..26 {
-        for step in 0..(1 + ring * 5) {
-            let angle = step as f32 / (1 + ring * 5) as f32 * std::f32::consts::TAU;
-            let hero = near + Vec2::from_angle(angle) * ring as f32 * 0.4;
-            let foe = beside(place, hero, formation.foe);
-            let mut cost = ring as f32 * 0.4;
-            if !open(hero, 0.3) || !open(foe, girth.min(0.7)) {
-                continue;
-            }
-            // where the camera cannot follow, someone would stand behind the interface
-            let centre = picture_of(place, hero) + formation.centre() / PX;
-            cost += (centre.abs() - room).max(Vec2::ZERO).length() * 30.0;
-            cost += (place.ground.height(hero) - place.ground.height(foe)).abs() * 4.0;
-            if !place.ground.clear_line(hero, foe, 0.2) {
-                cost += 6.0;
-            }
-            if cost >= best.0 {
-                continue;
-            }
-            for (_, offset) in &formation.allies {
-                let spot = beside(place, hero, *offset);
-                cost += if open(spot, 0.25) { 0.0 } else { 2.0 } + hidden(spot, 0.4) * 0.2;
-            }
-            // the two, where they strike from, and what is between them
-            for i in 0..=8 {
-                let end = matches!(i, 0 | 2 | 6 | 8);
-                let spot = hero.lerp(foe, i as f32 / 8.0);
-                let half = if i == 8 { girth.max(0.4) } else { 0.4 };
-                cost += hidden(spot, half) * if end { 0.5 } else { 0.06 };
-                if !open(spot, 0.3) {
-                    cost += 0.6;
-                }
-            }
-            if cost < best.0 {
-                best = (cost, hero, foe);
-            }
-        }
-        if best.0 <= ring as f32 * 0.4 {
-            break;
-        }
-    }
-    let (_, hero, foe) = best;
-    let beside_him = |(who, offset): &(Companion, Vec2)| {
-        let spot = beside(place, hero, *offset);
-        (*who, place.ground.nearest_open(spot, 0.25).unwrap_or(spot))
-    };
-    Posts {
-        hero,
-        foe,
-        allies: formation.allies.iter().map(beside_him).collect(),
-    }
-}
-
-/// Whether someone who stands here would be in front of someone there, or in their way.
-fn crowds(place: &Place, here: Vec2, there: Vec2) -> bool {
-    let apart = (picture_of(place, here) - picture_of(place, there)).abs();
-    apart.x < 0.9 && apart.y < 1.4
-}
-
 /// Sends everyone to their places once the location is known.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn line_up(
@@ -749,35 +650,35 @@ pub(super) fn line_up(
         .as_ref()
         .and_then(|s| s.battle_marker.map(|i| (i, s.markers[i].at)));
     let start = scene.as_ref().and_then(|s| s.at);
+    // without a road before it, a fight takes place where its rank waits
+    let spot = match run.current_fight {
+        Some(FightRank::Boss) => "boss",
+        Some(FightRank::Elite) => "elite",
+        _ => "fight1",
+    };
+    let waits = |spot| place.anchor(spot, 0.4).map(|a| a.at);
     let near = start
-        .or_else(|| {
-            place
-                .anchor("fight1", 0.4)
-                .or(place.anchor("boss", 0.4))
-                .map(|a| a.at)
-        })
+        .or_else(|| [spot, "fight1", "boss"].into_iter().find_map(waits))
         .unwrap_or_default();
     let formation = formation::formation(&screen, run.party_companions(), foe.model);
-    let posts = find_room(place, near, foe.girth, &formation, |p| {
-        scenery.covers(&images, place, p)
-    });
-    let facing = (posts.foe - posts.hero).to_angle();
-    let back = Vec2::from_angle(facing);
+    let posts = posts::find(
+        place,
+        near,
+        &foe,
+        &formation,
+        |p| scenery.covers(&images, place, p),
+        posts::painted(&scenery, &images, place),
+    );
+    let ahead = (posts.foe - posts.hero).normalize_or_zero();
 
     // whoever is already on the map walks over; the others step in from the side
     let mut enlist = |role: Role, person: Person, home: Vec2, there: Option<Entity>| {
-        let facing = if role == Role::Foe {
-            facing + std::f32::consts::PI
-        } else {
-            facing
-        };
+        let away = if role == Role::Foe { ahead } else { -ahead };
+        let facing = stance(&place.frame, -away, role == Role::Foe).to_angle();
         let known = there.and_then(|e| bodies.get(e).ok());
         // a chest that bites is replaced by what was in it
         let known = known.filter(|(_, _, p)| p.model == person.model);
-        let at = known.map_or(
-            home - back * if role == Role::Foe { -1.6 } else { 1.6 },
-            |(_, t, _)| map_of(t.translation),
-        );
+        let at = known.map_or(home + away * 1.6, |(_, t, _)| map_of(t.translation));
         let entity = match known {
             Some((entity, ..)) => entity,
             None => {
@@ -831,9 +732,9 @@ pub(super) fn line_up(
     for (entity, transform, _) in &bodies {
         let at = map_of(transform.translation);
         let along = (at - posts.hero)
-            .dot(back)
+            .dot(ahead)
             .clamp(-2.0, posts.hero.distance(posts.foe) + 1.0);
-        let near = at.distance(posts.hero + back * along) < 1.7
+        let near = at.distance(posts.hero + ahead * along) < 1.7
             || posts
                 .allies
                 .iter()
@@ -889,9 +790,14 @@ pub(super) fn regroup(
         return;
     };
     let formation = formation::formation(&screen, run.party_companions(), foe.model);
-    let posts = find_room(place, arena.hero, foe.girth, &formation, |p| {
-        scenery.covers(&images, place, p)
-    });
+    let posts = posts::find(
+        place,
+        arena.hero,
+        &foe,
+        &formation,
+        |p| scenery.covers(&images, place, p),
+        posts::painted(&scenery, &images, place),
+    );
     for (mut fighter, _) in &mut fighters {
         fighter.home = match fighter.role {
             Role::Hero => posts.hero,
@@ -969,6 +875,14 @@ pub(super) fn shine(
         glow.strength = light.strength.min(3.0);
         glow.reach = (light.reach / PX * 2.2).clamp(2.5, 7.0);
     }
+}
+
+/// Which way someone looks who waits with their opponent `ahead`: turned a part of the way to the viewer, so
+/// that one sees their face, a foe more than the party.
+pub(super) fn stance(frame: &Frame, ahead: Vec2, foe: bool) -> Vec2 {
+    let viewer = frame.ground_direction(Vec2::NEG_Y);
+    let part = if foe { 0.45 } else { 0.22 };
+    Vec2::from_angle(ahead.angle_to(viewer) * part).rotate(ahead)
 }
 
 fn ease(t: f32) -> f32 {
@@ -1236,7 +1150,8 @@ pub(super) fn perform(
         let mut speed = 0.0;
         let before = fighter.at;
         let mut goal = fighter.home;
-        let mut facing = forward.to_angle();
+        let foe = fighter.role == Role::Foe;
+        let mut facing = stance(&place.frame, forward, foe).to_angle();
         let fleeing = state.phase == Phase::Fled
             || state.phase == Phase::PlayerActing
                 && state.player_action == Some(PlayerAction::Flee);
@@ -1246,6 +1161,8 @@ pub(super) fn perform(
         }
         if let Some(act) = &mut fighter.act {
             act.clock += dt;
+            // whoever strikes turns to the other
+            facing = forward.to_angle();
             let lead = act.blow.strike.min(act.contact * 0.7);
             let swing = act.contact - lead;
             if let Some(reach) = act.reach {
@@ -1342,10 +1259,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::game::battle::{
-        ENEMIES, EnemyDef, boss_def, creature, tests::status_test_state,
-        ui::layout::tests::canvases,
-    };
+    use crate::game::battle::{ENEMIES, EnemyDef, boss_def, creature, tests::status_test_state};
     use crate::game::journey::BossKind;
 
     const FAR: Vec2 = Vec2::new(5.0, 0.0);
@@ -1501,21 +1415,6 @@ mod tests {
     }
 
     #[test]
-    fn a_wide_foe_keeps_clear_of_what_stands_in_front() {
-        let place = Place::sketch(&[], |_| false);
-        let screen = &canvases()[0];
-        let formation = formation::formation(screen, &[], "river_demon");
-        let (near, girth) = (Vec2::splat(12.0), 1.3);
-        let free = find_room(&place, near, girth, &formation, |_| false);
-        // a post in front of its shoulder
-        let post = place.stand(free.foe) + place.frame.right * 1.1;
-        let before = |p: Vec3| (p - post).dot(place.frame.right).abs() < 0.08;
-        let posts = find_room(&place, near, girth, &formation, before);
-        let shoulder = place.stand(posts.foe) - post;
-        assert!(shoulder.dot(place.frame.right).abs() > girth - 0.15);
-    }
-
-    #[test]
     fn the_blow_that_kills_throws_the_foe_down_once() {
         let blow = |target| FiredImpact {
             target,
@@ -1546,65 +1445,5 @@ mod tests {
         assert!(plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).is_some());
         state.enemy.hp = 0;
         assert!(plan(&state, &foe, 0, FAR, Vec2::ZERO, 0.5).is_none());
-    }
-
-    /// The shipped locations: wherever a foe waits, the camera can show the whole fight, so that nobody stands
-    /// behind the interface.
-    #[test]
-    fn every_location_has_room_for_a_fight_on_every_screen() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
-        let party = [
-            Companion::Linger,
-            Companion::SwordSister,
-            Companion::SpiritWitch,
-        ];
-        let (mut wrong, mut fights) = (Vec::new(), 0);
-        for entry in std::fs::read_dir(root).unwrap().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let bytes = std::fs::read(entry.path().join("ground.place"))
-                .unwrap_or_else(|e| panic!("{name}: {e}"));
-            let place = Place::from_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
-            for spot in ["fight1", "fight2", "elite", "chest", "boss"] {
-                let Some(anchor) = place.anchor(spot, 0.4) else {
-                    continue;
-                };
-                for screen in canvases() {
-                    let formation = formation::formation(&screen, &party, "stone_guardian");
-                    let posts = find_room(&place, anchor.at, 0.55, &formation, |_| false);
-                    let centre = picture_of(&place, posts.hero) + formation.centre() / PX;
-                    let room = view::room(place.frame.size, formation.half_view());
-                    let beyond = (centre.abs() - room).max(Vec2::ZERO) * PX * formation.scale;
-                    fights += 1;
-                    if beyond.max_element() > 12.0 {
-                        wrong.push(format!("{name} {spot} {:?}: {beyond}", screen.0));
-                    }
-                }
-            }
-        }
-        assert!(fights > 0);
-        assert!(
-            wrong.is_empty(),
-            "{} of {fights}:\n{}",
-            wrong.len(),
-            wrong.join("\n")
-        );
-    }
-
-    #[test]
-    fn a_fight_at_the_waterside_moves_onto_dry_ground() {
-        let dry = |p: Vec2| p.x < 12.0;
-        let place = Place::sketch(&[], |p| !dry(p));
-        for screen in canvases() {
-            let party = [Companion::Linger, Companion::SwordSister];
-            let formation = formation::formation(&screen, &party, "stone_guardian");
-            let posts = find_room(&place, Vec2::new(11.5, 12.0), 0.5, &formation, |_| false);
-            assert!(dry(posts.hero) && dry(posts.foe), "{posts:?}");
-            let across = picture_of(&place, posts.foe) - picture_of(&place, posts.hero);
-            assert!(
-                (across * PX - formation.foe).length() < 2.0,
-                "{:?}",
-                screen.0
-            );
-        }
     }
 }

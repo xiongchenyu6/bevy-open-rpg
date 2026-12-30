@@ -1,9 +1,12 @@
 use bevy::prelude::*;
 mod arena;
+#[cfg(test)]
+mod body_tests;
 mod cues;
 mod feel;
 mod formation;
 mod impact_post;
+mod posts;
 mod rules;
 #[cfg(test)]
 mod sim_tests;

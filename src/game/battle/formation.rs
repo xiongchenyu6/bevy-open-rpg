@@ -26,26 +26,26 @@ pub(super) struct Body {
 /// Measured in captures: seen from the side on wide screens, from behind or in front on upright ones.
 pub(super) fn body_of(model: &str, shape: Shape) -> Body {
     let (side, end) = match model {
-        "hero" => ([74, 76, 203, 32], [50, 104, 203, 31]),
-        "yueheng" => ([76, 76, 198, 30], [50, 107, 198, 18]),
-        "linger" => ([58, 54, 226, 32], [50, 34, 226, 30]),
-        "nanyao" => ([36, 82, 268, 14], [52, 72, 277, 6]),
-        "water_serpent" => ([156, 128, 272, 78], [120, 130, 246, 88]),
-        "stone_guardian" => ([73, 83, 224, 33], [65, 80, 224, 30]),
-        "cave_bat" => ([62, 110, 215, 0], [123, 146, 200, 0]),
-        "fire_wisp" => ([60, 52, 190, 5], [48, 54, 195, 16]),
-        "thunder_roc" => ([133, 170, 256, 53], [236, 285, 222, 58]),
-        "blood_mantis" => ([77, 72, 225, 32], [55, 80, 220, 32]),
-        "shadow_swordsman" => ([172, 68, 180, 26], [144, 82, 194, 61]),
-        "moss_turtle" => ([164, 170, 256, 63], [138, 109, 244, 79]),
-        "lotus_spirit" => ([46, 47, 274, 0], [50, 68, 267, 0]),
-        "mountain_fiend" => ([84, 78, 242, 30], [78, 91, 241, 30]),
-        "moon_wraith" => ([38, 79, 274, 0], [57, 89, 258, 0]),
-        "river_demon" => ([78, 330, 326, 66], [143, 260, 345, 68]),
-        "miasma_root" => ([82, 74, 230, 28], [57, 83, 233, 37]),
-        "mirror_minister" => ([46, 46, 277, 0], [45, 50, 269, 0]),
-        "thunder_qilin" => ([227, 230, 224, 34], [169, 140, 260, 77]),
-        "dream_eclipse" => ([74, 79, 238, 30], [48, 77, 239, 35]),
+        "hero" => ([99, 89, 209, 25], [90, 79, 207, 33]),
+        "yueheng" => ([99, 90, 202, 25], [90, 74, 199, 32]),
+        "linger" => ([65, 62, 227, 26], [56, 39, 226, 34]),
+        "nanyao" => ([50, 67, 235, 21], [50, 87, 255, 16]),
+        "water_serpent" => ([131, 127, 243, 88], [109, 130, 223, 84]),
+        "stone_guardian" => ([71, 87, 226, 24], [61, 75, 222, 37]),
+        "cave_bat" => ([163, 164, 246, 0], [178, 175, 228, 0]),
+        "fire_wisp" => ([56, 53, 199, 14], [57, 54, 200, 23]),
+        "thunder_roc" => ([132, 197, 263, 68], [202, 213, 250, 58]),
+        "blood_mantis" => ([65, 84, 222, 24], [58, 69, 218, 39]),
+        "shadow_swordsman" => ([170, 94, 206, 18], [120, 83, 217, 61]),
+        "moss_turtle" => ([146, 133, 240, 89], [136, 111, 242, 82]),
+        "lotus_spirit" => ([46, 68, 272, 0], [56, 69, 272, 0]),
+        "mountain_fiend" => ([82, 93, 241, 23], [67, 81, 238, 41]),
+        "moon_wraith" => ([43, 88, 268, 0], [77, 90, 260, 0]),
+        "river_demon" => ([140, 254, 325, 92], [149, 196, 297, 72]),
+        "miasma_root" => ([67, 87, 233, 29], [52, 75, 233, 43]),
+        "mirror_minister" => ([47, 51, 277, 0], [52, 60, 272, 0]),
+        "thunder_qilin" => ([178, 153, 224, 63], [104, 96, 246, 68]),
+        "dream_eclipse" => ([61, 84, 239, 29], [50, 70, 238, 41]),
         _ => ([80, 80, 240, 32], [80, 80, 240, 32]),
     };
     let [left, right, up, down] = match shape {
@@ -156,6 +156,26 @@ impl Formation {
         }
     }
 
+    /// Points where one sees the place above the party's heads, in picture units from the hero's feet: neither
+    /// the plates nor the foe is in front of them.
+    pub fn backdrop(&self, foe: &str) -> Vec<Vec2> {
+        const STEP: f32 = 40.0;
+        let foe = self.figure(foe, self.foe);
+        let places = layout(&self.canvas);
+        let taken: Vec<Rect> = [places.hero, places.foe, foe]
+            .into_iter()
+            .chain(places.friends)
+            .collect();
+        let bottom = self.figure("hero", Vec2::ZERO).min.y;
+        let columns = (self.canvas.0.x / STEP) as i32;
+        let rows = (bottom / STEP) as i32;
+        (0..rows * columns)
+            .map(|i| (Vec2::new((i % columns) as f32, (i / columns) as f32) + 0.5) * STEP)
+            .filter(|at| !taken.iter().any(|part| part.contains(*at)))
+            .map(|at| Vec2::new(at.x - self.hero.x, self.hero.y - at.y) / self.scale)
+            .collect()
+    }
+
     /// Whether everyone can be seen, the two whatever is open, the others while the commands are there, and the
     /// foe's next move beside its head.
     fn is_clear(&self, foe: &str) -> bool {
@@ -230,17 +250,18 @@ fn closest(from: f32, foe: &str, at: impl Fn(f32) -> Formation) -> Formation {
     }
 }
 
-/// Side by side across the picture: the companions behind the hero, the foe on the far side.
+/// Side by side across the picture: the companions behind the hero, the foe on the far side. The camera stays
+/// far enough back for the place to be seen above their heads.
 fn abreast(canvas: &Canvas, shape: Shape, allies: &[Companion], foe: &str) -> Formation {
     /// Between the hero and the foe, where they strike and dodge.
     const GAP: f32 = 520.0;
     const WIDEST: f32 = 620.0;
     // there is less room up and down on a phone
     let (behind, nearest, further): (_, f32, f32) = match shape {
-        Shape::Low => ([(-128.0, 24.0), (-238.0, 0.0), (-350.0, 22.0)], 1.0, 8.0),
+        Shape::Low => ([(-128.0, 24.0), (-238.0, 0.0), (-350.0, 22.0)], 0.82, 8.0),
         _ => (
             [(-128.0, 30.0), (-238.0, -22.0), (-350.0, 26.0)],
-            1.25,
+            0.85,
             20.0,
         ),
     };
