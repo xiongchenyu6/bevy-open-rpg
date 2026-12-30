@@ -395,6 +395,24 @@ fn enemies_give_chase_and_catch_whoever_stands_still() {
 }
 
 #[test]
+fn whoever_has_lost_here_is_not_caught_again() {
+    let mut app = one(NodeKind::Fight);
+    let mut run = app.world_mut().resource_mut::<RunState>();
+    (run.stage, run.lost_here) = (1, 1);
+    stand(&mut app, SPOT + Vec2::new(3.0, 0.0));
+    for _ in 0..240 {
+        app.update();
+        if heading(&app).is_some() {
+            break;
+        }
+    }
+    assert_eq!(
+        (heading(&app), opening(&app)),
+        (Some(AppState::Battle), Opening::Even)
+    );
+}
+
+#[test]
 fn an_enemy_that_has_not_noticed_is_ambushed() {
     let mut app = one(NodeKind::Fight);
     app.world_mut().resource_mut::<RunState>().stage = 1;

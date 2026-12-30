@@ -972,7 +972,8 @@ pub fn watch(
     let sight = SIGHT * run.stealth();
     // the first enemy of a journey waits to be met
     let timid = (run.chapter, run.stage) == (0, 0);
-    let steady = run.hex_never_caught();
+    // whoever has lost to it wakes up in front of it, and is ready
+    let steady = run.hex_never_caught() || run.lost_here > 0;
     let mut caught = None;
     for (index, marker) in scene
         .markers
