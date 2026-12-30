@@ -1405,8 +1405,9 @@ def limb(b, pts, radii, n=14):
     for p, r in zip(pts, radii if hasattr(radii, "__len__") else [radii] * len(pts)): ball(b, p, (r, r, r), 2)
 
 
-def buddha(x, y, z=0.0, rz=0.0, s=1.0):
-    """Seated jade Buddha, 4.7 m tall at s=1, right hand raised, left in the lap; cracked flame halo behind, lotus throne below."""
+def buddha(x, y, z=0.0, rz=0.0, s=1.0, plinth=(0, 0)):
+    """Seated jade Buddha, 4.7 m tall at s=1, right hand raised, left in the lap; cracked flame halo behind, lotus throne below, on a plinth whose
+    middle may lie elsewhere."""
     def body(b):
         ball(b, (0, .10, .42), (1.72, 1.05, .46)); limb(b, [(-.55, .35, .55), (-1.62, -.25, .42), (-.35, -.95, .36), (.55, -.92, .40)], [.50, .46, .34, .24]); limb(b, [(.55, .35, .55), (1.62, -.25, .42), (.35, -1.05, .52), (-.60, -.88, .56)], [.50, .46, .32, .20])
         ball(b, (0, .12, 1.25), (.86, .62, .80)); ball(b, (0, .06, 1.95), (1.02, .60, .72)); ball(b, (0, .10, 2.42), (1.12, .50, .34)); ball(b, (-.40, -.32, 2.05), (.42, .22, .30)); ball(b, (.40, -.32, 2.05), (.42, .22, .30))
@@ -1424,7 +1425,7 @@ def buddha(x, y, z=0.0, rz=0.0, s=1.0):
             for i in range(4): limb(b, [(q * (1.22 + .06 * i), .10 - .1 * i, 2.1 - .22 * i), (q * (1.50 + .02 * i), -.18 - .05 * i, 1.75 - .16 * i)], .05, 6)
     sculpt("buddha", body, .040, 4, x, y, z + 1.25 * s, rz, s)
     b = Build("buddha_throne")
-    with b.at(x, y, z, 0, s): b.prism([(-2.5, -2.3), (2.5, -2.3), (2.5, 2.3), (-2.5, 2.3)], -.3, .34, "stone_pale", "stone.block")
+    with b.at(x + plinth[0], y + plinth[1], z, 0, s): b.prism([(-2.5, -2.3), (2.5, -2.3), (2.5, 2.3), (-2.5, 2.3)], -.3, .34, "stone_pale", "stone.block")
     with b.at(x, y, z, rz, s):
         b.lathe([(2.0, .34), (2.05, .50), (1.62, .60), (1.55, .74), (1.9, .86), (2.05, 1.22), (1.9, 1.27)], "jade_dark", 32)
         for ring, (n, r0, zz, up) in enumerate(((22, 1.72, .84, .42), (22, 1.62, .62, -.28))):

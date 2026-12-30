@@ -65,7 +65,7 @@ def build():
     city_wall("guard_n", -21.8, -15.6, 0, 2.8, .7, lambda s: .95 if s < -19.6 else .5 - .05 * (s + 19) + .1 * math.sin(s * 5), False, seed=8, scars=1, batter=.0); city_wall("guard_w", -4.6, 1.0, 0, 2.8, .7, lambda s: .4 + .09 * (s + 4.6), False, Q, -21.8, -.6, seed=9, scars=0, batter=0)
     campfire(-19.0, -3.2); jars(-20.7, -1.6, 2, 1, stack=False); cargo(-17.4, -1.6, n=2)
     # chest: behind the fallen stretch of wall
-    columns([(-17.4, 4.6, 0, 1.2, True)], .4); shrub(-16.6, 5.8, seed=3, leaf="drygrass"); rubble(-11.2, 4.2, 12, .8, 0, .45, seed=11, size=.3)
+    columns([(-17.04, 5.0, 0, 1.2, True)], .4); shrub(-16.6, 5.8, seed=3, leaf="drygrass"); rubble(-11.2, 4.2, 12, .8, 0, .45, seed=11, size=.3)
     # spring: lotus basin fed by a broken stone serpent
     b = Build("basin")
     with b.at(8.0, -12.6, -.02):

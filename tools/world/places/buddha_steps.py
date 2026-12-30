@@ -4,7 +4,7 @@ from props_river import *
 SIZE, CENTRE, MOODS = (48, 30), (0, 0, 0), ("twofires",)
 LIGHTS = {"twofires": (((58, 0, -34), 2.3, (.68, .76, 1.0)), ((.36, .40, .58), 1.05), .95)}
 ANCHORS = {
-    "spawn": (-1.6, -20.4, 90), "guide": (3.2, -15.0, 200), "fight1": (-2.2, -10.4, 90), "fight2": (6.6, 5.2, 180), "event": (-2.0, 5.6, 90), "spring": (-9.2, -2.2, 90), "chest": (17.0, -8.4, 180), "exit": (16.8, 13.0, 0), "rest": (11.6, -12.6, 270),
+    "spawn": (-1.6, -20.4, 90), "guide": (3.2, -15.0, 200), "fight1": (-2.2, -10.4, 90), "fight2": (6.6, 5.2, 180), "event": (-2.65, 4.95, 90), "spring": (-9.2, -2.2, 90), "chest": (17.0, -8.4, 180), "exit": (16.8, 13.0, 0), "rest": (11.6, -12.6, 270),
 }
 MOVED = {"spawn": (-1.6, -20.4, 120)}  # on the map, since the painting is done
 UP = 3.0
@@ -33,11 +33,8 @@ def build():
         b = Build("stair_wall"); x0 = -2 + q * 3.35; [b.box(x0 - .34, y0, -.6, x0 + .34, y1, zz, "stone.block") or b.box(x0 - .42, y0 - .04, zz, x0 + .42, y1 + .04, zz + .13, "stone_pale") for y0, y1, zz in ((-4.8, -3.2, .75), (-3.2, -1.3, 1.45), (-1.3, .5, 2.1), (.5, 2.4, 3.1))]; b.done(); stone_lantern(x0, -4.0, .88, .95); stone_lantern(x0, 1.9, 3.22, .95)
 
     # Buddha, the two fires, the broken seal
-    buddha(-2.0, 11.6, UP, .62); seal(-2.0, 7.0, UP + .0, 2.3); fire_basin(-7.0, 9.6, UP, "fire_gold", 2.0, 1, 1.15); fire_basin(3.0, 9.6, UP, "fire_green", 2.2, 2, 1.15)
-    b = Build("altar"); b.box(-3.3, 9.0 - .1, UP, -.7, 9.6 - .1, UP + .62, "stone.block"); b.box(-3.45, 8.8, UP + .62, -.55, 9.6, UP + .74, "stone_pale")
-    for i in range(3):
-        with b.at(-2.9 + .9 * i, 9.2, UP + .74): b.lathe([(.13, 0), (.15, .05), (.27, .20), (.30, .30), (.26, .30), (.20, .16)], "bronze", 16)
-    b.done(); glow(-7.0, 9.4, UP + 2.4, (1.0, .58, .20), 900, 1.2); glow(3.0, 9.4, UP + 2.4, (.20, 1.0, .34), 900, 1.2); glow(-2.0, 7.0, UP + .5, (.3, 1, .4), 60)
+    buddha(-3.22, 10.38, UP, .62, plinth=(.61, .05)); seal(-2.65, 6.33, UP, 2.3); fire_basin(-7.0, 9.6, UP, "fire_gold", 2.0, 1, 1.15); fire_basin(3.0, 9.6, UP, "fire_green", 2.2, 2, 1.15)
+    glow(-7.0, 9.4, UP + 2.4, (1.0, .58, .20), 900, 1.2); glow(3.0, 9.4, UP + 2.4, (.20, 1.0, .34), 900, 1.2); glow(-2.65, 6.33, UP + .5, (.3, 1, .4), 60)
     # ruined hall to the east: column bases, fallen roof timbers, tiles
     podium("ruin", 11.2, 14.0, 9.6, 6.6, UP + .28, 0, steps=(), top="stone_pale.slab")
     for i, (x, y, hh, fall) in enumerate(((7.4, 11.4, 2.6, 0), (10.0, 11.4, 1.2, 0), (12.6, 11.4, 3.0, 0), (15.2, 11.4, .9, 0), (7.4, 14.2, 3.2, 0), (7.4, 16.8, 2.0, 0), (10.4, 16.8, 3.3, 0), (13.4, 16.8, 1.4, 0), (4.4, 13.0, 2.8, 1))): pillar(x, y, UP + (.28 if not fall else 0), hh, bool(fall), -.7, .30, i, "lacquer" if not fall else "stone_pale")

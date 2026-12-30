@@ -38,7 +38,6 @@ OPEN = {"reed_ferry": {11: (.5, .1, 1.75), 12: (.5, .1, 1.9), 13: (.34, -.1, 1.0
 UNLIT = {"drowned_town": (26,), "moon_stair": (3, 4)}  # lights of the scene that the painting shows without a flame: they are no lamps
 BEHIND = {"mirror_court": (9, 16)}  # burn where the painting has something in front
 AS_BRIGHT = {"water_palace": (3, 4), "final_steps": (6,)}  # painted beside stone as bright as they are: here the scene's flame is the mark
-LOWER = {"miao_stockade": {"log_gate": .25}}  # roofs that the painting shows lower than the scene has them: metres of the picture
 FLAME_TOP = 1.6  # metres above its foot that count as 255 in aux.webp
 FLAME_RIM = .035  # metres around the body of a flame that its painted outline takes
 BOATS = ("boat", "goods_boat")
@@ -149,19 +148,10 @@ def afloat(names, ids):
     return kinds
 
 
-def as_painted(place, names, ids, z, metre):
-    """ids and z without the upper rims that the painting does not have: what lies behind comes out there."""
-    for what, by in LOWER.get(place, {}).items():
-        m = np.isin(ids, [i for i, n in names.items() if n == what]); k = round(by * metre)
-        rim = m & ~np.pad(m, ((k, 0), (0, 0)))[:-k]; behind = tuple(ndimage.distance_transform_edt(m, return_distances=False, return_indices=True))
-        ids, z = np.where(rim, ids[behind], ids), np.where(rim, z[behind], z)
-    return ids, z
-
-
 def geometry(raw, out):
     meta = json.load(open(f"{raw}/place.json")); d = dict(np.load(f"{raw}/data.npz")); walk = np.load(f"{raw}/walk.npz")
     names = {int(k): v[0].split(".")[0] for k, v in meta["objects"].items()}
-    ids, d["z"] = as_painted(os.path.basename(raw), names, d["ids"], d["z"], d["ids"].shape[1] / meta["size"][0])
+    ids = d["ids"]
     kind = np.zeros(max(names) + 2, np.uint8); sway = np.zeros(max(names) + 2, np.float32)
     for i, n in names.items():
         kind[i] = 128 if n.startswith("water") else 16 if n.startswith(LEAVES) else 0

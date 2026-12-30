@@ -8,7 +8,7 @@ ANCHORS = {  # x, y, facing in degrees (0 = +X), reach
     "spawn": (-9.0, -17.2, 90), "guide": (-5.4, -13.0, 180), "elite": (-8.6, -7.4, 0), "puzzle1": (-7.6, .4, 110), "puzzle2": (-1.0, 2.4, 110), "puzzle3": (6.0, 3.0, 110),
     "spring": (14.6, -2.2, 180), "story": (15.4, 5.0, 90), "event": (18.4, -3.6, 180), "chest": (24.0, -7.4, 180), "exit": (22.6, 4.6, 90),
 }
-MOVED = {"puzzle1": (-7.85, 0.15, 110), "spawn": (-9, -15.2, 135)}  # on the map, since the painting is done
+MOVED = {"puzzle1": (-7.85, 0.15, 110), "spawn": (-9, -15.2, 175)}  # on the map, since the painting is done
 POND = [(-3, -2), (1, -1.4), (6, -2.2), (10.8, -1.5), (13.6, -1.5), (13.8, -4.2), (12.0, -6.4), (10.8, -8.6), (12.2, -12.6), (8, -15.8), (2.6, -15), (-2.2, -14.2), (-3.6, -10), (-2.2, -6)]
 
 
@@ -22,7 +22,7 @@ def build():
     pond_rim(pond, 0, 2, gaps=[(1.4, -15.2, 1.4), (4.4, -1.6, 1.3), (12.3, -2.1, 1.3), (13.8, -2.9, 1.15), (13.9, -1.8, 1.0)]); b = Build("kneeling_stone"); hewn_stone(b, 13.75, -2.9, -.55, 1.05, 1.7, .63, .12, 5, "stone_pale"); b.done(block=False)  # to drink from
 
     # the three mirrors, each with its candle; the middle one is false
-    for (x, y), (cx, cy), cold in (((-8.2, 2.0), (-7.2, 1.5), False), ((-1.6, 4.0), (-.6, 3.5), True), ((5.4, 4.6), (6.4, 4.1), False)): standing_mirror(x, y, .42, h=2.0, false=cold); candle_stand(cx + .15, cy - .25, cold=cold)
+    for (x, y), (cx, cy), cold in (((-8.2, 2.0), (-7.2, 1.5), False), ((-1.25, 4.35), (-.06, 4.01), True), ((5.4, 4.6), (6.4, 4.1), False)): standing_mirror(x, y, .42, h=2.0, false=cold); candle_stand(cx + .15, cy - .25, cold=cold)
     # the watching mirrors in the gallery and the hall behind
     for x, y, a in ((-14.4, -14.0, 1.2), (-14.5, -7.6, .9), (-10.7, -2.7, .8), (-10.2, 3.6, .7), (3.2, 7.6, .3), (9.2, 7.4, .5), (24.4, -4.6, .9)): plinth(x, y, .3); standing_mirror(x, y, a, .3, 2.4, name="mirror_tall")
     for x, y, a in ((-16.8, -10.6, Q), (-6.0, 6.6, 0), (6.0, 10.2, 0)): standing_mirror(x, y, a, .3, 2.2, name="mirror_tall")
@@ -44,7 +44,7 @@ def build():
     willow(12.6, -15.6, seed=2, h=5.2); tree(-17.8, 7.4, h=6, seed=3); tree(12.6, -22.6, h=5.4, seed=4, leaf="blossom"); tree(31.0, 1.0, h=5.6, seed=8); tree(6.6, -22.4, h=4.8, seed=5); tree(-22.8, 6.4, h=6, seed=6); banana(-14.6, -3.0, seed=1); banana(-19.0, -1.0, seed=3)
     lotus(8.6, -5.2, -.49, 1.9, 24, 5, 1); lotus(-.8, -10.6, -.49, 1.6, 18, 3, 2); lotus(8.8, -12.6, -.49, 1.8, 20, 3, 3); reeds([(11.2 + .2 * math.sin(i * 2), -7 - .45 * i) for i in range(6)] + [(-2.0 + .3 * math.sin(i), -5.4 - .5 * i) for i in range(4)], -.55, 1.5, seed=1)
     # south side: garden wall with the way in
-    plaster_wall([(-60, -19.4), (-11.0, -19.4)], 2.2, name="wall_s"); moon_gate(-8.9, -19.4, 0, 3.8, 3.0); plaster_wall([(-6.8, -19.4), (3.6, -19.4), (3.6, -40)], 2.2, name="wall_s2"); house("near_a", -2.2, -27.4, 7.6, 5.4, 0, 2.7, 1.5); bamboo(-14.4, -21.8, n=12, h=5, seed=20); shrub(-5.6, -20.8, seed=9)
+    plaster_wall([(-60, -19.4), (-11.0, -19.4)], 2.2, name="wall_s"); moon_gate(-8.9, -19.4, 0, 3.8, 3.0); plaster_wall([(-6.8, -19.4), (3.6, -19.4), (3.6, -40)], 3.0, name="wall_s2"); house("near_a", -2.2, -27.4, 7.6, 5.4, 0, 2.7, 1.5); bamboo(-14.4, -21.8, n=12, h=5, seed=20); shrub(-5.6, -20.8, seed=9)
     for i, (x, y) in enumerate(((-10.6, -1.8), (-5.6, -17.9), (0, -18.2), (14.8, -7.4), (21.6, -9.6), (9.0, 7.0), (20.0, -16.0), (-13.8, -15.4))): shrub(x, y, r_=.42 + .08 * (i % 3), seed=i)
     garden_lantern(-4.6, -8.4); garden_lantern(8.3, .3); garden_lantern(-11.8, -12.8); garden_lantern(15.6, -14.8); pots([(-9.4, 4.3), (.2, 6.9), (6.4, 7.6), (20.0, 5.4), (24.8, 5.4)], seed=2); table(-13.0, -10.6, rz=.1)
     # patches of light thrown by the mirrors
