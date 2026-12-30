@@ -11,6 +11,7 @@ use super::super::{
         CORAL, Canvas, GOLD, HEALTH, INK, JADE, MUTED, PAPER, SPIRIT, TEXT, Tooltip, VERMILION,
         VIOLET, even,
         ink::{Brush, Drawn, Foreseen, Kit, Level, Paint, Tone},
+        pieces,
     },
     world::{PlaceCamera, painting::Scenery, view},
 };
@@ -550,7 +551,10 @@ pub(crate) fn vitals(
                             ..default()
                         },
                     ));
-                    row.spawn((vital, kit.words("", size, TEXT)));
+                    row.spawn(Node::default()).with_children(|number| {
+                        number.spawn(pieces::touch(kit));
+                        number.spawn((vital, kit.words("", size, TEXT)));
+                    });
                 });
             }
             hud.spawn(Node {

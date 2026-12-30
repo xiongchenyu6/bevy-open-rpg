@@ -334,7 +334,10 @@ fn foe(commands: &mut Commands, kit: &mut Kit, layout: &Layout, state: &BattleSt
                                 ));
                             }
                         });
-                    second.spawn((FoeHealth, kit.words("", 18.0, TEXT), TextLayout::no_wrap()));
+                    second.spawn(Node::default()).with_children(|number| {
+                        number.spawn(pieces::touch(kit));
+                        number.spawn((FoeHealth, kit.words("", 18.0, TEXT), TextLayout::no_wrap()));
+                    });
                 });
             plate
                 .spawn(Node {
@@ -506,7 +509,7 @@ fn stance(row: &mut ChildSpawnerCommands, kit: &mut Kit, limit: u8, room: f32) {
 /// What they take of the row, with the space before them.
 const WEAK_SPOTS: f32 = 98.0;
 
-fn weak_spots(row: &mut ChildSpawnerCommands, kit: &Kit, weak: [Element; 2]) {
+fn weak_spots(row: &mut ChildSpawnerCommands, kit: &mut Kit, weak: [Element; 2]) {
     let names = weak.map(|element| nature(element).1);
     row.spawn((
         Interaction::default(),
@@ -524,6 +527,7 @@ fn weak_spots(row: &mut ChildSpawnerCommands, kit: &Kit, weak: [Element; 2]) {
         },
     ))
     .with_children(|weakness| {
+        weakness.spawn(pieces::touch(kit));
         weakness.spawn(kit.title("畏", 22.0, PAPER));
         for element in weak {
             weakness.spawn(kit.icon(nature(element).0, 27.0, element.color().mix(&PAPER, 0.25)));

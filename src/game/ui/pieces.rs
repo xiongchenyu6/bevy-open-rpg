@@ -147,6 +147,22 @@ pub fn edged(
         .id()
 }
 
+/// A touch of ink under what lies beside it in the same node. A stroke runs dry towards its end, and light letters
+/// there would drown in a light ground.
+pub fn touch(kit: &mut Kit) -> impl Bundle + use<> {
+    (
+        kit.paint(Brush::Dab, INK.with_alpha(0.62)),
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(-9.0),
+            right: Val::Px(-9.0),
+            top: Val::Px(-4.0),
+            bottom: Val::Px(-4.0),
+            ..default()
+        },
+    )
+}
+
 /// `MoonHalo` is painted in `moon_halo.webp`.
 fn file(thing: impl std::fmt::Debug) -> String {
     let mut name = String::new();
