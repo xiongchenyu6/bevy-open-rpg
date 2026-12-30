@@ -160,9 +160,17 @@ takes one away, a broken stance all of them.
   at `EnemyDef.stance` (6 to 12) it breaks, the foe misses its turn and the next blow hurts half as much again. Who
   guards against a heavy blow may counter it.
 - `formation.rs` — where everyone stands and how close the camera is, worked out from the outlines of the figures
-  (`body_of`) and from the room that the interface leaves free (`ui/layout.rs`), for lying, low and upright screens.
-- `arena.rs` — acts the fight out in the location: who steps forward, strikes, staggers and falls. `Sight` tells the
-  interface where the two are on the screen, and where there is room for a sign.
+  (`body_of`; `body_tests.rs` measures them on the models) and from the room that the interface leaves free
+  (`ui/layout.rs`), for lying, low and upright screens. It also finds the room for the foe's sign and for numbers.
+- `posts.rs` — where in the location the fight takes place: open ground near the meeting point where nobody is hidden
+  by something painted and something stands in the picture above their heads (`worth`). `posts_tests.rs` asks every
+  fight of the journey on every screen.
+- `arena.rs` — sends everyone there and holds camera, sheet and lights. `Sight` tells the interface where the two are
+  on the screen, and where there is room for a sign.
+- `acts.rs` — acts the fight out. `plan` turns what the rules decided into an `Act`, a way through the blow leg by leg
+  with its clips; `perform` moves everyone along it, and `waiting` is how they stand in between.
+- `moves.rs` — how each of them fights: clips with the second at which they strike and how far they reach, how they
+  get to the other (`Approach`), what they hold. New clips or bodies need their numbers here and in `body_of`.
 - `feel.rs` — contact timing. `observe` turns each loss of health into a cue (weight, delay to the visible contact);
   health and marks on the screen change with that contact (`pending_damage`), not with the rule. `dt()` is the clock of
   the fight, which hit-stop holds; shake, flash and poses come from here. Tuning is constants at the top of the file.
@@ -192,12 +200,14 @@ stands in the location in 3D, so strokes pass behind and in front of people.
   `spike` (ice), `crag`/`chip` (stone), `flicks`, `dust`, `flame`, `bolt`, `shine`.
 - `skills.rs` — pigments, `contact_secs`, passages that several effects share (`gash`, the common cut;
   `ice_ring`, `shatter`, `stones`, `soul`) and the twenty choreographies.
-- `blows.rs` — contact marks, `Trail` (the stroke a blade leaves, fed by `arena::follow_blades` from the
+- `blows.rs` — contact marks, `Trail` (the stroke a blade leaves, fed by `acts::follow_blades` from the
   bone of the hand), guard, ultimate, `blessing` (potions, companions' help), the blows of foes (`Assault`:
-  `arena::assault_of` picks it by the clip the foe strikes with, so a palm does not leave claw marks),
+  `moves::assault_of` picks it by the clip the foe strikes with, so a palm does not leave claw marks),
   `tumble` (a body hits the ground) and `parting`: the ink of a beaten foe blows away while `people.wgsl`
   wipes the figure and its shadow off the picture (`PersonLook::dissolve`).
 - `status.rs` — lasting afflictions, which fade when they end, and the moment they bite.
+- `mirror.rs` with `shaders/mirror.wgsl` — still water that shows the stages the hero came through: the robe of the
+  last boss and the pool at its feet, on the road as in the fight.
 
 `arena::hold_sheet` keeps the sheet on the spot where the two stand and tells how far each has left their
 place (`Strides`), for effects that stay with somebody (`Effect::staying_with`); `arena::shine` turns the
@@ -220,8 +230,8 @@ effects in `Sound::record` for tests.
   Steps come from the toe bones; `sound/ground.txt` says what lies under them.
 - `battle/cues.rs` is the same for a fight and runs between `feel::observe` and the hit
   sparks: blows sound on the frame `BattleFeel` fires their contact, casts and swings are
-  timed to it. `strokes` lists what a skill's picture strikes besides that contact; `arena`
-  says what the enemy's blow looks like and when a felled body meets the ground. The effects
+  timed to it. `strokes` lists what a skill's picture strikes besides that contact; `moves`
+  says what the enemy's blow looks like and `acts` when a felled body meets the ground. The effects
   `swords` and `stars` are written to the beats of their pictures in `vfx/skills.rs`.
 - A new location needs a line in `air` and in `sound/ground.txt` (`tools/sound/surfaces.py`
   writes it from the place's build data; run it again after changing walkable ground); a test
