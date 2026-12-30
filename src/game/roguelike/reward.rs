@@ -76,9 +76,8 @@ struct Taken {
     to: AppState,
 }
 
-fn roll_relic(run: &RunState, rng: &mut Rng, taken: &[RewardOption]) -> Option<RewardOption> {
-    let mut pool = run.unfound_relics();
-    pool.retain(|r| !taken.contains(&RewardOption::Relic(*r)));
+fn roll_relic(run: &RunState, rng: &mut Rng) -> Option<Relic> {
+    let pool = run.unfound_relics();
     if pool.is_empty() {
         return None;
     }
@@ -88,57 +87,50 @@ fn roll_relic(run: &RunState, rng: &mut Rng, taken: &[RewardOption]) -> Option<R
     for r in &pool {
         let w = r.grade().weight();
         if roll < w {
-            return Some(RewardOption::Relic(*r));
+            return Some(*r);
         }
         roll -= w;
     }
-    pool.last().copied().map(RewardOption::Relic)
+    pool.last().copied()
 }
 
-fn roll_rewards(run: &RunState, rng: &mut Rng) -> Vec<RewardOption> {
-    let elite_or_boss = !matches!(run.current_fight, Some(FightRank::Normal) | None);
-    let mut options: Vec<RewardOption> = Vec::new();
-
+/// Three things of three kinds, and none that would be of no use.
+fn roll_rewards(run: &RunState, stats: &PlayerStats, rng: &mut Rng) -> Vec<RewardOption> {
+    let rank = run.current_fight.unwrap_or(FightRank::Normal);
     // a relic for certain after a hard fight, otherwise half the time
-    let relic_chance = if run.hex_relic_drop_halved() {
-        0.22
-    } else {
-        0.45
+    let relic_chance = match rank {
+        FightRank::Elite | FightRank::Boss => 1.0,
+        FightRank::Normal if run.hex_relic_drop_halved() => 0.22,
+        FightRank::Normal => 0.45,
     };
-    if (elite_or_boss || rng.chance(relic_chance))
-        && let Some(option) = roll_relic(run, rng, &options)
-    {
-        options.push(option);
-    }
-    if options.is_empty() {
-        options.push(RewardOption::Atk(3));
-    }
-    if elite_or_boss
-        && rng.chance(0.5)
-        && let Some(option) = roll_relic(run, rng, &options)
-    {
-        options.push(option);
-    }
-    if options.len() < 3
-        && rng.chance(0.35)
+    let relic = rng
+        .chance(relic_chance)
+        .then(|| roll_relic(run, rng))
+        .flatten();
+    let mut options = vec![relic.map_or(RewardOption::Atk(3), RewardOption::Relic)];
+    if rng.chance(0.35)
         && let Some(mark) = hex::roll_hex(&run.hexes, rng)
     {
         options.push(RewardOption::Hex(mark));
     }
-    if options.len() < 3
-        && rng.chance(0.40)
+    if rng.chance(0.40)
         && let Some(id) = skill::roll_skill(&run.skills, rng)
     {
         options.push(RewardOption::Skill(id));
     }
     let mut goods = vec![
-        RewardOption::HealHalf,
         RewardOption::Potions(2),
         RewardOption::MaxHp(12),
         RewardOption::Gold(45),
-        RewardOption::Atk(2),
     ];
-    while options.len() < 3 && !goods.is_empty() {
+    if relic.is_some() {
+        goods.push(RewardOption::Atk(2));
+    }
+    // when a boss has fallen all wounds close by themselves
+    if rank != FightRank::Boss && stats.hp * 4 <= stats.max_hp * 3 {
+        goods.push(RewardOption::HealHalf);
+    }
+    while options.len() < 3 {
         let index = rng.range(0, goods.len() as i32 - 1) as usize;
         options.push(goods.swap_remove(index));
     }
@@ -301,6 +293,7 @@ pub fn end_journey(run: &mut RunState) {
 fn offer(
     run: Option<Res<RunState>>,
     interactive: Option<Res<InteractiveInputState>>,
+    stats: Res<PlayerStats>,
     mut rng: ResMut<Rng>,
     mut choices: ResMut<RewardChoices>,
     mut next: ResMut<NextState<AppState>>,
@@ -310,7 +303,7 @@ fn offer(
         return;
     };
     *choices = RewardChoices {
-        options: roll_rewards(&run, &mut rng),
+        options: roll_rewards(&run, &stats, &mut rng),
         // a finger chooses before it takes
         selected: interactive.is_none_or(|hand| !hand.finger).then_some(0),
         ..default()

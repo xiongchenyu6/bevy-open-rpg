@@ -3,11 +3,6 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
-use bevy::{
-    asset::RenderAssetUsages,
-    image::{CompressedImageFormats, ImageSampler, ImageType},
-};
-
 use super::*;
 use crate::game::{
     battle::{
@@ -157,26 +152,11 @@ struct Shown {
 
 impl Shown {
     fn open(name: &str) -> Self {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
-        let bytes = |file: &str| {
-            std::fs::read(root.join(name).join(file))
-                .unwrap_or_else(|e| panic!("{name}/{file}: {e}"))
-        };
-        let heights = Image::from_buffer(
-            &bytes("height.webp"),
-            ImageType::Extension("webp"),
-            CompressedImageFormats::NONE,
-            false,
-            ImageSampler::default(),
-            RenderAssetUsages::default(),
-        )
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
         let mut images = Assets::default();
         let mut scenery = Scenery::bare(name, Mood::NIGHT, Handle::default());
-        scenery.height = images.add(heights);
+        scenery.height = images.add(Place::shipped_heights(name));
         Self {
-            place: Place::from_bytes(&bytes("ground.place"))
-                .unwrap_or_else(|e| panic!("{name}: {e}")),
+            place: Place::shipped(name),
             scenery,
             images,
         }

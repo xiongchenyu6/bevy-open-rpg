@@ -7,7 +7,7 @@ use super::super::{
     journey::Companion,
     state::AppState,
     ui::Canvas,
-    world::{Place, PlaceCamera, map_of, view},
+    world::{self, Place, PlaceCamera, map_of, view},
 };
 use super::{
     RunCampTactic, RunState,
@@ -332,8 +332,9 @@ pub(super) fn frame_scene(
             }
             continue;
         }
-        let ahead = place.stand(at + scene.velocity * 0.28);
-        camera.target = ahead + Vec3::Y * 0.9;
+        // at the hero's height: what lies ahead of him may be deep water
+        let ahead = world::world(scene.velocity * 0.28, 0.9);
+        camera.target = place.stand(at) + ahead;
         (camera.zoom, camera.covered) = (1.0, 0.0);
     }
 }

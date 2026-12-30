@@ -16,7 +16,9 @@ const entry = (kind, id) => new URL(`__pwa/${kind}/${encodeURIComponent(id)}`, S
 const keyOf = file => entry('sha256', file.sha256);
 const SAVED = entry('committed', 'current');
 
-const SMALL = 256 * 1024, LANES = 6;
+// A large file fills the line by itself. Small ones spend most of their time waiting for the answer of the host, so many
+// are asked for at once: five at a time, the small files of the first place would take eight seconds on the fastest line.
+const SMALL = 256 * 1024, LARGE_AT_ONCE = 3, SMALL_AT_ONCE = 48;
 
 const failure = (reason, message) => Object.assign(new Error(message), {reason});
 
@@ -143,7 +145,7 @@ async function keep(file, response) {
 }
 
 /**
- * Large files come one by one and small ones several at a time, so calling it off loses little.
+ * Only few large files come at a time, so calling it off loses little.
  * After `end` nothing more is begun, but something comes in every turn.
  */
 async function bring(files, end, stop, onBytes) {
@@ -158,7 +160,7 @@ async function bring(files, end, stop, onBytes) {
     }
   };
   const small = files.filter(file => file.bytes <= SMALL), large = files.filter(file => file.bytes > SMALL);
-  const lanes = [lane(large), ...Array.from({length: LANES - 1}, () => lane(small))];
+  const lanes = [[large, LARGE_AT_ONCE], [small, SMALL_AT_ONCE]].flatMap(([queue, count]) => Array.from({length: count}, () => lane(queue)));
   try { await Promise.all(lanes); }
   catch (error) {
     stop.abort(error);

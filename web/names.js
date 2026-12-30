@@ -2,7 +2,7 @@
 export const NAMES = {
   'zh-CN': {
     seal: '逍遥',
-    begin: '入画', fetching: '研墨', starting: '落笔', again: '续笔', reopen: '重新打开', copy: '复制网址', copied: '已复制',
+    begin: '入画', goOn: '继续', fetching: '研墨', starting: '落笔', again: '续笔', reopen: '重新打开', copy: '复制网址', copied: '已复制',
     update: '更新', updating: '换新',
     settings: '设置', goHome: '回到封面', saved: '画卷', saveAll: '全部存下', stop: '停下', free: '腾出空间',
     fetch: '展卷', coming: '取画', pause: '歇一歇', resume: '接着取',
@@ -13,7 +13,7 @@ export const NAMES = {
   },
   en: {
     seal: '逍遥',
-    begin: 'Begin', fetching: 'Preparing ink', starting: 'First strokes', again: 'Carry on', reopen: 'Open again', copy: 'Copy the link', copied: 'Copied',
+    begin: 'Begin', goOn: 'Continue', fetching: 'Preparing ink', starting: 'First strokes', again: 'Carry on', reopen: 'Open again', copy: 'Copy the link', copied: 'Copied',
     update: 'Update', updating: 'Updating',
     settings: 'Settings', goHome: 'To the title', saved: 'Chapters', saveAll: 'Save them all', stop: 'Stop', free: 'Free up space',
     fetch: 'Unroll it', coming: 'On its way', pause: 'Pause', resume: 'Carry on',

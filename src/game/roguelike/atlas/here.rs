@@ -4,7 +4,7 @@ use bevy::{prelude::*, ui::FocusPolicy};
 
 use super::super::{
     CHAPTERS, RunState,
-    hud::{marker_colour, marker_icon, seen},
+    hud::{marker_colour, marker_icon, tick},
     scene::{RunSceneState, Target},
 };
 use super::{
@@ -109,7 +109,7 @@ pub fn things(scene: &RunSceneState) -> Vec<Thing> {
         .markers
         .iter()
         .enumerate()
-        .filter(|(_, m)| !m.kind.optional() || m.cleared || seen(scene, m.at))
+        .filter(|(i, _)| scene.knows(*i))
         .map(|(i, m)| Thing {
             icon: marker_icon(m.kind),
             name: m.kind.label(),
@@ -495,23 +495,9 @@ fn spot(
     .with_children(|spot| {
         spot.spawn(kit.icon(thing.icon, size * 0.58, tint));
         if thing.done {
-            tick(spot, kit, size * 0.6);
+            spot.spawn(tick(kit, size));
         }
     });
-}
-
-fn tick(parent: &mut ChildSpawnerCommands, kit: &Kit, size: f32) {
-    parent.spawn((
-        ImageNode::new(kit.assets.load("ui/icons/confirm.webp")).with_color(JADE),
-        Node {
-            position_type: PositionType::Absolute,
-            right: Val::Px(-size * 0.25),
-            bottom: Val::Px(-size * 0.15),
-            width: Val::Px(size),
-            height: Val::Px(size),
-            ..default()
-        },
-    ));
 }
 
 fn hero(map: &mut ChildSpawnerCommands, kit: &Kit, paints: &mut Paints, page: &Page, stand: Vec2) {
@@ -571,7 +557,7 @@ fn entry<'a>(
                 Tone(tint),
             ));
             if thing.done {
-                tick(mark, kit, 22.0);
+                mark.spawn(tick(kit, 26.0));
             }
         });
         row.spawn((

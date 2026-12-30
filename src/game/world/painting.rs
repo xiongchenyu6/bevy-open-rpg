@@ -373,6 +373,14 @@ pub fn hides(picture: &Image, frame: &Frame, p: Vec3, feet: f32) -> bool {
     stored(picture, frame, p).is_some_and(|c| picture_height(c) > level)
 }
 
+/// Whether the painting shows this point of the ground: what is in front of it is no more than leaves or a flame.
+pub fn shows(picture: &Image, frame: &Frame, ground: Vec3) -> bool {
+    stored(picture, frame, ground).is_none_or(|c| {
+        let firm = c.to_linear().blue < 8.0 / 255.0;
+        !firm || picture_height(c) <= ground.y + KERB
+    })
+}
+
 /// Share of somebody that the painting hides, by how tall and wide they are: there, and when they shift their weight
 /// to the left or the right.
 pub fn hidden(picture: &Image, place: &Place, at: Vec2, tall: f32, wide: f32) -> [f32; 3] {

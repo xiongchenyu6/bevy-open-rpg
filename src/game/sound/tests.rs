@@ -277,7 +277,7 @@ fn a_conversation_is_heard_line_by_line() {
     };
     assert_eq!(say(|d| d.active = true), ["talk_open"]);
     assert_eq!(say(|d| d.idx = 1), ["page"]);
-    assert_eq!(say(|d| d.selected = 1), ["ui_move"]);
+    assert_eq!(say(|d| d.selected = Some(1)), ["ui_move"]);
     assert_eq!(say(|d| d.refusal = Some("文钱不足".into())), ["ui_cancel"]);
     assert_eq!(say(|d| (d.idx, d.resolved) = (2, true)), ["choice"]);
     assert_eq!(say(|_| {}), [""; 0]);

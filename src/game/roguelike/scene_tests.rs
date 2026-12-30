@@ -1,11 +1,11 @@
 //! From `Intent` to what it changes, on a sketched location with a pond in the middle.
 
-use std::time::Duration;
+use std::{f32::consts::FRAC_PI_4, time::Duration};
 
 use bevy::{
-    asset::RenderAssetUsages,
-    image::{CompressedImageFormats, ImageSampler, ImageType},
+    camera::{ComputedCameraValues, RenderTargetInfo},
     state::app::StatesPlugin,
+    window::WindowResolution,
 };
 
 use super::super::{
@@ -20,9 +20,10 @@ use crate::game::{
     core::GameFont,
     ui::Canvas,
     world::{
-        PlaceCamera, map_of,
+        PlaceCamera, WorldSet, map_of,
         painting::{self, Scenery},
         place::world,
+        view::{self, ViewPlugin},
     },
 };
 
@@ -35,8 +36,6 @@ fn in_pond(p: Vec2) -> bool {
 }
 
 fn app(markers: Vec<SceneMarker>) -> App {
-    let mut app = App::new();
-    app.add_plugins(StatesPlugin).init_state::<AppState>();
     let place = Place::sketch(
         &[
             ("spawn", SPAWN),
@@ -48,6 +47,12 @@ fn app(markers: Vec<SceneMarker>) -> App {
         ],
         in_pond,
     );
+    app_in(place, markers)
+}
+
+fn app_in(place: Place, markers: Vec<SceneMarker>) -> App {
+    let mut app = App::new();
+    app.add_plugins(StatesPlugin).init_state::<AppState>();
     let mut places = Assets::<Place>::default();
     let handle = places.add(place);
     let mut scene = RunSceneState::new(MapKind::MoonEchoCorridor, markers);
@@ -322,6 +327,19 @@ fn the_mechanism_resets_on_a_mistake_and_pays_once() {
         (1, 1)
     );
     assert_eq!(app.world().resource::<PlayerStats>().max_mp, before + 3);
+}
+
+#[test]
+fn a_find_that_was_seen_once_stays_on_the_map() {
+    let mut app = app(vec![SceneMarker::new(NodeKind::Chest, "exit", 0)]);
+    app.update();
+    assert!(!scene(&app).knows(0));
+    for at in [Vec2::new(18.0, 15.0), SPAWN] {
+        stand(&mut app, at);
+        app.update();
+        assert!(scene(&app).knows(0), "from {at}");
+    }
+    assert!(saved_and_restored(&app).knows(0));
 }
 
 #[test]
@@ -644,24 +662,9 @@ fn nobody_can_walk_on_water() {
     const PUDDLE: f32 = 0.08;
     /// A gap between two stepping stones is crossed without wet feet.
     const STRIDE: f32 = 0.4;
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
     let mut wrong = Vec::new();
-    for dir in std::fs::read_dir(root).expect("locations") {
-        let dir = dir.expect("a location").path();
-        let read = |file: &str| {
-            std::fs::read(dir.join(file))
-                .unwrap_or_else(|error| panic!("{}/{file}: {error}", dir.display()))
-        };
-        let place = Place::from_bytes(&read("ground.place")).expect("the ground");
-        let picture = Image::from_buffer(
-            &read("height.webp"),
-            ImageType::Extension("webp"),
-            CompressedImageFormats::NONE,
-            false,
-            ImageSampler::default(),
-            RenderAssetUsages::default(),
-        )
-        .expect("the height picture");
+    for name in Place::all() {
+        let (place, picture) = (Place::shipped(&name), Place::shipped_heights(&name));
         // what is drawn where this point would be: whether it is firm, and how high it is
         let drawn = |p: Vec2, height: f32| {
             let at = place.frame.uv(world(p, height)) * picture.size().as_vec2();
@@ -689,14 +692,335 @@ fn nobody_can_walk_on_water() {
             .filter(|p| place.ground.fits(*p, BODY) && (under_water(*p) || over_water(*p)))
             .collect();
         if let Some(first) = wet.first() {
-            wrong.push(format!(
-                "{}: {} spots, one at {first}",
-                dir.file_name().unwrap_or_default().display(),
-                wet.len()
-            ));
+            wrong.push(format!("{name}: {} spots, one at {first}", wet.len()));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Looks at every shipped location at the same time and tells what is wrong with each.
+fn in_every_location(look: impl Fn(&str) -> Vec<String> + Sync) {
+    let look = &look;
+    let wrong: Vec<String> = std::thread::scope(|all| {
+        let names = Place::all().into_iter();
+        let looks: Vec<_> = names
+            .map(|name| all.spawn(move || (look(&name), name)))
+            .collect();
+        let looks = looks.into_iter().map(|one| one.join().unwrap());
+        looks
+            .flat_map(|(wrong, name)| wrong.into_iter().map(move |it| format!("{name}: {it}")))
+            .collect()
+    });
+    let few = wrong.iter().take(40).cloned().collect::<Vec<_>>();
+    assert!(
+        wrong.is_empty(),
+        "{} of them:\n{}",
+        wrong.len(),
+        few.join("\n")
+    );
+}
+
+/// Spots of the ground so many metres apart.
+fn spots(place: &Place, step: f32) -> Vec<Vec2> {
+    let far = (30.0 / step) as i32;
+    let all = (-far..far).flat_map(|x| (-far..far).map(move |y| Vec2::new(x as f32, y as f32)));
+    let all = all.map(|spot| spot * step);
+    all.filter(|spot| place.ground.fits(*spot, BODY)).collect()
+}
+
+fn hero_at(place: &Place, at: Vec2) -> RunSceneState {
+    let mut scene = RunSceneState {
+        at: Some(at),
+        ..default()
+    };
+    scene.place(place);
+    scene
+}
+
+/// A press on any ground that the picture shows means that ground: on a bridge, on steps and on a terrace too, and
+/// wherever the hero stands.
+#[test]
+fn whatever_ground_is_seen_is_what_a_press_on_it_means() {
+    /// Metres that nobody takes for another place: one step.
+    const STEP: f32 = 0.6;
+    in_every_location(|name| {
+        let (place, picture) = (Place::shipped(name), Place::shipped_heights(name));
+        let shows = |spot: Vec2| painting::shows(&picture, &place.frame, place.stand(spot));
+        let all = spots(&place, 0.3);
+        let seen: Vec<Vec2> = all.iter().copied().filter(|spot| shows(*spot)).collect();
+        assert!(seen.len() * 3 > all.len(), "{name} shows {}", seen.len());
+        let scene = hero_at(&place, place.anchors.values().next().expect("a spot").at);
+        let picture = |spot: Vec2| place.frame.plane(place.stand(spot));
+        let height = |spot: Vec2| place.ground.height(spot);
+        let mut wrong = Vec::new();
+        for spot in seen {
+            let meant = scene
+                .meant(&place, picture(spot), false, shows)
+                .expect("some ground");
+            let covers =
+                height(meant) > height(spot) && picture(meant).distance(picture(spot)) < 0.05;
+            if meant.distance(spot) > STEP && !covers {
+                wrong.push(format!(
+                    "{spot} at {:.2} m means {meant} at {:.2} m",
+                    height(spot),
+                    height(meant)
+                ));
+            }
+        }
+        wrong
+    });
+}
+
+/// Whoever is sent elsewhere at a run is carried past corners. He still arrives.
+#[test]
+fn whoever_changes_his_mind_on_the_way_never_gets_stuck() {
+    const DT: f32 = 1.0 / 30.0;
+    in_every_location(|name| {
+        let place = Place::shipped(name);
+        let start = place
+            .anchor("spawn", BODY)
+            .or_else(|| place.anchors.values().next().copied());
+        let mut scene = hero_at(&place, start.expect("a spot").at);
+        let around = place.ground.around(scene.at.unwrap(), 25.0, BODY);
+        let mut rng = Rng(11);
+        let mut wrong = Vec::new();
+        for turn in 0..60 {
+            let mut goal = Vec2::ZERO;
+            for frames in [18, 9, 600] {
+                goal = around[rng.range(0, around.len() as i32 - 1) as usize].0;
+                let from = scene.at.unwrap();
+                assert!(
+                    scene.go(&place, goal, None),
+                    "{name}: from {from} to {goal}"
+                );
+                let time = length_of(from, &scene.route) / RUN * 1.6 + 2.5;
+                for _ in 0..frames.min((time / DT) as usize) {
+                    follow(&mut scene, &place, DT);
+                }
+            }
+            let at = scene.at.unwrap();
+            if !scene.route.is_empty() || at.distance(goal) > 0.4 {
+                wrong.push(format!("on his way {turn} to {goal} he hangs at {at}"));
+            }
+        }
+        wrong
+    });
+}
+
+/// A finger that rests on water, on a wall or on a roof leads the hero up to it, and there he stays.
+#[test]
+fn a_hand_that_rests_never_makes_the_hero_run_to_and_fro() {
+    const DT: f32 = 1.0 / 30.0;
+    in_every_location(|name| {
+        let (place, picture) = (Place::shipped(name), Place::shipped_heights(name));
+        let shows = |spot: Vec2| painting::shows(&picture, &place.frame, place.stand(spot));
+        let shores = spots(&place, 0.4).into_iter();
+        let shores: Vec<Vec2> = shores
+            .filter(|spot| place.ground.clearance(*spot) < BODY + 0.3)
+            .collect();
+        let mut wrong = Vec::new();
+        for start in shores.iter().step_by(shores.len() / 4 + 1) {
+            for turn in 0..8 {
+                // on a lying phone a finger is about this far from the hero
+                let away = Vec2::from_angle(turn as f32 * FRAC_PI_4) * Vec2::new(5.5, 3.2);
+                let mut scene = hero_at(&place, *start);
+                let mut lead = Lead::new(Vec2::ZERO, 0.0);
+                let (mut turned, mut heading) = (0, Vec2::ZERO);
+                let mut last = scene.at.unwrap();
+                for frame in 0..240 {
+                    let now = frame as f32 * DT;
+                    let at = scene.at.unwrap();
+                    // the camera is a little ahead of him
+                    let eye = place
+                        .frame
+                        .plane(place.stand(at) + world(scene.velocity * 0.28, 0.0));
+                    if frame == 0 || lead.turns(Vec2::ZERO, now, false) {
+                        let fresh = frame == 0;
+                        lead.sends(&mut scene, &place, (Vec2::ZERO, eye + away), fresh, shows);
+                    }
+                    if scene.route.is_empty() {
+                        step(&mut scene, &place, Vec2::ZERO, DT);
+                    } else {
+                        follow(&mut scene, &place, DT);
+                    }
+                    if frame % 12 == 11 {
+                        let moved = scene.at.unwrap() - last;
+                        last = scene.at.unwrap();
+                        if moved.length() > 0.2 {
+                            turned += usize::from(moved.normalize().dot(heading) < -0.5);
+                            heading = moved.normalize();
+                        }
+                    }
+                }
+                if turned > 1 {
+                    wrong.push(format!(
+                        "from {start} to {turn} he turns round {turned} times"
+                    ));
+                }
+            }
+        }
+        wrong
+    });
+}
+
+/// The camera of a stage as it is on this screen.
+fn camera(screen: Vec2) -> impl Bundle {
+    (
+        PlaceCamera::default(),
+        Camera {
+            computed: ComputedCameraValues {
+                target_info: Some(RenderTargetInfo {
+                    physical_size: screen.as_uvec2(),
+                    scale_factor: 1.0,
+                }),
+                ..default()
+            },
+            ..default()
+        },
+        Projection::from(OrthographicProjection::default_3d()),
+        Transform::default(),
+    )
+}
+
+/// What follows the hero with the camera, as in the game.
+fn film(app: &mut App, screen: Vec2) -> Entity {
+    app.insert_resource(Canvas(screen))
+        .configure_sets(Update, (WorldSet::Act, WorldSet::Show).chain())
+        .add_plugins(ViewPlugin)
+        .add_systems(
+            Update,
+            staging::frame_scene.after(walk).before(WorldSet::Show),
+        );
+    app.world_mut().spawn(camera(screen)).id()
+}
+
+/// Along every shore and wall, whichever way the keys send him, he stays in the middle of the picture.
+#[test]
+fn the_camera_never_leaves_the_hero() {
+    const SCREEN: Vec2 = Vec2::new(1280.0, 720.0);
+    in_every_location(|name| {
+        let place = Place::shipped(name);
+        let shores = spots(&place, 0.4).into_iter();
+        let shores: Vec<Vec2> = shores
+            .filter(|spot| place.ground.clearance(*spot) < BODY + 0.2)
+            .collect();
+        let frame = place.frame;
+        let mut app = app_in(Place::shipped(name), vec![]);
+        let camera = film(&mut app, SCREEN);
+        // the journey does not go on when he comes to the end of the stage
+        app.world_mut().resource_mut::<RunSceneState>().exit = None;
+        let half = Vec2::new(SCREEN.x / SCREEN.y, 1.0) * view::HEIGHT / 2.0;
+        let mut wrong = Vec::new();
+        for start in shores.iter().step_by(shores.len() / 12 + 1) {
+            for x in -1..=1 {
+                for y in (-1..=1).filter(|y| (x, *y) != (0, 0)) {
+                    stand(&mut app, *start);
+                    app.world_mut().get_mut::<PlaceCamera>(camera).unwrap().cut = true;
+                    let mut off: f32 = 0.0;
+                    for _ in 0..70 {
+                        hold(&mut app, IVec2::new(x, y), 1);
+                        let hero = place.stand(scene(&app).at.unwrap()) + Vec3::Y * 0.9;
+                        let best = view::within(frame.size, half, 0.0, frame.plane(hero));
+                        let eye = app.world().get::<Transform>(camera).unwrap();
+                        off = off.max(frame.plane(eye.translation).distance(best));
+                    }
+                    if off > half.y * 0.5 {
+                        wrong.push(format!(
+                            "from {start} to {x},{y} the camera is {off:.1} m off"
+                        ));
+                    }
+                }
+            }
+        }
+        wrong
+    });
+}
+
+/// The mouse on the screen, as the game hears it.
+fn press(app: &mut App, at: Vec2) {
+    let mut windows = app.world_mut().query::<&mut Window>();
+    let mut window = windows.single_mut(app.world_mut()).unwrap();
+    window.set_cursor_position(Some(at));
+    let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+    mouse.clear();
+    mouse.press(MouseButton::Left);
+    app.update();
+    let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+    mouse.clear();
+    mouse.release(MouseButton::Left);
+    app.update();
+    mouse_is_up(app);
+}
+
+fn mouse_is_up(app: &mut App) {
+    app.world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .clear();
+}
+
+/// The way out of the first place: from the crates at its foot, every part of the deck that is on the screen can be
+/// pressed.
+#[test]
+fn the_first_bridge_is_walked_on_wherever_its_deck_is_pressed() {
+    let place = Place::shipped("yuhang_inn");
+    for screen in [
+        Vec2::new(1280.0, 800.0),
+        Vec2::new(844.0, 390.0),
+        Vec2::new(390.0, 844.0),
+    ] {
+        let mut app = app_in(Place::shipped("yuhang_inn"), vec![]);
+        app.add_message::<Pointed>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .add_systems(Update, point.before(walk));
+        let camera = film(&mut app, screen);
+        app.world_mut().spawn(Window {
+            resolution: WindowResolution::new(screen.x as u32, screen.y as u32),
+            ..default()
+        });
+        let foot = place
+            .ground
+            .nearest_open(Vec2::new(10.6, 10.4), BODY)
+            .unwrap();
+        let mut pressed = 0;
+        for spot in spots(&place, 0.5) {
+            // its deck, and nothing else of this place is so high
+            if place.ground.height(spot) < 1.0 {
+                continue;
+            }
+            stand(&mut app, foot);
+            app.world_mut()
+                .resource_mut::<RunSceneState>()
+                .route
+                .clear();
+            for _ in 0..40 {
+                app.update();
+            }
+            let eye = app.world().entity(camera);
+            let (eye, lens) = (
+                *eye.get::<Transform>().unwrap(),
+                eye.get::<Projection>().unwrap(),
+            );
+            let mut lens = lens.clone();
+            lens.update(screen.x, screen.y);
+            let clip = lens.get_clip_from_view();
+            let mut seen = app.world_mut().get_mut::<Camera>(camera).unwrap();
+            seen.computed.clip_from_view = clip;
+            let at = seen.world_to_viewport(&GlobalTransform::from(eye), place.stand(spot));
+            let at = at.expect("a point of the location");
+            // what lies under the plate and the map is not to be seen
+            if !Rect::from_corners(screen * 0.05, screen * 0.95).contains(at) {
+                continue;
+            }
+            pressed += 1;
+            press(&mut app, at);
+            let end = scene(&app).route.last().copied();
+            assert!(
+                end.is_some_and(|end| end.distance(spot) < 0.2),
+                "{screen}: a press on {spot} leads to {end:?}"
+            );
+        }
+        assert!(pressed > 10, "{screen}: {pressed}");
+    }
 }
 
 #[test]

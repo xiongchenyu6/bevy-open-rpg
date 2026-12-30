@@ -2,11 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use bevy::{
-    asset::RenderAssetUsages,
-    image::{CompressedImageFormats, ImageSampler, ImageType},
-};
-
 use super::super::{
     cast::SITTING,
     event::RunDialogue,
@@ -24,22 +19,9 @@ struct Painted {
 }
 
 fn painted(name: &str) -> Painted {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("assets/places")
-        .join(name)
-        .join("height.webp");
-    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     Painted {
         place: Place::shipped(name),
-        picture: Image::from_buffer(
-            &bytes,
-            ImageType::Extension("webp"),
-            CompressedImageFormats::NONE,
-            false,
-            ImageSampler::default(),
-            RenderAssetUsages::default(),
-        )
-        .expect("the height picture"),
+        picture: Place::shipped_heights(name),
     }
 }
 
@@ -79,10 +61,12 @@ fn everybody(
         for (_, stand) in party(&run, place, start, scene.facing) {
             all.insert(format!("spawn {}", stand.who.model), stand);
         }
-        for beaten in [false, true] {
+        let mut crowded = Vec::new();
+        for told in [false, true] {
             for marker in &mut scene.markers {
-                marker.cleared = beaten && marker.kind == NodeKind::Boss;
+                marker.cleared = told && matches!(marker.kind, NodeKind::Boss | NodeKind::Story);
             }
+            crowded.extend(crowd(&run, &scene, place));
             for stand in others(&run, &scene, place) {
                 let spot = match stand.role {
                     Role::Marker(i) => scene.markers[i].spot.clone(),
@@ -91,12 +75,16 @@ fn everybody(
                         let mut here = folk.filter(|(_, who, ..)| *who == stand.who.model);
                         here.next().map_or("folk".into(), |f| f.0.into())
                     }
+                    Role::Found => stage.story_spot.into(),
                     _ => "boss".into(),
                 };
                 all.insert(format!("{spot} {} {:.1}", stand.who.model, stand.at), stand);
             }
         }
-        let crowd = crowd(&run, &scene, place);
+        for marker in &mut scene.markers {
+            marker.cleared &= marker.kind == NodeKind::Boss;
+        }
+        let crowd = crowded;
         scene.make_room(place, crowd.clone());
         scene.low = low(&others(&run, &scene, place));
         let mut starts = vec![("spawn".to_string(), start)];

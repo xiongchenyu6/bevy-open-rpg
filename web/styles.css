@@ -193,22 +193,25 @@ body:has(:is([data-state=noGraphics], [data-state=noDevice])) #install { display
 /* --- sheets of paper ----------------------------------------------------------------------------------------------- */
 
 .sheet {
-  position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; overflow: auto; overscroll-behavior: contain;
+  position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; overflow: visible; flex-direction: column;
   max-width: calc(var(--w) - 16 * var(--u) - env(safe-area-inset-left) - env(safe-area-inset-right)); max-height: calc(var(--h) - 16 * var(--u) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  padding: calc(12 * var(--u)) calc(16 * var(--u)) calc(10 * var(--u)); color: var(--on-paper); background: #e6d9bc padding-box;
+  color: var(--on-paper); background: #e6d9bc padding-box;
   border: calc(30 * var(--u)) solid transparent; border-image: url(assets/ui/paper/sheet.webp) 56 fill; border-image-width: calc(34 * var(--u));
   filter: drop-shadow(0 calc(10 * var(--u)) calc(24 * var(--u)) rgb(8 12 14 / .6));
 }
+.sheet[open] { display: flex; }
+/* What is written on it is moved under its edge; the cross stays in the corner. */
+.sheet > .page { overflow: auto; overscroll-behavior: contain; padding: calc(12 * var(--u)) calc(16 * var(--u)) calc(10 * var(--u)); }
 .sheet::backdrop { background: rgb(18 24 26 / .6); }
 .sheet[open], .sheet[open]::backdrop { animation: appear .2s ease-out; }
 @keyframes appear { from { opacity: 0; } }
 .sheet h2 { font-size: calc(42 * var(--u)); }
-.sheet > .close { position: absolute; top: 0; right: 0; width: var(--press); height: var(--press); display: grid; place-content: center; color: var(--paper); background: url(assets/ui/paper/seal.webp) center no-repeat; background-size: calc(44 * var(--u)); }
+.sheet > .close { position: absolute; z-index: 1; top: calc(8 * var(--u) - var(--press) / 2); right: calc(8 * var(--u) - var(--press) / 2); width: var(--press); height: var(--press); display: grid; place-content: center; color: var(--paper); background: url(assets/ui/paper/seal.webp) center no-repeat; background-size: calc(44 * var(--u)); }
 .quiet-words { color: var(--quiet-on-paper); }
 .actions { display: flex; flex-wrap: wrap; gap: calc(14 * var(--u)); margin-top: calc(18 * var(--u)); }
 
 #settings { --columns: 2; }
-#settings[open] { display: grid; grid-template-columns: calc(330 * var(--u)) calc(530 * var(--u)); gap: calc(56 * var(--u)); }
+#settings > .page { display: grid; grid-template-columns: calc(330 * var(--u)) calc(530 * var(--u)); gap: calc(56 * var(--u)); }
 #settings section:first-of-type { display: flex; flex-direction: column; justify-content: space-between; }
 .row { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(66 * var(--u)); }
 .row > span:first-of-type { flex: 0 0 calc(84 * var(--u)); }
@@ -221,7 +224,7 @@ body:has(:is([data-state=noGraphics], [data-state=noDevice])) #install { display
 .slider input::-webkit-slider-thumb { appearance: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); background: var(--vermilion); border-radius: 52% 48% 47% 53% / 49% 53% 47% 51%; }
 .slider input::-moz-range-thumb { width: calc(24 * var(--u)); height: calc(24 * var(--u)); background: var(--vermilion); border: 0; border-radius: 52% 48% 47% 53% / 49% 53% 47% 51%; }
 
-#sample { margin: calc(-14 * var(--u)) 0 0 calc(98 * var(--u)); font-size: calc(17 * var(--u)); }
+:is(#sample, #told-in) { margin: calc(-14 * var(--u)) 0 0 calc(98 * var(--u)); font-size: calc(17 * var(--u)); text-wrap: balance; }
 #sample > i { color: transparent; }
 #go-home { align-self: start; margin-top: calc(8 * var(--u)); }
 
@@ -243,16 +246,16 @@ body:has(:is([data-state=noGraphics], [data-state=noDevice])) #install { display
 #saved-list small { color: var(--quiet-on-paper); align-self: start; line-height: 1.2; }
 
 /* On a phone everything fits without scrolling, except on its side if it is a short one. */
-@media (max-aspect-ratio: 1) { #settings[open] { grid-template-columns: 1fr; gap: calc(10 * var(--u)); width: calc(464 * var(--u)); } #settings:lang(en) { --columns: 1; } }
-@media (max-height: 500px) and (min-aspect-ratio: 1) { #settings[open] { grid-template-columns: calc(300 * var(--u)) calc(560 * var(--u)); gap: calc(40 * var(--u)); } #settings:not(:lang(en)) { --columns: 3; } }
-@media (max-height: 500px) and (min-aspect-ratio: 1) and (max-aspect-ratio: 21/10) { #settings[open] { grid-template-columns: calc(290 * var(--u)) calc(424 * var(--u)); gap: calc(30 * var(--u)); } #settings:lang(zh) { --columns: 2; } #settings:lang(en) { --columns: 1; } }
+@media (max-aspect-ratio: 1) { #settings > .page { grid-template-columns: 1fr; gap: calc(10 * var(--u)); width: calc(404 * var(--u)); } #settings:lang(en) { --columns: 1; } }
+@media (max-height: 500px) and (min-aspect-ratio: 1) { #settings > .page { grid-template-columns: calc(300 * var(--u)) calc(560 * var(--u)); gap: calc(40 * var(--u)); } #settings:not(:lang(en)) { --columns: 3; } }
+@media (max-height: 500px) and (min-aspect-ratio: 1) and (max-aspect-ratio: 21/10) { #settings > .page { grid-template-columns: calc(290 * var(--u)) calc(424 * var(--u)); gap: calc(30 * var(--u)); } #settings:lang(zh) { --columns: 2; } #settings:lang(en) { --columns: 1; } }
 @media (max-aspect-ratio: 1), (max-height: 500px) {
   .row { min-height: var(--press); }
   /* English names are long: each gets a row, with the size at its end. */
-  :lang(en) #saved-list { row-gap: 0; }
-  :lang(en) #saved-list li { grid-template: auto / calc(38 * var(--u)) 1fr auto; min-height: calc(42 * var(--u)); }
+  :lang(en) #saved-list { row-gap: calc(8 * var(--u)); }
+  :lang(en) #saved-list li { grid-template: auto / calc(38 * var(--u)) 1fr auto; min-height: calc(40 * var(--u)); }
   :lang(en) .number { grid-row: 1; width: calc(38 * var(--u)); height: calc(38 * var(--u)); }
-  :lang(en) #saved-list strong { font-size: calc(21 * var(--u)); align-self: center; }
+  :lang(en) #saved-list strong { font-size: calc(21 * var(--u)); line-height: 1; align-self: center; }
   :lang(en) #saved-list small { align-self: center; }
 }
 

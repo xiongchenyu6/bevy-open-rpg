@@ -17,6 +17,8 @@ pub struct Ground {
     height: Vec<f32>,
     /// Metres to the nearest wall, ledge or water.
     clear: Vec<f32>,
+    /// The lowest and the highest ground to stand on.
+    levels: (f32, f32),
 }
 
 impl Ground {
@@ -36,19 +38,29 @@ impl Ground {
             ));
         }
         let (height, clear) = raw.split_at(n * 2);
+        let height: Vec<f32> = height
+            .as_chunks()
+            .0
+            .iter()
+            .map(|b| u16::from_le_bytes(*b) as f32 * 0.01 - 8.0)
+            .collect();
+        let firm = height.iter().zip(clear).filter(|(_, clear)| **clear > 0);
+        let levels = firm.fold((f32::MAX, f32::MIN), |(low, high), (height, _)| {
+            (low.min(*height), high.max(*height))
+        });
         Ok(Self {
             width,
             depth,
             cell,
             origin,
-            height: height
-                .as_chunks()
-                .0
-                .iter()
-                .map(|b| u16::from_le_bytes(*b) as f32 * 0.01 - 8.0)
-                .collect(),
+            height,
             clear: clear.iter().map(|b| *b as f32 * 0.02).collect(),
+            levels,
         })
+    }
+
+    pub fn levels(&self) -> (f32, f32) {
+        self.levels
     }
 
     fn corner(&self, p: Vec2) -> Option<(usize, usize, Vec2)> {
@@ -175,6 +187,54 @@ impl Ground {
         best.map(|(_, c)| c)
     }
 
+    /// The cells beside one, and what a step there costs: 80 to a metre.
+    fn beside(&self, i: usize) -> impl Iterator<Item = (usize, u32)> {
+        let (width, depth) = (self.width as i32, self.depth as i32);
+        let (x, y) = (i as i32 % width, i as i32 / width);
+        let steps = [
+            (1, 0, 10),
+            (-1, 0, 10),
+            (0, 1, 10),
+            (0, -1, 10),
+            (1, 1, 14),
+            (1, -1, 14),
+            (-1, 1, 14),
+            (-1, -1, 14),
+        ];
+        steps.into_iter().filter_map(move |(dx, dy, step)| {
+            let (x, y) = (x + dx, y + dy);
+            let inside = x >= 0 && y >= 0 && x < width && y < depth;
+            inside.then_some(((y * width + x) as usize, step))
+        })
+    }
+
+    /// All the spots that a body of `radius` can walk to in `far` metres, and how far each of them is to walk.
+    pub fn around(&self, from: Vec2, far: f32, radius: f32) -> Vec<(Vec2, f32)> {
+        let start = self.nearest_open(from, radius);
+        let Some(start) = start.and_then(|start| self.cell_of(start)) else {
+            return Vec::new();
+        };
+        let metre = 10.0 / self.cell;
+        let mut cost = vec![u32::MAX; self.clear.len()];
+        let mut open = BinaryHeap::from([Reverse((0, start))]);
+        let mut found = Vec::new();
+        cost[start] = 0;
+        while let Some(Reverse((walked, i))) = open.pop() {
+            if walked > cost[i] {
+                continue;
+            }
+            found.push((self.centre_of(i), walked as f32 / metre));
+            for (n, step) in self.beside(i) {
+                let walked = walked + step;
+                if walked < cost[n] && walked as f32 <= far * metre && self.clear[n] >= radius {
+                    cost[n] = walked;
+                    open.push(Reverse((walked, n)));
+                }
+            }
+        }
+        found
+    }
+
     /// Shortest comfortable path for a body of `radius`, as the corners to walk to. The start is left out.
     pub fn path(&self, from: Vec2, to: Vec2, radius: f32) -> Option<Vec<Vec2>> {
         let (from, to) = (
@@ -204,22 +264,7 @@ impl Ground {
             if f > cost[i] + guess(i) {
                 continue;
             }
-            let (x, y) = ((i % self.width) as i32, (i / self.width) as i32);
-            for (dx, dy, step) in [
-                (1, 0, 10),
-                (-1, 0, 10),
-                (0, 1, 10),
-                (0, -1, 10),
-                (1, 1, 14),
-                (1, -1, 14),
-                (-1, 1, 14),
-                (-1, -1, 14),
-            ] {
-                let (nx, ny) = (x + dx, y + dy);
-                if nx < 0 || ny < 0 || nx >= self.width as i32 || ny >= self.depth as i32 {
-                    continue;
-                }
-                let n = ny as usize * self.width + nx as usize;
+            for (n, step) in self.beside(i) {
                 if self.clear[n] < radius && n != goal {
                     continue;
                 }
@@ -358,6 +403,26 @@ mod tests {
         }
         assert!(at.distance(Vec2::new(2.0, 10.0)) < 0.2);
         assert!(path.iter().any(|p| (7.4..9.6).contains(&p.x)), "{path:?}");
+    }
+
+    #[test]
+    fn what_is_around_is_measured_along_the_way_there() {
+        let g = walled();
+        let from = Vec2::new(8.5, 2.0);
+        let near = g.around(from, 5.0, 0.3);
+        assert!(near.iter().all(|(spot, walked)| {
+            g.fits(*spot, 0.3) && *walked <= 5.0 && *walked >= from.distance(*spot) - 0.2
+        }));
+        let walked = |all: &[(Vec2, f32)], to: Vec2| {
+            let spot = all.iter().find(|(spot, _)| spot.distance(to) < 0.1);
+            spot.map(|(_, walked)| *walked)
+        };
+        // straight through the gap, and not at all to what is further
+        assert!(walked(&near, Vec2::new(8.5, 6.5)).is_some_and(|walked| walked < 5.0));
+        assert_eq!(walked(&near, Vec2::new(2.0, 2.0)), None);
+        // behind the wall it is a long way
+        let all = g.around(Vec2::new(2.0, 2.0), 40.0, 0.3);
+        assert!(walked(&all, Vec2::new(2.0, 10.0)).is_some_and(|walked| walked > 13.0));
     }
 
     #[test]

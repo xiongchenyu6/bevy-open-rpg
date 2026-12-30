@@ -1,3 +1,5 @@
+use std::{collections::HashSet, mem::discriminant};
+
 use super::super::{ALL_RELICS, CHAPTER_COUNT, CHAPTERS, hex::ALL_HEXES, skill::ALL_SKILLS};
 use super::*;
 use crate::game::ui::trial::{self, SHAPES, click, enter, point, press, state, strike, wait};
@@ -214,19 +216,26 @@ fn everything_taken_changes_what_it_promises() {
 }
 
 #[test]
-fn there_are_always_three_different_offers_and_a_relic_after_a_hard_fight() {
+fn the_three_offers_are_of_three_kinds_and_a_hard_fight_brings_a_relic() {
     for seed in 1..400 {
-        let mut run = journey(FightRank::Normal, 0);
-        if seed % 2 == 0 {
-            run.current_fight = Some(FightRank::Elite);
-        }
-        let offers = roll_rewards(&run, &mut Rng(seed));
-        assert_eq!(offers.len(), 3);
-        for (i, offer) in offers.iter().enumerate() {
-            assert!(!offers[..i].contains(offer), "{offers:?}");
-        }
-        if seed % 2 == 0 {
-            assert!(matches!(offers[0], RewardOption::Relic(_)));
+        for rank in [FightRank::Normal, FightRank::Elite, FightRank::Boss] {
+            for hp in [20, 87] {
+                let stats = PlayerStats {
+                    hp,
+                    max_hp: 88,
+                    ..default()
+                };
+                let offers = roll_rewards(&journey(rank, 0), &stats, &mut Rng(seed));
+                let kinds: HashSet<_> = offers.iter().map(discriminant).collect();
+                assert_eq!((offers.len(), kinds.len()), (3, 3), "{offers:?}");
+                let relic = matches!(offers[0], RewardOption::Relic(_));
+                assert!(relic || rank == FightRank::Normal, "{offers:?}");
+                let healing = offers.contains(&RewardOption::HealHalf);
+                assert!(
+                    !healing || hp == 20 && rank != FightRank::Boss,
+                    "{hp} {offers:?}"
+                );
+            }
         }
     }
 }

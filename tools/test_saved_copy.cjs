@@ -168,16 +168,17 @@ promise('a newer release that cannot be had leaves the saved one as it is', asyn
 
 promise('calling a download off loses nothing but the file on its way', {weights: {stage: 1.5e6}}, async (site, context, page) => {
   await save(page, ['core', 'common']);
-  const files = site.stages['1.1'].map(file => 'assets/' + file), gate = site.hold(files[1]);
+  const held = 'assets/' + site.stages['1.1'][1], gate = site.hold(held), {bytes} = site.releases[0].list.find(({path}) => path === held);
   site.take();
   const download = ask(page, 'PREPARE', {groups: ['stage1.1']});
   await gate.reached;
+  while ((await ask(page, 'STATUS', {groups: ['stage1.1']})).downloadBytes > bytes) await page.waitForTimeout(20);
   await ask(page, 'CANCEL');
   assert.equal((await download).reason, 'cancelled');
   gate.open();
   const before = site.take();
   await save(page, ['stage1.1']);
-  assert.deepEqual(site.take().filter(name => before.includes(name)), [files[1]]);
+  assert.deepEqual(site.take().filter(name => before.includes(name)), [held]);
 });
 
 promise('calling off means what was asked for before it, and nothing that is asked for after it', async (site, context, page) => {
@@ -244,7 +245,7 @@ promise('a full disk is reported, and the game still gets its files', async (sit
 
 promise('a long download goes on turn by turn', async (site, context, page) => {
   let turns = 0;
-  for (; !(await ask(page, 'STATUS', {groups: ['stage1.1']})).ready; turns++) await save(page, ['stage1.1'], {turnMs: 1});
+  for (; !(await ask(page, 'STATUS', {groups: ['all']})).ready; turns++) await save(page, ['all'], {turnMs: 1});
   assert.ok(turns > 1, `${turns} turns`);
 });
 

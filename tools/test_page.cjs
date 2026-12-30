@@ -67,10 +67,15 @@ async function begin(page) {
   await page.click('#begin');
   await page.waitForSelector('body.playing');
 }
-const setOut = (page, stage) => page.evaluate(stage => window.play.setOut(stage), stage);
+const setOut = (page, stage, place) => page.evaluate(([stage, place]) => window.play.setOut(stage, place), [stage, place]);
 const travelled = (page, stage) => page.waitForFunction(stage => window.play.stage === stage && window.loveState === 'RunScene', stage);
 const files = (site, stage) => site.stages[stage].map(asset);
 const stageFiles = names => names.filter(name => /^assets\/(?!ui|fonts|sound|licenses)/.test(name));
+/** What some groups of files weigh together, as the page writes it. */
+function weight(site, ...groups) {
+  const files = site.releases[0].list.filter(file => file.encoding !== 'raw' && file.groups.some(group => groups.includes(group)));
+  return `${([...new Map(files.map(({sha256, bytes}) => [sha256, bytes])).values()].reduce((sum, bytes) => sum + bytes) / 1e6).toFixed(1)} MB`;
+}
 
 // --- opening ----------------------------------------------------------------------------------------------------
 
@@ -81,6 +86,26 @@ story('one press brings what starts the game, and opens it', async (page, site) 
   await page.waitForSelector('#cover', {state: 'detached'});
   assert.equal(await page.evaluate(() => document.activeElement.id), 'bevy-canvas');
 });
+
+for (const line of [undefined, {saveData: true}]) {
+  story(`the button names all that the first step needs, and it comes while the title stands there (${Object.keys(line ?? {none: 0})})`, {phone: true, width: 390, height: 844, line, weights: {engine: 2e6, stage: 1e6, common: 3e6}}, async (page, site) => {
+    const amount = weight(site, 'core', 'common', 'stage1.1');
+    await says(page, '#begin', '首次下载', amount);
+    const gate = site.hold(ENGINE);
+    await page.click('#begin');
+    await gate.reached;
+    await says(page, '#begin', '/ ' + amount);
+    gate.open();
+    await page.waitForSelector('body.playing');
+    await here(page, 'common', 'stage1.1');
+    assert.equal(await page.evaluate(() => window.loveState), 'Title');
+    await page.waitForTimeout(300);
+    assert.deepEqual(site.take().filter(name => files(site, '1.2').includes(name)), [], 'nothing that the button has not named');
+    await setOut(page, '1.1');
+    await travelled(page, '1.1');
+    assert.deepEqual(await page.evaluate(() => window.sheets), []);
+  });
+}
 
 story('however long the engine takes, the painting stays until the game listens', {standIn: {busy: [900, 900, 900]}}, async page => {
   await page.evaluate(() => new MutationObserver(() => { window.early ??= !window.loveUiReady; }).observe(document.body, {attributes: true, attributeFilter: ['class']}));
@@ -343,16 +368,20 @@ for (const line of [{saveData: true}, {type: 'cellular'}]) {
   story(`on a line that costs money (${Object.keys(line)}) a chapter asks first, once, and nothing else comes unasked`, {line, weights: {stage: 4e5, common: 3e6}}, async (page, site) => {
     await begin(page);
     await setOut(page, '1.1');
-    await says(page, '#chapter', '流量', '5.0 MB', '展卷');
+    await travelled(page, '1.1');
+    await page.waitForTimeout(500);
+    assert.deepEqual(stageFiles(site.take()).filter(name => !files(site, '1.1').includes(name) && !name.includes('/for_all_')), []);
+    await page.evaluate(() => window.play.goOn('1.2'));
+    await says(page, '#chapter', '流量', '1.6 MB', '展卷');
     assert.deepEqual(stageFiles(site.take()), []);
     await page.click('#chapter-stroke');
-    await travelled(page, '1.1');
+    await travelled(page, '1.2');
     await here(page, 'chapter1');
     await page.waitForTimeout(500);
     const others = [2, 3, 4, 5, 6, 7].flatMap(chapter => files(site, `${chapter}.1`).slice(0, 2));
     assert.deepEqual(site.take().filter(name => others.includes(name)), []);
-    await page.evaluate(() => { window.sheets = []; window.play.goOn('1.2'); });
-    await travelled(page, '1.2');
+    await page.evaluate(() => { window.sheets = []; window.play.goOn('1.3'); });
+    await travelled(page, '1.3');
     assert.deepEqual(await page.evaluate(() => window.sheets), []);
     await page.evaluate(() => window.play.goOn('2.1'));
     await says(page, '#chapter', '水月洞天', '流量', '2.0 MB');
@@ -389,12 +418,18 @@ story('while a stage is played, the next ones come in their order without a word
   await here(page, 'stage2.3');
 });
 
-story('whoever comes back finds the stage they were on', async page => {
+story('whoever comes back is told where the journey goes on, and what is missing there comes with the game', {weights: {stage: 9e5}}, async page => {
   await begin(page);
-  await setOut(page, '3.4');
+  await setOut(page, '3.4', '江心伏潮');
   await travelled(page, '3.4');
+  await page.reload();
+  await says(page, '#begin.told', '继续', '江心伏潮');
+  assert.doesNotMatch(await read(page, '#begin'), /下载|MB/);
   await page.evaluate(() => import('./store.js').then(({free}) => free()));
   await page.reload();
+  await says(page, '#begin.told', '继续', '江心伏潮', '还要下载', 'MB');
+  await page.click('#language');
+  await says(page, '#begin', 'Continue', 'Lanterns of Suzhou', 'to download');
   await begin(page);
   await here(page, 'common', 'stage3.4');
 });
@@ -405,17 +440,6 @@ story('what the player asks for does not wait for what comes unasked', async (pa
   await gate.reached;
   await setOut(page, '3.1');
   await travelled(page, '3.1');
-});
-
-story('a phone that does not tell its line gets nothing unasked before the first journey', {phone: true, width: 390, height: 844}, async (page, site, context) => {
-  await context.addInitScript(() => Object.defineProperty(navigator, 'connection', {value: undefined}));
-  await page.reload();
-  await begin(page);
-  await page.waitForTimeout(500);
-  assert.deepEqual(stageFiles(site.take()), []);
-  await setOut(page, '1.1');
-  await travelled(page, '1.1');
-  await here(page, 'stage1.2');
 });
 
 // --- settings ---------------------------------------------------------------------------------------------------
@@ -454,7 +478,7 @@ story('saving them all can be stopped, and goes on later', async (page, site) =>
 story('a stage that is wanted now comes before all that is being saved, which goes on afterwards', {weights: {stage: 9e5}}, async (page, site) => {
   await begin(page);
   await here(page, 'common', 'stage1.1');
-  site.speed = 3e6;
+  site.speed = 2e6;
   await page.click('#open-settings');
   await page.click('#save-all');
   await says(page, '#save-all', '停下');
@@ -498,6 +522,29 @@ story('the game rests while the settings are open, and has the keyboard again af
   assert.equal(await page.evaluate(() => document.activeElement.id), 'bevy-canvas');
 });
 
+for (const [width, height, phone] of [[844, 390, true], [390, 844, true], [568, 320, true], [1280, 720]]) {
+  story(`the settings are put away with their cross however far they are scrolled, and with a press beside them (${width} x ${height})`, {width, height, phone, language: 'en'}, async page => {
+    const sheet = page.locator('#settings'), cross = page.locator('#settings > .close'), at = () => cross.boundingBox();
+    await page.click('#open-settings');
+    await page.waitForSelector('#saved-list li:nth-child(9)');
+    const before = await at();
+    await page.evaluate(() => document.querySelector('#settings .page').scrollTo(0, 9999));
+    assert.deepEqual(await at(), before);
+    await cross.click();
+    await sheet.waitFor({state: 'hidden'});
+    await page.click('#open-settings');
+    const {x, y, width: wide, height: high} = await sheet.boundingBox(), music = await page.getByRole('slider', {name: 'Music'}).boundingBox();
+    await page.mouse.move(music.x + music.width / 2, music.y + music.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(2, y + high / 2, {steps: 4});
+    await page.mouse.up();
+    await page.mouse.click(x + wide / 2, y + 4);
+    assert.equal(await sheet.isVisible(), true);
+    await page.mouse.click(2, y + high / 2);
+    await sheet.waitFor({state: 'hidden'});
+  });
+}
+
 story('a key of the game leads from the settings button back into the game, and does there what it says', async page => {
   await begin(page);
   await page.evaluate(() => {
@@ -514,7 +561,7 @@ story('the writing is as fast as the player wants it, and stays so for the next 
   const pace = page.getByRole('slider', {name: '出字'});
   assert.equal(await page.evaluate(() => window.loveWritingPace), 1);
   await page.click('#open-settings');
-  assert.equal(await read(page, '#sample'), '云从山外来，落在剑上。');
+  assert.equal(await read(page, '#sample'), '按住空格、鼠标或屏幕，对白一路翻到下一个选择。');
   await pace.press('Home');
   assert.equal(await page.evaluate(() => window.loveWritingPace), 0.3);
   await page.waitForFunction(() => document.querySelector('#sample i').textContent === '');
@@ -626,7 +673,8 @@ const misplaced = page => page.evaluate(() => {
     // What is on a sheet can be scrolled to.
     if ((node === sheet || !sheet) && (top < 0 || bottom > innerHeight + 0.5)) faults.push(`${name} leaves the window above or below`);
     if (node.matches('button') && height < (small ? 60 : 44) * unit - 0.5) faults.push(`${name} is only ${height / unit} high`);
-    if (node === sheet && sheet.scrollWidth > sheet.clientWidth + 1) faults.push(`${name} has to be scrolled sideways`);
+    const written = node === sheet && sheet.querySelector('.page');
+    if (written && written.scrollWidth > written.clientWidth + 1) faults.push(`${name} has to be scrolled sideways`);
     for (const words of node.querySelectorAll('.stroke > :is(strong, .lines)')) if (words.getBoundingClientRect().right > words.parentElement.getBoundingClientRect().right) faults.push(`${name} is too narrow for its words`);
     const [x, y] = [left + width / 2, top + height / 2], above = document.elementFromPoint(x, y);
     if (node !== sheet && above && above !== node && !node.contains(above) && !above.contains(node)) faults.push(`${name} is under ${above.id || above.className}`);
@@ -658,16 +706,19 @@ for (const language of ['zh-CN', 'en']) for (const [width, height, phone] of [[1
 
 // --- words ------------------------------------------------------------------------------------------------------
 
+const titles = async () => [...(await fs.readFile(path.join(ROOT, 'src/game/roguelike/mod.rs'), 'utf8')).matchAll(/title: "(.+)"/g)].map(([, name]) => name);
+
 test('the chapters have the names that the game gives them', async () => {
-  const code = await fs.readFile(path.join(ROOT, 'src/game/roguelike/mod.rs'), 'utf8'), {NAMES} = await import(path.join(ROOT, 'web/names.js'));
-  assert.deepEqual(NAMES['zh-CN'].chapters, [...code.matchAll(/title: "(?:第.卷|终卷) · (.+)"/g)].map(([, name]) => name));
+  const {NAMES} = await import(path.join(ROOT, 'web/names.js'));
+  assert.deepEqual(NAMES['zh-CN'].chapters, (await titles()).flatMap(title => title.match(/^(?:第.卷|终卷) · (.+)/)?.[1] ?? []));
 });
 
 story('every letter of the page is in its own two fonts', async page => {
   const read = async names => (await Promise.all(names.map(name => fs.readFile(path.join(ROOT, 'web', name), 'utf8')))).join('');
   const modules = (await fs.readdir(path.join(ROOT, 'web'))).filter(name => name.endsWith('.js') && name !== 'sw.js');
   const letters = text => [...new Set(text)].filter(letter => letter > '~' || /[!-~]/.test(letter)).join('');
-  const texts = {'Page Words': letters(await read([...modules, 'index.html'])), 'Page Brush': letters((await read(['names.js'])).replace(/[^\p{L}\p{N}’]/gu, ''))};
+  // The button names the place on which the journey goes on.
+  const texts = {'Page Words': letters(await read([...modules, 'index.html']) + (await titles()).join('')), 'Page Brush': letters((await read(['names.js'])).replace(/[^\p{L}\p{N}’]/gu, ''))};
   const missing = await page.evaluate(async texts => {
     const pen = new OffscreenCanvas(60, 60).getContext('2d', {willReadFrequently: true}), missing = [];
     pen.textBaseline = 'middle';

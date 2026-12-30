@@ -367,7 +367,7 @@ fn thunder(
 struct Talk {
     open: bool,
     line: usize,
-    choice: usize,
+    choice: Option<usize>,
     resolved: bool,
     refused: bool,
 }

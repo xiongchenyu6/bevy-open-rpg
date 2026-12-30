@@ -63,32 +63,37 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
   prose and four endings. The fox relationship can be repaired; the musician's first choice changes
   her reunion gift.
 - **`stages.rs`** — the 41 stages: place and light, who tells the story and at which
-  spot, the stage's own event and enemies, and the people who only live there (`Folk`)
-  with what they say. Whoever stays has a line for somebody who comes back (`adds`).
+  spot, the stage's own event and enemies, the people who only live there (`Folk`), and
+  those who come to light with the answer to the story (`Found`), with what they say.
+  Whoever stays has a line for somebody who comes back (`adds`).
   A spot `<name>_seat` in the place's `ground.place` seats whoever belongs to `<name>`.
   Its tests pin which story and which meeting is told at which stage.
-- **`scene.rs`** — the rules of a stage on foot, without a picture: `RunSceneState` (marks, where the hero is, what
-  of the mechanism is lit), walking by key and by click (short ways at a walk), meeting foes, using what is near,
-  leaving. `make_room` says who is walked around. A fight settles its mark only when it is won; a chest that proved to
+- **`scene.rs`** — the rules of a stage on foot, without a picture: `RunSceneState` (marks, which finds have been seen,
+  where the hero is, what of the mechanism is lit), walking by key and by click (short ways at a walk), meeting foes,
+  using what is near, leaving. A press means the highest walkable ground on its line of sight, and beside it the
+  nearest edge as seen on the screen (`point`). `make_room` says who is walked around. A fight settles its mark only when it is won; a chest that proved to
   be a mimic stays one. `watch` steers the capture driver.
 - **`standing.rs`** — who stands where, and what they do there: the party at the start, everybody a stage holds, the
   freed and the fallen after a boss. Its test looks at all of them on all stages, at the hero wherever he stops to
   talk, and at the party around every fire: the painting hides nobody by more than a tenth, and nobody stands in a
   fire. When it fails, the spot in `ground.place` has to move (`MOVED` in `tools/world/places/<place>.py`).
 - **`cast.rs`** — puts the stage on the screen: location, hero, companions, locals, foes and finds, how they walk and
-  turn to each other, and the lights of the mechanism: those that come on (`Glow`) and painted ones that go out
-  (`Quench`).
+  turn to each other, who comes over when the words call them (`come_over`), who turns up and who leaves, and the
+  lights of the mechanism: those that come on (`Glow`) and painted ones that go out (`Quench`).
 - **`staging.rs`** — how a stage is played to the audience: `frame_scene` keeps whoever talks in the part of the screen
   that the conversation leaves free, `Camp` gives everybody a seat around the painted fire, where the painting hides
   nobody, and something to do there.
 - **`gate.rs`** — the last gate is pushed shut while the story's last words are read. One clock moves the leaves, the
   four who push, the light that goes out and the camera; each page says how far it may run (`UNTIL`), and it hurries
   when the reader is ahead.
-- **`hud.rs`** — vitals, the next thing to do, the small map, names and hints next to people, the title of a location.
+- **`hud.rs`** — vitals, the next thing to do (`aim`: the goal of the stage, then what is left of it by name, then the
+  way on), the small map, names and hints next to people, the title of a location.
 - **`page.rs`**, **`event.rs`**, **`dialogue_ui.rs`** — a conversation: its pages and answers, what an answer does,
   and how it looks. Costs are checked before the dice; an answer is settled once. A line may name who speaks
   (`@linger …`, or `@final_oracle=白衣人 …` for another name on the screen) and what the face shows
-  (`@linger:sad …`; the moods are `glad`, `sad`, `firm` and `hurt`). A page that nobody speaks has no portrait.
+  (`@linger:sad …`; the moods are `glad`, `sad`, `firm` and `hurt`), and in front of all that who comes over
+  meanwhile (`>aunt …`). A page that nobody speaks has no portrait. Whoever holds a key, the mouse button or a finger
+  runs through the lines (`InteractiveInputState::rushes`), never through a question.
 - **`plate.rs`** — the great moments as paintings: `#meeting …` in front of a line lays one over the stage while that
   line is read. The eye wanders over it between two points of `PLATES`, and ink closes before it and opens on it.
 - **`narrative.rs`** — `Cost`, what an answer promises and gives, compensation for what the hero already has, and
@@ -111,14 +116,15 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
   as far as the party has come. `here.rs`: the map of the present place and the list of `things` on it. `paint.rs` with
   `shaders/atlas_{trail,land,place}.wgsl`: strokes along a curve, landscapes, small paintings in a wash.
 - **`save.rs`** — the journey is saved while it is walked, on the desktop in `~/.local/share/love-rpg/`, in a browser
-  in localStorage. A victory deletes the save; after a defeat it holds the next try, before the lost fight.
+  in localStorage. A victory deletes the save; after a defeat it holds the next try, before the lost fight. Its line
+  `place=` is for the page, which names the place on its button.
 - **`title.rs`** — the living key art (`ui::vista`) with the written name and the entries as brush
   strokes. `Menu` knows where a saved journey stands (`Stand`); giving it up for a new one takes a
-  second press. `SettingOut` begins or loads the run as soon as the chapter's files are there.
+  second press. A journey from before the story was written anew cannot go on: a line says so until a new one begins. `SettingOut` begins or loads the run as soon as the chapter's files are there.
   `FirstPicture` holds everything the title shows; `tools/title_assets.txt` lists the same files
   for a browser's first download.
 - **`reward.rs`** — three hanging scrolls over the place of the fight. `roll_rewards` makes the
-  offers (a relic for certain after an elite or a boss); `settle` gives the chosen one and says
+  offers, each of another kind (a relic for certain after an elite or a boss); `settle` gives the chosen one and says
   where the journey goes on: back on the stage, in the next chapter with its breakthrough and
   chapter seal, or at the ending that the hero's heart decides.
 - **`ending.rs`** — a victory unrolls as a handscroll: picture and story (`content::Ending`), figures,
@@ -166,7 +172,8 @@ takes one away, a broken stance all of them.
   by something painted and something stands in the picture above their heads (`worth`). `posts_tests.rs` asks every
   fight of the journey on every screen.
 - `arena.rs` — sends everyone there and holds camera, sheet and lights. They walk when it is a few steps and nothing is
-  in the way (`Posts::afoot`); otherwise the picture changes under ink (`moments::wash`). `Sight` tells the interface
+  in the way (`Posts::afoot`); otherwise the picture changes under ink (`moments::wash`). Nobody looks on: whoever does
+  not fight fades and is back on the road. `Sight` tells the interface
   where the two are on the screen, and where there is room for a sign.
 - `acts.rs` — acts the fight out. `plan` turns what the rules decided into an `Act`, a way through the blow leg by leg
   with its clips; `perform` moves everyone along it, and `waiting` is how they stand in between.
@@ -242,7 +249,7 @@ effects in `Sound::record` for tests.
 
 - 地图: 方向键/WASD 移动 · 空格与身旁的人或标记互动 · 清完标记走「门」过图 · M 此地的图，再按是全程长卷，再按收起
 - ESC 或行囊按钮: 打开/合上行囊之书 · 左/右 或 1–4 换页 · 方向键看图 · 滚轮、拖动、上/下 滚动 · 点书外合上
-- 对话/选项: 上/下 选择 · 空格 确认
+- 对话/选项: 上/下 选择 · 空格 确认 · 按住空格、鼠标或手指 快进到下一个选择
 - 战斗: 方向键选指令(出剑/御守/仙术/绝技/灵药/脱身),空格/Enter 使出;1–6 直接使出,仙术里是 1–8;Esc 从仙术退回;
   鼠标指到即选、点击使出,手指先点选、再点使出
 - 标题/败局: 上/下、数字键或点选 · 空格确认
@@ -279,20 +286,21 @@ the game and turns into the running game without a cut.
   exactly where `shaders/vista.wgsl` and `roguelike/title.rs` put them, so change both sides together. Tiny copies
   of the paintings are in the stylesheet and are seen, blurred, until the real ones have arrived:
   `tools/page/standins.py` puts them there again when a painting has changed.
-- `launcher.js` — the one stroke that begins the game, tells how much has arrived and says what to do when
-  something fails. `engine.js` compiles the engine while it arrives and waits for `loveUiReady`; no timer hides
+- `launcher.js` — the one stroke that begins the game or goes on with the saved journey, whose place it names. It says
+  what has to come before the first step, tells how much has arrived and what to do when something fails. `engine.js` compiles the engine while it arrives and waits for `loveUiReady`; no timer hides
   the loading.
-- `stages.js` — brings the files of a stage when the game asks for it, with a sheet of paper if that takes longer
+- `stages.js` — reads where the saved journey stands; brings the files of its stage, or of the first one, while the title
+  stands there. After that it brings a stage when the game asks for it, with a sheet of paper if that takes longer
   than a moment; asks once in a chapter where data costs money; fetches the next six stages ahead without a word,
   one after the other, and drops that at once when the player wants something else.
 - `settings.js` (sound, pace of the writing, language, full screen, back to the title), `saved.js` (which chapters are saved, saving them all, making
-  room), `install.js` (home screen), `stroke.js` (words on a brush stroke).
+  room), `install.js` (home screen), `sheet.js` (how a sheet of paper is put away), `stroke.js` (words on a brush stroke).
 - `texts.js` and `names.js` — every word of the page in Chinese and English; what is written with the brush is in
-  `names.js`. The game itself is told in Chinese. `web/fonts/` holds just the letters of these two files, so run
-  `tools/ui/fonts.py` after a new word.
+  `names.js`. The game itself is told in Chinese. `web/fonts/` holds just the letters of these two files and of the
+  names of the places, so run `tools/ui/fonts.py` after a new word.
 - `store.js` and `tools/sw-template.js` — the saved copy. The service worker keeps files by their SHA-256, opens a
   saved release without a connection, takes a newer one only when the player wants it, and leaves an open tab with
-  the release it began with. `web/sw.js` is generated with the list of files in it.
+  the release it began with. It asks for many small files at once and for few large ones. `web/sw.js` is generated with the list of files in it.
 - `tools/page/icons.py` draws the app icons, `tools/page/signs.py` the icons that only the page shows.
 
 Page and game speak through `window` (`src/game/web_runtime.rs`):

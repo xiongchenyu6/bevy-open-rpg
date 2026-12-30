@@ -1,6 +1,7 @@
-"""Signs for moves of a foe that are put together from painted ones: a guard split in two, a blade that waits, a bird over the ground.
+"""Signs for moves of a foe that are put together from painted ones: a guard split in two, a blade that waits, a bird over the
+ground; and two strokes that point ahead, for words that run past.
 
-signs.py           writes assets/ui/icons/{crush,parry,soar}.webp"""
+signs.py           writes assets/ui/icons/{crush,parry,soar,rush}.webp"""
 import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -55,6 +56,11 @@ def soar():
     return np.maximum(placed(painted("flee"), .86, -8, 0, -.10), ground)
 
 
-for sign in (crush, parry, soar):
+def rush():
+    ahead = lambda x: stroke([(x, .20), (x + .29, .50), (x, .80)], .115)
+    return np.maximum(ahead(.16), ahead(.50))
+
+
+for sign in (crush, parry, soar, rush):
     rgba = np.full((N, N, 4), 255, "uint8"); rgba[..., 3] = (np.clip(sign(), 0, 1) * 255).astype("uint8")
     Image.fromarray(rgba).save(f"{UI}/icons/{sign.__name__}.webp", lossless=True)

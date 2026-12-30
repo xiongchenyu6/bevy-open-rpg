@@ -13,7 +13,7 @@ use bevy::{
 
 use super::super::{
     roguelike::{
-        cast::{self, Cast, Unseen},
+        cast::{self, Cast, Leaving, Unseen},
         scene::RunSceneState,
     },
     state::AppState,
@@ -380,19 +380,25 @@ pub(super) fn line_up(
             cast.as_ref().and_then(|c| c.companion(*who)),
         ));
     }
-    // bystanders make room
-    for (entity, transform, _) in &bodies {
-        let at = map_of(transform.translation);
+    let in_the_way = |at: Vec2| {
         let along = (at - posts.hero)
             .dot(ahead)
             .clamp(-2.0, posts.hero.distance(posts.foe) + 1.0);
-        let near = at.distance(posts.hero + ahead * along) < 1.7
-            || posts
-                .allies
-                .iter()
-                .any(|(_, ally)| crowds(place, at, *ally));
-        if near && !fighting.contains(&entity) {
-            commands.entity(entity).despawn();
+        let mut allies = posts.allies.iter();
+        at.distance(posts.hero + ahead * along) < 1.7
+            || allies.any(|(_, ally)| crowds(place, at, *ally))
+    };
+    // nobody looks on while they fight; a chest stays unless it is in the way
+    for (entity, transform, person) in &bodies {
+        let stays = person.model == "chest" && !in_the_way(map_of(transform.translation));
+        if stays || fighting.contains(&entity) {
+            continue;
+        }
+        let mut body = commands.entity(entity);
+        if posts.afoot {
+            body.insert(Leaving::default());
+        } else {
+            body.despawn();
         }
     }
     for _ in 0..3 {
@@ -539,4 +545,55 @@ pub(in crate::game) fn stance(frame: &Frame, ahead: Vec2, foe: bool) -> Vec2 {
     let viewer = frame.ground_direction(Vec2::NEG_Y);
     let part = if foe { 0.45 } else { 0.22 };
     Vec2::from_angle(ahead.angle_to(viewer) * part).rotate(ahead)
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::world_serialization::WorldAsset;
+
+    use super::*;
+    use crate::game::{core::Rng, world::painting::Mood};
+
+    #[test]
+    fn nobody_looks_on_while_they_fight() {
+        let place = Place::shipped("yuhang_inn");
+        let at = |spot| place.anchor(spot, 0.4).expect("a spot").at;
+        let (fight, chest) = (at("fight1"), at("chest"));
+        let folk = [
+            ("merchant", at("market")),
+            ("guide", fight + Vec2::new(1.0, -3.0)),
+            ("chest", chest),
+        ];
+        let folk = folk.map(|(who, at)| {
+            let at = Transform::from_translation(place.stand(at));
+            (Person::human(who), at)
+        });
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<WorldAsset>()
+            .init_asset::<Image>()
+            .init_asset::<Place>()
+            .init_resource::<ui::Canvas>()
+            .insert_resource(RunState::new(&mut Rng(7)))
+            .add_systems(Update, line_up);
+        let place = app.world_mut().resource_mut::<Assets<Place>>().add(place);
+        let mut scenery = Scenery::bare("yuhang_inn", Mood::NIGHT, place);
+        scenery.ready = true;
+        app.insert_resource(scenery);
+        for body in folk {
+            app.world_mut().spawn(body);
+        }
+        app.update();
+        let mut people = app
+            .world_mut()
+            .query_filtered::<&Person, Without<Leaving>>();
+        let mut there: Vec<_> = people.iter(app.world()).map(|p| p.model).collect();
+        there.sort_unstable();
+        assert_eq!(there, ["chest", "hero", battle_foe()]);
+    }
+
+    /// Who waits at the first fight.
+    fn battle_foe() -> &'static str {
+        super::super::foe_person(0).model
+    }
 }

@@ -83,6 +83,8 @@ pub struct Cast {
     trail: VecDeque<Vec2>,
     /// The companions' places around a camp fire, as long as they rest there.
     pub(super) seats: Vec<Vec2>,
+    /// Whoever the story brings to light is here.
+    complete: bool,
 }
 
 struct Fellow {
@@ -174,9 +176,17 @@ impl SetFree {
     }
 }
 
+/// Has been called over to whoever lies where the story is told.
+#[derive(Component)]
+pub(super) struct Called;
+
+/// Comes out of the dark.
+#[derive(Component)]
+pub(super) struct Arriving;
+
 /// Fades out and is gone, or walks off first.
 #[derive(Component, Default)]
-pub(super) struct Leaving {
+pub(in crate::game) struct Leaving {
     /// Metres a second, for one who walks.
     course: Vec2,
     /// How often it stops on its way and looks back at the hero.
@@ -344,6 +354,32 @@ pub(super) fn in_line(i: usize) -> usize {
     ((i + 1) as f32 * SPACING / 0.2) as usize
 }
 
+/// Puts somebody where they belong, and what goes with it.
+fn settle(commands: &mut Commands, assets: &AssetServer, place: &Place, stand: &Stand) -> Entity {
+    let feet = place.stand(stand.at);
+    let entity = people::spawn(commands, assets, stand.who, feet, stand.facing);
+    let mut body = commands.entity(entity);
+    body.insert(OnStage);
+    if let Some(doing) = stand.doing {
+        body.insert(Motion::new(doing));
+    }
+    if let Some(doing) = stand.doing.filter(|_| stand.is_awake()) {
+        body.insert(Onlooker {
+            home: stand.at,
+            facing: stand.facing,
+            doing,
+            aside: Vec2::ZERO,
+        });
+        if stand.who.moves == "human" {
+            body.insert(Gaze::default());
+        }
+    }
+    if let Some(room) = stand.room() {
+        body.insert(Settled { at: stand.at, room });
+    }
+    entity
+}
+
 /// Places everyone once the location is known.
 pub(super) fn enter(
     mut commands: Commands,
@@ -362,12 +398,7 @@ pub(super) fn enter(
         return;
     };
     let stage = stage_at(run.chapter, run.stage);
-    let person = |commands: &mut Commands, stand: &Stand| {
-        let feet = place.stand(stand.at);
-        let entity = people::spawn(commands, &assets, stand.who, feet, stand.facing);
-        commands.entity(entity).insert(OnStage);
-        entity
-    };
+    let person = |commands: &mut Commands, stand: &Stand| settle(commands, &assets, place, stand);
     let hero = person(&mut commands, &Stand::of("hero", at, scene.facing));
     let trail = way_here(place, at, scene.facing);
     let party = standing::party(&run, place, at, scene.facing)
@@ -387,23 +418,6 @@ pub(super) fn enter(
     for stand in others {
         let entity = person(&mut commands, &stand);
         let mut body = commands.entity(entity);
-        if let Some(doing) = stand.doing {
-            body.insert(Motion::new(doing));
-        }
-        if let Some(doing) = stand.doing.filter(|_| stand.is_awake()) {
-            body.insert(Onlooker {
-                home: stand.at,
-                facing: stand.facing,
-                doing,
-                aside: Vec2::ZERO,
-            });
-            if stand.who.moves == "human" {
-                body.insert(Gaze::default());
-            }
-        }
-        if let Some(room) = stand.room() {
-            body.insert(Settled { at: stand.at, room });
-        }
         match stand.role {
             Role::Marker(i) => {
                 actors.insert(i, entity);
@@ -456,16 +470,19 @@ pub(super) fn enter(
             // it stands before whoever stands on the spot
             let facing = puzzle::PARTS.get(part).and_then(|p| place.anchors.get(*p));
             let ahead = facing.map_or(Vec2::ZERO, |a| Vec2::from_angle(a.facing) * 1.2);
+            let near = place.stand(*spot + ahead);
+            let shines = riddle.light == Light::Answering;
             if riddle.light != Light::Kindled {
-                let near = place.stand(*spot + ahead);
                 let far = |lamp: &&Lamp| lamp.position.distance_squared(near);
                 let lamp = place.lamps.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+                // what shines by itself has none
+                let lamp = lamp.filter(|lamp| !shines || lamp.position.distance(near) < 2.5);
                 commands.spawn((
                     OnStage,
                     PaintedLight { part, back: 0.0 },
                     Quench {
                         // the right one has a picture of what it leaves behind, and only its lamp goes out
-                        reach: if riddle.answer.contains(&part) {
+                        reach: if !shines && riddle.answer.contains(&part) {
                             0.05
                         } else {
                             3.0
@@ -474,18 +491,19 @@ pub(super) fn enter(
                     },
                     Transform::from_translation(lamp.map_or(near, |lamp| lamp.position)),
                 ));
-                continue;
             }
-            commands.spawn((
-                OnStage,
-                PartLight(part),
-                Glow {
-                    colour: stage.mood.lamp,
-                    strength: 0.0,
-                    reach: 4.5,
-                },
-                Transform::from_translation(place.stand(*spot + ahead) + Vec3::Y * 1.6),
-            ));
+            if shines || riddle.light == Light::Kindled {
+                commands.spawn((
+                    OnStage,
+                    PartLight(part),
+                    Glow {
+                        colour: stage.mood.lamp,
+                        strength: 0.0,
+                        reach: 4.5,
+                    },
+                    Transform::from_translation(near + Vec3::Y * 1.6),
+                ));
+            }
         }
     }
     for mut camera in &mut cameras {
@@ -497,14 +515,134 @@ pub(super) fn enter(
         actors,
         trail,
         seats: Vec::new(),
+        complete: scene.markers.iter().any(told),
     });
+}
+
+/// A story that has been answered.
+fn told(marker: &SceneMarker) -> bool {
+    marker.kind == NodeKind::Story && marker.cleared
+}
+
+/// Whoever was hidden comes to light with the answer to the story.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn turn_up(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    footing: Footing,
+    run: Option<Res<RunState>>,
+    scene: Option<ResMut<RunSceneState>>,
+    dialogue: Res<RunDialogue>,
+    cast: Option<ResMut<Cast>>,
+) {
+    let (Some(run), Some(mut scene), Some(place), Some(mut cast)) =
+        (run, scene, footing.place(), cast)
+    else {
+        return;
+    };
+    if cast.complete || !story_told(&scene, &dialogue) {
+        return;
+    }
+    cast.complete = true;
+    let others = standing::others(&run, &scene, place);
+    for stand in others.iter().filter(|stand| stand.role == Role::Found) {
+        let entity = settle(&mut commands, &assets, place, stand);
+        let unseen = PersonLook {
+            dissolve: 1.0,
+            ..default()
+        };
+        commands.entity(entity).insert((unseen, Arriving));
+    }
+    scene.bystanders = standing::bystanders(&others, &scene);
+    scene.low = standing::low(&others);
+}
+
+/// They step out of the dark as soon as they can be drawn.
+pub(super) fn come_to_light(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut people: Query<(Entity, &mut PersonLook), (With<Arriving>, With<people::Bones>)>,
+) {
+    for (entity, mut look) in &mut people {
+        look.dissolve = (look.dissolve - time.delta_secs() / 0.9).max(0.0);
+        if look.dissolve == 0.0 {
+            commands.entity(entity).remove::<Arriving>();
+        }
+    }
+}
+
+/// Whoever the words call over walks there, sees to the one who lies there, and goes back to their place when the talk
+/// is over.
+#[allow(clippy::type_complexity)]
+pub(super) fn come_over(
+    time: Res<Time>,
+    mut commands: Commands,
+    footing: Footing,
+    scene: Option<Res<RunSceneState>>,
+    dialogue: Res<RunDialogue>,
+    mut people: Query<
+        (
+            Entity,
+            &Person,
+            &Onlooker,
+            Option<&mut Gaze>,
+            &mut Transform,
+            &mut Motion,
+            Has<Called>,
+        ),
+        Without<Leaving>,
+    >,
+) {
+    const PACE: f32 = 1.7;
+    let (Some(scene), Some(place)) = (scene, footing.place()) else {
+        return;
+    };
+    let page = dialogue.page().filter(|_| dialogue.active);
+    let called = page.and_then(|page| page.comes.as_deref());
+    let there = scene.partner().filter(|_| dialogue.active);
+    let dt = time.delta_secs();
+    for (entity, who, stand, gaze, mut transform, mut motion, is_called) in &mut people {
+        if !is_called {
+            if called == Some(who.model) {
+                commands.entity(entity).insert(Called);
+            }
+            continue;
+        }
+        if let Some(mut gaze) = gaze {
+            gaze.at = None;
+        }
+        let (to, facing, does) = match there {
+            // on the side on which one sees what they do
+            Some(at) => (at, map_of(-place.frame.right).to_angle(), "bind"),
+            None => (stand.home, stand.facing, stand.doing),
+        };
+        let at = map_of(transform.translation);
+        let look = if at.distance(to) < 0.05 {
+            (motion.idle, motion.pace) = (does, 1.0);
+            if there.is_none() {
+                commands.entity(entity).remove::<Called>();
+            }
+            facing
+        } else {
+            // the last step leads in between whoever sits and lies there
+            let far = at.distance(to) > 1.2;
+            let route = far.then(|| scene.ground(place).path(at, to, 0.24));
+            let next = route.flatten().and_then(|route| route.first().copied());
+            let next = next.filter(|next| next.distance(at) > 0.05).unwrap_or(to);
+            (motion.idle, motion.pace) = ROBED.at(PACE);
+            transform.translation = place.stand(at + (next - at).clamp_length_max(PACE * dt));
+            (next - at).to_angle()
+        };
+        let now = transform.rotation;
+        transform.rotation = now.slerp(people::turned(look), 1.0 - (-7.0 * dt).exp());
+    }
 }
 
 /// Everybody walks around those who stay where they are.
 pub(super) fn make_room(
     footing: Footing,
     scene: Option<ResMut<RunSceneState>>,
-    settled: Query<&Settled, Without<Leaving>>,
+    settled: Query<&Settled, (Without<Leaving>, Without<Called>)>,
 ) {
     let (Some(mut scene), Some(place)) = (scene, footing.place()) else {
         return;
@@ -530,7 +668,7 @@ pub(super) fn look_up(
             &mut Transform,
             &mut Motion,
         ),
-        Without<Leaving>,
+        (Without<Leaving>, Without<Called>),
     >,
 ) {
     const STEP: (&str, f32) = ROBED.walk;
@@ -819,7 +957,7 @@ pub(super) fn animate_others(
     }
 }
 
-/// Whoever leaves walks off or fades, even while the hero looks at what the fight has brought.
+/// Whoever leaves walks off or fades, whatever goes on meanwhile.
 pub(super) fn see_off(
     time: Res<Time>,
     mut commands: Commands,
@@ -933,11 +1071,11 @@ pub(super) fn go_free(
 
 /// The stage's story has been answered: what comes of it is being told, or has been.
 fn story_told(scene: &RunSceneState, dialogue: &RunDialogue) -> bool {
-    let mut stories = scene.markers.iter().filter(|m| m.kind == NodeKind::Story);
-    stories.any(|m| m.cleared) && (dialogue.resolved || !dialogue.active)
+    scene.markers.iter().any(told) && (dialogue.resolved || !dialogue.active)
 }
 
-/// The right one of the painted lights goes out for good, and a wrong one, where it can, for a moment.
+/// The right one of the painted lights goes out for good, and a wrong one, where it can, for a moment. Those that
+/// answer to a touch are never put out, and go dark together.
 pub(super) fn put_out(
     time: Res<Time>,
     scene: Option<Res<RunSceneState>>,
@@ -947,23 +1085,27 @@ pub(super) fn put_out(
 ) {
     let Some(scene) = scene else { return };
     let riddle = puzzle::riddle(scene.map);
-    let mut wrong = None;
-    for happening in happenings.read() {
-        match happening {
-            Happening::Broke(part) if riddle.light == Light::Relit => wrong = Some(*part),
-            _ => {}
-        }
-    }
+    let broke = happenings.read().filter_map(|happening| match happening {
+        Happening::Broke(part) => Some(*part),
+        _ => None,
+    });
+    let broke = broke.last();
+    let wrong = |part| match riddle.light {
+        Light::Relit => broke == Some(part),
+        Light::Answering => broke.is_some_and(|b| b == part || riddle.answer.len() > 1),
+        Light::Kindled | Light::PutOut => false,
+    };
+    let ends = |part: &usize| riddle.light != Light::Answering && riddle.answer.contains(part);
     let solved = scene
         .markers
         .iter()
         .any(|m| m.kind == NodeKind::Puzzle && m.cleared);
     for (mut light, mut quench) in &mut lights {
         light.back -= time.delta_secs();
-        if wrong == Some(light.part) {
+        if wrong(light.part) {
             light.back = 0.9;
         }
-        let out = light.back > 0.0 || solved && riddle.answer.contains(&light.part);
+        let out = light.back > 0.0 || solved && ends(&light.part);
         let goal = f32::from(u8::from(out));
         quench.amount += (goal - quench.amount) * (1.0 - (-7.0 * time.delta_secs()).exp());
         if solved && out {
@@ -1026,12 +1168,18 @@ pub(super) fn light_parts(
 mod tests {
     use std::time::Duration;
 
-    use bevy::time::TimeUpdateStrategy;
+    use bevy::{time::TimeUpdateStrategy, world_serialization::WorldAsset};
 
     use super::{
-        super::{MapKind, scene::SceneMarker},
+        super::{
+            MapKind,
+            page::Page,
+            scene::{Target, stage_markers},
+            stages::STAGES,
+        },
         *,
     };
+    use crate::game::core::Rng;
 
     /// How dark each of the painted lights is some time after this has happened.
     fn darkness(map: MapKind, happening: Happening, seconds: f32) -> Vec<f32> {
@@ -1137,5 +1285,140 @@ mod tests {
         // a mirror that does not turn leaves its light as it is
         let still = darkness(MapKind::MansionMirrorGallery, Happening::Broke(0), 0.8);
         assert_eq!(still, [0.0; 3]);
+    }
+
+    /// A stage as the journey opens it, with everybody on it.
+    fn staged(chapter: usize, index: usize) -> App {
+        let stage = stage_at(chapter, index);
+        let mut run = RunState::new(&mut Rng(7));
+        (run.chapter, run.stage) = (chapter, index);
+        let markers = stage_markers(&mut run, stage, &mut Rng(7));
+        let mut scene = RunSceneState::new(run.journey_map(), markers);
+        let place = Place::shipped(stage.place);
+        scene.place(&place);
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<WorldAsset>()
+            .init_asset::<Place>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                20,
+            )))
+            .init_resource::<RunDialogue>()
+            .insert_resource(run)
+            .insert_resource(scene)
+            .add_systems(
+                Update,
+                (enter, turn_up, make_room, look_up, come_over).chain(),
+            );
+        let place = app.world_mut().resource_mut::<Assets<Place>>().add(place);
+        app.insert_resource(Scenery::bare(stage.place, stage.mood, place));
+        app.update();
+        app
+    }
+
+    fn story(app: &App) -> usize {
+        let scene = app.world().resource::<RunSceneState>();
+        let mut markers = scene.markers.iter();
+        let story = markers.position(|m| m.kind == NodeKind::Story);
+        story.expect("a story")
+    }
+
+    #[test]
+    fn whoever_is_called_over_sees_to_the_wounded_and_goes_back() {
+        let mut app = staged(0, 0);
+        let index = story(&app);
+        let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+        let there = scene.markers[index].at;
+        (scene.at, scene.used) = (
+            Some(there + Vec2::new(1.2, 1.2)),
+            Some(Target::Marker(index)),
+        );
+        let mut people = app.world_mut().query::<(&Person, &Onlooker)>();
+        let mut folk = people.iter(app.world());
+        let home = folk
+            .find(|(who, _)| who.model == "aunt")
+            .expect("her")
+            .1
+            .home;
+        assert!(home.distance(there) > 3.0);
+        let settles = |app: &mut App| {
+            for _ in 0..400 {
+                app.update();
+            }
+            let mut people = app
+                .world_mut()
+                .query_filtered::<(&Person, &Transform, &Motion), With<Onlooker>>();
+            let mut folk = people.iter(app.world());
+            let (_, at, motion) = folk.find(|(who, ..)| who.model == "aunt").expect("her");
+            (map_of(at.translation), motion.idle)
+        };
+        let words = vec![Page::new(">aunt 婶婶一句话没问。")];
+        let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
+        dialogue.tell("", words, None);
+        let (at, does) = settles(&mut app);
+        assert!(at.distance(there) < 0.1 && does == "bind", "{at} {does}");
+        app.world_mut().resource_mut::<RunDialogue>().active = false;
+        let (at, does) = settles(&mut app);
+        assert!(
+            at.distance(home) < 0.1 && does == "idle_easy",
+            "{at} {does}"
+        );
+    }
+
+    #[test]
+    fn whoever_the_story_brings_to_light_stays() {
+        let standing = |app: &mut App| -> Vec<Vec2> {
+            let mut people = app.world_mut().query::<&Settled>();
+            people.iter(app.world()).map(|it| it.at).collect()
+        };
+        let mut found = 0;
+        for (chapter, stages) in STAGES.iter().enumerate() {
+            for (index, stage) in stages.iter().enumerate() {
+                if stage.found.is_empty() {
+                    continue;
+                }
+                let mut app = staged(chapter, index);
+                let before = standing(&mut app).len();
+                let index = story(&app);
+                let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+                scene.markers[index].cleared = true;
+                app.update();
+                app.update();
+                let there = standing(&mut app);
+                assert_eq!(there.len(), before + stage.found.len());
+                for (i, at) in there.iter().enumerate() {
+                    let near = |other: &Vec2| other.distance(*at) < 0.9;
+                    assert!(!there[..i].iter().any(near), "{} {at}", stage.place);
+                }
+                // a fight later
+                let mut everybody = app.world_mut().query_filtered::<Entity, With<OnStage>>();
+                let everybody: Vec<Entity> = everybody.iter(app.world()).collect();
+                for entity in everybody {
+                    app.world_mut().despawn(entity);
+                }
+                app.world_mut().remove_resource::<Cast>();
+                app.update();
+                app.update();
+                assert_eq!(standing(&mut app).len(), there.len());
+                found += stage.found.len();
+            }
+        }
+        assert!(found > 0);
+    }
+
+    #[test]
+    fn the_crystals_go_dark_together_and_shine_again() {
+        let crystals = |what, after| darkness(MapKind::MoonEchoCorridor, what, after);
+        let dark = crystals(Happening::Broke(2), 0.8);
+        assert!(dark.iter().all(|dark| *dark > 0.95), "{dark:?}");
+        let light = crystals(Happening::Broke(2), 2.0);
+        assert!(light.iter().all(|dark| *dark < 0.05), "{light:?}");
+        assert_eq!(crystals(Happening::Solved, 2.0), [0.0; 3]);
+        // of the lanterns, which have no order, only the one that was touched
+        let lanterns = darkness(MapKind::RiverReedBed, Happening::Broke(0), 0.8);
+        assert!(
+            lanterns[0] > 0.95 && lanterns[1] + lanterns[2] == 0.0,
+            "{lanterns:?}"
+        );
     }
 }

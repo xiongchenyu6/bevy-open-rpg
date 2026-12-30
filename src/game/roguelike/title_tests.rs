@@ -57,6 +57,10 @@ fn menu(app: &App) -> Menu {
 #[test]
 fn everything_fits_on_every_screen() {
     for screen in SHAPES {
+        let mut app = closed(screen, None);
+        app.world_mut().resource_mut::<Menu>().bygone = true;
+        wait(&mut app, 1.0);
+        trial::assert_fits(&mut app, "the title before an old journey");
         for saved in [None, Some(longest())] {
             let mut app = closed(screen, saved);
             wait(&mut app, 1.0);
@@ -99,6 +103,25 @@ fn without_a_saved_journey_one_press_begins_one() {
     assert_eq!(state(&app), AppState::NodeMap);
     let run = app.world().resource::<RunState>();
     assert_eq!((run.chapter, run.stage), (0, 0));
+}
+
+#[test]
+fn whoever_comes_back_to_a_journey_from_before_is_told() {
+    let told = |bygone: bool| {
+        let mut app = open_title(None);
+        app.world_mut().resource_mut::<Menu>().bygone = bygone;
+        enter(&mut app, AppState::Battle);
+        enter(&mut app, AppState::Title);
+        wait(&mut app, 1.0);
+        let mut words = app.world_mut().query::<&Text>();
+        let words: String = words
+            .iter(app.world())
+            .map(|text| text.0.as_str())
+            .collect();
+        words.contains("故事已重写")
+    };
+    assert!(told(true));
+    assert!(!told(false));
 }
 
 #[test]

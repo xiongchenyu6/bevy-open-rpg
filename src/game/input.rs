@@ -14,19 +14,29 @@ pub struct InteractiveInputState {
     pub pointer_warm_secs: f32,
     /// A finger touched the screen last, not a key or the mouse.
     pub finger: bool,
-    /// Seconds for which a finger has been resting where it came down.
-    pub held: f32,
+    /// Seconds for which a finger, the mouse button or a key that reads on has been held down.
+    held: f32,
     hush: Hush,
 }
 
 impl InteractiveInputState {
     /// A finger that rests for longer asks what something is.
     const HOLD: f32 = 0.35;
+    /// Whoever holds on for longer while somebody speaks wants to get on.
+    const RUSH: f32 = 0.5;
 
     #[cfg(test)]
     pub fn of_a_finger() -> Self {
         Self {
             finger: true,
+            ..default()
+        }
+    }
+
+    #[cfg(test)]
+    pub fn held_for(secs: f32) -> Self {
+        Self {
+            held: secs,
             ..default()
         }
     }
@@ -38,6 +48,11 @@ impl InteractiveInputState {
     /// Whether what lies under the pointer should explain itself.
     pub fn asks(&self) -> bool {
         !self.finger || self.held >= Self::HOLD
+    }
+
+    /// Whether the words are to run past until there is something to decide.
+    pub fn rushes(&self) -> bool {
+        self.held >= Self::RUSH
     }
 }
 
@@ -112,6 +127,7 @@ fn hush_after_a_change(
     let now = (*state.get(), dialogue.active);
     if was.replace(now).is_some_and(|was| was != now) {
         hand.hush.begin();
+        hand.held = 0.0;
     }
 }
 
@@ -219,6 +235,8 @@ pub(super) fn gather_keyboard_intent(
 /// nothing.
 fn weigh_presses(
     time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    logical: Res<ButtonInput<Key>>,
     mouse: Res<ButtonInput<MouseButton>>,
     touches: Res<Touches>,
     mut hand: ResMut<InteractiveInputState>,
@@ -253,8 +271,13 @@ fn weigh_presses(
         under.clear();
     }
     if !up {
+        let holds = touches.iter().next().is_some()
+            || mouse.pressed(MouseButton::Left)
+            || keys.any_pressed([KeyCode::Space, KeyCode::Enter, KeyCode::ControlLeft])
+            || logical.any_pressed([Key::Space, Key::Enter, Key::Control]);
         // a long frame says little about the finger
-        hand.held += time.delta_secs().min(0.1);
+        let more = time.delta_secs().min(0.1);
+        hand.held = if holds { hand.held + more } else { 0.0 };
         return;
     }
     if hand.held < InteractiveInputState::HOLD && !under.is_empty() && !hand.hush.swallows() {
@@ -434,6 +457,53 @@ mod tests {
         assert_eq!(state(&app, button), Interaction::Hovered);
         touch(&mut app, TouchPhase::Ended, MIDDLE);
         assert_eq!(state(&app, button), Interaction::None);
+    }
+
+    #[test]
+    fn whoever_holds_on_wants_to_get_on_until_the_screen_changes() {
+        let rushes = |app: &App| app.world().resource::<InteractiveInputState>().rushes();
+        let (mut app, _) = touched();
+        wait(&mut app, 1.0);
+        assert!(!rushes(&app));
+        let finger = |app: &mut App, down: bool| {
+            let phase = if down {
+                TouchPhase::Started
+            } else {
+                TouchPhase::Ended
+            };
+            touch(app, phase, MIDDLE);
+        };
+        let key = |app: &mut App, down: bool| {
+            let state = if down {
+                ButtonState::Pressed
+            } else {
+                ButtonState::Released
+            };
+            message(app, KeyCode::Space, Key::Space, state);
+        };
+        let mouse = |app: &mut App, down: bool| {
+            let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            if down {
+                mouse.press(MouseButton::Left);
+            } else {
+                mouse.release(MouseButton::Left);
+            }
+        };
+        for hold in [finger, key, mouse as fn(&mut App, bool)] {
+            hold(&mut app, true);
+            wait(&mut app, 0.4);
+            assert!(!rushes(&app));
+            wait(&mut app, 0.3);
+            assert!(rushes(&app));
+            // what comes then is looked at first
+            let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
+            dialogue.active = !dialogue.active;
+            wait(&mut app, 0.2);
+            assert!(!rushes(&app));
+            hold(&mut app, false);
+            wait(&mut app, 1.0);
+            assert!(!rushes(&app));
+        }
     }
 
     #[test]

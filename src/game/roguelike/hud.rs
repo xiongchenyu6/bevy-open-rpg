@@ -1,6 +1,8 @@
 //! What a stage writes over the painting: vitals, the next thing to do, a small map, names and hints
 //! next to people, and the title while a location opens.
 
+use std::borrow::Cow;
+
 use bevy::{ecs::system::SystemParam, prelude::*, ui::UiSystems};
 
 use super::super::{
@@ -8,15 +10,15 @@ use super::super::{
     core::{Intent, PlayerStats},
     state::AppState,
     ui::{
-        CORAL, Canvas, GOLD, HEALTH, INK, JADE, MUTED, PAPER, SPIRIT, TEXT, Tooltip, VERMILION,
-        VIOLET, even,
+        CORAL, Canvas, GOLD, GOLD_BRIGHT, HEALTH, INK, JADE, MUTED, PAPER, SPIRIT, TEXT, Tooltip,
+        VERMILION, VIOLET, even,
         ink::{Brush, Drawn, Foreseen, Kit, Level, Paint, Tone},
         pieces,
     },
     world::{PlaceCamera, painting::Scenery, view},
 };
 use super::{
-    RunState,
+    JourneyBeat, RunState,
     atlas::{Action, Atlas, View},
     book::{HudBagButton, InventoryOpen},
     cast::Unseen,
@@ -24,7 +26,7 @@ use super::{
     event::RunDialogue,
     graph::NodeKind,
     plate, puzzle,
-    scene::{Footing, Notice, RunSceneState, Target},
+    scene::{Footing, Notice, RunSceneState, SceneMarker, Target},
     stages::{FOX, event_actor},
 };
 
@@ -165,6 +167,7 @@ pub(super) struct PromptKey;
 
 #[derive(Component)]
 pub(super) struct Rising {
+    text: String,
     age: f32,
     life: f32,
 }
@@ -189,8 +192,9 @@ const DRAW_BACK: f32 = 0.9;
 const READ: f32 = 2.5;
 const LEAVE: f32 = 0.6;
 const PATCH: f32 = 0.5;
-/// Room at either side of the words under the small map.
+/// Room at either side of the words under the small map, and the size of their letters.
 const MARGIN: f32 = 2.0;
+const AIM: f32 = 18.0;
 
 /// The hero, the way out, or something left to do.
 #[derive(Component)]
@@ -246,7 +250,7 @@ pub(super) fn move_dots(
     let way_on = if scene.gate_open() { JADE } else { MUTED };
     shown.extend(scene.exit.map(|(at, _)| (at, way_on)));
     for (i, marker) in scene.markers.iter().enumerate() {
-        if !marker.kind.optional() || seen(&scene, marker.at) {
+        if scene.knows(i) {
             let left = scene.left_of(i).into_iter();
             shown.extend(left.map(|t| (scene.position_of(t), marker_colour(marker.kind))));
         }
@@ -264,11 +268,6 @@ pub(super) fn move_dots(
             colour.0 = tint;
         }
     }
-}
-
-/// Finds show up once the hero has come near.
-pub fn seen(scene: &RunSceneState, at: Vec2) -> bool {
-    scene.at.is_some_and(|hero| hero.distance(at) < 8.0)
 }
 
 /// The picture of what waits there.
@@ -490,7 +489,7 @@ fn stand(
         },
     );
     whereabouts(commands, kit, narrow, run, scene, picture);
-    for (i, (icon, tip)) in [("bag", "行囊（Esc）"), ("map", "全程长卷（按两下 M）")]
+    for (i, (icon, tip)) in [("bag", "行囊（Esc）"), ("map", "地图（M），再按 M 看全程")]
         .into_iter()
         .enumerate()
     {
@@ -518,7 +517,7 @@ fn stand(
         if i == 0 {
             button.insert(HudBagButton);
         } else {
-            button.insert(Action::Open(View::Journey));
+            button.insert(Action::Open(View::Here));
         }
     }
 }
@@ -617,7 +616,7 @@ pub(crate) fn vitals(
 
 fn map_size(narrow: bool) -> Vec2 {
     if narrow {
-        Vec2::new(168.0, 106.0)
+        Vec2::new(190.0, 120.0)
     } else {
         Vec2::new(236.0, 150.0)
     }
@@ -634,7 +633,7 @@ fn whereabouts(
 ) {
     let size = map_size(narrow);
     let map = kit.picture(Brush::Blot, picture);
-    let ground = kit.paint(Brush::Stroke, wash());
+    let ground = kit.paint(Brush::Stroke, INK.with_alpha(0.88));
     let mut goals: Vec<NodeKind> = Vec::new();
     for marker in &scene.markers {
         if !marker.kind.optional() && !goals.contains(&marker.kind) {
@@ -676,10 +675,10 @@ fn whereabouts(
                 ..default()
             })
             .with_children(|below| {
-                // the brush runs dry beyond the words
+                // the brush runs dry beyond the words, and its lower edge is ragged
                 below.spawn((
                     ground,
-                    at_corner(Val::Px(-34.0), Val::Px(-76.0), Val::ZERO, Val::ZERO),
+                    at_corner(Val::Px(-34.0), Val::Px(-76.0), Val::ZERO, Val::Px(-14.0)),
                 ));
                 below.spawn((
                     kit.title(
@@ -711,7 +710,7 @@ fn whereabouts(
                     });
                 below.spawn((
                     Line::Task,
-                    kit.words("", if narrow { 14.0 } else { 16.0 }, TEXT),
+                    kit.words("", AIM, TEXT),
                     TextLayout::justify(Justify::Center),
                     Node::default(),
                 ));
@@ -742,17 +741,38 @@ fn goal(row: &mut ChildSpawnerCommands, kit: &Kit, kind: NodeKind) {
             UiTransform::default(),
             kit.icon(marker_icon(kind), size, marker_colour(kind)),
         ));
-        goal.spawn((
-            Done(kind),
-            ImageNode::new(kit.assets.load("ui/icons/confirm.webp")).with_color(JADE),
-            Visibility::Hidden,
-            Node {
-                width: Val::Px(size + 2.0),
-                height: Val::Px(size + 2.0),
-                ..at_corner(Val::Px(4.0), Val::Auto, Val::Px(2.0), Val::Auto)
-            },
-        ));
+        goal.spawn((Done(kind), tick(kit, size), Visibility::Hidden));
     });
+}
+
+/// A tick at the lower corner of a sign of this size, which can still be seen.
+pub(super) fn tick(kit: &Kit, sign: f32) -> impl Bundle {
+    let side = Val::Px(sign * 0.6);
+    let node = Node {
+        width: side,
+        height: side,
+        ..at_corner(
+            Val::Auto,
+            Val::Px(sign * -0.28),
+            Val::Auto,
+            Val::Px(sign * -0.2),
+        )
+    };
+    let picture = kit.assets.load("ui/icons/confirm.webp");
+    (ImageNode::new(picture).with_color(JADE), node)
+}
+
+/// What the party wants here. Once something of it is settled, or at the closed way on, what the way still needs,
+/// and at last where it leads.
+fn aim(beat: &JourneyBeat, scene: &RunSceneState) -> Cow<'static, str> {
+    let settled = |marker: &SceneMarker| marker.kind.needed() && marker.cleared;
+    match &beat.way {
+        Some(way) if scene.gate_open() => way.open.into(),
+        Some(_) if scene.is_held_up() || scene.markers.iter().any(settled) => {
+            scene.left_to_do().into()
+        }
+        _ => beat.objective.into(),
+    }
 }
 
 /// The whole screen, above everything else of a location.
@@ -915,10 +935,9 @@ pub(super) fn update(
             Line::Gold => stats.gold.to_string(),
             Line::Potions => stats.potions.to_string(),
             Line::Task => {
-                let beat = run.journey_beat();
-                let open = beat.way.as_ref().filter(|_| scene.gate_open());
-                colour.set_if_neq(TextColor(if open.is_some() { JADE } else { TEXT }));
-                open.map_or(beat.objective, |way| way.open).into()
+                let open = scene.gate_open();
+                colour.set_if_neq(TextColor(if open { GOLD_BRIGHT } else { TEXT }));
+                aim(run.journey_beat(), &scene).into_owned()
             }
         };
         if text.0 != now {
@@ -1072,6 +1091,12 @@ pub(super) fn speak(
 ) {
     let Some(place) = footing.place() else { return };
     for notice in notices.read() {
+        // what is said again does not stand there twice
+        for (entity, before, ..) in &rising {
+            if before.text == notice.text {
+                commands.entity(entity).despawn();
+            }
+        }
         let life = 1.6 + notice.text.chars().count() as f32 * 0.06;
         let ground = kit.paint(Brush::Stroke, INK.with_alpha(0.86));
         let most = (canvas.0.x - 110.0).min(560.0);
@@ -1079,7 +1104,11 @@ pub(super) fn speak(
         let wide = longest.fold(0.0, f32::max);
         commands
             .spawn((
-                Rising { age: 0.0, life },
+                Rising {
+                    text: notice.text.clone(),
+                    age: 0.0,
+                    life,
+                },
                 Pinned {
                     at: place.stand(notice.at) + Vec3::Y * 2.0,
                     lift: 0.0,
@@ -1178,10 +1207,9 @@ pub(super) fn pin(
         let own = computed.size() * computed.inverse_scale_factor();
         let at = over_or_beside(point, own, canvas.0, if badge { &badges } else { &taken });
         (node.left, node.top) = (Val::Px(at.x), Val::Px(at.y));
-        // no badge hides another
-        if badge {
-            badges.push(Rect::from_corners(at, at + own));
-        }
+        // no badge hides another, and no words others
+        let others = if badge { &mut badges } else { &mut taken };
+        others.push(Rect::from_corners(at, at + own));
     }
 }
 
@@ -1207,8 +1235,13 @@ pub(super) fn curtain_up(
 
 #[cfg(test)]
 mod tests {
+    use super::super::{scene::stage_markers, stages::STAGES, web_files::run_at};
     use super::*;
-    use crate::game::world::painting::Mood;
+    use crate::game::{
+        core::Rng,
+        ui::trial::{self, SHAPES},
+        world::{Place, painting::Mood},
+    };
     use bevy::{ecs::system::RunSystemOnce, math::Affine2};
     use std::time::Duration;
 
@@ -1262,6 +1295,54 @@ mod tests {
         assert_eq!(at(1050.0, 300.0), None);
         assert_eq!(at(990.0, 520.0), Some(Target::Part(1, 2)));
         assert_eq!(at(200.0, 200.0), None);
+    }
+
+    #[test]
+    fn once_something_is_done_the_line_names_all_that_is_left() {
+        for (chapter, stages) in STAGES.iter().enumerate() {
+            for (number, stage) in stages.iter().enumerate() {
+                let mut run = run_at(chapter, number);
+                let beat = run.journey_beat();
+                let Some(way) = &beat.way else { continue };
+                let markers = stage_markers(&mut run, stage, &mut Rng(7));
+                let mut scene = RunSceneState::new(run.journey_map(), markers);
+                assert_eq!(aim(beat, &scene), beat.objective);
+                for done in 0..scene.markers.len() {
+                    scene.markers[done].cleared = true;
+                    let (said, left) = (aim(beat, &scene), scene.missing());
+                    if left.is_empty() {
+                        assert_eq!(said, way.open);
+                    } else if said != beat.objective {
+                        let names = left.iter().all(|kind| said.contains(kind.label()));
+                        assert!(names, "{}: {said}", beat.title);
+                    } else {
+                        let settled = scene.markers[..=done].iter().any(|m| m.kind.needed());
+                        assert!(!settled, "{}: {said}", beat.title);
+                    }
+                }
+                assert!(scene.gate_open());
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_said_twice_stands_there_once() {
+        let mut app = trial::app(SHAPES[0]);
+        let place = Place::sketch(&[], |_| false);
+        let place = app.world_mut().resource_mut::<Assets<Place>>().add(place);
+        app.insert_resource(Scenery::bare("sketch", Mood::NIGHT, place))
+            .add_message::<Notice>()
+            .add_systems(Update, speak);
+        for (text, count) in [("门还没开", 1), ("门还没开", 1), ("水很清", 2)] {
+            app.world_mut().write_message(Notice {
+                text: text.into(),
+                at: Vec2::ZERO,
+                colour: TEXT,
+            });
+            app.update();
+            let mut said = app.world_mut().query::<&Rising>();
+            assert_eq!(said.iter(app.world()).count(), count, "{text}");
+        }
     }
 
     #[test]

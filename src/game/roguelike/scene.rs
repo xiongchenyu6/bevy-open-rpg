@@ -15,7 +15,6 @@ use super::super::{
     world::{
         Place,
         ground::Ground,
-        map_of,
         painting::{self, Pointed, Scenery},
     },
 };
@@ -54,6 +53,13 @@ const LEASH: f32 = 8.0;
 
 /// Metres from which a part of the mechanism can be touched.
 const PART_REACH: f32 = 1.5;
+
+/// Metres of the picture beside some ground that still mean that ground, however long the way to it is.
+const BESIDE: f32 = 0.5;
+/// Metres of the picture by which ground that is seen may be further from a press than ground that is hidden.
+const HIDDEN: f32 = 2.5;
+/// Metres of walking up to which a hand that leads the hero looks for ground.
+const LED: f32 = 14.0;
 
 /// An objective or find of the stage.
 #[derive(Clone, Debug, PartialEq)]
@@ -131,6 +137,8 @@ pub struct RunSceneState {
     pub at: Option<Vec2>,
     pub facing: f32,
     pub markers: Vec<SceneMarker>,
+    /// The finds that the hero has come across.
+    pub found: Vec<usize>,
     /// Parts of the mechanism that are lit.
     pub touched: Vec<usize>,
     /// Parts that turned out not to be the one, where a single one is asked for. Never saved.
@@ -258,8 +266,31 @@ impl RunSceneState {
         left
     }
 
+    /// The same in words.
+    pub fn left_to_do(&self) -> String {
+        let left: Vec<_> = self.missing().iter().map(|kind| kind.label()).collect();
+        format!("还差：{}", left.join("、"))
+    }
+
     pub fn gate_open(&self) -> bool {
         self.missing().is_empty()
+    }
+
+    /// Whether the party knows of a marker: of all that has to be done, and of the finds it has come across.
+    pub fn knows(&self, marker: usize) -> bool {
+        !self.markers[marker].kind.optional() || self.found.contains(&marker)
+    }
+
+    /// A find that the hero comes near is known from then on.
+    fn look_around(&mut self) {
+        const NEAR: f32 = 8.0;
+        let Some(hero) = self.at else { return };
+        for (index, marker) in self.markers.iter().enumerate() {
+            let near = marker.kind.optional() && marker.at.distance(hero) < NEAR;
+            if near && !self.found.contains(&index) {
+                self.found.push(index);
+            }
+        }
     }
 
     /// The hero stands at the way on and it is closed.
@@ -424,6 +455,43 @@ impl RunSceneState {
         self.hurries = long > if runs { NEAR * 0.6 } else { NEAR };
         (self.route, self.errand) = (route, errand);
         true
+    }
+
+    /// The ground that a press on the picture means: what is seen there. On water, a wall or a roof it means the
+    /// nearest to it, as the picture shows it, that no long way round leads to. A hand that `leads` the hero along
+    /// never sends him a long way round.
+    fn meant(
+        &self,
+        place: &Place,
+        plane: Vec2,
+        leads: bool,
+        shows: impl Fn(Vec2) -> bool,
+    ) -> Option<Vec2> {
+        let at = self.at?;
+        let ground = self.ground(place);
+        let round = |spot: Vec2, walked: f32| walked > at.distance(spot) * 1.5 + 2.5;
+        let near = |spot: &Vec2| {
+            let way = ground.path(at, *spot, BODY);
+            way.is_some_and(|way| !round(*spot, length_of(at, &way)))
+        };
+        let seen = place.ground_at(plane).filter(|spot| shows(*spot));
+        if let Some(spot) = seen.filter(|spot| !leads || near(spot)) {
+            return Some(spot);
+        }
+        let mut best = (f32::MAX, None);
+        for (spot, walked) in ground.around(at, if leads { LED } else { f32::MAX }, BODY) {
+            let mut away = place.frame.plane(place.stand(spot)).distance(plane);
+            if away >= best.0 || round(spot, walked) && (leads || away > BESIDE) {
+                continue;
+            }
+            if !shows(spot) {
+                away += HIDDEN;
+            }
+            if away < best.0 {
+                best = (away, Some(spot));
+            }
+        }
+        best.1
     }
 
     /// Metres between the hero and what he uses. He runs into enemies, and goes right up to a fire.
@@ -660,6 +728,16 @@ impl Footing<'_> {
         };
         painting::is_seen(painting::hidden(picture, place, at, tall, 0.4))
     }
+
+    /// Whether the picture shows the ground there, and not something firm in front of it.
+    fn shows(&self, at: Vec2) -> bool {
+        let picture = |scenery: &Scenery| self.images.as_ref()?.get(&scenery.height);
+        let picture = self.scenery.as_deref().and_then(picture);
+        let (Some(picture), Some(place)) = (picture, self.place()) else {
+            return true;
+        };
+        painting::shows(picture, &place.frame, place.stand(at))
+    }
 }
 
 /// Everything a used marker can change.
@@ -770,6 +848,7 @@ pub fn walk(
         step(scene, place, Vec2::ZERO, time.delta_secs());
     }
     intent.clear();
+    scene.look_around();
     if let Some(target) = used {
         use_target(scene, target, &mut journey);
         if journey.dialogue.active {
@@ -814,8 +893,15 @@ fn take_place(scene: &mut RunSceneState, place: &Place, spot: Vec2, before: Vec2
 
 /// One step along the route. Names what the hero set off for as soon as it is within reach.
 fn follow(scene: &mut RunSceneState, place: &Place, dt: f32) -> Option<Target> {
-    let corner = *scene.route.first()?;
     let at = scene.at.unwrap_or_default();
+    let (first, end) = (*scene.route.first()?, *scene.route.last()?);
+    // whoever turns at a run is carried on, and then a corner may lie behind a wall
+    if !scene.ground(place).clear_line(at, first, SLIM)
+        && let Some(route) = scene.ground(place).path(at, end, BODY)
+    {
+        scene.route = route;
+    }
+    let corner = *scene.route.first()?;
     let way = corner - at;
     let last = scene.route.len() == 1;
     let gait = if scene.hurries { RUN } else { WALK };
@@ -906,8 +992,7 @@ fn leave(scene: &mut RunSceneState, journey: &mut Journey) {
         run.stage += 1;
         journey.next.set(AppState::NodeMap);
     } else if arrived {
-        let left: Vec<_> = scene.missing().iter().map(|kind| kind.label()).collect();
-        let text = format!("{}\n还差：{}", way.shut, left.join("、"));
+        let text = format!("{}\n{}", way.shut, scene.left_to_do());
         journey
             .notices
             .write(Notice::new(text, at, crate::game::ui::GOLD_BRIGHT));
@@ -1217,6 +1302,10 @@ pub struct Lead {
     from: Vec2,
     /// When to look again where it points.
     next: f32,
+    /// Where it has sent him, and from which point of the screen.
+    sent: Option<(Vec2, Vec2)>,
+    /// The point of the picture that it was on at the last look.
+    looked: Option<Vec2>,
 }
 
 impl Lead {
@@ -1225,12 +1314,56 @@ impl Lead {
     const AGAIN: f32 = 0.1;
     /// Further than a finger trembles.
     const DRAG: f32 = 24.0;
+    /// Up to here it rests.
+    const REST: f32 = 12.0;
+    /// So many metres further on are worth another way.
+    const FURTHER: f32 = 0.3;
 
     fn new(from: Vec2, now: f32) -> Self {
         Self {
             from,
             next: now + Self::HOLD,
+            sent: None,
+            looked: None,
         }
+    }
+
+    /// Sends the hero to the ground that is meant by pressing the screen at `cursor`, which is `plane` in the picture;
+    /// `fresh` when the press has just begun. Says where he goes, if that is somewhere else than before.
+    fn sends(
+        &mut self,
+        scene: &mut RunSceneState,
+        place: &Place,
+        (cursor, plane): (Vec2, Vec2),
+        fresh: bool,
+        shows: impl Fn(Vec2) -> bool,
+    ) -> Option<Vec2> {
+        let still = self.looked.is_some_and(|last| last.distance(plane) < 0.05);
+        self.looked = Some(plane);
+        if still && !fresh && scene.route.is_empty() {
+            return None;
+        }
+        let at = scene.at?;
+        let goal = scene.meant(place, plane, !fresh, shows)?;
+        let before = scene.route.clone();
+        if !scene.go(place, goal, None) {
+            return None;
+        }
+        // while it rests he only goes further the way it points and does not turn round, and so he never runs to and
+        // fro before water or a wall
+        let picture = |spot: Vec2| place.frame.plane(place.stand(spot));
+        let way = (plane - picture(at)).normalize_or_zero();
+        let further = |last: Vec2| (picture(goal) - picture(last)).dot(way) > Self::FURTHER;
+        let back = |first: &Vec2| (*first - at).dot(scene.velocity) < 0.0;
+        if let Some((last, from)) = self.sent
+            && cursor.distance(from) < Self::REST
+            && (!further(last) || scene.route.first().is_some_and(back))
+        {
+            scene.route = before;
+            return None;
+        }
+        self.sent = Some((goal, cursor));
+        Some(goal)
     }
 
     /// Whether the hero turns to where it points now. On an errand he does so only when it moves away.
@@ -1327,20 +1460,13 @@ pub(super) fn point(
     {
         return;
     }
-    let (Ok((camera, transform)), Some(at)) = (camera.single(), scene.at) else {
+    let Ok((camera, transform)) = camera.single() else {
         return;
     };
     let Ok(ray) = camera.viewport_to_world(&GlobalTransform::from(*transform), cursor) else {
         return;
     };
-    // the ground is not level: walk the picking point onto it
     let plane = place.frame.plane(ray.origin);
-    let mut height = place.ground.height(at);
-    let mut spot = at;
-    for _ in 0..8 {
-        spot = map_of(place.frame.at_height(plane, height));
-        height = place.ground.height(spot);
-    }
     let near = |p: Vec2| {
         // people are taller than wide, so the click may land above their feet
         let foot = place.frame.plane(place.stand(p));
@@ -1376,10 +1502,18 @@ pub(super) fn point(
     let errand = sign
         .or(errand)
         .or_else(|| others.find(by).map(Target::Bystander));
-    let goal = errand.map_or(spot, |e| scene.position_of(e));
-    if scene.go(place, goal, errand) && tap.is_some() {
-        let end = scene.route.last().copied().unwrap_or(goal);
-        pointed.write(Pointed(place.stand(errand.map_or(end, |_| goal))));
+    if let Some(errand) = errand {
+        let goal = scene.position_of(errand);
+        if scene.go(place, goal, Some(errand)) {
+            pointed.write(Pointed(place.stand(goal)));
+        }
+    } else if let Some(lead) = lead.as_mut() {
+        let shows = |spot| footing.shows(spot);
+        let sent = lead.sends(&mut scene, place, (cursor, plane), tap.is_some(), shows);
+        if let Some(goal) = sent.filter(|_| tap.is_some()) {
+            let end = scene.route.last().copied().unwrap_or(goal);
+            pointed.write(Pointed(place.stand(end)));
+        }
     }
 }
 

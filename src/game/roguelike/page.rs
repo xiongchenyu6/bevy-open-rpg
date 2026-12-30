@@ -2,7 +2,8 @@
 //!
 //! Authored lines carry their speaker in front: `@linger 灵儿轻声：「…」`, with what the face shows
 //! `@linger:sad …`, or with another name on the screen `@final_oracle=白衣人 …`. A line without a mark
-//! is narration. Before all that, `#meeting …` names the painting that is seen behind the words.
+//! is narration. Before all that, `#meeting …` names the painting that is seen behind the words, and `>aunt …`
+//! somebody of the place who comes over while the line is told.
 
 use super::{
     event::portrait,
@@ -74,6 +75,8 @@ pub struct Page {
     pub mood: Option<String>,
     /// The great moment that is seen behind the words, one of [`super::plate::PLATES`].
     pub plate: Option<String>,
+    /// Who comes over meanwhile and sees to whoever lies there.
+    pub comes: Option<String>,
     pub text: String,
     pub gains: Vec<Gain>,
 }
@@ -92,6 +95,10 @@ fn added(mark: &str, sign: char) -> (&str, Option<&str>) {
 impl Page {
     pub fn new(line: impl AsRef<str>) -> Self {
         let line = line.as_ref();
+        let (comes, line) = match marked(line, '>') {
+            Some((who, line)) => (Some(who.into()), line),
+            None => (None, line),
+        };
         let (plate, line) = match marked(line, '#') {
             Some((plate, line)) => (Some(plate.into()), line),
             None => (None, line),
@@ -99,6 +106,7 @@ impl Page {
         let Some((mark, text)) = marked(line, '@') else {
             return Self {
                 plate,
+                comes,
                 text: line.into(),
                 ..Default::default()
             };
@@ -109,6 +117,7 @@ impl Page {
             who: Some((face.into(), name.unwrap_or(name_of(face)).into())),
             mood: mood.map(Into::into),
             plate,
+            comes,
             text: text.into(),
             gains: Vec::new(),
         }
@@ -137,6 +146,7 @@ pub fn pages<S: AsRef<str>>(lines: impl IntoIterator<Item = S>) -> Vec<Page> {
             Some(last)
                 if last.who.is_none()
                     && page.who.is_none()
+                    && page.comes.is_none()
                     && last.plate == page.plate
                     && last.text.chars().count() + page.text.chars().count() <= FULL =>
             {
@@ -193,6 +203,9 @@ mod tests {
         assert_eq!(page.text, "「搭把手。」");
         let calm = Page::new("@linger 好。").portrait();
         assert_eq!(calm.as_deref(), Some("faces/linger.webp"));
+        let comes = Page::new(">aunt 婶婶蹲了下去。");
+        assert_eq!(comes.comes.as_deref(), Some("aunt"));
+        assert_eq!((comes.who, comes.text.as_str()), (None, "婶婶蹲了下去。"));
         let told = Page::new("#meeting 雨下得很急。");
         assert_eq!(
             (told.portrait(), told.text.as_str()),
@@ -223,7 +236,7 @@ mod tests {
         ];
         let literals = sources.iter().flat_map(|source| source.split('"'));
         let lines: Vec<Page> = literals
-            .filter(|text| text.starts_with(['@', '#']))
+            .filter(|text| text.starts_with(['@', '#', '>']))
             .map(Page::new)
             .collect();
         assert!(lines.len() > 200, "{}", lines.len());

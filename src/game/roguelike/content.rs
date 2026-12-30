@@ -146,7 +146,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
-                        "婶婶一句话没问，先塞给你一碗热姜汤，看着你喝完，才蹲下去剪船工的湿衣裳。",
+                        ">aunt 婶婶一句话没问，先塞给你一碗热姜汤，看着你喝完，才蹲下去剪船工的湿衣裳。",
                         "@linger:glad 分给你一瓶灵药，拨了拨腰间剩下的那枚铃：「响一声，就是我在。走吧，过了桥就是十里坡。」",
                     ],
                     effect: Effect::Bundle(&[Effect::GainMaxHp(8), Effect::GainPotions(1)]),
@@ -408,8 +408,8 @@ const SCENE_SHOAL: StoryScene = StoryScene {
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
-                    "铃声贴着水面传出去，碰着礁石又弹回来。礁石后有人哑着嗓子应了一声，是个抱着断桨的小船工。",
-                    "你们把他背上岸。他说其余五个全进了洞，走的时候都在笑。灵儿用他剩下的药替你们理顺了气血。",
+                    "铃声贴着水面传出去，碰着礁石又弹回来。礁石后有人哑着嗓子应了一声，是个抱着断桨的船工。",
+                    "你们把他背到船边坐下。他说其余五个全进了洞，走的时候都在笑。灵儿用他剩下的药替你们理顺了气血。",
                 ],
                 effect: Effect::HealPct(25),
                 daoxin: 0,
@@ -422,7 +422,7 @@ const SCENE_SHOAL: StoryScene = StoryScene {
             outcome: Outcome {
                 lines: &[
                     "你数着步子往前走，到第三块月晶前，婶婶的声音忽然断了。晶石背面贴着一片漆黑的鳞。",
-                    "你用剑尖把它挑进水里。礁石后缩着个小船工，耳朵里塞着草团，说其余五个都笑着进了洞。你照样掐了两团草，揣进怀里。",
+                    "你用剑尖把它挑进水里。回到船边，船舷下缩着个船工，耳朵里塞着草团，说其余五个都笑着进了洞。你照样掐了两团草，揣进怀里。",
                 ],
                 effect: Effect::GainDef(2),
                 daoxin: 2,
@@ -485,7 +485,7 @@ const SCENE_STAIR: StoryScene = StoryScene {
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
-                    "供台后头有道石缝，里面早挤着三个人，用一截缆绳把彼此捆在一起。你们刚藏进去，那脚步就在供台前停了停，又慢慢下去了。",
+                    "供台后头有道石缝，里面早挤着三个人，用一截缆绳把彼此捆在一起。你们刚把人拉出来，那脚步就在阶下停了停，又慢慢退回水里去了。",
                     "@villager_m=船工 「不敢睡。谁一睡着，就会自己站起来往水里走，替它搬桶。一桶一桶的黑水，全装上了漕船。」",
                     "@linger:sad 一边解绳子一边掉眼泪：「找齐了，一个不少。」你只管盯着外头的水，装作没有看见。",
                     "有一个摸出半壶药酒，说是船上剩下的最后一点好东西，非要你先喝。",
@@ -1085,7 +1085,7 @@ pub static EVENTS: [RandomEvent; 22] = [
                 chance: 1.0,
                 success: Outcome {
                     lines: &[
-                        "@villager_m=落难货郎 「厚道人！」他把布包底翻了个遍，两瓶灵药都塞给了你，「泡过水的是塞子，药没事。」",
+                        "@villager_m=落难货郎 「厚道人！」他把布包底翻了个遍，两瓶灵药都塞给了你，「泡过水的是塞子，药没事。」说完抱紧木匣，贴着墙根往亮灯的人家去了。",
                     ],
                     effect: Effect::GainPotions(2),
                     daoxin: 0,

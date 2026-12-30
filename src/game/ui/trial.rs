@@ -199,6 +199,22 @@ fn texts(app: &mut App) -> Vec<(Entity, String, Rect)> {
     found
 }
 
+/// Where the letters end that are lowest on the screen.
+pub fn lowest(app: &mut App) -> f32 {
+    let ends = texts(app).into_iter().map(|(_, _, place)| place.max.y);
+    ends.fold(0.0, f32::max)
+}
+
+/// Where everything lies that `found` picks.
+pub fn places<C: Component>(app: &mut App, found: impl Fn(&C) -> bool) -> Vec<Rect> {
+    let mut all = app.world_mut().query::<(Entity, &C)>();
+    let world = app.world();
+    let picked = all.iter(world).filter(|(_, mark)| found(mark));
+    picked
+        .filter_map(|(entity, _)| area(world, entity))
+        .collect()
+}
+
 fn ancestors(world: &World, entity: Entity) -> impl Iterator<Item = Entity> {
     let mut at = entity;
     std::iter::from_fn(move || {
