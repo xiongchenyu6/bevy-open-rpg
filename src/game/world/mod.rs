@@ -3,6 +3,7 @@
 //! - [`place`]: the location file (picture frame, ground, lamps, named spots)
 //! - [`ground`]: movement and paths on the walkable ground
 //! - [`painting`]: the picture, its water, wind, shadows and lamps
+//! - [`rain`]: rain over the picture
 //! - [`fire`]: tongues and sparks over the painted flames
 //! - [`people`]: models, ink outline, light from the painting, animation
 //! - [`view`]: the camera
@@ -14,6 +15,7 @@ pub mod ground;
 pub mod painting;
 pub mod people;
 pub mod place;
+mod rain;
 pub mod view;
 
 pub use people::{Bones, Gaze, Held, Motion, Person, PersonLook};
@@ -40,6 +42,7 @@ impl Plugin for WorldPlugin {
                 painting::PaintingPlugin,
                 fire::FirePlugin,
                 people::PeoplePlugin,
+                rain::RainPlugin,
                 view::ViewPlugin,
             ));
     }
