@@ -21,29 +21,51 @@ use super::{
 /// A night at a fire: everybody sits around it, and then does what was chosen.
 pub(super) struct Camp {
     pub fire: Vec2,
+    /// Where the hero sits.
+    pub seat: Vec2,
     chosen: Option<RunCampTactic>,
 }
 
 impl Camp {
-    pub fn of(run: &RunState, scene: &RunSceneState, dialogue: &RunDialogue) -> Option<Self> {
+    pub fn of(
+        run: &RunState,
+        scene: &RunSceneState,
+        dialogue: &RunDialogue,
+        place: &Place,
+    ) -> Option<Self> {
         if !dialogue.active || dialogue.source != DialogueSource::Rest {
             return None;
         }
+        let seat = scene.partner()?;
         Some(Self {
-            fire: scene.partner()?,
+            fire: Self::fire_at(place, seat),
+            seat,
             chosen: run.active_camp_tactic.filter(|_| dialogue.resolved),
         })
     }
 
-    /// Seats for `party` around the fire: open ground, clear of whoever is there already, and where the flames
-    /// hide nobody from the audience. The sword sister has the fire between herself and the hero.
-    pub fn seats(&self, place: &Place, taken: &[Vec2], party: &[Companion]) -> Vec<Vec2> {
-        const FAR: [f32; 2] = [1.4, 1.9];
-        const TURNS: [f32; 9] = [0.0, 0.7, -0.7, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5];
+    /// The painted fire that belongs to a seat.
+    fn fire_at(place: &Place, seat: Vec2) -> Vec2 {
+        let near = place.fires_at(seat).filter(|f| f.distance(seat) < 3.0);
+        near.min_by(|a, b| a.distance(seat).total_cmp(&b.distance(seat)))
+            .unwrap_or(seat)
+    }
+
+    /// Seats for `party` around the fire: open ground as high as the hero's, clear of the others who are there, and
+    /// where the audience sees them. The sword sister has the fire between herself and the hero.
+    pub fn seats(
+        &self,
+        place: &Place,
+        others: &[Vec2],
+        party: &[Companion],
+        is_seen: impl Fn(Vec2) -> bool,
+    ) -> Vec<Vec2> {
+        const FAR: [f32; 3] = [1.4, 1.9, 2.4];
         let behind = map_of(place.frame.view).normalize_or(Vec2::Y);
-        let mut taken = taken.to_vec();
-        let hero = taken.first().copied().unwrap_or(self.fire - behind);
-        let across = (self.fire - hero).normalize_or(behind);
+        let mut taken = vec![self.seat];
+        taken.extend(others);
+        let across = (self.fire - self.seat).normalize_or(behind);
+        let level = place.ground.height(self.seat);
         let mut seats = Vec::new();
         for who in party {
             let worth = |seat: &Vec2| {
@@ -55,15 +77,19 @@ impl Camp {
                 } else {
                     0.0
                 };
-                alone * 2.0 + out.dot(behind) * 0.5 + faces - seat.distance(self.fire) * 0.5
+                let hidden = if is_seen(*seat) { 0.0 } else { 9.0 };
+                let far = seat.distance(self.fire) * 0.5;
+                alone * 2.0 + out.dot(behind) * 0.5 + faces - far - hidden
             };
-            let at = |turn| Vec2::from_angle(turn).rotate(behind);
+            let at = |turn: i32| Vec2::from_angle(turn as f32 * 0.36).rotate(behind);
             let rings = FAR
                 .iter()
-                .flat_map(|far| TURNS.map(|turn| self.fire + at(turn) * *far));
-            let open = rings.filter(|p| place.ground.fits(*p, 0.3));
+                .flat_map(|far| (-7..=7).map(move |turn| self.fire + at(turn) * *far));
+            let cool = |p: Vec2| place.fires_at(p).all(|fire| fire.distance(p) > 0.9);
+            let even = |p: Vec2| (place.ground.height(p) - level).abs() < 0.4;
+            let open = rings.filter(|p| place.ground.fits(*p, 0.3) && even(*p) && cool(*p));
             let seat = open.max_by(|a, b| worth(a).total_cmp(&worth(b)));
-            let seat = seat.unwrap_or(hero);
+            let seat = seat.unwrap_or(self.seat);
             taken.push(seat);
             seats.push(seat);
         }
@@ -234,14 +260,16 @@ pub(super) fn frame_scene(
     let frame = place.frame;
     let on = |p: Vec2| frame.centre + frame.right * p.x + frame.up * p.y;
     let covered = dialogue_ui::covered(&canvas);
-    let camp = Camp::of(&run, &scene, &dialogue);
+    let camp = Camp::of(&run, &scene, &dialogue, place);
     let night = camp.as_ref().is_some_and(|camp| camp.chosen.is_some());
     let holds = |shot: Shot| shot.canvas == *canvas && shot.night == night;
     if dialogue.active && !dialogue.shot.is_some_and(holds) {
         const NEAR: f32 = 2.6;
         // a creature that comes free is seen up to where it looks back
         let freed = free.iter().flat_map(|it| it.last_seen(place));
-        let pair = std::iter::once(at).chain(scene.partner()).chain(freed);
+        let fire = camp.as_ref().map(|camp| camp.fire);
+        let pair = std::iter::once(at).chain(scene.partner());
+        let pair = pair.chain(fire).chain(freed);
         let pair: Vec<Vec2> = pair.collect();
         let others: Vec<Vec2> = match (&camp, &cast) {
             (Some(_), Some(cast)) => cast.seats.clone(),

@@ -201,6 +201,15 @@ impl Place {
         })
     }
 
+    /// The painted fires that burn at the height of somebody who stands there.
+    pub fn fires_at(&self, at: Vec2) -> impl Iterator<Item = Vec2> {
+        let level = self.ground.height(at);
+        self.lamps.iter().filter_map(move |lamp| {
+            let foot = lamp.flame?.foot - level;
+            (-0.5..1.5).contains(&foot).then(|| map_of(lamp.position))
+        })
+    }
+
     /// Direction towards the light in `picture`.
     pub fn key(&self, picture: &str) -> Vec3 {
         self.keys

@@ -8,6 +8,7 @@ use bevy::{
 };
 
 use super::super::{
+    cast::SITTING,
     event::RunDialogue,
     narrative::{NarrativeKind, NarrativeRecord},
     scene::{Target, stage_markers},
@@ -42,36 +43,14 @@ fn painted(name: &str) -> Painted {
     }
 }
 
-impl Painted {
-    /// Share of somebody that the picture hides if they stand `aside` metres to the right.
-    fn hidden(&self, stand: &Stand, aside: f32) -> f32 {
-        let frame = &self.place.frame;
-        let feet = self.place.stand(stand.at) + frame.right * aside;
-        let tall = match stand.doing {
-            Some("sleep") => 0.3,
-            Some("sit" | "kneel" | "tend" | "bind" | "wounded" | "pray" | "trapped") => 1.1,
-            _ if stand.who.model == FOX => 0.7,
-            _ if stand.who.model == "chest" => 0.6,
-            _ => 1.7,
-        };
-        let half = stand.who.girth * 0.7;
-        let spots: Vec<Vec3> = (1..=12)
-            .flat_map(|y| (-2..=2).map(move |x| (x as f32 / 2.0, y as f32 / 12.0)))
-            .map(|(x, y)| feet + frame.right * x * half + Vec3::Y * y * tall)
-            .collect();
-        let hides = |p: &&Vec3| painting::hides(&self.picture, frame, **p, feet.y);
-        spots.iter().filter(hides).count() as f32 / spots.len() as f32
-    }
-
-    /// Metres to the nearest fire that burns at their height.
-    fn to_fire(&self, stand: &Stand) -> f32 {
-        let level = self.place.ground.height(stand.at);
-        let near = self.place.lamps.iter().filter_map(|lamp| {
-            let foot = lamp.flame?.foot - level;
-            let at = super::super::super::world::map_of(lamp.position);
-            (-0.5..1.5).contains(&foot).then(|| at.distance(stand.at))
-        });
-        near.fold(99.0, f32::min)
+/// How tall somebody is who does that.
+fn height_of(stand: &Stand) -> f32 {
+    match stand.doing {
+        Some("sleep") => 0.3,
+        Some("sit" | "kneel" | "tend" | "bind" | "wounded" | "pray" | "trapped") => SITTING,
+        _ if stand.who.model == FOX => 0.7,
+        _ if stand.who.model == "chest" => 0.6,
+        _ => 1.7,
     }
 }
 
@@ -96,8 +75,9 @@ fn run_at(chapter: usize, stage: usize) -> RunState {
 fn everybody(
     (chapter, index): (usize, usize),
     stage: &Stage,
-    place: &Place,
+    painted: &Painted,
 ) -> BTreeMap<String, Stand> {
+    let place = &painted.place;
     let mut run = run_at(chapter, index);
     let mut all = BTreeMap::new();
     let hero = |at: Vec2, facing: f32| Stand::of("hero", at, facing);
@@ -159,16 +139,21 @@ fn everybody(
                 (scene.at, scene.used) = (Some(stop), Some(Target::Marker(i)));
                 let mut dialogue = RunDialogue::default();
                 dialogue.open_rest(&run);
-                let camp = Camp::of(&run, &scene, &dialogue).expect("a camp");
+                let camp = Camp::of(&run, &scene, &dialogue, place).expect("a camp");
+                let sits = Stand {
+                    doing: Some("sit"),
+                    ..hero(camp.seat, (camp.fire - camp.seat).to_angle())
+                };
+                all.insert(format!("{spot} the hero's seat"), sits);
                 let near = crowd.iter().map(|(at, _)| *at);
-                let near = near.filter(|at| at.distance(camp.fire) < 3.0);
-                let taken: Vec<Vec2> = std::iter::once(stop).chain(near).collect();
+                let near: Vec<Vec2> = near.filter(|at| at.distance(camp.fire) < 3.0).collect();
                 let party = run.party_companions();
-                for (who, seat) in party.iter().zip(camp.seats(place, &taken, party)) {
+                let is_seen = |at| painting::is_seen(painted.hidden(at, SITTING, 0.4));
+                for (who, seat) in party.iter().zip(camp.seats(place, &near, party, is_seen)) {
                     let who = companion_model(*who);
                     let sits = Stand {
                         doing: Some("sit"),
-                        ..Stand::of(who, seat, (there - seat).to_angle())
+                        ..Stand::of(who, seat, (camp.fire - seat).to_angle())
                     };
                     all.insert(format!("{spot} {who}'s seat, the hero from {from}"), sits);
                 }
@@ -179,12 +164,17 @@ fn everybody(
 }
 
 impl Painted {
-    /// What is wrong with standing there. Whoever shifts their weight to one side must not vanish either.
+    fn hidden(&self, at: Vec2, tall: f32, wide: f32) -> [f32; 3] {
+        painting::hidden(&self.picture, &self.place, at, tall, wide)
+    }
+
+    /// What is wrong with standing there.
     fn trouble(&self, stand: &Stand) -> Option<String> {
-        let hidden = [0.0, -0.3, 0.3].map(|aside| self.hidden(stand, aside));
-        let fire = self.to_fire(stand);
-        let good = hidden[0] <= 0.10 && hidden[1].max(hidden[2]) <= 0.35 && fire >= 0.8;
+        let hidden = self.hidden(stand.at, height_of(stand), stand.who.girth * 1.4);
+        let fires = self.place.fires_at(stand.at);
+        let fire = fires.map(|f| f.distance(stand.at)).fold(99.0, f32::min);
         let parts = hidden.map(|h| (h * 100.0).round());
+        let good = painting::is_seen(hidden) && fire >= 0.8;
         (!good).then(|| format!("{parts:?} % hidden, {fire:.2} m from a fire"))
     }
 }
@@ -202,7 +192,7 @@ fn everybody_is_seen_and_nobody_stands_in_a_fire() {
         let painted = painted(name);
         let mut wrong = Vec::new();
         for (number, stage) in stages {
-            for (who, stand) in everybody(number, stage, &painted.place) {
+            for (who, stand) in everybody(number, stage, &painted) {
                 if let Some(trouble) = painted.trouble(&stand) {
                     let (chapter, index) = (number.0 + 1, number.1 + 1);
                     let at = format!("{chapter}.{index} {name}, {who} at {:.1}", stand.at);

@@ -16,7 +16,7 @@ use super::super::{
         Place,
         ground::Ground,
         map_of,
-        painting::{Pointed, Scenery},
+        painting::{self, Pointed, Scenery},
     },
 };
 use super::{
@@ -29,6 +29,7 @@ use super::{
     page::{self, Page},
     puzzle, reward,
     stages::{Stage, guide_actor, map_zone, pick_event, stage_at},
+    staging::Camp,
 };
 
 /// Room the hero needs, in metres.
@@ -375,10 +376,11 @@ impl RunSceneState {
         true
     }
 
-    /// Metres between the hero and what he uses. He runs into enemies.
+    /// Metres between the hero and what he uses. He runs into enemies, and goes right up to a fire.
     fn talks_from(&self, target: Target) -> Option<f32> {
         match target {
             Target::Marker(i) if self.markers[i].is_foe() => None,
+            Target::Marker(i) if self.markers[i].kind == NodeKind::Rest => Some(0.2),
             Target::Marker(i) => Some(self.markers[i].reach - 0.2),
             Target::Part(..) => Some(PART_REACH - 0.2),
             Target::Bystander(i) => Some(self.bystanders[i].reach - 0.2),
@@ -586,11 +588,22 @@ pub fn end_chapter(
 pub struct Footing<'w> {
     scenery: Option<Res<'w, Scenery>>,
     places: Res<'w, Assets<Place>>,
+    images: Option<Res<'w, Assets<Image>>>,
 }
 
 impl Footing<'_> {
     pub fn place(&self) -> Option<&Place> {
         self.places.get(&self.scenery.as_ref()?.place)
+    }
+
+    /// Whether the audience sees somebody this tall there.
+    pub fn is_seen(&self, at: Vec2, tall: f32) -> bool {
+        let picture = |scenery: &Scenery| self.images.as_ref()?.get(&scenery.height);
+        let picture = self.scenery.as_deref().and_then(picture);
+        let (Some(picture), Some(place)) = (picture, self.place()) else {
+            return true;
+        };
+        painting::is_seen(painting::hidden(picture, place, at, tall, 0.4))
     }
 }
 
@@ -663,8 +676,13 @@ pub fn walk(
         return;
     }
     if journey.dialogue.active || inventory.0 || atlas.is_open() {
-        scene.route.clear();
-        step(scene, place, Vec2::ZERO, time.delta_secs());
+        let run = journey.run.as_deref();
+        if let Some(camp) = run.and_then(|run| Camp::of(run, scene, &journey.dialogue, place)) {
+            sit_down(scene, place, &camp, time.delta_secs());
+        } else {
+            scene.route.clear();
+            step(scene, place, Vec2::ZERO, time.delta_secs());
+        }
         return;
     }
     // the face-off is over: the boss fight begins
@@ -699,6 +717,20 @@ pub fn walk(
         return;
     }
     leave(scene, &mut journey);
+}
+
+/// The hero goes to his place at a fire and looks into it.
+fn sit_down(scene: &mut RunSceneState, place: &Place, camp: &Camp, dt: f32) {
+    let at = scene.at.unwrap_or(camp.seat);
+    if scene.route.is_empty() && at.distance(camp.seat) > 0.35 {
+        scene.go(place, camp.seat, None);
+    }
+    if scene.route.is_empty() {
+        step(scene, place, Vec2::ZERO, dt);
+        scene.facing = turn(scene.facing, (camp.fire - at).to_angle(), 5.0, dt);
+    } else {
+        follow(scene, place, dt);
+    }
 }
 
 /// One step along the route. Names what the hero set off for as soon as it is within reach.
@@ -805,6 +837,7 @@ fn leave(scene: &mut RunSceneState, journey: &mut Journey) {
 
 fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) {
     scene.used = Some(target);
+    scene.route.clear();
     let index = match target {
         Target::Marker(index) => index,
         Target::Part(marker, part) => return touch_part(scene, marker, part, journey),

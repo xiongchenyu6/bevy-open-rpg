@@ -170,13 +170,14 @@ fn everybody_finds_a_seat_at_every_fire() {
                     let hero = place.ground.nearest_open(marker.at + away, 0.35);
                     let hero = hero.expect("ground beside the fire");
                     let camp = Camp {
-                        fire: marker.at,
+                        fire: Camp::fire_at(&place, marker.at),
+                        seat: hero,
                         chosen: None,
                     };
-                    let seats = camp.seats(&place, &[hero], &party);
+                    let seats = camp.seats(&place, &[], &party, |_| true);
                     let name = format!("{}.{} from {turn}", chapter + 1, index + 1);
                     for (i, seat) in seats.iter().enumerate() {
-                        assert!(seat.distance(marker.at) > 1.0, "{name}: {i} in the fire");
+                        assert!(seat.distance(camp.fire) > 1.0, "{name}: {i} in the fire");
                         assert!(place.ground.fits(*seat, 0.3), "{name}: {i} on no ground");
                         let others = seats.iter().skip(i + 1).chain([&hero]);
                         let near = others.map(|o| o.distance(*seat)).fold(9.0, f32::min);

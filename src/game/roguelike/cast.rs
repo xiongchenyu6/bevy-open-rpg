@@ -58,6 +58,9 @@ impl Gait {
     }
 }
 
+/// Metres from the ground to the hair of somebody who sits.
+pub(super) const SITTING: f32 = 1.1;
+
 /// The fox limps away.
 const FOX_PACE: f32 = 0.9;
 /// Distance between people walking in line.
@@ -524,13 +527,13 @@ pub(super) fn follow_hero(
     let Some(at) = scene.at else { return };
     let dt = time.delta_secs().max(1e-4);
     let cast = &mut *cast;
-    let camp = Camp::of(&run, &scene, &dialogue);
+    let camp = Camp::of(&run, &scene, &dialogue, place);
     if let Ok((_, mut transform, mut motion, holds)) = bodies.get_mut(cast.hero) {
         transform.translation = place.stand(at);
         transform.rotation = people::turned(scene.facing);
         (motion.idle, motion.pace) = match &camp {
-            Some(camp) => (camp.does(None), 1.0),
-            None => HERO.at(scene.velocity.length()),
+            Some(camp) if scene.velocity == Vec2::ZERO => (camp.does(None), 1.0),
+            _ => HERO.at(scene.velocity.length()),
         };
         let armed = camp.as_ref().is_some_and(|camp| camp.armed(None));
         arm(commands.entity(cast.hero), "hero", holds, armed);
@@ -580,8 +583,8 @@ pub(super) fn follow_hero(
         let others = bodies.iter().filter(|(entity, ..)| !ours(*entity));
         let others = others.map(|(_, transform, ..)| map_of(transform.translation));
         let near = others.filter(|other| other.distance(camp.fire) < 3.0);
-        let taken: Vec<Vec2> = std::iter::once(at).chain(near).collect();
-        cast.seats = camp.seats(place, &taken, &party);
+        let near: Vec<Vec2> = near.collect();
+        cast.seats = camp.seats(place, &near, &party, |at| footing.is_seen(at, SITTING));
     }
     for i in 0..cast.party.len() {
         let behind = in_line(i).min(cast.trail.len() - 1);
@@ -620,6 +623,11 @@ pub(super) fn follow_hero(
         } else {
             (way.length() * 3.2).clamp(0.7, 5.2)
         };
+        // around the fire to the seat, not through it
+        if camp.is_some() && wanted > 0.0 {
+            let route = scene.ground(place).path(fellow.at, goal, 0.24);
+            way = route.map_or(way, |route| route[0] - fellow.at);
+        }
         fellow.pace += (wanted - fellow.pace) * (1.0 - (-9.0 * dt).exp());
         if wanted == 0.0 && fellow.pace < 0.25 {
             fellow.pace = 0.0;

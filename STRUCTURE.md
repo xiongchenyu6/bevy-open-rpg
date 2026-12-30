@@ -78,7 +78,8 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
 - **`cast.rs`** — puts the stage on the screen: location, hero, companions, locals, foes and finds, how they walk and
   turn to each other, and the lights of the mechanism.
 - **`staging.rs`** — how a stage is played to the audience: `frame_scene` keeps whoever talks in the part of the screen
-  that the conversation leaves free, `Camp` gives everybody a seat and something to do at a fire.
+  that the conversation leaves free, `Camp` gives everybody a seat around the painted fire, where the painting hides
+  nobody, and something to do there.
 - **`hud.rs`** — vitals, the next thing to do, the small map, names and hints next to people, the title of a location.
 - **`page.rs`**, **`event.rs`**, **`dialogue_ui.rs`** — a conversation: its pages and answers, what an answer does,
   and how it looks. Costs are checked before the dice; an answer is settled once. A line may name who speaks

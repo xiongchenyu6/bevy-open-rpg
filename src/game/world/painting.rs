@@ -292,6 +292,26 @@ pub fn hides(picture: &Image, frame: &Frame, p: Vec3, feet: f32) -> bool {
     stored(picture, frame, p).is_some_and(|c| picture_height(c) > level)
 }
 
+/// Share of somebody that the painting hides, by how tall and wide they are: there, and when they shift their weight
+/// to the left or the right.
+pub fn hidden(picture: &Image, place: &Place, at: Vec2, tall: f32, wide: f32) -> [f32; 3] {
+    let frame = &place.frame;
+    [0.0, -0.3, 0.3].map(|aside| {
+        let feet = place.stand(at) + frame.right * aside;
+        let spots: Vec<Vec3> = (1..=12)
+            .flat_map(|y| (-2..=2).map(move |x| (x as f32 / 4.0, y as f32 / 12.0)))
+            .map(|(x, y)| feet + frame.right * x * wide + Vec3::Y * y * tall)
+            .collect();
+        let gone = spots.iter().filter(|p| hides(picture, frame, **p, feet.y));
+        gone.count() as f32 / spots.len() as f32
+    })
+}
+
+/// Whether somebody can be seen of whom the painting hides so much.
+pub fn is_seen(hidden: [f32; 3]) -> bool {
+    hidden[0] <= 0.10 && hidden[1].max(hidden[2]) <= 0.35
+}
+
 /// The location without its pictures, for runs that nobody watches.
 pub fn load_ground(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
     Scenery::bare(
