@@ -179,6 +179,32 @@ impl Painted {
     }
 }
 
+/// Whoever speaks the last words before a fight has a face.
+#[test]
+fn a_boss_waits_with_its_face_to_the_viewer() {
+    let mut turned_away = Vec::new();
+    for (chapter, stages) in STAGES.iter().enumerate() {
+        let (index, stage) = (stages.len() - 1, &stages[stages.len() - 1]);
+        let place = Place::shipped(stage.place);
+        let mut run = run_at(chapter, index);
+        for boss in run.chapter_def().bosses {
+            run.boss = *boss;
+            let markers = stage_markers(&mut run, stage, &mut Rng(1));
+            let mut scene = RunSceneState::new(run.journey_map(), markers);
+            scene.place(&place);
+            let who = battle::boss_person(*boss).model;
+            let mut all = others(&run, &scene, &place).into_iter();
+            let stand = all.find(|stand| stand.who.model == who).expect(who);
+            let viewer = place.frame.ground_direction(Vec2::NEG_Y);
+            let seen = Vec2::from_angle(stand.facing).dot(viewer);
+            if seen < 0.5 {
+                turned_away.push(format!("{who} {seen:.2}"));
+            }
+        }
+    }
+    assert!(turned_away.is_empty(), "{}", turned_away.join(", "));
+}
+
 #[test]
 fn everybody_is_seen_and_nobody_stands_in_a_fire() {
     let mut places: BTreeMap<&str, Vec<((usize, usize), &Stage)>> = BTreeMap::new();

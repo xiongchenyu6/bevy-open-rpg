@@ -150,7 +150,12 @@ pub(super) fn others(run: &RunState, scene: &RunSceneState, place: &Place) -> Ve
                 continue;
             }
             NodeKind::Boss if !marker.cleared => {
-                all.push(here(battle::boss_person(run.boss), None));
+                // as it will stand in the fight, with its face to the viewer
+                let ahead = Vec2::from_angle(marker.facing);
+                all.push(Stand {
+                    facing: battle::stance(&place.frame, ahead, true).to_angle(),
+                    ..here(battle::boss_person(run.boss), None)
+                });
                 continue;
             }
             NodeKind::Boss => {

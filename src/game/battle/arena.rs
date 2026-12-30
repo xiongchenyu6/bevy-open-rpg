@@ -525,7 +525,7 @@ pub(super) fn shine(
 
 /// Which way someone looks who waits with their opponent `ahead`: turned a part of the way to the viewer, so
 /// that one sees their face, a foe more than the party.
-pub(super) fn stance(frame: &Frame, ahead: Vec2, foe: bool) -> Vec2 {
+pub(in crate::game) fn stance(frame: &Frame, ahead: Vec2, foe: bool) -> Vec2 {
     let viewer = frame.ground_direction(Vec2::NEG_Y);
     let part = if foe { 0.45 } else { 0.22 };
     Vec2::from_angle(ahead.angle_to(viewer) * part).rotate(ahead)
