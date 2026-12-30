@@ -44,6 +44,8 @@ const RUN: f32 = 4.2;
 const NEAR: f32 = 3.4;
 /// How much faster the hero can get in a second: setting off takes him a step, and so does standing still.
 const SURGE: f32 = 12.0;
+/// How far he turns in a second, in radians.
+const TURNS: f32 = 14.0;
 /// Metres at which an enemy sees the hero in front of it.
 const SIGHT: f32 = 4.6;
 const CHASE: f32 = 3.5;
@@ -908,8 +910,16 @@ fn follow(scene: &mut RunSceneState, place: &Place, dt: f32) -> Option<Target> {
     // the last step brings him to a stand
     let left = length_of(at, &scene.route);
     let speed = gait.min((SURGE * left).sqrt() + 0.25);
+    // at a run he turns in a bow: he slows down for a corner beside him, or he would circle around it
+    let (runs, to) = (scene.velocity.normalize_or_zero(), way.normalize_or_zero());
+    let aside = if runs.dot(to) < 0.0 {
+        1.0
+    } else {
+        runs.perp_dot(to).abs().max(0.01)
+    };
+    let speed = speed.min(TURNS * 0.5 * way.length() / aside);
     let before = scene.at;
-    step(scene, place, way.normalize_or_zero() * speed, dt);
+    step(scene, place, to * speed, dt);
     let left = corner - scene.at.unwrap_or_default();
     let stuck = before == scene.at;
     if left.length() < 0.12 || left.dot(way) <= 0.0 || stuck {
@@ -953,7 +963,7 @@ fn step(scene: &mut RunSceneState, place: &Place, wanted: Vec2, dt: f32) {
     let speed = (wanted.length()).clamp(speed - SURGE * dt, speed + SURGE * dt);
     let before = scene.velocity.normalize_or_zero();
     let ahead = wanted.normalize_or(before);
-    let gain = 1.0 - (-14.0 * dt).exp();
+    let gain = 1.0 - (-TURNS * dt).exp();
     scene.velocity = before.lerp(ahead, gain).normalize_or(ahead) * speed;
     if speed < 0.1 && wanted == Vec2::ZERO {
         scene.velocity = Vec2::ZERO;
