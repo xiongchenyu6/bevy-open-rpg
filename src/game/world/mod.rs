@@ -21,7 +21,7 @@ mod rain;
 pub mod view;
 
 pub use people::{Bones, Gaze, Held, Motion, Person, PersonLook};
-pub use place::{Anchor, Place, map_of, world};
+pub use place::{Anchor, Place, Seat, map_of, world};
 pub use view::PlaceCamera;
 
 /// Runs while a location is on screen, in this order.

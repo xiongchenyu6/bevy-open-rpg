@@ -11,12 +11,15 @@ use super::super::{
 };
 use super::{
     RunState,
-    cast::{SITTING, companion_model, in_line, way_here},
+    cast::{companion_model, in_line, way_here},
     graph::NodeKind,
     page::Page,
     scene::{Bystander, RunSceneState},
     stages::{FOX, adds, event_actor, goes_away, guide_actor, stage_at},
 };
+
+/// Metres from the ground to the hair of somebody who sits.
+pub(super) const SITTING: f32 = 1.1;
 
 /// Somebody or something that is there when the stage opens.
 #[derive(Clone, Copy, Debug)]

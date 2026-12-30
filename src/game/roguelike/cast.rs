@@ -26,7 +26,7 @@ use super::{
     puzzle::{self, Light},
     scene::{Footing, Happening, RunSceneState, SceneMarker, turn},
     stages::{FOX, goes_away, stage_at},
-    staging::Camp,
+    staging::{Camp, SEATED, Spot},
     standing::{self, Role, Stand},
 };
 
@@ -60,9 +60,6 @@ impl Gait {
     }
 }
 
-/// Metres from the ground to the hair of somebody who sits.
-pub(super) const SITTING: f32 = 1.1;
-
 /// The fox limps away.
 const FOX_PACE: f32 = 0.9;
 /// Distance between people walking in line.
@@ -81,8 +78,26 @@ pub struct Cast {
     actors: HashMap<usize, Entity>,
     /// Where the hero has been, newest first, 0.2 m apart.
     trail: VecDeque<Vec2>,
-    /// The companions' places around a camp fire, as long as they rest there.
-    pub(super) seats: Vec<Vec2>,
+    /// How far the hero has sat down.
+    down: Down,
+}
+
+/// How far somebody has sat down at a fire, 0..1, and where.
+#[derive(Clone, Copy, Default)]
+struct Down {
+    spot: Option<Spot>,
+    far: f32,
+}
+
+impl Down {
+    /// Sits down at `spot` or gets up again, half a second each. Returns where the body of who stands at `at` is.
+    fn settle(&mut self, place: &Place, at: Vec2, spot: Option<Spot>, dt: f32) -> Vec3 {
+        let step = dt * 2.0;
+        self.far += (f32::from(spot.is_some()) - self.far).clamp(-step, step);
+        self.spot = spot.or(self.spot);
+        self.spot
+            .map_or(place.stand(at), |spot| spot.body(place, at, self.far))
+    }
 }
 
 struct Fellow {
@@ -91,6 +106,7 @@ struct Fellow {
     at: Vec2,
     facing: f32,
     pace: f32,
+    down: Down,
 }
 
 /// Belongs to the stage on screen and leaves with it.
@@ -378,6 +394,7 @@ pub(super) fn enter(
             at: stand.at,
             facing: stand.facing,
             pace: 0.0,
+            down: Down::default(),
         })
         .collect();
     let mut actors = HashMap::new();
@@ -496,7 +513,7 @@ pub(super) fn enter(
         party,
         actors,
         trail,
-        seats: Vec::new(),
+        down: Down::default(),
     });
 }
 
@@ -601,12 +618,16 @@ pub(super) fn follow_hero(
     let cast = &mut *cast;
     let camp = Camp::of(&run, &scene, &dialogue, place);
     if let Ok((_, mut transform, mut motion, holds)) = bodies.get_mut(cast.hero) {
-        transform.translation = place.stand(at);
-        transform.rotation = people::turned(scene.facing);
-        (motion.idle, motion.pace) = match &camp {
-            Some(camp) if scene.velocity == Vec2::ZERO => (camp.does(None), 1.0),
+        let spot = camp.as_ref().map(|camp| camp.spots[0]);
+        let there = |spot: &Spot| scene.route.is_empty() && spot.beside.distance(at) < 0.4;
+        let spot = spot.filter(|spot| scene.velocity == Vec2::ZERO && there(spot));
+        (motion.idle, motion.pace) = match (&camp, &spot) {
+            (Some(camp), Some(spot)) => (camp.does(None, spot), 1.0),
             _ => HERO.at(scene.velocity.length()),
         };
+        let seat = spot.filter(|_| SEATED.contains(&motion.idle));
+        transform.translation = cast.down.settle(place, at, seat, dt);
+        transform.rotation = people::turned(scene.facing);
         let armed = camp.as_ref().is_some_and(|camp| camp.armed(None));
         arm(commands.entity(cast.hero), "hero", holds, armed);
     }
@@ -645,18 +666,8 @@ pub(super) fn follow_hero(
             at,
             facing: scene.facing,
             pace: 0.0,
+            down: Down::default(),
         });
-    }
-    if camp.is_none() {
-        cast.seats.clear();
-    } else if let Some(camp) = camp.as_ref().filter(|_| cast.seats.is_empty()) {
-        let party: Vec<Companion> = cast.party.iter().map(|fellow| fellow.who).collect();
-        let ours = |entity| entity == cast.hero || cast.party.iter().any(|f| f.entity == entity);
-        let others = bodies.iter().filter(|(entity, ..)| !ours(*entity));
-        let others = others.map(|(_, transform, ..)| map_of(transform.translation));
-        let near = others.filter(|other| other.distance(camp.fire) < 3.0);
-        let near: Vec<Vec2> = near.collect();
-        cast.seats = camp.seats(place, &near, &party, |at| footing.is_seen(at, SITTING));
     }
     for i in 0..cast.party.len() {
         let behind = in_line(i).min(cast.trail.len() - 1);
@@ -664,8 +675,9 @@ pub(super) fn follow_hero(
         // one more to the left, the next more to the right
         let ahead = (cast.trail[behind.saturating_sub(2)] - goal).normalize_or_zero();
         let side = goal + ahead.perp() * [0.26, -0.30, 0.12][i % 3];
-        if let Some(seat) = cast.seats.get(i) {
-            goal = *seat;
+        let spot = camp.as_ref().and_then(|camp| camp.spots.get(i + 1));
+        if let Some(spot) = spot {
+            goal = spot.beside;
         } else if scene.ground(place).fits(side, 0.3) {
             goal = side;
         }
@@ -734,12 +746,14 @@ pub(super) fn follow_hero(
             );
         }
         if let Ok((_, mut transform, mut motion, holds)) = bodies.get_mut(fellow.entity) {
-            transform.translation = place.stand(fellow.at);
-            transform.rotation = people::turned(fellow.facing);
-            (motion.idle, motion.pace) = match &camp {
-                Some(camp) if fellow.pace == 0.0 => (camp.does(Some(fellow.who)), 1.0),
+            let spot = spot.filter(|_| fellow.pace == 0.0);
+            (motion.idle, motion.pace) = match (&camp, spot) {
+                (Some(camp), Some(spot)) => (camp.does(Some(fellow.who), spot), 1.0),
                 _ => ROBED.at(fellow.pace.min(before.distance(fellow.at) / dt + 0.2)),
             };
+            let seat = spot.copied().filter(|_| SEATED.contains(&motion.idle));
+            transform.translation = fellow.down.settle(place, fellow.at, seat, dt);
+            transform.rotation = people::turned(fellow.facing);
             let armed = camp
                 .as_ref()
                 .is_some_and(|camp| camp.armed(Some(fellow.who)));
@@ -873,7 +887,7 @@ fn way_out(place: &Place, from: Vec2, people: &[Vec2]) -> Vec2 {
         let clear = steps.take_while(|p| place.ground.fits(*p, WIDE)).count();
         let ahead = people.iter().map(|p| (*p - from).normalize_or_zero());
         let among = ahead.map(|to| to.dot(*way)).fold(0.0, f32::max);
-        clear as f32 * STEP + way.dot(up) * 2.0 - among * 3.0
+        clear as f32 * STEP + way.dot(up) * 1.5 - among * 3.0
     };
     let ways = (0..16).map(|i| Vec2::from_angle(i as f32 * FRAC_PI_2 / 4.0));
     ways.max_by(|a, b| worth(a).total_cmp(&worth(b)))

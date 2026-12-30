@@ -1,5 +1,5 @@
 """Clips of our own, made from library clips: joints turned further, hands led to places. Degrees and metres as the armature stands: a person looks along -Y, the left hand is at +X.
-A clip is (library clip, part(u) for u from 0 to 1 of its length, True if left and right are to change places); part gives {bone: (nod, tip, turn), or for a hand the Vector along which it holds a blade}, {hand or foot: place of the wrist or ankle} and {the same: where its elbow or knee points}."""
+A clip is (library clip, part(u) for u from 0 to 1 of its length, True if left and right are to change places, how many times as long it takes); part gives {bone: (nod, tip, turn), or for a hand the Vector along which it holds a blade}, {hand or foot: place of the wrist or ankle} and {the same: where its elbow or knee points}."""
 import math
 from mathutils import Euler, Matrix, Quaternion, Vector
 
@@ -27,7 +27,13 @@ def lurk(u):
     return {"spine_02": (-6, 0, 0), "spine_03": (-8 - 2 * wave(u, 1), 0, 0), "neck_01": (-12, 0, 0), "head": (-20 + 2 * wave(u, 1, .2), 4, 0), "hand_r": Vector((-.05, -.62, -.78 + .03 * wave(u, 1, .1)))}, {}, {}
 
 
-ACTED = {"bind": ("pray", bind, False), "wounded": ("sit", wounded, False), "sword_low": ("sword_ready", lurk, True)}
+def fireside(u):
+    """sits cross-legged, holds both hands to a fire, rubs them once and looks into the flames"""
+    rub = ease(u, .50, .60) * (1 - ease(u, .82, .94)); near = lambda side: Vector((side * (.15 - .115 * rub), -.44 + .10 * rub - .012 * side * wave(u, 9) * rub, .43 - .02 * rub + .008 * wave(u, 2, .1 * side)))
+    return {"spine_01": (6, 0, 0), "spine_02": (5 + 1.5 * wave(u, 1), 0, 0), "spine_03": (3 + 1.5 * wave(u, 1), 0, 0), "neck_01": (2, 0, 0), "head": (4 - 3 * rub, 3 * wave(u, 1, .3), 5 * wave(u, 1, .1)), "hand_l": (-28 + 20 * rub, 0, 0), "hand_r": (-28 + 20 * rub, 0, 0)}, {"hand_l": near(1), "hand_r": near(-1)}, {"hand_l": (.8, .5, -.7), "hand_r": (-.8, .5, -.7)}
+
+
+ACTED = {"fireside": ("meditate", fireside, False, 4), "bind": ("pray", bind, False, 1), "wounded": ("sit", wounded, False, 1), "sword_low": ("sword_ready", lurk, True, 1)}
 
 
 def seen(arm, mirrored):
@@ -38,14 +44,14 @@ def seen(arm, mirrored):
     return {b.name: (m.to_quaternion(), m.to_translation()) for b in bones for m in [((now[b.parent.name] @ b.parent.matrix_local.inverted() if b.parent else Matrix()) @ b.matrix_local).inverted() @ now[b.name]]}
 
 
-def act(arm, base, part, mirrored, name):
+def act(arm, base, part, mirrored, slow, name):
     """keys the clip `name` on the armature, frame by frame over the action `base`"""
     import bpy
     sc = bpy.context.scene; bones = arm.data.bones; order = [b for b in arm.pose.bones]; rel = {b.name: (b.parent.matrix_local.inverted() @ b.matrix_local if b.parent else b.matrix_local.copy()) for b in bones}; arm.animation_data.action = base; arm.animation_data.action_slot = base.slots[0]; a, b = (int(x) for x in base.frame_range); frames = []
-    for f in range(a, b + 1): sc.frame_set(f); frames.append(seen(arm, mirrored))
+    for i in range((b - a) * slow + 1): sc.frame_set(a + i // slow, subframe=i % slow / slow); frames.append(seen(arm, mirrored))
     new = bpy.data.actions.new(name); arm.animation_data.action = new; last = {}
     for i, was in enumerate(frames):
-        turns, hands, poles = part(i / (b - a)); q = {n: r.copy() for n, (r, _) in was.items()}
+        turns, hands, poles = part(i / (len(frames) - 1)); q = {n: r.copy() for n, (r, _) in was.items()}
         def place(n): p = bones[n].parent; m = rel[n] @ Matrix.LocRotScale(was[n][1], q[n], None); return place(p.name) @ m if p else m
         def twist(n, r): m = place(n); h = m.to_translation(); q[n] = ((place(bones[n].parent.name) @ rel[n]).inverted() @ (Matrix.Translation(h) @ r.to_matrix().to_4x4() @ Matrix.Translation(-h) @ m)).to_quaternion()
         def bend(ends):

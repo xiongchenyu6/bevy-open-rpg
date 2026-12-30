@@ -4,5 +4,12 @@
     "look": "Early morning after sunrise: low golden sunlight raking in from the left, long soft blue-green shadows, rich fresh greens with full colour, warm golden straw roofs, orange flames of the small campfire in the yard, bare brown trodden earth in the trampled patch, pale jade glow in the clear water of the stone basin, pink blossom on the two flowering trees and fallen petals in the grass under them, only a thin haze over the tea rows and the bamboo wood.",
     "materials": "thick golden-brown rice-straw thatch, brown rammed-earth walls and dark timber posts, split and woven bamboo, round flat woven trays heaped with dried red berries, yellow petals, pale root slices and green leaves on low bamboo frames, one wooden hand cart loaded with plump brown hemp sacks, one round draw well of worn pale stone with a wooden bucket hanging on a rope from its wooden windlass, a bamboo pipe pouring into a stone trough, tilled dark soil, fresh grass, leafy herbs with small violet and white flowers, clipped tea bushes, two weeping willows with long hanging leaves, deep dark three-toed paw prints pressed into bare brown earth, pale carved stone, clear spring water",
     "detail": "natural texture of leaves, petals, straw, old wood and plain worn stone, soft grass, gentle sunlit highlights"
+  },
+  "ground": {
+    "closed": [
+      [[-10.8, -17.4], [-11.4, -17.3], [-11.7, -17.4], [-12.2, -18.0], [-12.1, -18.7], [-11.9, -18.9], [-11.1, -19.0], [-11.2, -18.7], [-11.0, -18.7], [-11.0, -18.4], [-10.8, -18.4], [-10.8, -18.1], [-10.6, -18.0]],
+      [[-10.2, -17.1], [-10.2, -17.4], [-10.0, -18.2], [-9.3, -18.5], [-9.1, -18.4], [-8.8, -18.4], [-8.9, -18.0], [-9.1, -17.7], [-9.4, -17.3], [-9.9, -17.1]]
+    ],
+    "seats": [[-6.71, 0.0, 0.0], [-9.53, -1.17, 0.0]]
   }
 }

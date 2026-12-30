@@ -4,5 +4,11 @@
     "look": "Blue hour after sunset in a small fishing harbour: deep ultramarine and slate-blue shadows, last mauve light on the roofs, calm dark sea with long wavering amber reflections, warm yellow lamplight around every wind lamp, glowing paper windows.",
     "materials": "weathered grey pier planks on round piles, clear deck boards, tarred and red-painted boat hulls, thin hemp lines, fine pale cord nets on curved bamboo frames, small wicker baskets, wooden crates and plump brown hemp sacks, a fish weir of split bamboo, square paper lanterns in dark wooden frames hanging from timber posts and bamboo poles, dark grey roof tiles and stained white plaster on the village houses, rice-straw thatch, two old weeping willows with long hanging leaves, trodden sand and grass, pebbles, dark calm water",
     "detail": "natural texture of weathered wood, roof tiles, straw, leaves and stone, gentle lamplit highlights, smooth dark water"
+  },
+  "ground": {
+    "closed": [
+      [[-16.7, -14.9], [-16.8, -15.0], [-17.0, -15.0], [-17.0, -15.7], [-16.1, -16.6], [-15.7, -16.6], [-15.6, -16.4], [-15.6, -16.2], [-16.0, -15.2], [-16.3, -14.9]],
+      [[-16.3, -14.4], [-16.3, -14.6], [-16.1, -14.8], [-14.9, -15.3], [-14.5, -15.3], [-14.5, -15.0], [-14.4, -14.9], [-14.4, -14.6], [-15.2, -14.4], [-15.2, -14.3], [-15.4, -14.4], [-15.6, -14.2], [-15.9, -14.2], [-15.9, -14.4]]
+    ]
   }
 }

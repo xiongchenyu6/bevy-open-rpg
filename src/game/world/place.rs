@@ -111,6 +111,14 @@ pub struct Anchor {
     pub reach: f32,
 }
 
+/// Something to sit on at the fire of a camp.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seat {
+    pub at: Vec2,
+    /// Metres from the ground to its top; 0: it is the ground itself.
+    pub height: f32,
+}
+
 #[derive(Asset, TypePath, Debug)]
 pub struct Place {
     pub frame: Frame,
@@ -119,6 +127,8 @@ pub struct Place {
     pub keys: HashMap<String, Vec3>,
     pub lamps: Vec<Lamp>,
     pub anchors: HashMap<String, Anchor>,
+    /// Around the camp's fire: the hero's, then those of who comes along.
+    pub seats: Vec<Seat>,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +143,7 @@ struct Header {
     lamps: Vec<(f32, f32, f32, String)>,
     flames: Vec<(usize, f32, f32, f32)>,
     anchors: HashMap<String, Vec<f32>>,
+    seats: Vec<(f32, f32, f32)>,
 }
 
 impl Place {
@@ -187,6 +198,14 @@ impl Place {
                         reach: a.get(3).copied().unwrap_or(1.6),
                     };
                     (name, anchor)
+                })
+                .collect(),
+            seats: h
+                .seats
+                .into_iter()
+                .map(|(x, y, height)| Seat {
+                    at: Vec2::new(x, y),
+                    height,
                 })
                 .collect(),
         })
@@ -267,6 +286,7 @@ impl Place {
                     )
                 })
                 .collect(),
+            seats: Vec::new(),
         }
     }
 }

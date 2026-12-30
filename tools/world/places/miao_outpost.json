@@ -4,5 +4,19 @@
   "look": "Fine mountain morning in deep saturated colour with rich mid-tones and no bleached areas: warm side light, cool blue-green shadows, lush full greens, deep teal water with clear reflections, soft blue-grey cloud below the cliff, small cyan glow in the lightning marks.",
   "materials": "dark brown fir-plank houses on stilts, fir-bark slab roofs held down with stones and poles, dark grey roof tiles on the long house and the drum shelter, grey dry-stone terrace walls, one straight flight of grey stone steps, flooded rice terraces, tea bushes, packed brown earth, grey flagstones, plain indigo cloth with white stripes, one big red war drum, tall carved ceremonial poles, a small burning campfire between two log seats, plain wooden tables and crates, dark standing stones, dark bronze posts linked by iron chains in a calm deep pool, one waterfall of white water running from the pool down over wet rock ledges, mossy grey cliff rock, fir trees, red maple leaves",
   "detail": "individual grass blades and small wild flowers, fir bark slabs and plank grain, dry-stone walls with moss and lichen, packed earth with pebbles and cart ruts, cracks and ledges in the rock"
- }
+ },
+  "ground": {
+    "closed": [
+      [[-1.3, 29.9], [-2.1, 30.2], [-2.1, 30.1], [-2.3, 30.1], [-2.2, 29.6], [-2.4, 29.4], [-2.9, 29.4], [-2.7, 28.6], [-2.9, 28.1], [-2.8, 27.7], [-2.4, 27.1], [-2.0, 27.0], [-1.6, 27.1], [-1.8, 27.5], [-1.7, 27.7], [-1.8, 28.2], [-1.7, 28.4], [-1.0, 28.4], [-0.7, 28.6], [-0.3, 28.5], [-0.7, 29.3], [-0.9, 29.4], [-1.0, 29.7], [-1.3, 29.8]],
+      [[5.0, 18.4], [5.1, 18.1], [4.9, 17.9], [5.0, 17.5], [6.3, 16.9], [6.9, 16.8], [6.2, 18.3], [5.6, 18.5], [5.5, 18.3], [5.6, 17.9], [5.4, 18.4]],
+      [[12.0, 20.7], [11.3, 21.3], [10.5, 21.0], [10.2, 20.4], [9.5, 19.8], [9.3, 19.5], [9.4, 19.1], [10.2, 19.1], [11.2, 20.3], [11.5, 20.4], [12.0, 20.4]],
+      [[10.8, 18.4], [10.8, 18.0], [11.0, 17.7], [11.8, 17.1], [11.9, 16.7], [12.4, 16.4], [12.6, 16.1], [13.0, 15.9], [13.2, 16.0], [14.7, 14.5], [15.0, 14.4], [14.5, 15.9], [14.4, 16.1], [14.9, 16.0], [15.2, 16.1], [15.0, 16.5], [14.5, 17.2], [14.4, 18.2], [14.0, 18.3], [13.9, 18.1], [13.4, 18.3], [13.3, 17.5], [13.0, 17.3], [12.5, 17.7], [12.2, 18.2], [11.6, 18.1], [11.4, 18.4], [11.3, 19.0], [11.0, 19.0]],
+      [[6.0, 10.6], [5.8, 10.8], [5.0, 10.8], [5.0, 10.5], [4.8, 10.5], [4.9, 10.1], [4.7, 10.0], [4.8, 9.6], [5.8, 9.4], [5.7, 10.0], [6.1, 10.2]],
+      [[2.1, 6.7], [2.1, 5.7], [2.3, 5.0], [2.6, 4.6], [3.1, 4.3], [3.2, 4.0], [3.3, 3.8], [4.4, 3.6], [5.2, 2.7], [6.5, 2.6], [6.3, 3.6], [5.6, 3.5], [5.2, 3.8], [4.8, 4.0], [4.4, 4.3], [4.2, 4.9], [3.3, 5.0], [2.9, 5.6], [3.1, 6.0], [3.0, 6.3], [2.6, 6.8], [2.3, 6.8]],
+      [[-1.5, -31.1], [-0.9, -31.8], [-0.5, -31.9], [-0.5, -31.5], [0.4, -31.7], [0.6, -31.6], [0.7, -31.2], [1.4, -31.2], [1.7, -30.8], [1.8, -30.8], [1.8, -31.2], [2.2, -31.3], [2.3, -30.8], [2.2, -30.3], [1.6, -30.0], [1.7, -29.6], [1.7, -29.2], [1.1, -29.3], [0.4, -29.1], [0.5, -29.5], [1.0, -30.0], [0.9, -30.0], [1.0, -30.5], [0.7, -30.5], [0.5, -30.5], [-0.2, -29.7], [-0.6, -29.6], [-0.6, -30.0], [-0.8, -30.0], [-0.8, -30.3], [-1.3, -30.4], [-1.2, -30.7], [-1.6, -30.7]],
+      [[3.4, -27.4], [3.0, -27.2], [2.8, -27.0], [2.3, -27.2], [2.6, -28.4], [2.3, -28.6], [2.5, -29.2], [2.2, -29.4], [2.3, -30.1], [3.1, -30.0], [3.1, -29.7], [3.3, -29.6], [3.3, -29.3], [3.7, -29.2], [3.4, -28.7], [3.8, -28.1], [3.7, -27.7]],
+      [[7.7, -20.8], [7.7, -21.1], [7.6, -21.2], [7.5, -21.6], [7.8, -22.4], [8.1, -22.4], [8.2, -22.7], [8.5, -22.7], [9.0, -22.4], [9.1, -22.1], [8.9, -21.4], [8.6, -21.2], [8.5, -20.8], [8.2, -20.9]]
+    ],
+    "seats": [[-1.75, -11.1, 0.3], [1.06, -10.48, 0.0], [-0.5, -12.69, 0.3], [0.96, -12.97, 0.28]]
+  }
 }

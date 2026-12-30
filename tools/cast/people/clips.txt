@@ -16,6 +16,7 @@ run-anime=run
 run-female=run_light
 sprint=sprint
 sit-ground-idle=sit
+sitting-idle=perch
 sit-ground-crying=cry
 sleeping=sleep
 kneel=kneel

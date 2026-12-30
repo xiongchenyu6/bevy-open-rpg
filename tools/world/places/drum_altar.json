@@ -4,5 +4,16 @@
   "look": "Violet storm dusk high in the mountains: low rose light from one side, deep indigo and purple shadows, clear violet light in the carved lines of the terraces, one large sign of bright violet light on the dark head of each of the three stone drums, one small round stone drum glowing violet in the last panel of the curved wall, warm yellow light around the small stone lanterns and the campfire, a soft sea of lavender cloud far below.",
   "materials": "pale worn stone terraces and paving with moss in the joints, a curved grey stone wall with shallow carved relief, its last panel at the right end hacked and broken, stone drums with dark slate heads, tall carved ceremonial poles, short broken pole stumps, grey fissured cliff rock, short grass and fern, dark fir trees, red maple leaves, blank yellow paper streamers, one red drum, one small round pool of dark clear water, log seats by the campfire, fir-bark shingles on the one small lean-to",
   "detail": "chipped concentric paving, moss and tiny grass in the joints, chisel marks on the stone drums and on the carved wall, wood grain, strata and cracks in the cliffs"
- }
+ },
+  "ground": {
+    "closed": [
+      [[-13.5, 10.4], [-13.0, 10.2], [-12.3, 10.6], [-12.4, 11.4], [-12.8, 11.8], [-11.7, 12.6], [-11.9, 13.2], [-12.3, 13.5], [-13.0, 13.7], [-13.2, 13.5], [-12.9, 12.7], [-12.8, 12.7], [-12.9, 12.5], [-13.3, 12.6], [-13.6, 12.9], [-13.9, 13.0], [-14.3, 12.7], [-14.2, 12.2], [-13.8, 11.5], [-13.7, 11.0]],
+      [[1.1, 20.0], [1.3, 19.5], [1.3, 19.1], [1.5, 19.1], [1.6, 18.9], [2.1, 18.8], [2.2, 19.0], [2.8, 19.1], [2.7, 19.4], [2.4, 19.8], [2.4, 20.2], [2.1, 20.3], [1.9, 20.1], [1.6, 20.1], [1.5, 20.0]],
+      [[-7.0, -24.1], [-7.2, -24.5], [-7.2, -24.8], [-6.7, -25.0], [-6.2, -25.5], [-5.6, -25.7], [-5.9, -24.7], [-6.5, -24.2]],
+      [[-2.3, -22.1], [-2.0, -22.3], [-1.5, -22.4], [-1.1, -22.4], [-0.8, -22.1], [-0.8, -21.5], [-0.9, -21.1], [-1.5, -20.9], [-2.2, -21.0], [-2.4, -21.2]],
+      [[-4.4, -24.7], [-4.5, -24.9], [-4.4, -25.4], [-4.1, -25.5], [-3.8, -26.3], [-3.4, -26.4], [-3.0, -27.0], [-2.5, -27.1], [-2.5, -26.5], [-2.7, -26.3], [-2.8, -25.8], [-3.7, -24.8]],
+      [[4.1, -24.5], [3.6, -24.4], [3.3, -24.9], [3.3, -25.3], [3.6, -25.6], [4.1, -25.7], [4.4, -25.4], [4.3, -24.7]]
+    ],
+    "seats": [[-3.38, -18.72, 0.33], [-5.8, -20.41, 0.3], [-6.98, -18.36, 0.0], [-4.5, -17.1, 0.0]]
+  }
 }

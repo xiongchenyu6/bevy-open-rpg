@@ -7,7 +7,10 @@ height.webp (lossless, 48 px/m): R,G height above -8 m in centimetres (high, low
   36 the air close to a flame, 44 boat, 56 lamp on the water, 128 water, 255 nothing
 aux.webp (24 px/m): R,G horizontal normal, B how far the surface moves: leaves and cloth in the wind, a flame by its height above its
   foot (FLAME_TOP), what floats and the water close to it 1; A 255 on land falling to 1 in water 1.2 m from any edge
-ground.place: "PLC1", length and JSON header, then zlib(height u16 cm, clearance u8 in 2 cm units) of the walk grid. Of the lights
+ground.place: "PLC1", length and JSON header, then zlib(height u16 cm, clearance u8 in 2 cm units) of the walk grid. Nobody walks where
+  the picture shows something standing on the ground (stands). What only the painter knows, places/<name>.json says under "ground" with outlines
+  [[x, y], ...] in metres of the map: "closed" stops people, "open" lets them through, "raised" [metres, outline] is a stone they step onto. "seats" are what the party sits
+  on at the fire of a camp, the hero first: [x, y, metres from the ground to its top], 0 for the ground itself. Of the lights
   [x, y, z, kind] ("cold": it is not lit) those with a painted flame are listed again in "flames": [number, height of the foot, height of the tip, metres
   the tip lies to the right of the light]. Where the painting exists already, its own flames are marked, else those of the scene
 """
@@ -22,7 +25,7 @@ import cv2
 import numpy as np
 from scipy import ndimage
 
-SWAY = {"willow": 1.0, "bamboo": 0.9, "tree": 0.6, "banana": 0.7, "shrub": 0.45, "grass": 0.35, "reed": 1.0, "banner": 1.0, "cloth": 0.8, "lotus": 0.3}
+SWAY = {"willow": 1.0, "bamboo": 0.9, "tree": 0.6, "banana": 0.7, "shrub": 0.45, "grass": 0.35, "lily": 0.35, "reed": 1.0, "banner": 1.0, "cloth": 0.8, "lotus": 0.3}
 LEAVES = tuple(n for n in SWAY if n not in ("banner", "cloth", "lotus"))
 # where a burning thing is flame: metres around its light, then from and to which height above the ground; a share counts from its foot
 # to its tip
@@ -40,6 +43,16 @@ BEHIND = {"mirror_court": (9, 16)}  # burn where the painting has something in f
 AS_BRIGHT = {"water_palace": (3, 4), "final_steps": (6,)}  # painted beside stone as bright as they are: here the scene's flame is the mark
 FLAME_TOP = 1.6  # metres above its foot that count as 255 in aux.webp
 FLAME_RIM = .035  # metres around the body of a flame that its painted outline takes
+# What stands on the ground and is walked around: place.py stops people at what reaches their knees. Lower things are drawn whole at their
+# feet and must stop them as well, from the height of a high step; plants that reach the knees where they grow dense. A pebble does not.
+LOW, KNEES, DENSE = .20, .38, .5
+PEBBLE = .15  # square metres
+BODY = .28  # as in place.py
+UNDERFOOT = ("grass", "stairs_nosing", "throne_nosing", "hall_nosing", "far_west_nosing", "dock_loose", "dock_cracks", "hall_floor_loose", "creepers",
+             "splinters", "inlay", "litter", "paper_slip", "decal_print", "banner_rope", "banner_rope_torn", "life_line", "arrows")
+FLAT = ("bed", "sick_mats")  # nobody walks over these, low as they are
+GROWS = ("shrub", "grass", "reed", "lily")  # from the ground up; leaves of trees hang into the way and can be pushed aside
+SMALL = ("small_lamp", "prayer_lanterns", "anchor_stone")  # nobody walks over these, small as they are
 BOATS = ("boat", "goods_boat")
 WATER_LAMPS = ("river_lanterns", "float_lamp", "lotus_lamp", "floats")
 
@@ -148,8 +161,53 @@ def afloat(names, ids):
     return kinds
 
 
+def stands(meta, d, names, walk):
+    """The cells of the walk grid on which the picture shows something that stands on the ground."""
+    ids = d["ids"]; z = d["z"].astype(np.float32) / 1000 - 8; h, w = ids.shape; el = meta["elevation"]; r2 = np.float32(np.sqrt(.5)); shape = walk["walk"].shape
+    v, u = np.mgrid[0:h, 0:w].astype(np.float32); u = ((u + .5) / w - .5) * meta["size"][0]; v = (.5 - (v + .5) / h) * meta["size"][1]
+    # where the surface seen at each pixel stands on the map, and how high above the ground there
+    up = (z - meta["centre"][2] - v * np.cos(el)) / np.sin(el); lo, cell = walk["origin"], float(walk["cell"])
+    x = meta["centre"][0] + u * r2 - v * np.sin(el) * r2 + up * np.cos(el) * r2; y = meta["centre"][1] + u * r2 + v * np.sin(el) * r2 - up * np.cos(el) * r2
+    j, i = np.floor((x - lo[0]) / cell).astype(int), np.floor((y - lo[1]) / cell).astype(int); on = (ids > 0) & (i >= 0) & (j >= 0) & (i < shape[0]) & (j < shape[1])
+    where = (i * shape[1] + j)[on]; above = z[on] - walk["height"].ravel()[where]; what = ids[on]; near = above < 1.65; where, above, what = where[near], above[near], what[near]
+    kinds = np.zeros(max(names) + 1, np.uint8)
+    for k, n in names.items():
+        ground = meta["objects"][str(k)][1] or n.startswith("water") or n in UNDERFOOT
+        kinds[k] = 1 if n in FLAT else 0 if ground else 2 if n.startswith(GROWS) else 0 if n.startswith(LEAVES) else 4 if n in SMALL else 3
+    count = lambda m: np.bincount(where[m], minlength=shape[0] * shape[1]).reshape(shape).astype(np.float32); kind = kinds[what]
+    things = (count((kind == 1) & (above > .05)) > 2) | (count((kind > 2) & (above > LOW)) > 2)
+    parts, _ = ndimage.label(things | walk["blocked"], np.ones((3, 3))); size = np.bincount(parts.ravel()) * float(walk["cell"]) ** 2
+    pebble = size < PEBBLE; pebble[np.unique(parts[(count((kind > 2) & (above > KNEES)) + count(kind == 4)) > 0])] = False
+    around = lambda a: ndimage.uniform_filter(a, 3, mode="constant")
+    return things & ~pebble[parts] | (around(count((kind == 2) & (above > KNEES))) > DENSE * np.maximum(around(count(above > -9)), .1))
+
+
+def by_hand(place):
+    return json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "places", place + ".json"))).get("ground", {})
+
+
+def open_ground(meta, d, names, walk, hand):
+    """What can be reached from the spawn when everything that stands there stops people, what stops them, and how high the ground is."""
+    cell, lo = float(walk["cell"]), walk["origin"]; standing = stands(meta, d, names, walk); height = walk["height"].copy()
+    def inside(outlines):
+        m = np.zeros(standing.shape, np.uint8)
+        for outline in outlines:
+            cv2.fillPoly(m, [np.rint((np.array(outline) - lo) / cell - .5).astype(np.int32)], 1)
+        return m > 0
+    way = inside(hand.get("open", [])) & (height > -50); blocked = (walk["blocked"] | standing) & ~way | inside(hand.get("closed", []))
+    for up, outline in hand.get("raised", []):
+        height[inside([outline])] += up
+    free = (walk["walk"] | way) & (ndimage.distance_transform_edt(~blocked) > np.sqrt((BODY / cell) ** 2 + .01)); parts, _ = ndimage.label(free)
+    at = lambda a: (int((a[1] - lo[1]) / cell), int((a[0] - lo[0]) / cell)); reach = parts == parts[at(meta["anchors"]["spawn"])]; assert parts[at(meta["anchors"]["spawn"])], "something stands on the spawn"
+    away = ndimage.distance_transform_edt(~reach) * cell; was = ndimage.distance_transform_edt(~walk["walk"]) * cell
+    for name, a in meta["anchors"].items():
+        if away[at(a)] > max(was[at(a)], .3):
+            print(f"  {name}: the ground around it ends {away[at(a)]:.2f} m away" + (", NOBODY GETS THERE" if away[at(a)] > (a[3] if len(a) > 3 else 1.2) else ""))
+    print(f"  {reach.sum() * cell * cell:.0f} m2 to walk on, {walk['walk'].sum() * cell * cell:.0f} without what stands there"); return reach, blocked, height
+
+
 def geometry(raw, out):
-    meta = json.load(open(f"{raw}/place.json")); d = dict(np.load(f"{raw}/data.npz")); walk = np.load(f"{raw}/walk.npz")
+    place = os.path.basename(raw); meta = json.load(open(f"{raw}/place.json")); d = dict(np.load(f"{raw}/data.npz")); walk = np.load(f"{raw}/walk.npz")
     names = {int(k): v[0].split(".")[0] for k, v in meta["objects"].items()}
     ids = d["ids"]
     kind = np.zeros(max(names) + 2, np.uint8); sway = np.zeros(max(names) + 2, np.float32)
@@ -159,7 +217,7 @@ def geometry(raw, out):
     kind[0] = 255
     cm = np.clip(np.rint(d["z"] / 10), 0, 65535).astype(np.uint16); cm[ids == 0] = 0
     h, w = ids.shape; small = (w // 2, h // 2); surface = kind[ids]; floats = afloat(names, ids); surface[floats > 0] = floats[floats > 0]
-    lift, burns, burning = flames(meta, names, ids, d["z"].astype(np.float32) / 1000 - 8, os.path.basename(raw))
+    lift, burns, burning = flames(meta, names, ids, d["z"].astype(np.float32) / 1000 - 8, place)
     surface[lift > 0] = 36; surface[burns & (lift > 0)] = 32
     webp(f"{out}/height.webp", np.dstack([surface, cm & 255, cm >> 8]).astype(np.uint8), 101)
     n = d["normal"].astype(np.float32) / 127; n = cv2.resize(cv2.GaussianBlur(n, (0, 0), 1.2), small, interpolation=cv2.INTER_AREA)
@@ -171,18 +229,18 @@ def geometry(raw, out):
     shore = cv2.resize(cv2.GaussianBlur((255 - 254 * np.clip(shore / 1.2, 0, 1)).astype(np.float32), (0, 0), 1.5), small, interpolation=cv2.INTER_AREA)
     webp(f"{out}/aux.webp", np.clip(np.dstack([s * 255, n[..., 1] * 127 + 128, n[..., 0] * 127 + 128, shore]), 0, 255).astype(np.uint8), 90)
     # walk grid cropped to what can be reached; clearance is the distance to the nearest cell nobody may stand in
-    cell = float(walk["cell"]); reach = walk["walk"]; ys, xs = np.nonzero(reach); pad = 6
+    cell = float(walk["cell"]); hand = by_hand(place); reach, blocked, height = open_ground(meta, d, names, walk, hand); ys, xs = np.nonzero(reach); pad = 6
     y0, y1, x0, x1 = max(ys.min() - pad, 0), ys.max() + pad, max(xs.min() - pad, 0), xs.max() + pad
     # reach was eroded by the body radius: grow it back inside the open ground to get the true edges
-    grown = ndimage.binary_dilation(reach, iterations=3) & ~walk["blocked"]
+    grown = ndimage.binary_dilation(reach, iterations=3) & ~blocked
     clear = ndimage.distance_transform_edt(np.pad(grown, 1))[1:-1, 1:-1] * cell - cell / 2
-    height = np.clip(np.rint((walk["height"] + 8) * 100), 0, 65535).astype(np.uint16)
+    height = np.clip(np.rint((height + 8) * 100), 0, 65535).astype(np.uint16)
     crop = (slice(y0, y1), slice(x0, x1)); gh, gw = height[crop].shape
     lo = walk["origin"]; keys = {}
     for mood, (tilt, _, turn) in meta["keys"].items():
         t, r = np.radians(tilt), np.radians(turn); keys[mood] = [round(float(v), 4) for v in (np.sin(t) * np.sin(r), -np.sin(t) * np.cos(r), np.cos(t))]
     head = {"size": meta["size"], "centre": meta["centre"], "elevation": meta["elevation"], "grid": [gw, gh], "cell": cell,
-            "origin": [float(lo[0] + x0 * cell), float(lo[1] + y0 * cell)], "keys": keys, "lamps": [[*lamp[:3], "cold" if i in UNLIT.get(os.path.basename(raw), ()) else "fire" if i in OPEN.get(os.path.basename(raw), {}) else lamp[3]] for i, lamp in enumerate(meta["lamps"])], "flames": burning, "anchors": meta["anchors"]}
+            "origin": [float(lo[0] + x0 * cell), float(lo[1] + y0 * cell)], "keys": keys, "lamps": [[*lamp[:3], "cold" if i in UNLIT.get(place, ()) else "fire" if i in OPEN.get(place, {}) else lamp[3]] for i, lamp in enumerate(meta["lamps"])], "flames": burning, "anchors": meta["anchors"], "seats": hand.get("seats", [])}
     head = json.dumps(head, separators=(",", ":")).encode()
     body = zlib.compress(height[crop].astype("<u2").tobytes() + np.clip(clear[crop] / 0.02, 0, 255).astype(np.uint8).tobytes(), 9)
     open(f"{out}/ground.place", "wb").write(b"PLC1" + struct.pack("<I", len(head)) + head + body)

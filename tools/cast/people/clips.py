@@ -30,6 +30,6 @@ for c in clips:
             bone = fc.data_path.split('"')[1] if '"' in fc.data_path else ""; ch = fc.data_path.rsplit(".", 1)[-1]
             if bone not in KEEP or ch == "scale" or (ch == "location" and bone not in ("pelvis", "root")): bag.fcurves.remove(fc)
     act.name = name; track(name, act)
-for name, (base, part, mirrored) in acted.ACTED.items(): act = acted.act(arm, bpy.data.actions[base], part, mirrored, name); arm.animation_data.action = None; track(name, act)
+for name, (base, *how) in acted.ACTED.items(): act = acted.act(arm, bpy.data.actions[base], *how, name); arm.animation_data.action = None; track(name, act)
 bpy.ops.export_scene.gltf(filepath=out, export_animation_mode="NLA_TRACKS", export_yup=True, export_optimize_animation_size=True, export_def_bones=False, export_force_sampling=True)
 print("LIB", out, os.path.getsize(out))
