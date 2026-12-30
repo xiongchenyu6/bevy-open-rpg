@@ -422,6 +422,7 @@ fn layout(canvas: &Canvas) -> Layout {
         lanterns: 1.0,
         rain: 0.0,
         wind: 0.008,
+        water: 0.0,
     };
     Layout {
         scene: if upright {

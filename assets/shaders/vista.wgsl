@@ -1,5 +1,5 @@
 // A painting that lives: it drifts slowly, mist lies over what is far, painted lights burn, cloth moves
-// in the wind, lanterns rise or rain falls.
+// in the wind, lanterns rise, rain falls or rings run over water.
 //
 // The clock of a shader starts again after an hour, so everything comes round a whole number of times
 // in it.
@@ -25,6 +25,8 @@ struct Vista {
     lanterns: f32,
     rain: f32,
     wind: f32,
+    // whoever stands in front is only seen in water
+    water: f32,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -113,12 +115,22 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let phase = (turned(1500.0) - length(out) * 2.6) * TURN;
     let gust = 0.65 + 0.35 * sin((turned(410.0) + out.x * 0.3) * TURN);
     let flutter = vec2(0.35 * cos(phase + 1.1), sin(phase)) * gust * cloth * vista.wind;
-    let at = moved + flutter * vec2(1.0 / own, 1.0);
+    // rings run from where something was dipped into it
+    let touched = (still - vista.body) / vista.reach - vec2(0.0, 0.62);
+    let far_off = length(touched);
+    let ring = sin((far_off * 3.5 - turned(1700.0)) * TURN) * exp(-far_off * 0.8);
+    let wet = vista.water * smoothstep(1.02, 0.90, apart);
+    let bent = touched / max(far_off, 0.05) * ring * wet * 0.006;
+    let at = moved + flutter * vec2(1.0 / own, 1.0) + bent * vec2(1.0 / own, 1.0);
 
     let painted = textureSampleBias(art, art_sampler, at, -0.4);
     // white paper around the painting stays out of sight
     let rim = min(at, 1.0 - at) * vec2(own, 1.0);
     var colour = mix(INK, painted.rgb, smoothstep(0.0, 0.014, min(rim.x, rim.y)));
+
+    // deep and cool, with light on the rings
+    colour = mix(colour, colour * vec3(0.52, 0.78, 0.84), wet);
+    colour += vec3(0.50, 0.66, 0.70) * smoothstep(0.55, 1.0, ring * exp(far_off * 0.8)) * exp(-far_off * 1.1) * wet * 0.22;
 
     let p = at * vec2(own, 1.0);
     let beat = 0.80 + 0.20 * sin((turned(1300.0) + fog(p, 0.31, 0.0) * 5.0) * TURN);

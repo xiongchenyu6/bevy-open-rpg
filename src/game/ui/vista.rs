@@ -1,5 +1,5 @@
-//! A painting that lives: it drifts behind mist, its lights burn, and lanterns or rain are in front of
-//! it.
+//! A painting that lives: it drifts behind mist, its lights burn, and lanterns, rain or water are in
+//! front of it.
 
 use bevy::{
     asset::{LoadState, UntypedAssetId},
@@ -35,6 +35,8 @@ pub struct Scene {
     pub rain: f32,
     /// How far the wind moves the end of a cloth.
     pub wind: f32,
+    /// Whether one sees who stands in front in water, over which rings run.
+    pub water: f32,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]

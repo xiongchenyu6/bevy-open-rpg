@@ -935,6 +935,7 @@ fn quiet(canvas: &Canvas) -> Quiet {
         lanterns: 0.0,
         rain: 1.0,
         wind: 0.007,
+        water: 0.0,
     };
     if h > w {
         let edge = ((w - 560.0) * 0.5).max(24.0);
