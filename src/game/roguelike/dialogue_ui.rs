@@ -18,6 +18,7 @@ use crate::game::{
     ui::{
         Canvas, GOLD, INK, MUTED, TEXT, VERMILION, full,
         ink::{Brush, Drawn, Kit, Tone},
+        lines,
         pieces::{self, Ground, Scroll},
     },
     web_runtime,
@@ -170,7 +171,7 @@ pub struct Painted {
     picture: Option<String>,
     answers: bool,
     side: Side,
-    /// Height of the ink, more than usual where the painting ends early.
+    /// Height of the ink, more than usual where the painting ends early or answers lie on it.
     ink: f32,
 }
 
@@ -264,7 +265,9 @@ impl Above {
         let pages = dialogue.pages.iter().skip(dialogue.idx);
         let mut all: Vec<Self> = pages.map(|page| Self::gifts(&page.gains)).collect();
         if !dialogue.resolved && !dialogue.choices.is_empty() {
-            all.push(Self::answers(canvas, dialogue));
+            if !dialogue.pages.last().is_some_and(is_painted) {
+                all.push(Self::answers(canvas, dialogue));
+            }
             // what becomes of an answer is told too
             all.push(Self::Nothing);
             all.extend(dialogue.choices.iter().map(|c| Self::gifts(&c.terms.gains)));
@@ -274,13 +277,7 @@ impl Above {
 
     fn answers(canvas: &Canvas, dialogue: &RunDialogue) -> Self {
         match scrolls(canvas, dialogue) {
-            0 => {
-                let high = dialogue
-                    .choices
-                    .iter()
-                    .map(|c| written(answer_width(canvas, false), c).1 + BETWEEN);
-                Self::Strokes((high.sum::<f32>() - BETWEEN) as u32)
-            }
+            0 => Self::Strokes(strokes_high(answer_width(canvas, false), &dialogue.choices) as u32),
             count => Self::Scrolls {
                 count,
                 beside: dialogue.choices.len() - count,
@@ -382,6 +379,7 @@ pub fn update(
     // a painting has its own place for everybody, and whoever speaks in it is seen there
     let place = page.filter(|page| page.plate.is_none());
     let shot = dialogue.shot.filter(|_| place.is_some());
+    let asked = answers_below(&canvas, &dialogue);
     let now = Painted {
         open: page.is_some(),
         canvas: *canvas,
@@ -389,7 +387,7 @@ pub fn update(
         picture: place.and_then(|page| page.portrait().or_else(|| dialogue.scene.clone())),
         answers: dialogue.in_choice(),
         side: shot.map(|shot| shot.side).unwrap_or_default(),
-        ink: shot.map_or(0.0, |shot| shot.covered) * canvas.0.y,
+        ink: (shot.map_or(0.0, |shot| shot.covered) * canvas.0.y).max(asked),
     };
     let first = now.open && !painted.open;
     let fresh = first || now.canvas != painted.canvas || now.side != painted.side;
@@ -407,11 +405,14 @@ pub fn update(
         let mut at = layout(&canvas, now.side);
         if now.picture.is_none() {
             // nobody stands beside the words
-            let side = (at.words.0 + at.words.1) * 0.5;
+            let side = match page {
+                Some(page) if is_painted(page) && canvas.short() => 96.0,
+                _ => (at.words.0 + at.words.1) * 0.5,
+            };
             at.words = (side, side);
         }
-        let on_ink = on_ink(&canvas, &dialogue);
-        if on_ink {
+        let on_ink = on_ink(&dialogue);
+        if on_ink && !canvas.narrow() {
             at.words.1 = EDGE + answer_width(&canvas, true) + 20.0;
         }
         for (entity, part, mut node) in &mut parts {
@@ -469,7 +470,7 @@ pub fn update(
                         left: Val::Px(left),
                         right: Val::Px(right),
                         bottom: Val::Px(0.0),
-                        height: Val::Px(at.written),
+                        height: Val::Px(at.written.max(asked)),
                         padding: UiRect::bottom(Val::Px(16.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(4.0),
@@ -498,7 +499,11 @@ pub fn update(
                 }
                 Part::Answers => {
                     let cards = scrolls(&canvas, &dialogue) > 0 || !now.answers;
-                    *node = answers_node(&canvas, &at, cards, on_ink);
+                    *node = if on_ink {
+                        on_ink_node(&canvas, &at, &dialogue)
+                    } else {
+                        answers_node(&canvas, &at, cards)
+                    };
                     if !now.answers && canvas.narrow() {
                         // beside the portrait
                         let beside = Val::Px(at.picture.0 + EDGE_ON_A_PHONE);
@@ -527,7 +532,7 @@ pub fn update(
     }
     for (action, mut tone) in &mut answers {
         if let Action::Answer(index) = action {
-            tone.set_if_neq(Tone(answer_colour(&canvas, &dialogue, *index)));
+            tone.set_if_neq(Tone(answer_colour(&dialogue, *index)));
         }
     }
     let aside = dialogue.aside();
@@ -690,7 +695,7 @@ fn prize(gain: Gain) -> Option<(String, &'static str, String)> {
     }
 }
 
-fn answers_node(canvas: &Canvas, at: &Layout, cards: bool, on_ink: bool) -> Node {
+fn answers_node(canvas: &Canvas, at: &Layout, cards: bool) -> Node {
     let base = Node {
         position_type: PositionType::Absolute,
         bottom: Val::Px(at.band + if canvas.short() { 2.0 } else { 14.0 }),
@@ -710,17 +715,6 @@ fn answers_node(canvas: &Canvas, at: &Layout, cards: bool, on_ink: bool) -> Node
             flex_wrap: FlexWrap::Wrap,
             column_gap: Val::Px(6.0),
             row_gap: Val::Px(4.0),
-            ..base
-        }
-    } else if on_ink {
-        Node {
-            bottom: Val::Px(0.0),
-            right: Val::Px(EDGE),
-            width: Val::Px(answer_width(canvas, true)),
-            height: Val::Px(at.written),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            row_gap: Val::Px(BETWEEN),
             ..base
         }
     } else {
@@ -761,21 +755,77 @@ const LINE: f32 = LETTERS * 1.2;
 const TERMS: f32 = 27.0;
 const AIR: f32 = 9.0;
 
-/// The answers to a painting lie on the ink beside the question, so that nothing covers the people in it. An upright
-/// screen shows them above it.
-fn on_ink(canvas: &Canvas, dialogue: &RunDialogue) -> bool {
-    let painted = |page: &Page| page.plate.is_some();
-    !canvas.narrow() && dialogue.in_choice() && dialogue.page().is_some_and(painted)
+fn is_painted(page: &Page) -> bool {
+    page.plate.is_some()
+}
+
+/// The answers to a painting lie on the ink, so that nothing covers the people in it: beside the question, on an
+/// upright screen below it.
+fn on_ink(dialogue: &RunDialogue) -> bool {
+    dialogue.in_choice() && dialogue.page().is_some_and(is_painted)
+}
+
+fn on_ink_node(canvas: &Canvas, at: &Layout, dialogue: &RunDialogue) -> Node {
+    let wide = answer_width(canvas, true);
+    let high = strokes_high(wide, &dialogue.choices);
+    let (bottom, right, height) = if canvas.narrow() {
+        (FOOT, FOOT, high)
+    } else {
+        (0.0, EDGE, at.written.max(high + 8.0))
+    };
+    Node {
+        position_type: PositionType::Absolute,
+        bottom: Val::Px(bottom),
+        right: Val::Px(right),
+        width: Val::Px(wide),
+        height: Val::Px(height),
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        row_gap: Val::Px(BETWEEN),
+        ..default()
+    }
+}
+
+/// Room below answers that lie on the ink of an upright screen, and what the name of a question needs above it.
+const FOOT: f32 = 14.0;
+const NAME: f32 = 45.0;
+
+/// How high the ink of an upright screen is for a question whose answers lie below it, as soon as its painting is
+/// there.
+fn answers_below(canvas: &Canvas, dialogue: &RunDialogue) -> f32 {
+    let open = canvas.narrow() && !dialogue.resolved && !dialogue.choices.is_empty();
+    let question = dialogue
+        .pages
+        .last()
+        .filter(|page| open && is_painted(page));
+    let shown = dialogue.page().is_some_and(is_painted);
+    let Some(question) = question.filter(|_| shown) else {
+        return 0.0;
+    };
+    let at = layout(canvas, Side::Left);
+    let rows = lines(
+        &question.text,
+        at.text,
+        canvas.0.x - at.words.0 - at.words.1,
+    );
+    let answers = strokes_high(answer_width(canvas, true), &dialogue.choices);
+    NAME + rows as f32 * at.text * 1.45 + BETWEEN + answers + FOOT
 }
 
 fn answer_width(canvas: &Canvas, on_ink: bool) -> f32 {
-    let wide = if on_ink { 560.0 } else { ANSWERS };
+    let wide = if on_ink { 600.0 } else { ANSWERS };
     wide.min(canvas.0.x * 0.94)
 }
 
-fn answer_colour(canvas: &Canvas, dialogue: &RunDialogue, index: usize) -> Color {
+/// How high the strokes of all answers are together.
+fn strokes_high(wide: f32, choices: &[Choice]) -> f32 {
+    let high = choices.iter().map(|choice| written(wide, choice).1);
+    high.sum::<f32>() + BETWEEN * choices.len().saturating_sub(1) as f32
+}
+
+fn answer_colour(dialogue: &RunDialogue, index: usize) -> Color {
     let chosen = index == dialogue.selected;
-    if !chosen && on_ink(canvas, dialogue) {
+    if !chosen && on_ink(dialogue) {
         Color::srgb(0.17, 0.22, 0.23)
     } else {
         pieces::stroke_colour(chosen)
@@ -910,7 +960,7 @@ fn write_answers(
             None => {
                 // a short stroke ends a row of scrolls
                 let line = dialogue.source == DialogueSource::Market;
-                let wide = answer_width(canvas, on_ink(canvas, dialogue));
+                let wide = answer_width(canvas, on_ink(dialogue));
                 let (left, room) = column(wide, choice);
                 let (words, _) = written(wide, choice);
                 let (width, dry) = if line {
@@ -931,7 +981,7 @@ fn write_answers(
                     parent,
                     kit,
                     node,
-                    answer_colour(canvas, dialogue, index),
+                    answer_colour(dialogue, index),
                     Action::Answer(index),
                     |row, kit| {
                         if let Some(picture) = choice.card.clone() {
@@ -1177,8 +1227,8 @@ mod tests {
         assert!(answers.len() > 80, "{}", answers.len());
         for screen in [(1280.0, 720.0), (844.0, 390.0), (390.0, 844.0)] {
             let canvas = Canvas::fit(Vec2::from(screen)).0;
-            for choice in &answers {
-                let wide = answer_width(&canvas, false);
+            for (choice, on_ink) in answers.iter().flat_map(|own| [(own, false), (own, true)]) {
+                let wide = answer_width(&canvas, on_ink);
                 let (left, room) = column(wide, choice);
                 let (words, high) = written(wide, choice);
                 let longest = words.lines().map(|row| pieces::width(row, LETTERS));
@@ -1198,6 +1248,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn question_and_answers_to_a_painting_fit_on_the_ink() {
+        let mut dialogue = RunDialogue::default();
+        let stories = (0..CHAPTERS.len()).flat_map(|chapter| {
+            (0..content::story_count(chapter)).map(move |roll| (chapter, roll))
+        });
+        let mut painted = 0;
+        for (chapter, roll) in stories {
+            dialogue.open_story(chapter, roll);
+            dialogue.idx = dialogue.pages.len() - 1;
+            if !on_ink(&dialogue) {
+                continue;
+            }
+            painted += 1;
+            for screen in [(1280.0, 720.0), (844.0, 390.0), (390.0, 844.0)] {
+                let canvas = Canvas::fit(Vec2::from(screen)).0;
+                let at = layout(&canvas, Side::Left);
+                let high = strokes_high(answer_width(&canvas, true), &dialogue.choices);
+                let below = answers_below(&canvas, &dialogue);
+                let title = &dialogue.title;
+                if canvas.narrow() {
+                    assert!(
+                        (high + 90.0..at.band - 40.0).contains(&below),
+                        "{title}: {below}"
+                    );
+                } else {
+                    assert_eq!(below, 0.0, "{title}");
+                    assert!(
+                        high + 8.0 <= at.band - 16.0,
+                        "{title} on {screen:?}: {high}"
+                    );
+                }
+            }
+        }
+        assert!(painted >= 5, "{painted}");
     }
 
     #[test]

@@ -210,24 +210,33 @@ const CLOSING: &str = "，。、；：！？…」』）》";
 const MARKS: &str = "，。、；：！？…」』）》「『（《—";
 
 /// Width for words that are read from the left: `most`, or a little less when a line would begin with a dash or a
-/// lone word would be left for the last one.
+/// lone word would be left for the last one. The dash weighs more.
 pub fn full(words: &str, size: f32, most: f32) -> f32 {
     let letters: Vec<char> = words.chars().collect();
     let widest = (most / size).floor().max(1.0) as usize;
-    let reads = |row: &usize| {
-        let rows = rows(words, *row);
-        let begins = rows.iter().scan(0, |from, long| {
-            *from += long;
-            Some(*from - long)
+    let begins_well = |row: &usize| {
+        let ends = rows(words, *row).into_iter().scan(0, |end, long| {
+            *end += long;
+            Some(*end)
         });
+        ends.into_iter().all(|at| letters.get(at) != Some(&'—'))
+    };
+    let ends_well = |row: &usize| {
+        let rows = rows(words, *row);
         let last = letters.len() - rows.last().unwrap_or(&0);
         let left = letters[last..].iter().filter(|c| !MARKS.contains(**c));
-        begins.skip(1).all(|at| letters[at] != '—') && (rows.len() == 1 || left.count() > 2)
+        rows.len() == 1 || left.count() > 2
     };
-    match (widest * 3 / 4..=widest).rev().find(reads) {
+    let narrower = || (widest * 3 / 4..=widest).rev().filter(begins_well);
+    match narrower().find(ends_well).or_else(|| narrower().next()) {
         Some(row) if row < widest => (row as f32 + 0.5) * size,
         _ => most,
     }
+}
+
+/// How many lines [`full`] makes of them.
+pub fn lines(words: &str, size: f32, most: f32) -> usize {
+    rows(words, (full(words, size, most) / size) as usize).len()
 }
 
 /// How many letters stand in each line where `most` fit. No line begins with a mark that closes, and none ends with
@@ -274,6 +283,13 @@ mod tests {
         assert_eq!(rows(ASKED, row), [14, 6], "marks are no words");
         let room = 40.0 * 23.0;
         assert_eq!(full(ASKED, 23.0, room), room, "one line needs no less");
+        assert_eq!(
+            [room, room * 0.4].map(|most| lines(ASKED, 23.0, most)),
+            [1, 2]
+        );
+        const SHORT: &str = "灯纸只剩最后两张，你——";
+        let row = (full(SHORT, 23.0, 11.5 * 23.0) / 23.0) as usize;
+        assert_eq!(rows(SHORT, row), [9, 3], "a lone word is the lesser evil");
     }
 
     #[test]

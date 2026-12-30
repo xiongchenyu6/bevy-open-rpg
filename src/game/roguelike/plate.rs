@@ -19,6 +19,8 @@ pub struct Plate {
     /// From where to where one has to see it, in parts of the height. On a flat screen the eye rises from
     /// the hands to the faces.
     tall: [f32; 2],
+    /// How far down a flat screen may cut hair off in the end, so that every face is whole.
+    brow: Option<f32>,
     rain: f32,
     lamps: f32,
     /// Middle and reach of the water in which one sees people, in parts of the picture.
@@ -30,6 +32,7 @@ const fn plate(name: &'static str, eye: [f32; 2], tall: [f32; 2]) -> Plate {
         name,
         eye,
         tall,
+        brow: None,
         rain: 0.0,
         lamps: 0.6,
         water: None,
@@ -42,10 +45,14 @@ pub const PLATES: [Plate; 8] = [
         ..plate("meeting", [0.24, 0.58], [0.04, 0.65])
     },
     Plate {
+        brow: Some(0.15),
         water: Some([Vec2::new(0.50, 0.49), Vec2::new(0.40, 0.44)]),
         ..plate("basin", [0.39, 0.72], [0.12, 0.70])
     },
-    plate("lanterns", [0.34, 0.56], [0.08, 0.69]),
+    Plate {
+        brow: Some(0.14),
+        ..plate("lanterns", [0.34, 0.56], [0.08, 0.69])
+    },
     plate("bowl", [0.64, 0.28], [0.03, 0.64]),
     plate("mirror", [0.24, 0.62], [0.06, 0.66]),
     plate("bonfire", [0.26, 0.68], [0.13, 0.73]),
@@ -136,11 +143,18 @@ fn part(canvas: &Canvas) -> (Vec2, f32) {
     (part, part.y * dialogue_ui::above(canvas) / sheet.y)
 }
 
+/// From where to where one has to see it on this screen.
+fn reach(plate: &Plate, canvas: &Canvas) -> [f32; 2] {
+    let [top, foot] = plate.tall;
+    let brow = plate.brow.filter(|_| canvas.short());
+    [brow.unwrap_or(top), foot]
+}
+
 /// How the painting lies there after so many seconds.
 fn scene(plate: &Plate, canvas: &Canvas, secs: f32) -> Scene {
     let (part, clear) = part(canvas);
     let gone = EaseFunction::SineInOut.sample_clamped(secs / WANDERS);
-    let [top, foot] = plate.tall;
+    let [top, foot] = reach(plate, canvas);
     let low = foot - clear;
     let high = if low > top {
         low.lerp(top, gone)
@@ -324,7 +338,7 @@ mod tests {
     fn what_matters_in_a_painting_is_on_every_screen() {
         for (plate, screen) in PLATES.iter().flat_map(|p| SHAPES.map(|s| (p, s))) {
             let canvas = Canvas(screen);
-            let ((part, clear), [top, foot]) = (part(&canvas), plate.tall);
+            let ((part, clear), [top, foot]) = (part(&canvas), reach(plate, &canvas));
             for (eye, secs) in plate.eye.into_iter().zip([0.0, WANDERS]) {
                 let corner = (1.0 - part) * scene(plate, &canvas, secs).keep;
                 let across = (eye - corner.x) / part.x;
