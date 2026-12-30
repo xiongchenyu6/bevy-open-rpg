@@ -19,6 +19,9 @@ pub const PARTS: [&str; 4] = ["puzzle1", "puzzle2", "puzzle3", "puzzle4"];
 pub enum Light {
     /// Comes on at a right touch, and goes out with the others at a wrong one.
     Kindled,
+    /// Is painted shining and shines brighter after a right touch. A wrong one goes dark for a moment, and where there
+    /// is an order all of them do.
+    Answering,
     /// Is painted burning; the right one goes out.
     PutOut,
     /// The same, and a wrong one goes out for a moment and is back by itself.
@@ -80,10 +83,10 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["朔月晶石", "半月晶石", "满月晶石"],
             verb: "触碰",
             answer: &[0, 1, 2],
-            light: Light::Kindled,
+            light: Light::Answering,
             hints: [
-                "三枚晶石一齐暗了。次序不对。",
-                "三枚晶石一齐暗了。月光该是一点一点亮起来的，先碰最暗的那枚。",
+                "三枚晶石一齐暗了一下。次序不对。",
+                "三枚晶石一齐暗了一下。月光该是一点一点亮起来的，先碰最暗的那枚。",
             ],
             solved: "月光由暗转明，三枚晶石接成一条水线，直通洞门。门里的石轮低低地转了半圈。",
         },
@@ -97,10 +100,10 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["上游的河灯", "中间的河灯", "下游的河灯"],
             verb: "扶正",
             answer: &[1],
-            light: Light::Kindled,
+            light: Light::Answering,
             hints: [
-                "火苗晃了晃，又歪了回去。这一盏本来就没有错。",
-                "火苗晃了晃，又歪了回去。逆着水的，是中间那盏。",
+                "火苗矮下去一截，又歪着冒了上来。这一盏本来就没有错。",
+                "火苗矮下去一截，又歪着冒了上来。逆着水的，是中间那盏。",
             ],
             solved: "中间那盏灯的火苗转回下游，水上的白灯都跟着掉了头。有几盏停在岸边，灯里的脸睁开了眼。灯座底下压着一小把铜钱，是船家留给扶灯人的。",
         },

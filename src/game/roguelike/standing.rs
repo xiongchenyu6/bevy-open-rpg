@@ -14,7 +14,7 @@ use super::{
     cast::{SITTING, companion_model, in_line, way_here},
     graph::NodeKind,
     page::Page,
-    scene::{Bystander, RunSceneState},
+    scene::{Bystander, RunSceneState, SceneMarker},
     stages::{FOX, adds, event_actor, goes_away, guide_actor, stage_at},
 };
 
@@ -70,7 +70,7 @@ impl Stand {
     }
 
     fn stays(&self) -> bool {
-        matches!(self.role, Role::Marker(_) | Role::Folk)
+        matches!(self.role, Role::Marker(_) | Role::Folk | Role::Found)
     }
 }
 
@@ -80,6 +80,8 @@ pub(super) enum Role {
     Marker(usize),
     /// Lives here, or has come along.
     Folk,
+    /// Comes to light with the answer to the story.
+    Found,
     /// A boss that lies there while its end is told.
     Lies,
     /// One that is held no longer.
@@ -232,6 +234,17 @@ pub(super) fn others(run: &RunState, scene: &RunSceneState, place: &Place) -> Ve
             says: Some(says),
             ..Stand::of(model, at, facing)
         });
+    }
+    let story = |marker: &&SceneMarker| marker.kind == NodeKind::Story && marker.cleared;
+    if let Some(story) = scene.markers.iter().find(story) {
+        for (away, model, doing, says) in stage.found {
+            all.push(Stand {
+                doing: Some(doing),
+                says: Some(says),
+                role: Role::Found,
+                ..Stand::of(model, open(story.at + *away), (-*away).to_angle())
+            });
+        }
     }
     all
 }

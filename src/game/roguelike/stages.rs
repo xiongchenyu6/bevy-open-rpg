@@ -1,7 +1,7 @@
 //! The 41 stages: where each one happens, in what light, and who is there.
 
 use crate::game::{battle::EncounterZone, core::Rng, journey::MapKind, world::painting::Mood};
-use bevy::prelude::LinearRgba;
+use bevy::prelude::{LinearRgba, Vec2};
 
 use super::{CHAPTER_COUNT, RunState, content, graph::NodeKind, scene::SceneMarker};
 
@@ -9,6 +9,10 @@ use super::{CHAPTER_COUNT, RunState, content, graph::NodeKind, scene::SceneMarke
 /// somebody who stops by. They stand beside whoever the spot belongs to; one who sleeps lies right on it, and
 /// speaks when the story has woken them.
 pub type Folk = (&'static str, &'static str, &'static str, &'static str);
+
+/// Somebody who comes to light when the story has been answered, and stays: metres from where it is told, model, what
+/// they do, and what they say to somebody who stops by.
+pub type Found = (Vec2, &'static str, &'static str, &'static str);
 
 /// What the camera shows of a painting: a point of it in hundredths from the upper left corner, and how close.
 #[derive(Clone, Copy)]
@@ -40,6 +44,7 @@ pub struct Stage {
     /// The location's mechanism has to be solved here.
     pub puzzle: bool,
     pub folk: &'static [Folk],
+    pub found: &'static [Found],
 }
 
 // Enemies that belong to a certain place, by their number in the bestiary.
@@ -149,6 +154,7 @@ const fn stage(place: &'static str, sight: Sight, mood: Mood) -> Stage {
         kindled: None,
         puzzle: false,
         folk: &[],
+        found: &[],
     }
 }
 
@@ -192,6 +198,9 @@ impl Stage {
     const fn folk(self, folk: &'static [Folk]) -> Self {
         Self { folk, ..self }
     }
+    const fn found(self, found: &'static [Found]) -> Self {
+        Self { found, ..self }
+    }
 }
 
 pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
@@ -217,7 +226,13 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         stage("moon_shoal", at(66, 34), lit("moon", Mood::NIGHT))
             .events(&[5])
             .foes(&[MAIDEN])
-            .puzzle(),
+            .puzzle()
+            .found(&[(
+                Vec2::new(1.0, 2.0),
+                "villager_m",
+                "sit",
+                "@villager_m=守船的船工 「我不走。他们几个要是回来了，总得有人看着船。」",
+            )]),
         // the strong foe stands in the middle of the array
         stage("moon_cave", at(48, 46), lit("vow", CAVE))
             .kindles("elite")
@@ -295,7 +310,27 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
             "idle_easy",
             "@boatman_young=年轻船家 「船能借，命不借。送到石阶底下，我掉头就走，喊我也不回。」",
         )]),
-        stage("moon_stair", at(58, 34), lit("stair", CAVE)),
+        // the three come out from behind the altar
+        stage("moon_stair", at(58, 34), lit("stair", CAVE)).found(&[
+            (
+                Vec2::new(-2.0, 1.0),
+                "villager_m",
+                "sit",
+                "@villager_m=船工 「这下能睡了吧？」他问完，眼皮已经合上了一半。",
+            ),
+            (
+                Vec2::new(-1.0, 1.0),
+                "villager_m",
+                "idle_easy",
+                "@villager_m=船工 「桶底都烙着印，我没敢细看。看了就得记住，记住了，夜里又要去搬。」",
+            ),
+            (
+                Vec2::new(0.0, 2.0),
+                "villager_m",
+                "idle",
+                "@villager_m=船工 「药圃的小姑娘，我认得你。你六岁那年，偷摘过我船上的莲蓬。」",
+            ),
+        ]),
         stage("moon_cave", at(50, 46), lit("tide", CAVE))
             .events(&[8])
             .puzzle(),

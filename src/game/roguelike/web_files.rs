@@ -19,7 +19,7 @@ use super::{
 use crate::game::{battle, core::Rng, world::painting};
 
 /// The journey on one of its stages, with everybody in the party who can be.
-fn run_at(chapter: usize, stage: usize) -> RunState {
+pub fn run_at(chapter: usize, stage: usize) -> RunState {
     let mut run = RunState::new(&mut Rng::default());
     (run.chapter, run.stage) = (chapter, stage);
     run.narrative_log.push(NarrativeRecord {
@@ -33,7 +33,7 @@ fn run_at(chapter: usize, stage: usize) -> RunState {
 }
 
 /// Every meeting that the stories beside the way may bring in a chapter, whatever has come before.
-fn side_stories(chapter: usize) -> impl Iterator<Item = usize> {
+pub fn side_stories(chapter: usize) -> impl Iterator<Item = usize> {
     let mut run = run_at(chapter, 0);
     let befores = (0..24).map(|n: u8| (n % 4, (n / 4 % 2) as i8, n / 8));
     befores.filter_map(move |(fox, warm, qin)| {
@@ -48,6 +48,7 @@ fn people_of(chapter: usize, index: usize) -> BTreeSet<&'static str> {
     let party = run.party_companions().iter().copied().map(companion_model);
     let mut people: BTreeSet<&str> = party.collect();
     people.extend(stage.folk.iter().map(|(_, who, ..)| *who));
+    people.extend(stage.found.iter().map(|(_, who, ..)| *who));
     people.extend(stage.teller.map(|(who, _)| who));
     if run.is_boss_stage() {
         let bosses = run.chapter_def().bosses.iter();
@@ -204,6 +205,24 @@ fn whoever_a_journey_brings_to_a_stage_is_in_its_list() {
             }
         }
     }
+}
+
+#[test]
+fn whoever_the_words_call_over_is_there() {
+    let mut called = 0;
+    for (chapter, stages) in STAGES.iter().enumerate() {
+        for (index, stage) in stages.iter().enumerate() {
+            for who in told_on(chapter, index)
+                .into_iter()
+                .filter_map(|page| page.comes)
+            {
+                let here = stage.folk.iter().any(|(_, folk, ..)| *folk == who);
+                assert!(here, "{who} on {}.{}", chapter + 1, index + 1);
+                called += 1;
+            }
+        }
+    }
+    assert!(called > 0);
 }
 
 /// Weapons and the chest have names of their own, and everybody moves by the clips of `human`.

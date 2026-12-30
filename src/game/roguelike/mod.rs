@@ -458,7 +458,7 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
         JourneyBeat {
             title: "仙汀问影",
             place: "水月洞天外汀",
-            objective: "找到药船和船上的人。三枚月晶都点亮，洞门才会开。",
+            objective: "找到药船和船上的人，点亮三枚月晶。汀上的事一件不落，洞门才会开。",
             way: Some(Way {
                 shut: "门缝里有光，却推不开。汀上的事还没完。",
                 open: "洞门开了，进去找人。",
@@ -486,7 +486,7 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             place: "竹篱药圃",
             objective: "用药圃里的泉水照一照断环，再把药田里的妖物赶走。",
             way: Some(Way {
-                shut: "药田还没收拾干净，灵儿迈不开步子。",
+                shut: "药圃里的事还没完，灵儿迈不开步子。",
                 open: "往小港去，得找一条船。",
             }),
         },
@@ -511,9 +511,9 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
         JourneyBeat {
             title: "灵泉归潮",
             place: "洞天回湾",
-            objective: "清掉水边的妖物，到火边歇口气，再唤醒潮水。潮一满，深门自开。",
+            objective: "清掉水边的妖物，看看石碑旁的泉眼，再唤醒潮水。样样办妥，深门才开。",
             way: Some(Way {
-                shut: "潮水还没涨满，深门这会儿推不开。",
+                shut: "湾里的事还没办完，深门这会儿推不开。",
                 open: "潮满了，深门要开了。",
             }),
         },
@@ -660,9 +660,9 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
         JourneyBeat {
             title: "苗岭驿路",
             place: "南疆前哨",
-            objective: "进苗岭，到前哨歇脚备药，赶走拦路的妖物。",
+            objective: "赶走前哨外拦路的妖物。进雷泽之前，趁早歇脚备药。",
             way: Some(Way {
-                shut: "再往前就是雷泽，路上没有地方歇脚。先在这里备齐了再走。",
+                shut: "前头还有妖物拦着。再往前就是雷泽，没有地方歇脚，先在这里备齐了再走。",
                 open: "跟着南瑶，进雷泽。",
             }),
         },
@@ -687,7 +687,7 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
         JourneyBeat {
             title: "雷鼓祭台",
             place: "雷鼓祭台",
-            objective: "赶走占着祭台的妖物，敲响三面石鼓，开出上坡的路。",
+            objective: "赶走祭台上的妖物，陪南瑶看看石壁，敲响三面石鼓，上坡的路才开。",
             way: Some(Way {
                 shut: "坡顶的雷一阵紧过一阵。台上的事没做完，上去也是挨劈。",
                 open: "鼓响齐了，上坡顶。",
@@ -742,7 +742,7 @@ pub const JOURNEY_BEATS: [&[JourneyBeat]; CHAPTER_COUNT] = [
             place: "王城旧宫",
             objective: "顺着亮起来的宫灯往里走，去灯树下听听是谁在说话。",
             way: Some(Way {
-                shut: "石门开着半扇。灯下还有话没听完，先别出去。",
+                shut: "石门开着半扇。宫里的事还没完，先别出去。",
                 open: "石门开着，往里走。",
             }),
         },
@@ -2375,10 +2375,11 @@ impl Plugin for RoguelikePlugin {
                         cast::enter,
                         ApplyDeferred,
                         cast::follow_hero,
+                        cast::turn_up,
                         cast::animate_others,
                         cast::go_free,
                         cast::make_room,
-                        cast::look_up,
+                        (cast::look_up, cast::come_over).chain(),
                         cast::light_parts,
                         cast::drown,
                         cast::put_out,
@@ -2421,9 +2422,7 @@ impl Plugin for RoguelikePlugin {
             )
             .add_systems(
                 Update,
-                cast::see_off
-                    .in_set(super::world::WorldSet::Act)
-                    .run_if(in_state(AppState::RunScene).or_else(in_state(AppState::Reward))),
+                (cast::see_off, cast::come_to_light).in_set(super::world::WorldSet::Act),
             )
             .add_systems(OnEnter(AppState::Ending), save::settle_on_ending);
     }
