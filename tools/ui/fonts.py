@@ -3,10 +3,10 @@
 Noto Serif SC at weight 600                 <dir>/NotoSerifSC.ttf (the variable font)
 Ma Shan Zheng, for names and headings       <dir>/MaShanZheng.ttf; what it lacks is taken from the first
   the game   assets/fonts/{body,brush}.ttf   the texts in src/
-  the page   web/fonts/{words,brush}.woff2   the texts in web/; the brush only for web/names.js
+  the page   web/fonts/{words,brush}.woff2   the texts in web/ and the names of the places; the brush only for web/names.js
 Both are under the SIL Open Font License (assets/fonts/OFL.txt, web/fonts/OFL.txt). Run it again after adding texts:
 the tests `every_character_can_be_drawn` and tools/test_page.cjs fail while one is missing."""
-import copy, glob, os, sys
+import copy, glob, os, re, sys
 from fontTools import subset
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -33,6 +33,7 @@ def page_font(full, name, wanted):
 body = instancer.instantiateVariableFont(TTFont(f"{FULL}/NotoSerifSC.ttf"), {"wght": 600}, inplace=True)
 
 page = "".join(open(path, encoding="utf-8").read() for path in glob.glob(f"{ROOT}/web/*.js") + [f"{ROOT}/web/index.html"])
+page += "".join(re.findall('title: "(.+)"', open(f"{ROOT}/src/game/roguelike/mod.rs", encoding="utf-8").read()))
 page_font(copy.deepcopy(body), "words", {c for c in page if ord(c) > 126} | {chr(c) for c in range(32, 127)})
 page_font(TTFont(f"{FULL}/MaShanZheng.ttf"), "brush", {c for c in open(f"{ROOT}/web/names.js", encoding="utf-8").read() if c.isalnum() or c in "’ "})
 

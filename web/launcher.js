@@ -1,10 +1,10 @@
 // The way into the game: brings what starts it, opens it behind the title painting, and steps aside.
-import {fetchAhead} from './stages.js';
+import {fetchAhead, firstStep, journey} from './stages.js';
 import {compileEngine, startEngine} from './engine.js';
 import {createSound} from './sound.js';
 import {fetchGroups, look, onUpdate, update} from './store.js';
 import {write} from './stroke.js';
-import {megabytes, name, onLanguage, say, size, text} from './texts.js';
+import {language, megabytes, name, onLanguage, say, size, text} from './texts.js';
 import './install.js';
 import './settings.js';
 
@@ -18,16 +18,19 @@ const touch = matchMedia('(pointer: coarse)').matches;
 window.loveSound = createSound();
 
 let state = 'rest'; // fetching, starting, updating, notUpdated, interrupted, or a dead end: outdated, incomplete, broken, noGraphics, noDevice
-let got = 0, all = 0; // bytes of what starts the game
+let got = 0, all = 0; // bytes of all that the first step needs
 let engine = null;
+const saved = journey();
 
 // --- what the stroke says ---------------------------------------------------------------------------------------
 
 function show() {
   const amount = text('amount', megabytes(got), megabytes(all)), level = all && got / all;
+  // The story is told in Chinese, and only its chapters have names in other languages.
+  const start = saved ? [name('goOn'), language === 'zh-CN' && saved.place || name('chapters')[saved.chapter]] : [name('begin'), text('begin')];
   write(begin, ...{
-    rest: [name('begin'), text('begin'), all > got ? text('first', size(all - got)) : ''],
-    notUpdated: [name('begin'), text('begin')],
+    rest: [...start, all > got ? text(saved ? 'missing' : 'first', size(all - got)) : ''],
+    notUpdated: start,
     fetching: [name('fetching'), amount, '', level],
     updating: [name('updating'), amount, '', level],
     starting: [name('starting'), text('soon')],
@@ -79,9 +82,9 @@ async function go() {
   if (all > got) $('said').textContent = text('fetching', size(all - got));
   try {
     // Where nothing can be saved, the engine comes from the network now, and that takes just as long.
-    const saved = await fetchGroups(['core'], progress);
-    engine ??= compileEngine(saved ? null : progress);
-    if (!saved) await engine;
+    const kept = await bringTitle();
+    engine ??= compileEngine(kept ? null : progress);
+    if (!kept) await engine;
   } catch (error) {
     console.warn(error);
     engine = null;
@@ -97,6 +100,15 @@ async function go() {
   }
   await wait(GAME_OPENS_MS);
   stepAside();
+}
+
+/** The title opens as soon as it can. What else the first step needs comes while it stands there. */
+async function bringTitle() {
+  const wanted = await look(firstStep);
+  if (!wanted) return false;
+  const {totalBytes, downloadBytes} = wanted.groups.find(({id}) => id === 'core');
+  const others = wanted.totalBytes - wanted.downloadBytes - (totalBytes - downloadBytes);
+  return fetchGroups(['core'], bytes => progress(others + bytes, wanted.totalBytes));
 }
 
 function stepAside() {
@@ -154,10 +166,10 @@ async function checkGraphics() {
 }
 
 async function checkSaved() {
-  const core = await look(['core']);
-  if (core && state === 'rest') progress(core.totalBytes - core.downloadBytes, core.totalBytes);
+  const here = await look(firstStep);
+  if (here && state === 'rest') progress(here.totalBytes - here.downloadBytes, here.totalBytes);
   begin.classList.add('told');
-  if (core?.ready && navigator.gpu) compileAhead();
+  if (here?.groups.find(({id}) => id === 'core').ready && navigator.gpu) compileAhead();
 }
 
 /** Saves most of what is left to wait for. Should it fail, it is done again after the press, which then tells why. */

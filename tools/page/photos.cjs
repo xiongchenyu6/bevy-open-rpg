@@ -48,6 +48,15 @@ const STATES = {
   no_graphics: {visit: {graphics: false}},
   no_graphics_phone: {visit: {graphics: false, agent: IPHONE, language: 'en'}},
   again: {before: page => saved(page, 'core')},
+  journey: {before: async page => { await playing(page); await page.evaluate(() => window.play.setOut('2.3', '黑水残镇')); await told(page, '.playing[data-scene=RunScene]'); }},
+  journey_english: {visit: {language: 'en'}, before: async page => { await playing(page); await page.evaluate(() => window.play.setOut('5.4', '梦里客栈')); await told(page, '.playing[data-scene=RunScene]'); }},
+  journey_freed: {before: async page => {
+    await playing(page);
+    await page.evaluate(() => window.play.setOut('2.3', '黑水残镇'));
+    await told(page, '.playing[data-scene=RunScene]');
+    await page.reload();
+    await page.evaluate(() => import('./store.js').then(({free}) => free()));
+  }},
   offline: {before: page => saved(page, 'core'), arriving: (site, page) => page.context().setOffline(true)},
   update: {publishes: true, before: newer, go: () => wait(1200)},
   updating: {publishes: true, before: newer, go: async (page, site) => {
@@ -75,7 +84,7 @@ const STATES = {
     await page.evaluate(() => window.play.setOut('2.1'));
     await wait(1200);
   }},
-  metered: {visit: {line: {saveData: true}}, go: async page => { await playing(page); await page.evaluate(() => window.play.setOut('1.1')); await wait(900); }},
+  metered: {visit: {line: {saveData: true}}, go: async page => { await playing(page); await page.evaluate(() => window.play.setOut('2.1')); await wait(900); }},
   chapter_broken: {go: async (page, site) => {
     await playing(page);
     await saved(page, 'common');

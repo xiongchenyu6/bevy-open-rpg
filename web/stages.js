@@ -1,11 +1,12 @@
-// The files of the stages. The game asks for a stage when it is about to begin; if something is missing,
-// a sheet shows how far it is. The stages after it are fetched ahead of time without a word.
+// The files of the stages. What the first step needs comes while the title stands there. The game asks for a stage when
+// it is about to begin; if something is missing, a sheet shows how far it is. The stages after it are fetched ahead of
+// time without a word.
 // The other side of this is src/game/web_runtime.rs.
 import {callOff, fetchGroups, fetchQuietly, look, stopQuietly, use} from './store.js';
 import {write} from './stroke.js';
 import {megabytes, name, onLanguage, say, size, text} from './texts.js';
 
-const REACHED = 'love-rpg-stage';
+const JOURNEY = 'love-rpg-run-v3'; // where the game keeps it, see src/game/roguelike/save.rs
 const AHEAD = 6; // so many stages are here before they are wanted: more than a chapter
 const APPEARS_MS = 400; // what is here sooner needs no sheet
 const $ = id => document.getElementById(id);
@@ -14,6 +15,15 @@ const groupsOf = stage => ['common', 'stage' + stage]; // stages are called 1.1 
 const chapterOf = stage => Number(stage.split('.')[0]);
 
 window.loveDownloadsOpen = false;
+
+/** Where the saved journey stands: {stage, chapter, place}, or null before the first one. */
+export function journey() {
+  let saved = null;
+  try { saved = localStorage.getItem(JOURNEY); } catch { /* the browser keeps nothing */ }
+  if (!saved) return null;
+  const read = key => saved.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1], chapter = Number(read('chapter'));
+  return {stage: `${chapter + 1}.${Number(read('stage')) + 1}`, chapter, place: read('place')};
+}
 
 let request = null; // what the game waits for: {stage, onTheWay, state, got, all}
 let paidFor = 0; // the chapter that may come although the line costs money
@@ -60,7 +70,6 @@ function begin(mine) {
   window.loveStageDownload = {stage: mine.stage, status: 'ready'};
   putAway();
   void use(['common', `chapter${chapterOf(mine.stage)}`]).catch(error => console.warn(error));
-  try { localStorage.setItem(REACHED, mine.stage); } catch { /* the next visit fetches the first stage ahead */ }
   [from, ahead] = [mine.stage, AHEAD];
   void fetchAhead();
 }
@@ -132,19 +141,21 @@ function stop() {
 
 const line = navigator.connection; // only some browsers tell
 const metered = () => Boolean(line?.saveData || line?.type === 'cellular');
-const phone = matchMedia('(pointer: coarse)').matches;
-const mayBring = stage => !metered() || chapterOf(stage) === paidFor;
 
-// Before a journey has begun, only where it would begin.
-let from = '1.1', ahead = 0;
-try { from = localStorage.getItem(REACHED) ?? from; } catch { /* the first one it is */ }
+// On the title only the stage on which the journey goes on, or begins.
+let from = journey()?.stage ?? '1.1', ahead = 0;
+
+/** All that has to be here before the first step. */
+export const firstStep = ['core', ...groupsOf(from)];
+
+// The button of the page has said how much that is before it was pressed. Everything else asks first if it costs money.
+const mayBring = stage => stage === from || !metered() || chapterOf(stage) === paidFor;
 
 let going = false;
 
 /** Brings the stages that will be wanted next, one after the other, unless that costs the player money. */
 export async function fetchAhead() {
-  // A phone that does not tell what line it is on fetches nothing before a journey has begun.
-  if (going || !(line || !phone || ahead)) return;
+  if (going) return;
   going = true;
   for (let stage; (stage = await nextMissing()) && mayBring(stage) && await fetchQuietly(groupsOf(stage)););
   going = false;

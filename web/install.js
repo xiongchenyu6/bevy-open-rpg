@@ -1,4 +1,5 @@
 // The offer to put the game on the home screen: in one press where the browser can do that, in words where it cannot.
+import {closes} from './sheet.js';
 import {name, onLanguage, say, text} from './texts.js';
 
 const $ = id => document.getElementById(id);
@@ -25,7 +26,7 @@ button.onclick = async () => {
   offer = null; // it can be used only once
   show();
 };
-sheet.querySelector('.close').onclick = () => sheet.close();
+closes(sheet);
 
 onLanguage(() => {
   sheet.querySelector('ol').replaceChildren(...text('installSteps')[apple ? 'ios' : 'android'].map((step, i) => {

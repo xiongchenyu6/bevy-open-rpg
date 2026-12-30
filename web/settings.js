@@ -2,6 +2,7 @@
 // back to the title, and the button that opens it all.
 import {language, name, onLanguage, speak, label, text} from './texts.js';
 import {countSaved} from './saved.js';
+import {closes} from './sheet.js';
 import {write} from './stroke.js';
 
 const $ = id => document.getElementById(id);
@@ -16,7 +17,7 @@ button.onclick = () => {
   showGoHome();
   void countSaved();
 };
-sheet.querySelector('.close').onclick = () => sheet.close();
+closes(sheet);
 sheet.onclose = () => {
   window.loveMenuOpen = false;
   if (window.loveState) $('bevy-canvas').focus();
@@ -57,7 +58,7 @@ pace.addEventListener('input', () => {
   clearInterval(writing);
   writing = setInterval(() => showSample((performance.now() - began) / 1000 * LETTERS * window.loveWritingPace), 16);
 });
-/** An example of the writing, as far as it has come. The rest is there unseen, so that nothing moves. */
+/** What tells how to run through the words is an example of the writing, as far as it has come. The rest is there unseen, so that nothing moves. */
 function showSample(letters) {
   const words = text('sample');
   if (letters >= words.length) clearInterval(writing);

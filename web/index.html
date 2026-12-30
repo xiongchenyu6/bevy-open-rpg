@@ -41,7 +41,7 @@
 <!-- What launcher.js imports, so that it does not come one after the other. -->
 <link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="install.js"><link rel="modulepreload" href="stages.js">
 <link rel="modulepreload" href="names.js"><link rel="modulepreload" href="saved.js"><link rel="modulepreload" href="settings.js">
-<link rel="modulepreload" href="sound.js"><link rel="modulepreload" href="store.js"><link rel="modulepreload" href="stroke.js"><link rel="modulepreload" href="texts.js">
+<link rel="modulepreload" href="sheet.js"><link rel="modulepreload" href="sound.js"><link rel="modulepreload" href="store.js"><link rel="modulepreload" href="stroke.js"><link rel="modulepreload" href="texts.js">
 </head>
 <body>
 <canvas id="bevy-canvas" tabindex="-1" aria-label="御剑行"></canvas>
@@ -85,48 +85,57 @@
 
 <dialog id="settings" class="sheet" aria-labelledby="settings-title">
   <button type="button" class="close" data-label="close"><i class="icon close"></i></button>
-  <section>
-    <h2 id="settings-title" data-name="settings"></h2>
-    <label class="row"><span data-text="master"></span><span class="slider"><input type="range" data-sound="master" min="0" max="100"></span></label>
-    <label class="row"><span data-text="music"></span><span class="slider"><input type="range" data-sound="music" min="0" max="100"></span></label>
-    <label class="row"><span data-text="effects"></span><span class="slider"><input type="range" data-sound="effects" min="0" max="100"></span></label>
-    <label class="row"><span data-text="pace"></span><span class="slider"><input id="pace" type="range" min="0" max="4"></span></label>
-    <p id="sample" class="quiet-words" aria-hidden="true"><span></span><i></i></p>
-    <div class="row">
-      <label class="choice"><input type="checkbox" class="mark" data-sound="muted"><span data-text="muted"></span></label>
-      <label id="widen" class="choice" hidden><input type="checkbox" class="mark"><span data-text="widen"></span></label>
-    </div>
-    <div id="languages" class="row"><span data-text="language"></span><button type="button" value="zh-CN" lang="zh-CN" data-text="chinese"></button><button type="button" value="en" lang="en" data-text="english"></button></div>
-    <button id="go-home" type="button" class="stroke plain"><strong></strong><span class="lines"><span></span><small></small></span></button>
-  </section>
-  <section id="saved">
-    <h2 data-name="saved"></h2>
-    <p id="saved-text" class="quiet-words" role="status"></p>
-    <ul id="saved-list"></ul>
-    <div class="actions">
-      <button id="save-all" type="button" class="stroke"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
-      <button id="free" type="button" class="stroke plain"><strong></strong><span class="lines"><span></span><small></small></span></button>
-    </div>
-  </section>
+  <div class="page">
+    <section>
+      <h2 id="settings-title" data-name="settings"></h2>
+      <label class="row"><span data-text="master"></span><span class="slider"><input type="range" data-sound="master" min="0" max="100"></span></label>
+      <label class="row"><span data-text="music"></span><span class="slider"><input type="range" data-sound="music" min="0" max="100"></span></label>
+      <label class="row"><span data-text="effects"></span><span class="slider"><input type="range" data-sound="effects" min="0" max="100"></span></label>
+      <label class="row"><span data-text="pace"></span><span class="slider"><input id="pace" type="range" min="0" max="4"></span></label>
+      <p id="sample" class="quiet-words"><span></span><i></i></p>
+      <div class="row">
+        <label class="choice"><input type="checkbox" class="mark" data-sound="muted"><span data-text="muted"></span></label>
+        <label id="widen" class="choice" hidden><input type="checkbox" class="mark"><span data-text="widen"></span></label>
+      </div>
+      <div id="languages" class="row"><span data-text="language"></span><button type="button" value="zh-CN" lang="zh-CN" data-text="chinese"></button><button type="button" value="en" lang="en" data-text="english"></button></div>
+      <p id="told-in" class="quiet-words" data-text="toldIn"></p>
+      <button id="go-home" type="button" class="stroke plain"><strong></strong><span class="lines"><span></span><small></small></span></button>
+    </section>
+    <section id="saved">
+      <h2 data-name="saved"></h2>
+      <p id="saved-text" class="quiet-words" role="status"></p>
+      <ul id="saved-list"></ul>
+      <div class="actions">
+        <button id="save-all" type="button" class="stroke"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
+        <button id="free" type="button" class="stroke plain"><strong></strong><span class="lines"><span></span><small></small></span></button>
+      </div>
+    </section>
+  </div>
 </dialog>
 
 <dialog id="chapter" class="sheet small" aria-labelledby="chapter-name">
   <button type="button" class="close" data-label="close"><i class="icon close"></i></button>
-  <p id="chapter-volume" class="quiet-words"></p>
-  <h2 id="chapter-name"></h2>
-  <p id="chapter-text" role="status"></p>
-  <button id="chapter-stroke" type="button" class="stroke long"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
+  <div class="page">
+    <p id="chapter-volume" class="quiet-words"></p>
+    <h2 id="chapter-name"></h2>
+    <p id="chapter-text" role="status"></p>
+    <button id="chapter-stroke" type="button" class="stroke long"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
+  </div>
 </dialog>
 
 <dialog id="install-steps" class="sheet small" aria-labelledby="install-title">
   <button type="button" class="close" data-label="close"><i class="icon close"></i></button>
-  <h2 id="install-title" data-name="install"></h2>
-  <ol></ol>
+  <div class="page">
+    <h2 id="install-title" data-name="install"></h2>
+    <ol></ol>
+  </div>
 </dialog>
 
 <dialog id="lost" class="sheet small" aria-labelledby="lost-text">
-  <p id="lost-text"></p>
-  <button id="lost-again" type="button" class="stroke long"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
+  <div class="page">
+    <p id="lost-text"></p>
+    <button id="lost-again" type="button" class="stroke long"><i class="gauge"><i></i></i><strong></strong><span class="lines"><span></span><small></small></span></button>
+  </div>
 </dialog>
 
 <p id="said" class="unseen" role="status"></p>

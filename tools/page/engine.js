@@ -46,11 +46,17 @@ const ask = (stage, onTheWay) => {
   return filesOf(stage);
 };
 
+/** The journey is kept as soon as a stage begins, like src/game/roguelike/save.rs does it. */
+const keep = ({stage, place}) => {
+  const [chapter, number] = stage.split('.');
+  localStorage.setItem('love-rpg-run-v3', ['LOVE_RPG_SAVE_V3', 'name=逍遥', `chapter=${chapter - 1}`, `stage=${number - 1}`, `place=${place}`].join('\n'));
+};
+
 window.play = {
   /** Setting out from the title: the game waits, and goes back to listening if it is called off. */
-  setOut(stage = '1.1') { wanted = {stage}; ask(stage, false); },
+  setOut(stage = '1.1', place = '客栈夜雨') { wanted = {stage, place}; ask(stage, false); },
   /** A stage is done, and the next one follows. */
-  goOn(stage) { wanted = {stage}; state = 'NodeMap'; },
+  goOn(stage, place = '十里坡旧道') { wanted = {stage, place}; state = 'NodeMap'; },
   goHome() { state = 'Title'; seen = 0; },
   enter(next) { state = next; },
   /** A dialogue or the book lies over the game. */
@@ -80,6 +86,7 @@ function frame(now) {
   }
   if (state === 'NodeMap' && ask(wanted.stage, true) === 'here') {
     window.play.stage = wanted.stage;
+    keep(wanted);
     wanted = null;
     state = 'RunScene';
   }
