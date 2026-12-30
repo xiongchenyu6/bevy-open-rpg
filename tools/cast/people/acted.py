@@ -1,5 +1,5 @@
 """Clips of our own, made from library clips: joints turned further, hands led to places. Degrees and metres as the armature stands: a person looks along -Y, the left hand is at +X.
-A clip is (library clip, part(u) for u from 0 to 1 of its length); part gives {bone: (nod, tip, turn)}, {hand or foot: place of the wrist or ankle} and {the same: where its elbow or knee points}."""
+A clip is (library clip, part(u) for u from 0 to 1 of its length, True if left and right are to change places); part gives {bone: (nod, tip, turn), or for a hand the Vector along which it holds a blade}, {hand or foot: place of the wrist or ankle} and {the same: where its elbow or knee points}."""
 import math
 from mathutils import Euler, Matrix, Quaternion, Vector
 
@@ -22,14 +22,27 @@ def wounded(u):
 
 
 LIMB = {"hand": ("upperarm", "lowerarm"), "foot": ("thigh", "calf")}
-ACTED = {"bind": ("pray", bind), "wounded": ("sit", wounded)}
+def lurk(u):
+    """waits with the chest open to whoever looks on, the blade low between itself and the other"""
+    return {"spine_02": (-6, 0, 0), "spine_03": (-8 - 2 * wave(u, 1), 0, 0), "neck_01": (-12, 0, 0), "head": (-20 + 2 * wave(u, 1, .2), 4, 0), "hand_r": Vector((-.05, -.62, -.78 + .03 * wave(u, 1, .1)))}, {}, {}
 
 
-def act(arm, base, part, name, fps):
+ACTED = {"bind": ("pray", bind, False), "wounded": ("sit", wounded, False), "sword_low": ("sword_ready", lurk, True)}
+
+
+def seen(arm, mirrored):
+    """how every bone is turned and moved against its parent; mirrored: as in a looking-glass, whatever the axes of the bones"""
+    if not mirrored: return {p.name: (p.rotation_quaternion.copy(), p.location.copy()) for p in arm.pose.bones}
+    glass = Matrix.Diagonal((-1, 1, 1, 1)); other = lambda n: n[:-1] + {"l": "r", "r": "l"}[n[-1]] if n[-2:] in ("_l", "_r") else n; bones = arm.data.bones; now = {}
+    for b in bones: twin = bones[other(b.name)]; now[b.name] = glass @ arm.pose.bones[twin.name].matrix @ twin.matrix_local.inverted() @ glass @ b.matrix_local
+    return {b.name: (m.to_quaternion(), m.to_translation()) for b in bones for m in [((now[b.parent.name] @ b.parent.matrix_local.inverted() if b.parent else Matrix()) @ b.matrix_local).inverted() @ now[b.name]]}
+
+
+def act(arm, base, part, mirrored, name):
     """keys the clip `name` on the armature, frame by frame over the action `base`"""
     import bpy
     sc = bpy.context.scene; bones = arm.data.bones; order = [b for b in arm.pose.bones]; rel = {b.name: (b.parent.matrix_local.inverted() @ b.matrix_local if b.parent else b.matrix_local.copy()) for b in bones}; arm.animation_data.action = base; arm.animation_data.action_slot = base.slots[0]; a, b = (int(x) for x in base.frame_range); frames = []
-    for f in range(a, b + 1): sc.frame_set(f); frames.append({p.name: (p.rotation_quaternion.copy(), p.location.copy()) for p in order})
+    for f in range(a, b + 1): sc.frame_set(f); frames.append(seen(arm, mirrored))
     new = bpy.data.actions.new(name); arm.animation_data.action = new; last = {}
     for i, was in enumerate(frames):
         turns, hands, poles = part(i / (b - a)); q = {n: r.copy() for n, (r, _) in was.items()}
@@ -37,7 +50,8 @@ def act(arm, base, part, name, fps):
         def twist(n, r): m = place(n); h = m.to_translation(); q[n] = ((place(bones[n].parent.name) @ rel[n]).inverted() @ (Matrix.Translation(h) @ r.to_matrix().to_4x4() @ Matrix.Translation(-h) @ m)).to_quaternion()
         def bend(ends):
             for n, angles in turns.items():
-                if (n in hands) == ends: twist(n, Euler([math.radians(k) for k in angles]).to_quaternion())
+                if (n in hands or n.startswith("hand")) != ends: continue
+                twist(n, place(n).to_3x3().col[2].rotation_difference(angles) if isinstance(angles, Vector) else Euler([math.radians(k) for k in angles]).to_quaternion())
         bend(False)
         for hand, goal in hands.items():
             upper, lower = (LIMB[hand[:4]][k] + hand[4:] for k in (0, 1)); s, e, w = (place(n).to_translation() for n in (upper, lower, hand)); A, B = (e - s).length, (w - e).length; d = goal - s; L = min(d.length, .998 * (A + B)); d.normalize(); k = (A * A - B * B + L * L) / (2 * L); pole = Vector(poles[hand]); pole = (pole - d * pole.dot(d)).normalized()

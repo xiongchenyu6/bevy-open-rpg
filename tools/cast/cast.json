@@ -203,14 +203,30 @@
    "style": "demon",
    "height": 2.05,
    "text": "A spectral swordsman demon: tall gaunt figure in a tattered black hooded robe with blood-red lining, a cracked white theatrical mask with one red brush mark for a face, clawed iron gauntlets, ragged smoky black hem.",
-   "glow": [{"at": [-0.031, null, 1.525], "radius": 0.012, "paint": [1, 0.2, 0.15]}, {"at": [0.034, null, 1.528], "radius": 0.012, "paint": [1, 0.2, 0.15]}],
+   "dye": [
+    {"bones": ["pelvis", "spine", "neck", "head", "clavicle", "upperarm", "thigh"], "most": 0.5, "light": 0.5, "to": [[0.03, 0.035, 0.08], [0.1, 0.13, 0.23], [0.24, 0.29, 0.43], [0.46, 0.53, 0.66]]},
+    {"bones": ["lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb", "calf", "foot", "ball"], "most": 0.5, "light": 0.6, "to": [[0.03, 0.03, 0.05], [0.09, 0.1, 0.13], [0.21, 0.22, 0.26], [0.52, 0.54, 0.58]]},
+    {"hue": [0.92, 0.04], "least": 0.5, "to": [[0.2, 0.02, 0.05], [0.46, 0.05, 0.07], [0.74, 0.13, 0.1]]}
+   ],
+   "edges": [{"to": [0.6, 0.69, 0.84], "much": 0.6}],
+   "glow": [
+    {"at": [0, null, 1.5], "radius": 0.12, "colour": [0.88, 0.86, 0.82], "near": 0.5, "much": 0.4},
+    {"at": [-0.031, null, 1.525], "radius": 0.02, "paint": [1, 0.24, 0.1]}, {"at": [0.034, null, 1.528], "radius": 0.02, "paint": [1, 0.24, 0.1]}
+   ],
    "pick": 0
   },
   "stone_guardian": {
    "style": "demon",
    "height": 2.35,
    "text": "A massive temple guardian golem of mossy carved stone blocks with a fierce stone lion face, thick arms and legs, stone armour plates with swirl carvings, moss and small ferns in the cracks, amber light glowing from the seams.",
-   "glow": [{"at": [-0.05, null, 1.545], "radius": 0.015, "paint": [1, 0.74, 0.3]}, {"at": [0.045, null, 1.546], "radius": 0.015, "paint": [1, 0.74, 0.3]}],
+   "dye": [
+    {"hue": [0.1, 0.34], "most": 0.55, "to": [[0.07, 0.065, 0.07], [0.26, 0.24, 0.22], [0.5, 0.46, 0.38], [0.8, 0.74, 0.6]]},
+    {"hue": [0.18, 0.42], "least": 0.55, "to": [[0.05, 0.1, 0.05], [0.17, 0.29, 0.1], [0.4, 0.52, 0.2]]}
+   ],
+   "edges": [{"to": [0.95, 0.92, 0.82], "much": 0.5}],
+   "glow": [
+    {"at": [-0.05, null, 1.545], "radius": 0.025, "paint": [1, 0.66, 0.2]}, {"at": [0.045, null, 1.546], "radius": 0.025, "paint": [1, 0.66, 0.2]}
+   ],
    "pick": 0
   },
   "lotus_spirit": {
@@ -224,7 +240,12 @@
    "style": "demon",
    "height": 2.15,
    "text": "An upright mantis warrior demon: black chitin armour with crimson edges, triangular insect head with glowing red compound eyes and long antennae, forearms shaped as long serrated scythes, folded crimson membrane wings on the back, armoured legs.",
-   "glow": [{"at": [-0.038, null, 1.427], "radius": 0.045, "colour": [0.97, 0.15, 0.2], "near": 0.5}, {"at": [0.04, null, 1.425], "radius": 0.045, "colour": [0.97, 0.15, 0.2], "near": 0.5}],
+   "dye": [
+    {"hue": [0.25, 0.75], "light": 0.8, "to": [[0.03, 0.035, 0.05], [0.12, 0.15, 0.19], [0.3, 0.37, 0.44], [0.68, 0.76, 0.82]]},
+    {"hue": [0.9, 0.03], "least": 0.3, "to": [[0.17, 0.015, 0.035], [0.4, 0.035, 0.065], [0.62, 0.085, 0.1], [0.86, 0.29, 0.24]]}
+   ],
+   "edges": [{"to": [0.84, 0.91, 0.95], "much": 0.45}],
+   "glow": [{"at": [-0.038, null, 1.427], "radius": 0.034, "paint": [1, 0.4, 0.12]}, {"at": [0.04, null, 1.425], "radius": 0.034, "paint": [1, 0.4, 0.12]}],
    "pick": 0
   },
   "mountain_fiend": {
@@ -245,20 +266,33 @@
    "style": "demon",
    "height": 2.8,
    "text": "A plague tree demon: humanoid body of twisted black roots, chest hollow glowing crimson, head a mass of thick crimson root tendrils with one glowing eye, heavy root legs, shelf fungus on the shoulders, dripping dark sap.",
-   "glow": [{"at": [0, null, 1.1], "radius": 0.16, "colour": [0.93, 0.22, 0.28], "near": 0.42}, {"at": [0, null, 1.32], "radius": 0.12, "colour": [0.93, 0.25, 0.3], "near": 0.42}, {"at": [-0.004, null, 1.632], "radius": 0.02, "paint": [1, 0.42, 0.2]}, {"at": [-0.063, null, 1.603], "radius": 0.014, "paint": [1, 0.45, 0.2]}, {"at": [0.055, null, 1.603], "radius": 0.014, "paint": [1, 0.45, 0.2]}],
+   "dye": [
+    {"most": 0.36, "light": 0.5, "to": [[0.035, 0.04, 0.06], [0.12, 0.15, 0.19], [0.29, 0.36, 0.42], [0.6, 0.69, 0.73]]},
+    {"bones": ["head", "neck"], "hue": [0.9, 0.05], "least": 0.36, "to": [[0.17, 0.03, 0.045], [0.38, 0.09, 0.095], [0.6, 0.19, 0.16], [0.86, 0.47, 0.36]]}
+   ],
+   "edges": [{"to": [0.82, 0.87, 0.86], "much": 0.4}],
+   "glow": [{"at": [0, null, 1.1], "radius": 0.16, "colour": [0.93, 0.22, 0.28], "near": 0.42}, {"at": [0, null, 1.32], "radius": 0.12, "colour": [0.93, 0.25, 0.3], "near": 0.42}, {"at": [-0.004, null, 1.632], "radius": 0.03, "paint": [1, 0.62, 0.15]}, {"at": [-0.063, null, 1.603], "radius": 0.022, "paint": [1, 0.62, 0.15]}, {"at": [0.055, null, 1.603], "radius": 0.022, "paint": [1, 0.62, 0.15]}],
    "pick": 0
   },
   "mirror_minister": {
    "style": "demon",
    "height": 2.25,
    "text": "A sinister imperial grand preceptor: tall and gaunt, green-bronze theatrical mask with gold eyes, tall gold crown; black and bronze court robe with round bronze mirrors on chest and shoulders, very wide sleeves, long metal nails.",
-   "glow": [{"at": [-0.036, null, 1.543], "radius": 0.02, "colour": [0.85, 0.7, 0.15], "near": 0.5}, {"at": [0.038, null, 1.543], "radius": 0.02, "colour": [0.85, 0.7, 0.15], "near": 0.5}],
+   "dye": [
+    {"hue": [0.45, 0.75], "light": 0.55, "to": [[0.03, 0.04, 0.06], [0.1, 0.14, 0.18], [0.25, 0.32, 0.38], [0.52, 0.6, 0.63]]},
+    {"hue": [0.03, 0.15], "least": 0.3, "to": [[0.16, 0.095, 0.05], [0.43, 0.28, 0.14], [0.71, 0.52, 0.28], [0.95, 0.83, 0.57]]},
+    {"bones": ["head", "neck"], "hue": [0.22, 0.48], "least": 0.3, "to": [[0.03, 0.15, 0.09], [0.11, 0.44, 0.23], [0.36, 0.76, 0.42], [0.76, 0.95, 0.66]]}
+   ],
+   "edges": [{"to": [0.92, 0.88, 0.72], "much": 0.35}],
+   "glow": [{"at": [-0.036, null, 1.543], "radius": 0.024, "paint": [1, 0.8, 0.25]}, {"at": [0.038, null, 1.543], "radius": 0.024, "paint": [1, 0.8, 0.25]}],
    "pick": 0
   },
   "dream_eclipse": {
    "style": "demon",
    "height": 2.75,
    "text": "A horned lord of drowned dreams: white skull mask with branching antlers, black hole of an eclipse with a silver ring on the chest, long robe of dark indigo water and ink that ends in ragged waves, long thin clawed hands, silver star points on the shoulders.",
+   "dye": [{"bones": ["thigh", "calf", "foot", "ball"], "hue": [0.92, 0.16], "least": 0.12, "to": [[0.015, 0.02, 0.04], [0.05, 0.09, 0.15], [0.2, 0.34, 0.44]]}],
+   "water": [{"bones": ["pelvis", "thigh", "calf", "foot", "ball", "spine_01"], "hue": [0.2, 0.92], "below": [0.5, 1.0], "rings": [[42, 0.56, 0.26], [-34, 0.66, 0.22], [120, 0.6, 0.26]], "to": [[0.01, 0.03, 0.065], [0.025, 0.1, 0.16], [0.09, 0.25, 0.34], [0.5, 0.74, 0.84]]}],
    "glow": [{"at": [-0.157, null, 1.37], "radius": 0.05, "colour": [0.88, 0.9, 0.96], "near": 0.4}, {"at": [0.151, null, 1.374], "radius": 0.05, "colour": [0.88, 0.9, 0.96], "near": 0.4}, {"at": [0.017, null, 1.256], "radius": 0.09, "colour": [0.78, 0.88, 0.97], "near": 0.42}, {"at": [-0.03, null, 1.522], "radius": 0.014, "paint": [0.45, 0.8, 1]}, {"at": [0.039, null, 1.524], "radius": 0.014, "paint": [0.45, 0.8, 1]}],
    "pick": 0
   },

@@ -1,4 +1,4 @@
-"""Finishes the skin of a rigged human-shaped model: "dye" and "glow" of cast.json (see skin.py); shows head and chest.
+"""Finishes the skin of a rigged human-shaped model as cast.json asks ("water", "dye", "edges", "glow", see skin.py); shows head and chest.
 
 blender -b -P finish.py -- <name> <dir with name.glb/.webp> <picture.png>
 """
@@ -10,8 +10,9 @@ import skin
 name, where, out = sys.argv[sys.argv.index("--") + 1:][:3]; webp = f"{where}/{name}.webp"
 asked = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cast.json")))["cast"][name]
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=f"{where}/{name}.glb"); sc = bpy.context.scene; arm = next(o for o in sc.objects if o.type == "ARMATURE"); arm.data.pose_position = "REST"; body = next(o for o in sc.objects if o.type == "MESH" and o.find_armature())
-rgb, a = skin.dye(skin.load(webp), body, asked.get("dye", [])), None
-if "glow" in asked: me = body.data.copy(); me.transform(body.matrix_world); rgb, a = skin.glow(rgb, me, asked["glow"])
+rgb, a = skin.load(webp), None; me = body.data.copy(); me.transform(body.matrix_world); on = skin.Surface(me, len(rgb))
+rgb, shine = skin.water(rgb, on, body, asked.get("water", [])); rgb = skin.edges(skin.dye(rgb, on, body, asked.get("dye", [])), on, body, asked.get("edges", []))
+if "glow" in asked: rgb, a = skin.glow(rgb, on, me, asked["glow"], shine)
 skin.save(webp, rgb, a); a = np.ones(rgb.shape[:2], np.float32) if a is None else a
 N = rgb.shape[0]; m = bpy.data.materials.new("m"); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = .8
 def tex(n, c, space): im = bpy.data.images.new(n, N, N); im.colorspace_settings.name = space; im.pixels = np.dstack([c, np.ones((N, N), np.float32)]).ravel(); t = nt.nodes.new("ShaderNodeTexImage"); t.image = im; return t

@@ -435,6 +435,12 @@ const SWORD: Moves = Moves {
     run: ("run", 4.4),
     reach: 0.32,
 };
+/// Stands with the chest to whoever looks on: with the hero's stance one saw a hood from behind.
+const SHADOW: Moves = Moves {
+    ready: "sword_low",
+    poised: "sword_low",
+    ..SWORD
+};
 const STAFF: Moves = Moves {
     ready: "staff_ready",
     poised: "staff_ready",
@@ -518,7 +524,8 @@ const QILIN: Moves = beast(6.0, 1.10);
 
 fn moves_of(person: &Person) -> &'static Moves {
     match person.model {
-        "hero" | "yueheng" | "shadow_swordsman" => &SWORD,
+        "hero" | "yueheng" => &SWORD,
+        "shadow_swordsman" => &SHADOW,
         "nanyao" => &STAFF,
         "linger" => &SPIRIT,
         "stone_guardian" | "mountain_fiend" | "miasma_root" | "dream_eclipse" => &BRUTE,

@@ -5,12 +5,14 @@ from mathutils import Vector
 OUT = sys.argv[-1]
 W, H = 256, 256  # eight strips of paint, light to dark downwards
 
-def paint(name, strips):
+def paint(name, strips, shine=0):
+    """shine: how strongly the first strip, the blade, glows by itself (kept in the alpha as in skin.py)"""
     rng = np.random.default_rng(7); im = np.ones((H, W, 4), np.float32); v = np.linspace(0, 1, H)[:, None]
     for i, (light, dark) in enumerate(strips):
         a, b = np.array(light), np.array(dark); n = rng.normal(0, .035, (H, 32)); n = (n + np.roll(n, 1, 0) + np.roll(n, 2, 0) + np.roll(n, 3, 0)) / 2
         im[:, i * 32:(i + 1) * 32, :3] = np.clip(((1 - v)[..., None] * a + v[..., None] * b) * (1 + n[..., None]), 0, 1)
-    image = bpy.data.images.new(name, W, H); image.pixels = im[::-1].ravel(); image.filepath_raw = f"{OUT}/{name}.png"; image.file_format = "PNG"; image.save()
+    im[:, :32, 3] = 1 - .9 * shine
+    image = bpy.data.images.new(name, W, H, alpha=True); image.alpha_mode = "CHANNEL_PACKED"; image.pixels = im[::-1].ravel(); image.filepath_raw = f"{OUT}/{name}.png"; image.file_format = "PNG"; image.save()
 
 def P(x, y, z): return Vector((x, -z, y))  # glTF axes to Blender's
 
@@ -82,5 +84,5 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 gold = ((.86, .66, .30), (.42, .26, .09)); steel = ((.93, .96, .98), (.45, .54, .62))
 sword("sword_hero", .80, .021); paint("sword_hero", [steel, gold, ((.42, .13, .10), (.20, .05, .05)), ((.86, .16, .12), (.45, .05, .06))])
 sword("sword_moon", .76, .018); paint("sword_moon", [((.97, .93, .96), (.62, .46, .56)), ((.93, .80, .50), (.55, .34, .16)), ((.90, .86, .80), (.55, .48, .44)), ((.78, .10, .14), (.36, .03, .07))])
-sword("sword_blood", .94, .026, True); paint("sword_blood", [((.52, .10, .11), (.11, .04, .06)), ((.30, .29, .33), (.10, .09, .12)), ((.16, .13, .15), (.05, .04, .05)), ((.38, .05, .06), (.12, .02, .03))])
+sword("sword_blood", .94, .026, True); paint("sword_blood", [((.98, .60, .50), (.55, .06, .08)), ((.46, .47, .53), (.16, .15, .19)), ((.24, .20, .23), (.07, .06, .08)), ((.62, .08, .08), (.22, .02, .04))], .35)
 staff("staff_witch"); paint("staff_witch", [steel, ((.88, .88, .84), (.40, .42, .44)), ((.46, .30, .18), (.19, .11, .07)), ((.12, .50, .50), (.04, .20, .26)), ((.62, 1, .78), (.08, .52, .38))])

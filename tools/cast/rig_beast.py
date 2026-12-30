@@ -32,7 +32,7 @@ def plain(me, build):
 
 def finish(img, me):
     """Brightness of the skin, and its glow."""
-    N = img.size[0]; px = np.array(img.pixels[:], np.float32).reshape(N, N, 4); px[..., :3] **= spec.get("tone", 1.0); px[..., :3], px[..., 3] = skin.glow(px[..., :3], me, spec.get("glow", []))
+    N = img.size[0]; px = np.array(img.pixels[:], np.float32).reshape(N, N, 4); px[..., :3] **= spec.get("tone", 1.0); px[..., :3], px[..., 3] = skin.glow(px[..., :3], skin.Surface(me, N), me, spec.get("glow", []))
     if "paint" in spec: px = spec["paint"](px, me)
     img.pixels = px.ravel()
 
