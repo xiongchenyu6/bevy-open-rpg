@@ -335,6 +335,8 @@ pub(super) fn enter(
         let free = sides.find(|spot| place.ground.fits(*spot, 0.3));
         free.unwrap_or(at + side)
     };
+    // who binds a wound is seen from the side on which she works
+    let leftwards = map_of(-place.frame.right).to_angle();
     for (i, marker) in scene.markers.iter().enumerate() {
         let local = match marker.kind {
             NodeKind::Fight | NodeKind::Elite if !marker.cleared => {
@@ -393,9 +395,13 @@ pub(super) fn enter(
         let left = marker.cleared && goes_away(&run, marker);
         if let Some((model, doing)) = local.filter(|(model, _)| !left && !joined(model)) {
             let (at, facing) = marker.seat.unwrap_or((marker.at, marker.facing));
-            // the snare holds its hind leg from the side of the cage
-            let turn = if doing == "trapped" { FRAC_PI_2 } else { 0.0 };
-            let entity = person(local_person(model), at, facing + turn);
+            let facing = match doing {
+                // the snare holds its hind leg from the side of the cage
+                "trapped" => facing + FRAC_PI_2,
+                "bind" => leftwards,
+                _ => facing,
+            };
+            let entity = person(local_person(model), at, facing);
             actors.insert(i, entity);
             busy.push((entity, doing));
             bystanders.extend(adds(&run, marker).map(|line| Bystander {
@@ -413,13 +419,14 @@ pub(super) fn enter(
         let Some(anchor) = place.anchor(spot, 0.3) else {
             continue;
         };
-        let ahead = Vec2::from_angle(anchor.facing);
-        let tended = *spot == stage.story_spot && stage.teller.is_some_and(|t| t.1 == "tend");
+        let bound = *spot == stage.story_spot && stage.teller.is_some_and(|t| t.1 == "bind");
         let (at, facing) = if *doing == "sleep" {
             (anchor.at, anchor.facing)
-        } else if tended {
-            // in front of her, sideways
-            (anchor.at + ahead * 0.85, anchor.facing + FRAC_PI_2)
+        } else if bound {
+            // face to face with her, one leg beside her knees
+            let ahead = Vec2::from_angle(leftwards);
+            let at = anchor.at + ahead * 0.5 + ahead.perp() * 0.05;
+            (at, leftwards + std::f32::consts::PI)
         } else {
             (beside(anchor.at, anchor.facing), anchor.facing)
         };

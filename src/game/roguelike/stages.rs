@@ -197,7 +197,7 @@ impl Stage {
 pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     &[
         stage("yuhang_inn", at(50, 52), lit("night", DRIZZLE))
-            .told_by("linger", "tend")
+            .told_by("linger", "bind")
             .foes(&[SERPENT])
             .folk(&[
                 (
@@ -209,7 +209,7 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
                 (
                     "story",
                     "villager_m",
-                    "sit",
+                    "wounded",
                     "@villager_m=落水的船工 「雾一上来，满船的人都笑了。我耳朵背，没听见笑什么，这才掉下来的。」",
                 ),
             ]),
