@@ -80,7 +80,7 @@ impl Camp {
         if !dialogue.active || dialogue.source != DialogueSource::Rest {
             return None;
         }
-        let rest = scene.partner()?;
+        let rest = scene.position_of(scene.used?);
         let near = place.fires_at(rest).filter(|f| f.distance(rest) < 3.0);
         let fire = near.min_by(|a, b| a.distance(rest).total_cmp(&b.distance(rest)))?;
         let seats = place.seats.iter();

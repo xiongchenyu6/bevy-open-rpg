@@ -1546,6 +1546,11 @@ fn open_told(app: &mut App, what: &str) {
         assert!(begun.elapsed().as_secs() < 120, "nothing is told there");
         clear_intent(app);
         walk_on(app);
+        // whoever only stands there does not answer first
+        app.world_mut()
+            .resource_mut::<RunSceneState>()
+            .bystanders
+            .clear();
         app.world_mut().resource_mut::<Intent>().confirm = f % 18 == 12;
         app.update();
     }

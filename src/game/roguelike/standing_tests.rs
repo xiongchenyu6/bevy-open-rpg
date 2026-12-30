@@ -377,6 +377,11 @@ fn everybody_has_a_seat_at_every_fire() {
                 wrong.push(format!("{name}: no fire or no seats"));
                 continue;
             };
+            let from = scene.markers[rest].at;
+            scene.at = Some(camp.spots[0].beside);
+            if Camp::of(&run, &scene, &dialogue, place).is_none() {
+                wrong.push(format!("{name}: the night is over before the hero sits"));
+            }
             let party: Vec<_> = who_rests(&run).collect();
             if camp.spots.len() < party.len() {
                 wrong.push(format!("{name}: {} seats for {party:?}", camp.spots.len()));
@@ -390,7 +395,6 @@ fn everybody_has_a_seat_at_every_fire() {
                 let [flames, hidden] = painted.on_seat(spot).map(|share| share * 100.0);
                 let fire = place.fires_at(spot.beside).map(near).fold(9.0, f32::min);
                 let away = spot.beside.distance(at);
-                let from = scene.at.expect("a hero");
                 let way = place.ground.path(from, spot.beside, BODY).is_some();
                 let seen = flames <= 3.0 && hidden <= 10.0;
                 if !seen || fire < 0.8 || room < 0.7 || away > 0.9 || !way {
