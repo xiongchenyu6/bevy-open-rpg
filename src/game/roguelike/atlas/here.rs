@@ -4,9 +4,7 @@ use bevy::{prelude::*, ui::FocusPolicy};
 
 use super::super::{
     CHAPTERS, RunState,
-    graph::NodeKind,
     hud::{marker_colour, marker_icon, seen},
-    puzzle,
     scene::{RunSceneState, Target},
 };
 use super::{
@@ -86,14 +84,27 @@ pub struct Thing {
     pub icon: &'static str,
     pub name: &'static str,
     pub colour: Color,
-    pub at: Vec2,
     pub done: bool,
-    pub errand: Option<Target>,
+    /// Where it is and what is done there: a mechanism has something to try in several spots.
+    pub parts: Vec<(Vec2, Option<Target>)>,
+}
+
+impl Thing {
+    /// This part of it, or the one nearest to the hero.
+    pub fn part(&self, which: Option<usize>, hero: Option<Vec2>) -> Option<(Vec2, Option<Target>)> {
+        let far = |at: Vec2| hero.map_or(0.0, |hero| hero.distance_squared(at));
+        match which {
+            Some(which) => self.parts.get(which).copied(),
+            None => {
+                let parts = self.parts.iter().copied();
+                parts.min_by(|(a, _), (b, _)| far(*a).total_cmp(&far(*b)))
+            }
+        }
+    }
 }
 
 /// What the party knows of the place: what has to be done, finds it has come across, the way out.
 pub fn things(scene: &RunSceneState) -> Vec<Thing> {
-    let answer = puzzle::riddle(scene.map).answer;
     let mut things: Vec<Thing> = scene
         .markers
         .iter()
@@ -103,14 +114,13 @@ pub fn things(scene: &RunSceneState) -> Vec<Thing> {
             icon: marker_icon(m.kind),
             name: m.kind.label(),
             colour: marker_colour(m.kind),
-            at: m.at,
             done: m.cleared,
-            errand: match m.kind {
-                _ if m.cleared => None,
-                NodeKind::Puzzle => answer
-                    .get(scene.touched.len())
-                    .map(|part| Target::Part(i, *part)),
-                _ => Some(Target::Marker(i)),
+            parts: if m.cleared {
+                vec![(m.at, None)]
+            } else {
+                let left = scene.left_of(i).into_iter();
+                left.map(|part| (scene.position_of(part), Some(part)))
+                    .collect()
             },
         })
         .collect();
@@ -125,9 +135,8 @@ pub fn things(scene: &RunSceneState) -> Vec<Thing> {
                 "去路未开"
             },
             colour: if scene.gate_open() { JADE } else { MUTED },
-            at,
             done: false,
-            errand: None,
+            parts: vec![(at, None)],
         });
     }
     things
@@ -329,12 +338,20 @@ pub fn paint(
         }
         if let Some(place) = place {
             map.with_children(|map| {
-                let at = scene.at.into_iter().chain(things.iter().map(|t| t.at));
+                let lines = things.iter().enumerate();
+                let spots: Vec<(usize, usize)> = lines
+                    .flat_map(|(line, thing)| (0..thing.parts.len()).map(move |part| (line, part)))
+                    .collect();
+                let at = spots
+                    .iter()
+                    .map(|(line, part)| things[*line].parts[*part].0);
+                let at = scene.at.into_iter().chain(at);
                 let uvs: Vec<Vec2> = at.map(|at| place.frame.uv(place.stand(at))).collect();
                 let stands = page.stands(&uvs);
-                let others = &stands[stands.len() - things.len()..];
-                for (i, (thing, at)) in things.iter().zip(others).enumerate() {
-                    spot(map, kit, &mut paints.vignettes, &page, *at, i, thing);
+                let others = &stands[stands.len() - spots.len()..];
+                for (which, at) in spots.into_iter().zip(others) {
+                    let thing = &things[which.0];
+                    spot(map, kit, &mut paints.vignettes, &page, *at, which, thing);
                 }
                 if scene.at.is_some() {
                     hero(map, kit, paints, &page, stands[0]);
@@ -445,13 +462,14 @@ fn at(middle: Vec2, size: f32) -> Node {
     }
 }
 
+/// A mark on the map: for which line of the list, and for which part of it.
 fn spot(
     map: &mut ChildSpawnerCommands,
     kit: &mut Kit,
     vignettes: &mut Assets<Vignette>,
     page: &Page,
     stand: Vec2,
-    index: usize,
+    (index, part): (usize, usize),
     thing: &Thing,
 ) {
     let size = page.dot();
@@ -467,7 +485,7 @@ fn spot(
             rest: ink,
             now: ink,
         },
-        Action::Go(index),
+        Action::Go(index, Some(part)),
         Interaction::default(),
         Tooltip(thing.name.into()),
         MaterialNode(vignettes.add(Vignette::drop(size, index as f32, ink))),
@@ -525,7 +543,7 @@ fn entry<'a>(
     };
     let mut line = list.spawn((
         Entry(index),
-        Action::Go(index),
+        Action::Go(index, None),
         Interaction::default(),
         ground,
         Tone(Color::NONE),

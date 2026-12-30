@@ -192,7 +192,7 @@ const PATCH: f32 = 0.5;
 /// Room at either side of the words under the small map.
 const MARGIN: f32 = 2.0;
 
-/// The hero, the way out, or one of the stage's markers.
+/// The hero, the way out, or something left to do.
 #[derive(Component)]
 pub struct MapDot(usize);
 
@@ -241,18 +241,18 @@ pub(super) fn move_dots(
     let (Some(scene), Some(place)) = (scene, footing.place()) else {
         return;
     };
+    let mut shown: Vec<(Vec2, Color)> = Vec::new();
+    shown.extend(scene.at.map(|at| (at, Color::WHITE)));
+    let way_on = if scene.gate_open() { JADE } else { MUTED };
+    shown.extend(scene.exit.map(|(at, _)| (at, way_on)));
+    for (i, marker) in scene.markers.iter().enumerate() {
+        if !marker.kind.optional() || seen(&scene, marker.at) {
+            let left = scene.left_of(i).into_iter();
+            shown.extend(left.map(|t| (scene.position_of(t), marker_colour(marker.kind))));
+        }
+    }
     for (dot, mut node, mut colour) in &mut dots {
-        let shown = match dot.0 {
-            0 => scene.at.map(|at| (at, Color::WHITE)),
-            1 => scene
-                .exit
-                .map(|(at, _)| (at, if scene.gate_open() { JADE } else { MUTED })),
-            i => scene
-                .markers
-                .get(i - 2)
-                .filter(|m| !m.cleared && (!m.kind.optional() || seen(&scene, m.at)))
-                .map(|m| (m.at, marker_colour(m.kind))),
-        };
+        let shown = shown.get(dot.0).copied();
         node.display = if shown.is_some() {
             Display::Flex
         } else {
@@ -1120,6 +1120,34 @@ pub(super) fn speak(
     }
 }
 
+/// The page keeps its settings here, from the lower left corner; as large as a finger needs them.
+const SETTINGS: Rect = Rect {
+    min: Vec2::new(16.0, 18.0),
+    max: Vec2::new(76.0, 78.0),
+};
+
+/// Where a label of this size stands for a point of the screen: over it, or at the edge of the
+/// screen on the side where it is, beside what always stands there.
+fn over_or_beside(point: Vec2, size: Vec2, canvas: Vec2, taken: &[Rect]) -> Vec2 {
+    const EDGE: Vec2 = Vec2::splat(6.0);
+    let last = (canvas - size - EDGE).max(EDGE);
+    let mut at = (point - size * Vec2::new(0.5, 1.0)).clamp(EDGE, last);
+    for piece in taken {
+        if !piece
+            .intersect(Rect::from_corners(at, at + size))
+            .is_empty()
+        {
+            // under the vitals and the map, over the buttons
+            at.y = if piece.center().y < canvas.y * 0.5 {
+                piece.max.y + 4.0
+            } else {
+                piece.min.y - size.y - 4.0
+            };
+        }
+    }
+    at
+}
+
 /// Moves pinned labels to where the camera now draws their point.
 pub(super) fn pin(
     footing: Footing,
@@ -1136,27 +1164,21 @@ pub(super) fn pin(
     let Some(lens) = view::Lens::new(place.frame, camera, transform, projection, &scale) else {
         return;
     };
-    let taken: Vec<Rect> = fixed
+    let mut taken: Vec<Rect> = fixed
         .iter()
         .map(|(node, at)| {
             let unit = node.inverse_scale_factor();
             Rect::from_center_size(at.translation * unit, node.size() * unit)
         })
         .collect();
+    let low = |y: f32| canvas.0.y - y;
+    let (from, to) = (SETTINGS.min, SETTINGS.max);
+    taken.push(Rect::new(from.x, low(to.y), to.x, low(from.y)));
     for (pinned, mut node, computed) in &mut labels {
-        let screen = lens.spot(pinned.at);
+        let point = lens.spot(pinned.at) - Vec2::Y * pinned.lift;
         let own = computed.size() * computed.inverse_scale_factor();
-        let limit = canvas.0 - own - 6.0;
-        let left = (screen.x - own.x / 2.0).clamp(6.0, limit.x.max(6.0));
-        let mut top = (screen.y - own.y - pinned.lift).max(6.0);
-        for piece in &taken {
-            let label = Rect::from_corners(Vec2::new(left, top), Vec2::new(left, top) + own);
-            // under the vitals and the map, not on them
-            if piece.min.y < 40.0 && !piece.intersect(label).is_empty() {
-                top = piece.max.y + 4.0;
-            }
-        }
-        (node.left, node.top) = (Val::Px(left), Val::Px(top));
+        let at = over_or_beside(point, own, canvas.0, &taken);
+        (node.left, node.top) = (Val::Px(at.x), Val::Px(at.y));
     }
 }
 
@@ -1237,6 +1259,28 @@ mod tests {
         assert_eq!(at(1050.0, 300.0), None);
         assert_eq!(at(990.0, 520.0), Some(Target::Part(1, 2)));
         assert_eq!(at(200.0, 200.0), None);
+    }
+
+    #[test]
+    fn a_label_stays_on_the_screen_beside_what_always_stands_there() {
+        let canvas = Vec2::new(1280.0, 800.0);
+        let own = Vec2::splat(46.0);
+        let vitals = Rect::new(10.0, 10.0, 430.0, 128.0);
+        let button = Rect::new(1196.0, 718.0, 1264.0, 786.0);
+        for (point, at) in [
+            // over what is on the screen
+            (Vec2::new(600.0, 400.0), Vec2::new(577.0, 354.0)),
+            // at the edge on the side where it is, below as well as above and beside
+            (Vec2::new(600.0, 1500.0), Vec2::new(577.0, 748.0)),
+            (Vec2::new(600.0, -900.0), Vec2::new(577.0, 6.0)),
+            (Vec2::new(-300.0, 400.0), Vec2::new(6.0, 354.0)),
+            (Vec2::new(2000.0, 400.0), Vec2::new(1228.0, 354.0)),
+            // not on the vitals and not on the buttons
+            (Vec2::new(200.0, -900.0), Vec2::new(177.0, 132.0)),
+            (Vec2::new(1230.0, 1500.0), Vec2::new(1207.0, 668.0)),
+        ] {
+            assert_eq!(over_or_beside(point, own, canvas, &[vitals, button]), at);
+        }
     }
 
     #[test]

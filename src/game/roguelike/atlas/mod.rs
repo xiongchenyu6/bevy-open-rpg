@@ -90,8 +90,8 @@ pub enum Action {
     Open(View),
     /// Rolls the painting to a chapter.
     Chapter(usize),
-    /// Sends the hero to something on the map of the place.
-    Go(usize),
+    /// Sends the hero to something on the map of the place: to this part of it, or to the nearest.
+    Go(usize, Option<usize>),
     Close,
 }
 
@@ -299,7 +299,7 @@ pub fn interact(
         if !interaction.is_changed() || interaction.is_added() && !pressed {
             continue;
         }
-        if let Action::Go(index) = action
+        if let Action::Go(index, _) = action
             && (pressed || *interaction == Interaction::Hovered && hovers)
         {
             looking.0 = Some(*index);
@@ -346,7 +346,7 @@ pub fn interact(
         } else {
             Action::Close
         }),
-        None if intent.confirm && here => looking.0.map(Action::Go),
+        None if intent.confirm && here => looking.0.map(|line| Action::Go(line, None)),
         None if intent.confirm => Some(Action::Open(View::Here)),
         None => None,
     });
@@ -369,11 +369,12 @@ pub fn interact(
                 roll.goal = Some(to);
             }
         }
-        Some(Action::Go(index)) => {
-            if let Some(thing) = here::things(&scene).get(index)
+        Some(Action::Go(index, part)) => {
+            let things = here::things(&scene);
+            if let Some((at, errand)) = things.get(index).and_then(|t| t.part(part, scene.at))
                 && let Some(place) = footing.place()
             {
-                scene.go(place, thing.at, thing.errand);
+                scene.go(place, at, errand);
                 atlas.close();
             }
         }

@@ -11,6 +11,7 @@ use super::{
     super::{
         CHAPTERS, JOURNEY_BEATS, JOURNEY_MARKER_PLANS,
         graph::NodeKind,
+        puzzle::PARTS,
         scene::{SceneMarker, Target},
         stages::STAGES,
     },
@@ -222,8 +223,8 @@ fn the_page_of_a_place_has_room_for_everything() {
 fn everyone_on_the_map_can_be_seen() {
     for (canvas, plan) in plans() {
         let page = Page::new(&plan);
-        // all in one corner, two of them in the same spot
-        let crowd: Vec<Vec2> = (0..=MOST)
+        // all in one corner, two of them in the same spot, and a mechanism with all its parts
+        let crowd: Vec<Vec2> = (0..MOST + PARTS.len())
             .map(|i| Vec2::new(0.02, 0.96) + Vec2::splat((i / 2) as f32 * 0.01))
             .collect();
         let stands = page.stands(&crowd);
@@ -557,7 +558,8 @@ fn the_arrows_choose_a_line_and_confirm_sends_the_hero_there() {
 fn looking_at_a_line_chooses_it_and_a_press_sends_the_hero() {
     let mut app = app(SCREENS[0]);
     app.world_mut().resource_mut::<Atlas>().open(View::Here);
-    let line = app.world_mut().spawn((Action::Go(0), Interaction::None));
+    let line = (Action::Go(0, None), Interaction::None);
+    let line = app.world_mut().spawn(line);
     let line = line.id();
     app.update();
     point(&mut app, line, Interaction::Hovered);
@@ -567,4 +569,25 @@ fn looking_at_a_line_chooses_it_and_a_press_sends_the_hero() {
     assert_eq!(view(&app), None);
     let scene = app.world().resource::<RunSceneState>();
     assert_eq!(scene.errand, Some(Target::Marker(0)));
+}
+
+#[test]
+fn every_part_of_a_mechanism_is_on_the_map_until_it_has_been_tried() {
+    let mut app = app(SCREENS[0]);
+    let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+    let mut mechanism = SceneMarker::new(NodeKind::Puzzle, "spot", 0);
+    let parts = [3.0, 9.0, 15.0].map(|x| Vec2::new(x, 12.0));
+    mechanism.at = parts[0];
+    scene.markers = vec![mechanism];
+    scene.parts = parts.to_vec();
+    let part = |n: usize| (parts[n], Some(Target::Part(0, n)));
+    assert_eq!(things(&scene)[0].parts, [part(0), part(1), part(2)]);
+    scene.refused.push(0);
+    let left = &things(&scene)[0];
+    assert_eq!(left.parts, [part(1), part(2)]);
+    // its line leads to the nearest, a mark on the map to its own
+    assert_eq!(left.part(None, scene.at), Some(part(1)));
+    assert_eq!(left.part(Some(1), scene.at), Some(part(2)));
+    scene.markers[0].cleared = true;
+    assert_eq!(things(&scene)[0].parts, [(parts[0], None)]);
 }

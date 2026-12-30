@@ -266,20 +266,28 @@ impl RunSceneState {
         !self.touched.contains(&part) && !self.refused.contains(&part)
     }
 
+    /// What is left to do about a marker: of a mechanism, every part that can still be tried.
+    pub fn left_of(&self, marker: usize) -> Vec<Target> {
+        let SceneMarker { kind, cleared, .. } = self.markers[marker];
+        match kind {
+            _ if cleared => Vec::new(),
+            NodeKind::Puzzle => (0..self.parts.len())
+                .filter(|part| self.untried(*part))
+                .map(|part| Target::Part(marker, part))
+                .collect(),
+            _ => vec![Target::Marker(marker)],
+        }
+    }
+
     /// The nearest thing of this kind that is left to do.
     pub fn nearest(&self, kind: NodeKind) -> Option<Target> {
         let at = self.at?;
-        let markers = self.markers.iter().enumerate();
-        let left = markers.filter(|(_, marker)| marker.kind == kind && !marker.cleared);
-        let things = left.flat_map(|(i, _)| match kind {
-            NodeKind::Puzzle => (0..self.parts.len())
-                .filter(|part| self.untried(*part))
-                .map(|part| Target::Part(i, part))
-                .collect(),
-            _ => vec![Target::Marker(i)],
-        });
+        let markers = 0..self.markers.len();
+        let things = markers.filter(|i| self.markers[*i].kind == kind);
         let far = |thing: &Target| self.position_of(*thing).distance_squared(at);
-        things.min_by(|a, b| far(a).total_cmp(&far(b)))
+        things
+            .flat_map(|i| self.left_of(i))
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
     }
 
     /// How far away something is, if the hero can use it from here.
@@ -993,14 +1001,13 @@ fn talk_to_guide(scene: &RunSceneState, run: &RunState, dialogue: &mut RunDialog
 fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &mut Journey) {
     let Some(run) = &mut journey.run else { return };
     let riddle = puzzle::riddle(scene.map);
-    let picture = Some(format!("ui/cards/{}.webp", riddle.picture));
     // reading the clues comes first
     if scene.markers[marker].content == 0 {
         scene.markers[marker].content = 1;
         journey.dialogue.tell(
             riddle.title,
             riddle.clues.iter().map(Page::new).collect(),
-            picture,
+            Some(format!("ui/cards/{}.webp", riddle.picture)),
         );
         return;
     }
@@ -1035,7 +1042,8 @@ fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &m
             let gains = puzzle::grant_reward(stats, run, &mut journey.rng, scene.map);
             let mut told = vec![Page::new(riddle.solved).with(gains)];
             told.extend(commission::thanks(stats, run, scene.map, NodeKind::Puzzle));
-            journey.dialogue.tell(riddle.title, told, picture);
+            // the picture of the clues shows how it was before: now one looks at the place itself
+            journey.dialogue.tell(riddle.title, told, None);
         }
     }
 }
