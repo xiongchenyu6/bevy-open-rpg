@@ -250,6 +250,10 @@ const PRESETS: &[(&str, &str)] = &[
         "the full party walks through CAPTURE_WALK=x:y,x:y at CAPTURE_STAGE=0..40, without enemies",
     ),
     (
+        "rogue-told-boss",
+        "what is said before the fight with a boss",
+    ),
+    (
         "rogue-told-after",
         "what becomes of a boss; without CAPTURE_PAGE from the moment it begins",
     ),
@@ -1501,7 +1505,7 @@ fn open_told(app: &mut App, what: &str) {
         "event" => (NodeKind::Event, 26),
         "riddle" | "solved" => (NodeKind::Puzzle, 33),
         "market" => (NodeKind::Market, 0),
-        "after" => (NodeKind::Boss, 4),
+        "boss" | "after" => (NodeKind::Boss, 4),
         "cord" => (NodeKind::Elite, 37),
         "night" => (NodeKind::Rest, 25),
         _ => (NodeKind::Story, 3),

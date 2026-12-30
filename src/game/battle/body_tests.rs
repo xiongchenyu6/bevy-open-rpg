@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::{
     ENEMIES, arena, boss_def, creature,
     formation::{self, Body, Shape, body_of},
-    moves,
+    moves, stature,
 };
 use crate::game::{
     journey::BossKind,
@@ -76,8 +76,9 @@ struct Corner {
     weights: Vec<f32>,
 }
 
-/// A body on its bones, and what it holds.
+/// A body on its bones, as large as it is in the game, and what it holds.
 struct Figure {
+    size: f32,
     names: Vec<String>,
     rest: Vec<Transform>,
     parents: Vec<Option<usize>>,
@@ -115,6 +116,7 @@ impl Figure {
             corners.iter().map(|p| vec3(p) + GRIP).collect()
         });
         Self {
+            size: stature(model),
             names: nodes
                 .iter()
                 .map(|n| n["name"].as_str().unwrap_or_default().to_string())
@@ -195,7 +197,8 @@ impl Figure {
             let hand = bones[hand.expect("a hand that holds it")];
             (hand.transform_point3(*p), "held")
         });
-        skinned.chain(held).collect()
+        let sized = |(at, bone): (Vec3, _)| (at * self.size, bone);
+        skinned.chain(held).map(sized).collect()
     }
 }
 
@@ -260,17 +263,19 @@ fn is_tail(bone: &str) -> bool {
         .any(|part| bone.starts_with(part))
 }
 
-/// What somebody takes of the picture through a clip, in picture units from their feet.
-fn measured(person: &Person, clip: &str, facing: f32) -> Body {
+/// What somebody takes of the picture while they wait, in picture units from their feet.
+fn measured(person: &Person, facing: f32) -> Body {
     let frame = frame();
     let (figure, library) = (Figure::of(person.model), Glb::open(person.moves));
+    let moves = moves::moves_of(person);
+    let ways = std::iter::once(moves.ready).chain(moves.true_form);
     let mut body = Body {
         left: 0.0,
         right: 0.0,
         up: 0.0,
         down: 0.0,
     };
-    for step in 0..6 {
+    for (clip, step) in ways.flat_map(|clip| (0..6).map(move |step| (clip, step))) {
         for (at, bone) in figure.corners(&pose(&library, clip, step as f32 / 6.0)) {
             let at = turned(facing) * at * arena::PX;
             let (x, y) = (at.dot(frame.right), at.dot(frame.up));
@@ -354,7 +359,7 @@ fn the_formation_knows_how_much_room_everyone_takes() {
             let across = frame().at_height(line, 0.0) - frame().at_height(Vec2::ZERO, 0.0);
             let ahead = map_of(across) * if friend { 1.0 } else { -1.0 };
             let facing = arena::stance(&frame(), ahead, !friend).to_angle();
-            let real = measured(person, moves::moves_of(person).ready, facing);
+            let real = measured(person, facing);
             let table = body_of(person.model, *shape);
             let sides = |b: Body| [b.left, b.right, b.up, b.down];
             let (real, table) = (sides(real), sides(table));

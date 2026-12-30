@@ -89,7 +89,7 @@ fn a_fight_moves_a_few_steps_to_have_a_hall_behind_it_but_not_across_the_place()
                 })
             };
             let posts = find(&place, near, &FOE, &formation, |_| false, hall);
-            let view = view_from(&place, posts.hero, &backdrop, &hall);
+            let view = view_from(&place, posts.hero, &backdrop, GOOD, &hall);
             (posts.hero.distance(near), view)
         };
         let above = backdrop.iter().map(|p| p.y).fold(0.0, f32::max) / PX;
@@ -102,6 +102,30 @@ fn a_fight_moves_a_few_steps_to_have_a_hall_behind_it_but_not_across_the_place()
         let (way, view) = look(above + 6.0);
         assert!(way < 0.5, "goes {way} m for {view}, {:?}", screen.0);
     }
+}
+
+#[test]
+fn still_water_shows_what_stands_beyond_it() {
+    let place = Place::sketch(&[], |_| false);
+    let up = place.frame.up.y;
+    // a gate of four metres on the far shore of a pond, and the pond without it
+    let gate = |at: Vec2| {
+        let height = if at.y < 4.0 * up { at.y / up } else { 0.0 };
+        Some(Painted {
+            height: height.max(0.0),
+            water: at.y < 0.0,
+        })
+    };
+    let pond = |at: Vec2| {
+        Some(Painted {
+            height: 0.0,
+            water: at.y < 0.0,
+        })
+    };
+    let below = |depth: f32| Vec2::new(0.0, -depth);
+    assert_eq!(worth(&place, below(2.0), 0.0, &gate), Some(1.0));
+    assert_eq!(worth(&place, below(2.0), 0.0, &pond), Some(0.4));
+    assert_eq!(worth(&place, below(5.0), 0.0, &gate), Some(0.4));
 }
 
 #[test]
@@ -296,7 +320,13 @@ static FIGHTS: LazyLock<Vec<Found>> = LazyLock::new(|| {
                         "{} {} {} {} {}x{}",
                         waits.stage, waits.place, waits.spot, foe.model, screen.0.x, screen.0.y
                     ),
-                    view: view_from(place, posts.hero, &formation.backdrop(foe.model), &painted),
+                    view: view_from(
+                        place,
+                        posts.hero,
+                        &formation.backdrop(foe.model),
+                        GOOD,
+                        &painted,
+                    ),
                     beyond: beyond.max_element(),
                     hidden,
                     striking,

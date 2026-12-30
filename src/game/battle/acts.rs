@@ -22,6 +22,7 @@ use crate::game::{
         self, Effect,
         blows::{self, Edge, Site, Trail},
         canvas::Canvas,
+        mirror::Mirror,
     },
     world::{
         Motion, Person, PersonLook, Place,
@@ -563,9 +564,10 @@ fn plan(state: &BattleState, fighter: &Fighter, swings: u32, field: &Field) -> O
             Some(Act::gesture(moves.cast, 0.30, 0.6, fighter.at))
         }
         // it takes the sword up and turns it back
-        (Phase::PlayerActing, Role::Foe) if state.tactics.last_hit.parried => {
-            gesture(moves.strike[0], feel::contact_delay(state, state.player_action?))
-        }
+        (Phase::PlayerActing, Role::Foe) if state.tactics.last_hit.parried => gesture(
+            moves.strike[0],
+            feel::contact_delay(state, state.player_action?),
+        ),
         (Phase::EnemyActing, Role::Foe) if state.enemy_attacked => {
             let contact = end * feel::ENEMY_CONTACT_FRACTION;
             let on_hero = |blow: Blow, heavy| {
@@ -610,6 +612,7 @@ fn waiting(state: &BattleState, stats: &PlayerStats, fighter: &Fighter) -> &'sta
             EnemyIntent::Charge | EnemyIntent::Heavy | EnemyIntent::Crush => moves.poised,
             EnemyIntent::Brace | EnemyIntent::Parry => moves.guard,
             EnemyIntent::Soar => moves.charge,
+            _ if state.boss_phase2 => moves.true_form.unwrap_or(moves.ready),
             _ => moves.ready,
         },
         Role::Hero if stats.hp * 10 <= stats.max_hp * 3 && state.phase == Phase::Menu => "tired",
@@ -836,6 +839,20 @@ pub(super) fn perform(
         if state.phase == Phase::Won && is_foe && fighter.down == 0.0 {
             fighter.down = f32::MIN_POSITIVE;
         }
+    }
+}
+
+/// The robe of the last one opens in its true form, and a blow stirs the water it is made of.
+pub(super) fn ruffle(
+    feel: Res<BattleFeel>,
+    state: Res<BattleState>,
+    mirror: Option<ResMut<Mirror>>,
+) {
+    let Some(mut mirror) = mirror else { return };
+    mirror.open = state.boss_phase2;
+    let hits = feel.fired_impacts();
+    if hits.iter().any(|h| h.target == Target::Enemy) {
+        mirror.stir();
     }
 }
 
@@ -1139,6 +1156,7 @@ pub(super) mod tests {
             };
             for clip in [
                 moves.ready,
+                moves.true_form.unwrap_or(moves.ready),
                 moves.charge,
                 moves.poised,
                 moves.guard,

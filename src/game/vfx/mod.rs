@@ -8,6 +8,7 @@
 //! - [`skills`]: the twenty skills
 //! - [`blows`]: swords, claws, guard, the ultimate, the instant of contact, companions
 //! - [`status`]: what poison, fire, ice and thunder leave on someone
+//! - [`mirror`]: the water of the last one, which is there on the road as well
 
 use bevy::{
     asset::{AssetEventSystems, RenderAssetUsages},
@@ -28,6 +29,7 @@ use super::{battle::BattleFeel, state::AppState, world::painting::add_mips};
 
 pub mod blows;
 pub mod canvas;
+pub mod mirror;
 pub mod skills;
 pub mod status;
 
@@ -132,7 +134,7 @@ pub struct VfxPlugin;
 
 impl Plugin for VfxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(MaterialPlugin::<BrushMaterial>::default())
+        app.add_plugins((MaterialPlugin::<BrushMaterial>::default(), mirror::plugin))
             .init_resource::<Canvas>()
             .init_resource::<StatusVfxState>()
             .init_resource::<Strides>()

@@ -127,6 +127,25 @@ fn creature(def: &EnemyDef) -> Person {
     }
 }
 
+/// How much larger somebody is than the model they are made from. The last of all looks down on everybody.
+pub fn stature(model: &str) -> f32 {
+    if model == DREAM_ECLIPSE_BOSS.model {
+        1.5
+    } else {
+        1.0
+    }
+}
+
+/// On the road as in the fight.
+fn grow(mut people: Query<(&Person, &mut Transform), Added<Person>>) {
+    for (person, mut transform) in &mut people {
+        let size = Vec3::splat(stature(person.model));
+        if transform.scale != size {
+            transform.scale = size;
+        }
+    }
+}
+
 /// The enemy as it stands on the map.
 pub fn foe_person(foe: usize) -> Person {
     creature(&ENEMIES[foe])
@@ -463,7 +482,7 @@ const DREAM_ECLIPSE_BOSS: EnemyDef = EnemyDef {
     model: "dream_eclipse",
     weak: [Element::Light, Element::Sword],
     stance: 12,
-    girth: 0.75,
+    girth: 1.1,
     gold: 95,
 };
 
@@ -756,7 +775,11 @@ impl Plugin for BattlePlugin {
             )
             .add_systems(
                 Update,
-                acts::fall.after(acts::perform).in_set(WorldSet::Act),
+                (
+                    grow.before(WorldSet::Show),
+                    acts::fall.after(acts::perform).in_set(WorldSet::Act),
+                    acts::ruffle.run_if(in_state(AppState::Battle)),
+                ),
             )
             .add_systems(OnExit(AppState::Reward), (arena::close, close_place))
             .add_systems(OnExit(AppState::Ending), (arena::close, close_place))

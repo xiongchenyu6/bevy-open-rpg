@@ -7,6 +7,7 @@ use super::{
     acts::strike_from,
     arena::PX,
     formation::{Body, Formation, Shape, body_of},
+    stature,
 };
 use crate::game::{
     journey::Companion,
@@ -87,29 +88,47 @@ pub(super) fn crowds(place: &Place, here: Vec2, there: Vec2) -> bool {
     apart.x < 0.9 && apart.y < 1.4
 }
 
-/// How much there is to look at above everyone's heads, 0..1. What stands there counts, a hall, trees, a gate;
-/// water and what lies deep below count for less, and bare ground for nothing. The first of it is worth most.
+/// How much there is to look at at a point of the picture for someone whose feet are at the height `ground`, 0..1.
+/// What stands there counts, a hall, trees, a gate, and as much what the water mirrors of it; bare water and what
+/// lies deep below count for less, and bare ground for nothing.
+fn worth(
+    place: &Place,
+    at: Vec2,
+    ground: f32,
+    painted: &impl Fn(Vec2) -> Option<Painted>,
+) -> Option<f32> {
+    let seen = painted(at)?;
+    let stands = |rise: f32| ((rise - 0.5) / 1.5).clamp(0.0, 1.0);
+    let rise = seen.height - ground;
+    if !seen.water {
+        return Some(stands(rise).max(if rise < -1.5 { 0.4 } else { 0.0 }));
+    }
+    // it shows a thing as far below the shore as it stands above it
+    let mirrored = (1..=16).filter_map(|step| {
+        let above = step as f32 * 0.5;
+        let rise = painted(at + Vec2::Y * above)?.height - seen.height;
+        ((2.0 * rise * place.frame.up.y - above).abs() < 0.4).then(|| stands(rise))
+    });
+    Some(mirrored.fold(0.4, f32::max))
+}
+
+/// How much there is to look at above everyone's heads, 0..1. The first of it is worth most: with this share of the
+/// picture filled, two thirds of what can be had are there.
+const GOOD: f32 = 0.2;
+
 fn view_from(
     place: &Place,
     hero: Vec2,
     backdrop: &[Vec2],
+    good: f32,
     painted: &impl Fn(Vec2) -> Option<Painted>,
 ) -> f32 {
-    /// With this share of the picture filled, two thirds of what can be had are there.
-    const GOOD: f32 = 0.2;
     let (feet, ground) = (picture_of(place, hero), place.ground.height(hero));
-    let worth = |seen: Painted| {
-        let rise = seen.height - ground;
-        let stands = ((rise - 0.5) / 1.5).clamp(0.0, 1.0);
-        let lies = if seen.water || rise < -1.5 { 0.4 } else { 0.0 };
-        stands.max(lies)
-    };
     let sum: f32 = backdrop
         .iter()
-        .filter_map(|p| painted(feet + *p / PX))
-        .map(worth)
+        .filter_map(|p| worth(place, feet + *p / PX, ground, painted))
         .sum();
-    1.0 - (-sum / backdrop.len().max(1) as f32 / GOOD).exp()
+    1.0 - (-sum / backdrop.len().max(1) as f32 / good).exp()
 }
 
 /// Share of somebody that the painting is in front of, 0..1: of a rounded shape as large as they are, upright on
@@ -201,6 +220,8 @@ pub(super) fn find(
     let room = view::room(place.frame.size, formation.half_view());
     let (model, girth) = (person.model, person.girth);
     let backdrop = formation.backdrop(model);
+    // where one sees more of the place, more of it has to be filled
+    let good = GOOD * stature(model);
     let mut best = (f32::MAX, near, level(place, near, formation.foe));
     let mut ring: f32 = 0.0;
     while ring <= FURTHEST {
@@ -254,7 +275,7 @@ pub(super) fn find(
                 }
             }
             if cost < best.0 {
-                cost += WORTH * (1.0 - view_from(place, hero, &backdrop, &painted));
+                cost += WORTH * (1.0 - view_from(place, hero, &backdrop, good, &painted));
             }
             if cost < best.0 {
                 best = (cost, hero, foe);

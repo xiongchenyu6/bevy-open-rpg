@@ -6,6 +6,7 @@
 
 use bevy::prelude::*;
 
+use super::stature;
 pub(super) use super::ui::layout::Shape;
 use super::ui::{
     intent,
@@ -45,7 +46,7 @@ pub(super) fn body_of(model: &str, shape: Shape) -> Body {
         "miasma_root" => ([67, 87, 233, 29], [52, 75, 233, 43]),
         "mirror_minister" => ([47, 51, 277, 0], [52, 60, 272, 0]),
         "thunder_qilin" => ([178, 153, 224, 63], [104, 96, 246, 68]),
-        "dream_eclipse" => ([61, 84, 239, 29], [50, 70, 238, 41]),
+        "dream_eclipse" => ([151, 76, 376, 55], [77, 66, 374, 61]),
         _ => ([80, 80, 240, 32], [80, 80, 240, 32]),
     };
     let [left, right, up, down] = match shape {
@@ -282,6 +283,8 @@ fn abreast(canvas: &Canvas, shape: Shape, allies: &[Companion], foe: &str) -> Fo
         .iter()
         .map(|(who, at)| body(cast::companion_model(*who)).left - at.x)
         .fold(hero.left, f32::max);
+    // a giant is seen from as much further away as it is larger, and most of the place with it
+    let nearest = nearest / stature(foe);
     let floor = art_layout(canvas, MOST).outlook.min.y - 2.0 * AIR;
     let width = canvas.0.x - 4.0 * AIR;
     let needed = back + GAP + other.right;
@@ -569,10 +572,17 @@ mod tests {
     fn people_are_large_on_every_screen() {
         let mut wrong = Vec::new();
         for (canvas, foe, f) in fights() {
-            let part = f.figure("hero", Vec2::ZERO).height() / canvas.0.min_element();
-            if part < 0.2 {
+            let part = |figure: Rect| figure.height() / canvas.0.min_element();
+            let [hero, other] =
+                [("hero", Vec2::ZERO), (foe, f.foe)].map(|(model, at)| part(f.figure(model, at)));
+            // before a giant he is small, and the giant is not
+            let giant = stature(foe) > 1.0;
+            if hero < if giant { 0.165 } else { 0.2 } || giant && other < 0.3 {
                 let party = f.allies.len();
-                wrong.push(format!("{part} at {:?}, {party} against {foe}", canvas.0));
+                wrong.push(format!(
+                    "{hero} at {:?}, {party} against {foe}, {other}",
+                    canvas.0
+                ));
             }
         }
         nothing(wrong);

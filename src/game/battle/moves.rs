@@ -53,6 +53,8 @@ pub(super) struct Moves {
     pub charge: &'static str,
     /// Waits like this while a heavy blow is announced.
     pub poised: &'static str,
+    /// How a boss stands in its true form, if not as before.
+    pub true_form: Option<&'static str>,
     pub guard: &'static str,
     pub hurt: &'static str,
     /// Hurt by a heavy blow.
@@ -82,6 +84,7 @@ const SWORD: Moves = Moves {
     cast: beat("cast_in", 0.50),
     charge: "power_up",
     poised: "sword_ready",
+    true_form: None,
     guard: "guard",
     hurt: "hit",
     struck: "hit_head",
@@ -165,8 +168,19 @@ const WRAITH: Moves = Moves {
     hop: None,
     ..SPIRIT
 };
-/// The last one of all has claws, but comes and goes like a reflection.
+/// The last one of all has claws, but comes and goes like a reflection. It waits with folded arms, until it has to
+/// open them. Its reach is that of a body half as large again.
 const ECLIPSE: Moves = Moves {
+    ready: "fold_arms",
+    poised: "cast_hold",
+    true_form: Some("cast_hold"),
+    strike: [
+        blow("claw", 0.60, 1.28),
+        blow("slam", 0.70, 0.98),
+        blow("claw", 0.60, 1.28),
+    ],
+    heavy: blow("pound", 1.04, 0.60),
+    cast: beat("burst", 1.10),
     approach: Approach::Shade,
     ..BRUTE
 };
@@ -185,6 +199,7 @@ const fn beast(pace: f32, lands: f32, approach: Approach, reach: [f32; 3]) -> Mo
         cast: beat("cast", 0.80),
         charge: "charge",
         poised: "charge",
+        true_form: None,
         guard: "guard",
         hurt: "hit",
         struck: "hit",
