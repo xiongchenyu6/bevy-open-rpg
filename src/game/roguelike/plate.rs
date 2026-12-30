@@ -39,18 +39,18 @@ const fn plate(name: &'static str, eye: [f32; 2], tall: [f32; 2]) -> Plate {
 pub const PLATES: [Plate; 8] = [
     Plate {
         rain: 1.0,
-        ..plate("meeting", [0.24, 0.55], [0.04, 0.65])
+        ..plate("meeting", [0.24, 0.58], [0.04, 0.65])
     },
     Plate {
         water: Some([Vec2::new(0.50, 0.49), Vec2::new(0.40, 0.44)]),
-        ..plate("basin", [0.36, 0.68], [0.12, 0.70])
+        ..plate("basin", [0.39, 0.72], [0.12, 0.70])
     },
     plate("lanterns", [0.34, 0.56], [0.08, 0.69]),
     plate("bowl", [0.64, 0.28], [0.03, 0.64]),
     plate("mirror", [0.24, 0.62], [0.06, 0.66]),
     plate("bonfire", [0.26, 0.68], [0.13, 0.73]),
-    plate("noodles", [0.64, 0.40], [0.05, 0.66]),
-    plate("gate", [0.24, 0.74], [0.11, 0.70]),
+    plate("noodles", [0.48, 0.37], [0.05, 0.66]),
+    plate("gate", [0.21, 0.70], [0.11, 0.70]),
 ];
 
 /// Width of a painting in heights.

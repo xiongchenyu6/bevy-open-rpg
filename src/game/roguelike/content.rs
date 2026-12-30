@@ -142,7 +142,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
         prompt: "船工低低哼了一声，抓着你的衣角不放。你先——",
         options: &[
             StoryOption {
-                label: "扶他靠墙坐稳，喊婶婶拿姜汤来。",
+                label: "扶他靠墙坐稳，喊婶婶拿姜汤来",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -155,7 +155,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
                 },
             },
             StoryOption {
-                label: "用剑尖挑一点黑泥，看个究竟。",
+                label: "用剑尖挑一点黑泥，看个究竟",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -184,7 +184,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
         prompt: "她的指尖一点点往水里沉，你——",
         options: &[
             StoryOption {
-                label: "抓住她另一只手，先把人拉回来。",
+                label: "抓住她另一只手，先把人拉回来",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -202,7 +202,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
                 },
             },
             StoryOption {
-                label: "闭眼听水声，一剑斩向假影。",
+                label: "闭眼听水声，一剑斩向假影",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -231,7 +231,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
         prompt: "火苗又矮了一截，你——",
         options: &[
             StoryOption {
-                label: "添油挡风，陪老人守住这盏灯。",
+                label: "添油挡风，陪老人守住这盏灯",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -244,7 +244,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
                 },
             },
             StoryOption {
-                label: "借灯一用，提到台边往雾里照。",
+                label: "借灯一用，提到台边往雾里照",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -317,7 +317,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
         prompt: "话音未落，断链里窜出一串细雷，你——",
         options: &[
             StoryOption {
-                label: "抢上一步，替众人挡在前面。",
+                label: "抢上一步，替众人挡在前面",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -334,7 +334,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
                 },
             },
             StoryOption {
-                label: "拔剑去引，把散雷收到剑上。",
+                label: "拔剑去引，把散雷收到剑上",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -362,7 +362,7 @@ pub const STORY_SCENES: [StoryScene; 7] = [
         prompt: "水面离你的鞋尖只剩一寸，你——",
         options: &[
             StoryOption {
-                label: "摇响寻路铃，等身边的人应你。",
+                label: "摇响寻路铃，等身边的人应你",
                 cost: Cost::Free,
                 outcome: Outcome {
                     lines: &[
@@ -404,7 +404,7 @@ const SCENE_SHOAL: StoryScene = StoryScene {
     prompt: "婶婶从来只会喊你离水远些。那声音又唤了一遍，你——",
     options: &[
         StoryOption {
-            label: "摇响寻路铃，把还听得见的人先叫回来。",
+            label: "摇响寻路铃，把还听得见的人先叫回来",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -417,7 +417,7 @@ const SCENE_SHOAL: StoryScene = StoryScene {
             },
         },
         StoryOption {
-            label: "捂住耳朵，顺着晶尘去找那声音的源头。",
+            label: "捂住耳朵，顺着晶尘去找那声音的源头",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -481,7 +481,7 @@ const SCENE_STAIR: StoryScene = StoryScene {
     prompt: "湿漉漉的脚步一级一级近了，你——",
     options: &[
         StoryOption {
-            label: "陪她绕到供台后面，先把人找出来。",
+            label: "陪她绕到供台后面，先把人找出来",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -496,7 +496,7 @@ const SCENE_STAIR: StoryScene = StoryScene {
             },
         },
         StoryOption {
-            label: "让她去找人，你守住阶口。",
+            label: "让她去找人，你守住阶口",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -537,7 +537,7 @@ const SCENE_WELL: StoryScene = StoryScene {
             },
         },
         StoryOption {
-            label: "留下三十文买药，请他把那人的样貌与符样都写下来。",
+            label: "留下三十文买药，请他把那人的样貌与符样都写下来",
             cost: Cost::Gold(30),
             outcome: Outcome {
                 lines: &[
@@ -562,7 +562,7 @@ const SCENE_GALLERY: StoryScene = StoryScene {
     prompt: "#mirror 两个月衡都看着你。你——",
     options: &[
         StoryOption {
-            label: "问她一件只有你们知道的事。",
+            label: "问她一件只有你们知道的事",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -602,7 +602,7 @@ const SCENE_LANTERNS: StoryScene = StoryScene {
     prompt: "#lanterns 灯纸只剩最后两张，你——",
     options: &[
         StoryOption {
-            label: "坐下来一起折，把两盏灯并排放进水里。",
+            label: "坐下来一起折，把两盏灯并排放进水里",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -615,7 +615,7 @@ const SCENE_LANTERNS: StoryScene = StoryScene {
             },
         },
         StoryOption {
-            label: "单放一盏不写名字的灯，祭水里回不来的人。",
+            label: "单放一盏不写名字的灯，祭水里回不来的人",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -678,7 +678,7 @@ const SCENE_BONFIRE: StoryScene = StoryScene {
     prompt: "#bonfire 鼓点催了三巡，你——",
     options: &[
         StoryOption {
-            label: "踏进火光，握住那只手。",
+            label: "踏进火光，握住那只手",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -694,7 +694,7 @@ const SCENE_BONFIRE: StoryScene = StoryScene {
             },
         },
         StoryOption {
-            label: "坐在火外，拿剑鞘替她打拍子。",
+            label: "坐在火外，拿剑鞘替她打拍子",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -799,7 +799,7 @@ const SCENE_DREAM_INN: StoryScene = StoryScene {
     prompt: "#noodles 你端着那碗面——",
     options: &[
         StoryOption {
-            label: "在台阶上坐下，把面吃完。",
+            label: "在台阶上坐下，把面吃完",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -837,7 +837,7 @@ const SCENE_WISH_LAMPS: StoryScene = StoryScene {
     prompt: "满地的灯都静下来等你，你——",
     options: &[
         StoryOption {
-            label: "坐下来，把他们的话一句句听完。",
+            label: "坐下来，把他们的话一句句听完",
             cost: Cost::Free,
             outcome: Outcome {
                 lines: &[
@@ -2027,6 +2027,9 @@ pub fn event(id: usize) -> &'static RandomEvent {
         .find(|event| event.id == id)
         .unwrap_or_else(|| panic!("no event has the number {id}"))
 }
+
+/// A spark drowns in the shallows.
+pub const EV_SPARK: usize = 5;
 
 /// Events that belong to a side story.
 pub const EV_FOX1: usize = 22;

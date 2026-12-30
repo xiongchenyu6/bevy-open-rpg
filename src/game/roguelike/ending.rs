@@ -1108,7 +1108,8 @@ fn write_farewell(
                     };
                     let start = now + 0.55 + 0.1 * index as f32;
                     let marks = (Choice(index), Drawn::after(start, 0.26));
-                    pieces::stroke(choices, kit, node, index == chosen, marks, |row, kit| {
+                    let colour = pieces::stroke_colour(index == chosen);
+                    pieces::stroke(choices, kit, node, colour, marks, |row, kit| {
                         row.spawn((
                             kit.title(name, 30.0, TEXT),
                             TextLayout::no_wrap(),

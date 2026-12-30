@@ -318,16 +318,18 @@ pub fn grade_seal(
         });
 }
 
-/// A stroke of ink to press, with its words in it. `chosen` makes it vermilion.
+/// The share of a stroke at its end where the brush has run dry: nothing can be read on it.
+pub const DRY: f32 = 0.22;
+
+/// A stroke of ink to press, with its words in it.
 pub fn stroke(
     parent: &mut ChildSpawnerCommands,
     kit: &mut Kit,
     node: Node,
-    chosen: bool,
+    colour: Color,
     marks: impl Bundle,
     inside: impl FnOnce(&mut ChildSpawnerCommands, &mut Kit),
 ) -> Entity {
-    let colour = stroke_colour(chosen);
     let paint = kit.paint(Brush::Stroke, colour);
     parent
         .spawn((Button, node, paint, Tone(colour), marks))
@@ -335,6 +337,7 @@ pub fn stroke(
         .id()
 }
 
+/// Vermilion for the one that is chosen.
 pub fn stroke_colour(chosen: bool) -> Color {
     if chosen {
         VERMILION

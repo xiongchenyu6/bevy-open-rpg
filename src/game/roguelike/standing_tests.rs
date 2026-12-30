@@ -43,17 +43,6 @@ fn painted(name: &str) -> Painted {
     }
 }
 
-/// How tall somebody is who does that.
-fn height_of(stand: &Stand) -> f32 {
-    match stand.doing {
-        Some("sleep") => 0.3,
-        Some("sit" | "kneel" | "tend" | "bind" | "wounded" | "pray" | "trapped") => SITTING,
-        _ if stand.who.model == FOX => 0.7,
-        _ if stand.who.model == "chest" => 0.6,
-        _ => 1.7,
-    }
-}
-
 /// The journey on one of its stages, with everybody in the party who can be.
 fn run_at(chapter: usize, stage: usize) -> RunState {
     let mut run = RunState::new(&mut Rng::default());
@@ -109,6 +98,7 @@ fn everybody(
         }
         let crowd = crowd(&run, &scene, place);
         scene.make_room(place, crowd.clone());
+        scene.low = low(&others(&run, &scene, place));
         let mut starts = vec![("spawn".to_string(), start)];
         starts.extend(scene.markers.iter().map(|m| (m.spot.clone(), m.at)));
         for i in 0..scene.markers.len() {
@@ -132,11 +122,15 @@ fn everybody(
                         .map_or(*start, |i| scene.route[i]);
                     stop += (last - stop).clamp_length_max(2.2);
                 }
+                (scene.at, scene.used) = (Some(stop), Some(Target::Marker(i)));
+                let is_seen = |at| painting::is_seen(painted.hidden(at, 1.7, 0.42));
+                if let Some((spot, _)) = scene.clear_view(place, is_seen) {
+                    stop = spot;
+                }
                 all.insert(name, hero(stop, (there - stop).to_angle()));
                 if scene.markers[i].kind != NodeKind::Rest {
                     continue;
                 }
-                (scene.at, scene.used) = (Some(stop), Some(Target::Marker(i)));
                 let mut dialogue = RunDialogue::default();
                 dialogue.open_rest(&run);
                 let camp = Camp::of(&run, &scene, &dialogue, place).expect("a camp");
@@ -170,7 +164,7 @@ impl Painted {
 
     /// What is wrong with standing there.
     fn trouble(&self, stand: &Stand) -> Option<String> {
-        let hidden = self.hidden(stand.at, height_of(stand), stand.who.girth * 1.4);
+        let hidden = self.hidden(stand.at, stand.height(), stand.who.girth * 1.4);
         let fires = self.place.fires_at(stand.at);
         let fire = fires.map(|f| f.distance(stand.at)).fold(99.0, f32::min);
         let parts = hidden.map(|h| (h * 100.0).round());

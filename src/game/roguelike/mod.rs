@@ -2380,6 +2380,7 @@ impl Plugin for RoguelikePlugin {
                         cast::make_room,
                         cast::look_up,
                         cast::light_parts,
+                        cast::drown,
                         cast::put_out,
                         staging::frame_scene,
                         gate::close,

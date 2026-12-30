@@ -205,14 +205,37 @@ pub fn even(words: &str, size: f32, most: f32) -> f32 {
     ((row.unwrap_or(widest) as f32 + 0.5) * size).min(most)
 }
 
+/// Marks that close, and the others.
+const CLOSING: &str = "，。、；：！？…」』）》";
+const MARKS: &str = "，。、；：！？…」』）》「『（《—";
+
+/// Width for words that are read from the left: `most`, or a little less when a line would begin with a dash or a
+/// lone word would be left for the last one.
+pub fn full(words: &str, size: f32, most: f32) -> f32 {
+    let letters: Vec<char> = words.chars().collect();
+    let widest = (most / size).floor().max(1.0) as usize;
+    let reads = |row: &usize| {
+        let rows = rows(words, *row);
+        let begins = rows.iter().scan(0, |from, long| {
+            *from += long;
+            Some(*from - long)
+        });
+        let last = letters.len() - rows.last().unwrap_or(&0);
+        let left = letters[last..].iter().filter(|c| !MARKS.contains(**c));
+        begins.skip(1).all(|at| letters[at] != '—') && (rows.len() == 1 || left.count() > 2)
+    };
+    match (widest * 3 / 4..=widest).rev().find(reads) {
+        Some(row) if row < widest => (row as f32 + 0.5) * size,
+        _ => most,
+    }
+}
+
 /// How many letters stand in each line where `most` fit. No line begins with a mark that closes, and none ends with
-/// one that opens.
+/// one that opens. A dash may begin one.
 fn rows(words: &str, most: usize) -> Vec<usize> {
     let words: Vec<char> = words.chars().collect();
     let parts = |at: usize| {
-        at == words.len()
-            || !"，。、；：！？…—」』）》".contains(words[at])
-                && !"「『（《".contains(words[at - 1])
+        at == words.len() || !CLOSING.contains(words[at]) && !"「『（《".contains(words[at - 1])
     };
     let (mut from, mut rows) = (0, Vec::new());
     while from < words.len() {
@@ -241,6 +264,16 @@ mod tests {
             [1, 2, 2, 2, 2],
             "marks stay with their words"
         );
+    }
+
+    #[test]
+    fn a_dash_stays_with_its_words() {
+        const ASKED: &str = "水门总得关上。灵儿把袖子卷了起来，你——";
+        assert_eq!(rows(ASKED, 18), [18, 2]);
+        let row = (full(ASKED, 23.0, 18.5 * 23.0) / 23.0) as usize;
+        assert_eq!(rows(ASKED, row), [14, 6], "marks are no words");
+        let room = 40.0 * 23.0;
+        assert_eq!(full(ASKED, 23.0, room), room, "one line needs no less");
     }
 
     #[test]

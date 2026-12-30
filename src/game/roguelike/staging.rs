@@ -295,7 +295,7 @@ pub(super) fn frame_scene(
         // a creature that comes free is seen up to where it looks back
         let freed = free.iter().flat_map(|it| it.last_seen(place));
         let fire = camp.as_ref().map(|camp| camp.fire);
-        let pair = std::iter::once(at).chain(scene.partner());
+        let pair = std::iter::once(scene.stands().unwrap_or(at)).chain(scene.partner());
         let pair = pair.chain(fire).chain(freed);
         let pair: Vec<Vec2> = pair.collect();
         let others: Vec<Vec2> = match (&camp, &cast) {

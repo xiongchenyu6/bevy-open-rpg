@@ -38,7 +38,7 @@ use crate::game::{
     ui::{
         Canvas, INK, PAPER, TEXT,
         ink::{Kit, Paint},
-        pieces::stroke,
+        pieces::{stroke, stroke_colour},
     },
     world::painting::Scenery,
 };
@@ -676,12 +676,19 @@ fn edge(
                     column_gap: Val::Px(8.0),
                     ..default()
                 };
-                stroke(row, kit, node, false, action, |button, kit| {
-                    if !icon.is_empty() {
-                        button.spawn(kit.icon(icon, 28.0, PAPER));
-                    }
-                    button.spawn((kit.words(words, 21.0, TEXT), TextLayout::no_wrap()));
-                });
+                stroke(
+                    row,
+                    kit,
+                    node,
+                    stroke_colour(false),
+                    action,
+                    |button, kit| {
+                        if !icon.is_empty() {
+                            button.spawn(kit.icon(icon, 28.0, PAPER));
+                        }
+                        button.spawn((kit.words(words, 21.0, TEXT), TextLayout::no_wrap()));
+                    },
+                );
             }
         };
         if plan.upright {

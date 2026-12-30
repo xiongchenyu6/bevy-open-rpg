@@ -34,6 +34,8 @@ use super::{
 
 /// Room the hero needs, in metres.
 pub const BODY: f32 = 0.28;
+/// How high the hero reaches.
+const TALL: f32 = 1.7;
 /// Room he takes while he walks: less than ways are planned with, so that nobody hangs in a narrow passage.
 const SLIM: f32 = BODY - 0.08;
 /// Metres a second: a few steps are walked, a longer way is run.
@@ -151,6 +153,10 @@ pub struct RunSceneState {
     hurries: bool,
     /// Who stands around, and how much room each takes.
     pub crowd: Vec<(Vec2, f32)>,
+    /// Those who sit, lie or are small: where, and how high they reach.
+    pub low: Vec<(Vec2, f32)>,
+    /// The place to which the hero steps aside while he talks to one of those, and where they are.
+    aside: Option<(Vec2, Vec2)>,
     /// The location's ground without the room they take.
     ground: Option<Ground>,
     /// Marker to use on arrival.
@@ -330,6 +336,35 @@ impl RunSceneState {
     pub fn partner(&self) -> Option<Vec2> {
         let at = self.position_of(self.used?);
         (self.at?.distance(at) < 3.0).then_some(at)
+    }
+
+    /// Where the hero stands, or will stand once he has stepped aside.
+    pub fn stands(&self) -> Option<Vec2> {
+        self.aside.map(|(spot, _)| spot).or(self.at)
+    }
+
+    /// Where to talk from when the hero would hide somebody small from the audience, and where they are.
+    pub(super) fn clear_view(
+        &self,
+        place: &Place,
+        is_seen: impl Fn(Vec2) -> bool,
+    ) -> Option<(Vec2, Vec2)> {
+        let (at, partner) = (self.at?, self.partner()?);
+        let low = self.low.iter();
+        let (who, tall) = *low
+            .filter(|(spot, _)| spot.distance(partner) < 0.6)
+            .min_by(|(a, _), (b, _)| a.distance(partner).total_cmp(&b.distance(partner)))?;
+        if hides(place, at, who, tall) < 0.3 {
+            return None;
+        }
+        let turns = (1..=15).flat_map(|i| [i, -i]).map(|i| i as f32 * 0.2);
+        let mut around = turns.map(|turn| who + Vec2::from_angle(turn).rotate(at - who));
+        let good = |spot: &Vec2| {
+            self.ground(place).fits(*spot, BODY)
+                && hides(place, *spot, who, tall) < 0.05
+                && is_seen(*spot)
+        };
+        Some((around.find(good)?, who))
     }
 
     pub fn position_of(&self, target: Target) -> Vec2 {
@@ -697,14 +732,17 @@ pub fn walk(
     }
     if journey.dialogue.active || inventory.0 || atlas.is_open() {
         let run = journey.run.as_deref();
-        if let Some(camp) = run.and_then(|run| Camp::of(run, scene, &journey.dialogue, place)) {
-            sit_down(scene, place, &camp, time.delta_secs());
+        let camp = run.and_then(|run| Camp::of(run, scene, &journey.dialogue, place));
+        let seat = camp.map(|camp| (camp.seat, camp.fire));
+        if let Some((spot, before)) = seat.or(scene.aside) {
+            take_place(scene, place, spot, before, time.delta_secs());
         } else {
             scene.route.clear();
             step(scene, place, Vec2::ZERO, time.delta_secs());
         }
         return;
     }
+    scene.aside = None;
     // the face-off is over: the boss fight begins
     if std::mem::take(&mut journey.dialogue.boss_battle_after) {
         let index = scene
@@ -734,20 +772,41 @@ pub fn walk(
     intent.clear();
     if let Some(target) = used {
         use_target(scene, target, &mut journey);
+        if journey.dialogue.active {
+            scene.aside = scene.clear_view(place, |at| footing.is_seen(at, TALL));
+        }
         return;
     }
     leave(scene, &mut journey);
 }
 
-/// The hero goes to his place at a fire and looks into it.
-fn sit_down(scene: &mut RunSceneState, place: &Place, camp: &Camp, dt: f32) {
-    let at = scene.at.unwrap_or(camp.seat);
-    if scene.route.is_empty() && at.distance(camp.seat) > 0.35 {
-        scene.go(place, camp.seat, None);
+/// Share of somebody that the hero hides from the audience.
+fn hides(place: &Place, hero: Vec2, who: Vec2, tall: f32) -> f32 {
+    let body = |at: Vec2, tall: f32| {
+        let feet = place.stand(at);
+        let (low, high) = (
+            place.frame.plane(feet),
+            place.frame.plane(feet + Vec3::Y * tall),
+        );
+        Rect::from_corners(low - Vec2::X * 0.3, high + Vec2::X * 0.3)
+    };
+    let (hero, who) = (body(hero, TALL), body(who, tall));
+    if hero.min.y > who.min.y {
+        // he is behind them
+        return 0.0;
+    }
+    hero.intersect(who).size().element_product() / who.size().element_product()
+}
+
+/// The hero goes to his place in a talk or at a fire, and turns to what is there.
+fn take_place(scene: &mut RunSceneState, place: &Place, spot: Vec2, before: Vec2, dt: f32) {
+    let at = scene.at.unwrap_or(spot);
+    if scene.route.is_empty() && at.distance(spot) > 0.35 {
+        scene.go(place, spot, None);
     }
     if scene.route.is_empty() {
         step(scene, place, Vec2::ZERO, dt);
-        scene.facing = turn(scene.facing, (camp.fire - at).to_angle(), 5.0, dt);
+        scene.facing = turn(scene.facing, (before - at).to_angle(), 5.0, dt);
     } else {
         follow(scene, place, dt);
     }

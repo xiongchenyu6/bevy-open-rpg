@@ -15,16 +15,16 @@ use super::super::{
         Gaze, Held, Motion, Person, PersonLook, Place, PlaceCamera, map_of,
         painting::{self, Glow, Quench, Scenery, SceneryPart},
         people,
-        place::Lamp,
+        place::{Lamp, world},
         view,
     },
 };
 use super::{
-    RunState,
+    RunState, content,
     event::RunDialogue,
     graph::NodeKind,
     puzzle::{self, Light},
-    scene::{Footing, Happening, RunSceneState, turn},
+    scene::{Footing, Happening, RunSceneState, SceneMarker, turn},
     stages::{FOX, goes_away, stage_at},
     staging::Camp,
     standing::{self, Role, Stand},
@@ -219,6 +219,10 @@ pub(super) struct PaintedLight {
 #[derive(Component)]
 pub(super) struct Kindled;
 
+/// A spark that drowns in the water before the hero, until this marker has been told.
+#[derive(Component)]
+pub(super) struct Drowning(usize);
+
 pub(in crate::game) fn companion_model(who: Companion) -> &'static str {
     match who {
         Companion::Linger => "linger",
@@ -379,6 +383,7 @@ pub(super) fn enter(
     let mut actors = HashMap::new();
     let others = standing::others(&run, &scene, place);
     scene.bystanders = standing::bystanders(&others, &scene);
+    scene.low = standing::low(&others);
     for stand in others {
         let entity = person(&mut commands, &stand);
         let mut body = commands.entity(entity);
@@ -415,6 +420,23 @@ pub(super) fn enter(
             }
             _ => {}
         }
+    }
+    let drowns = |m: &SceneMarker| m.kind == NodeKind::Event && m.content == content::EV_SPARK;
+    if let Some(i) = scene.markers.iter().position(drowns) {
+        let marker = &scene.markers[i];
+        // over the water, which has no ground of its own
+        let water = marker.at + Vec2::from_angle(marker.facing + 0.08) * 3.3;
+        let high = place.ground.height(marker.at) - 0.2;
+        commands.spawn((
+            OnStage,
+            Drowning(i),
+            Glow {
+                colour: LinearRgba::rgb(1.5, 1.05, 0.30),
+                strength: 0.0,
+                reach: 1.15,
+            },
+            Transform::from_translation(world(water, high)),
+        ));
     }
     if let Some(anchor) = stage.kindled.and_then(|spot| place.anchor(spot, 0.3)) {
         commands.spawn((
@@ -947,6 +969,28 @@ pub(super) fn put_out(
         if solved && out {
             scenery.later += (1.0 - scenery.later) * (1.0 - (-3.0 * time.delta_secs()).exp());
         }
+    }
+}
+
+/// The spark flutters, sinks and flutters again.
+pub(super) fn drown(
+    time: Res<Time>,
+    scene: Option<Res<RunSceneState>>,
+    dialogue: Res<RunDialogue>,
+    mut sparks: Query<(&Drowning, &mut Glow)>,
+) {
+    let Some(scene) = scene else { return };
+    let t = time.elapsed_secs();
+    for (Drowning(marker), mut glow) in &mut sparks {
+        let told = scene.markers.get(*marker).is_none_or(|m| m.cleared);
+        let asked = dialogue.active && !dialogue.resolved;
+        let goal = if told && !asked {
+            0.0
+        } else {
+            let wings = 0.75 + 0.25 * (t * 19.0).sin();
+            2.5 + 9.0 * (t * 1.4).sin().max(0.0).powi(2) * wings
+        };
+        glow.strength += (goal - glow.strength) * (1.0 - (-9.0 * time.delta_secs()).exp());
     }
 }
 

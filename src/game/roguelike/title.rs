@@ -551,7 +551,7 @@ fn write_entries(
             list,
             kit,
             row,
-            index == menu.selected,
+            pieces::stroke_colour(index == menu.selected),
             Choice(index),
             |row, kit| {
                 let name = (kit.title(name, 35.0, TEXT), TextLayout::no_wrap());

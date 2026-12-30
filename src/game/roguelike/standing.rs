@@ -11,7 +11,7 @@ use super::super::{
 };
 use super::{
     RunState,
-    cast::{companion_model, in_line, way_here},
+    cast::{SITTING, companion_model, in_line, way_here},
     graph::NodeKind,
     page::Page,
     scene::{Bystander, RunSceneState},
@@ -41,6 +41,16 @@ impl Stand {
             doing: None,
             says: None,
             role: Role::Folk,
+        }
+    }
+
+    pub fn height(&self) -> f32 {
+        match self.doing {
+            Some("sleep") => 0.3,
+            Some("sit" | "kneel" | "tend" | "bind" | "wounded" | "pray" | "trapped") => SITTING,
+            _ if self.who.model == FOX => 0.7,
+            _ if self.who.model == "chest" => 0.6,
+            _ => 1.7,
         }
     }
 
@@ -246,6 +256,12 @@ pub(super) fn bystanders(all: &[Stand], scene: &RunSceneState) -> Vec<Bystander>
         })
     };
     all.iter().filter_map(talks).collect()
+}
+
+/// Those of them whom somebody in front of them would hide, and how high they reach.
+pub(super) fn low(all: &[Stand]) -> Vec<(Vec2, f32)> {
+    let high = all.iter().map(|stand| (stand.at, stand.height()));
+    high.filter(|(_, tall)| *tall <= SITTING).collect()
 }
 
 /// Where people stay for good, and the room each takes.
