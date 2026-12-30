@@ -5,6 +5,7 @@
 //! - [`painting`]: the picture, its water, wind, shadows and lamps
 //! - [`rain`]: rain over the picture
 //! - [`fire`]: tongues and sparks over the painted flames
+//! - [`marks`]: what people leave on the ground
 //! - [`people`]: models, ink outline, light from the painting, animation
 //! - [`view`]: the camera
 
@@ -12,6 +13,7 @@ use bevy::prelude::*;
 
 mod fire;
 pub mod ground;
+mod marks;
 pub mod painting;
 pub mod people;
 pub mod place;
@@ -41,6 +43,7 @@ impl Plugin for WorldPlugin {
             .add_plugins((
                 painting::PaintingPlugin,
                 fire::FirePlugin,
+                marks::MarksPlugin,
                 people::PeoplePlugin,
                 rain::RainPlugin,
                 view::ViewPlugin,

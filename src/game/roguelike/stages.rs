@@ -77,7 +77,7 @@ const FOG: Mood = Mood {
 const DAWN: Mood = Mood {
     key: rgb(1.0, 0.82, 0.56),
     key_strength: 0.6,
-    shade: rgb(0.42, 0.46, 0.60),
+    shade: rgb(0.42, 0.36, 0.50),
     lamp_strength: 0.9,
     mist: rgb(0.42, 0.46, 0.44),
     mist_density: 0.08,
@@ -88,7 +88,7 @@ const DAWN: Mood = Mood {
 const GLARE: Mood = Mood {
     key: rgb(1.0, 0.92, 0.76),
     key_strength: 0.8,
-    shade: rgb(0.50, 0.52, 0.58),
+    shade: rgb(0.48, 0.42, 0.54),
     lamp_strength: 0.6,
     mist: rgb(0.52, 0.52, 0.46),
     mist_density: 0.03,
