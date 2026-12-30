@@ -21,7 +21,7 @@ fn talk(kind: NodeKind, content: usize, run: &RunState) -> Option<RunDialogue> {
         NodeKind::Rest => dialogue.open_rest(run),
         NodeKind::Market => dialogue.open_market(run),
         NodeKind::Guide => dialogue.tell("", vec![Page::new("@linger 「走吧。」")], None),
-        NodeKind::Boss => dialogue.tell("", page::pages(&["@linger 「小心。」"]), None),
+        NodeKind::Boss => dialogue.tell("", page::pages(["@linger 「小心。」"]), None),
         _ => return None,
     }
     Some(dialogue)

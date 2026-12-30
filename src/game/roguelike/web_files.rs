@@ -240,7 +240,7 @@ fn every_face_and_every_painting_is_seen_on_some_stage() {
             let name = file.expect("a file").file_name();
             let path = format!("{folder}/{}", name.to_str().expect("a plain name"));
             let own = |mood: &&str| path.ends_with(&format!("_{mood}.webp"));
-            if folder == "plates" || page::MOODS.iter().any(|mood| own(&mood)) {
+            if folder == "plates" || page::MOODS.iter().any(own) {
                 assert!(files.contains(&path), "nobody sees {path}");
             }
         }
