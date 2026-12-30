@@ -98,4 +98,3 @@ cheer-two-arms=cheer
 zombie-idle=lurch
 zombie-walk=shamble
 zombie-scratch=claw
-zombie-yell=roar

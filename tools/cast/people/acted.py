@@ -24,7 +24,33 @@ def wounded(u):
 LIMB = {"hand": ("upperarm", "lowerarm"), "foot": ("thigh", "calf")}
 def lurk(u):
     """waits with the chest open to whoever looks on, the blade low between itself and the other"""
-    return {"spine_02": (-6, 0, 0), "spine_03": (-8 - 2 * wave(u, 1), 0, 0), "neck_01": (-12, 0, 0), "head": (-20 + 2 * wave(u, 1, .2), 4, 0), "hand_r": Vector((-.05, -.62, -.78 + .03 * wave(u, 1, .1)))}, {}, {}
+    return {"spine_01": (-5, 0, 0), "spine_02": (-9, 0, 0), "spine_03": (-11 - 2 * wave(u, 1), 0, 0), "neck_01": (-14, 0, 0), "head": (-20 + 2 * wave(u, 1, .2), 4, 0), "hand_r": Vector((-.05, -.62, -.78 + .03 * wave(u, 1, .1)))}, {}, {}
+
+
+def parry(u):
+    """the same behind the blade, which lies across the chest"""
+    turns, _, _ = lurk(u); return turns | {"hand_r": Vector((.66, .56, .50 + .03 * wave(u, 1, .1)))}, {"hand_r": Vector((.17, -.27, 1.12 + .012 * wave(u, 1)))}, {"hand_r": (-.5, -.6, -.7)}
+
+
+def loom(u):
+    """a heavy fighter who draws himself up, so that one sees his face from above"""
+    swell = wave(u, 1); return {"spine_01": (-4, 0, 0), "spine_02": (-5 - swell, 0, 0), "spine_03": (-6 - 1.5 * swell, 0, 0), "neck_01": (-8, 0, 0), "head": (-9 + 2 * wave(u, 1, .2), 0, 0)}, {}, {}
+
+
+def rear(u):
+    """the same before a heavy blow: both fists high and wide, the chest bare"""
+    swell = wave(u, 1); return {"spine_01": (-4, 0, 0), "spine_02": (-6 - swell, 0, 0), "spine_03": (-8 - 1.5 * swell, 0, 0), "neck_01": (-6, 0, 0), "head": (-8 + 2 * wave(u, 1, .2), 0, 0)}, {"hand_l": Vector((.57, .06, 1.67 + .025 * wave(u, 1, .1))), "hand_r": Vector((-.42, .20, 1.70 + .025 * wave(u, 1, .15)))}, {"hand_l": (.5, .2, -1), "hand_r": (-.7, .5, -.5)}
+
+
+def bulwark(u):
+    """the same behind his forearms, crossed before the chest"""
+    turns, _, _ = loom(u); lift = .012 * wave(u, 1); return turns, {"hand_l": Vector((.12, -.385, 1.32 + lift)), "hand_r": Vector((.37, -.325, 1.22 + lift))}, {"hand_l": (.8, .2, -.6), "hand_r": (-.5, -.7, -.6)}
+
+
+def roar(u):
+    """crouches a little, then flings both arms wide, throws back his head and bellows, all of him trembling"""
+    draw, out = ease(u, 0, .14) * (1 - ease(u, .20, .36)), ease(u, .20, .42) * (1 - ease(u, .74, .97)); shake = wave(u, 26) * out; way = lambda a, b: Vector(a).lerp(Vector(b), out)
+    return {"spine_01": (4 * draw - 6 * out, 0, 0), "spine_02": (6 * draw - 9 * out, 0, 0), "spine_03": (8 * draw - 11 * out + .8 * shake, 0, 0), "neck_01": (4 * draw - 11 * out, 0, 0), "head": (6 * draw - 15 * out + 1.5 * shake, 0, 0)}, {"hand_l": way((.35, -.10, 1.24), (.43, .37, 1.20)), "hand_r": way((-.08, -.27, 1.02), (-.47, -.11, 1.20))}, {"hand_l": (.3, .6, -.6), "hand_r": (-.6, .3, -.6)}
 
 
 def fireside(u):
@@ -33,7 +59,7 @@ def fireside(u):
     return {"spine_01": (6, 0, 0), "spine_02": (5 + 1.5 * wave(u, 1), 0, 0), "spine_03": (3 + 1.5 * wave(u, 1), 0, 0), "neck_01": (2, 0, 0), "head": (4 - 3 * rub, 3 * wave(u, 1, .3), 5 * wave(u, 1, .1)), "hand_l": (-28 + 20 * rub, 0, 0), "hand_r": (-28 + 20 * rub, 0, 0)}, {"hand_l": near(1), "hand_r": near(-1)}, {"hand_l": (.8, .5, -.7), "hand_r": (-.8, .5, -.7)}
 
 
-ACTED = {"fireside": ("meditate", fireside, False, 4), "bind": ("pray", bind, False, 1), "wounded": ("sit", wounded, False, 1), "sword_low": ("sword_ready", lurk, True, 1)}
+ACTED = {"fireside": ("meditate", fireside, False, 4), "bind": ("pray", bind, False, 1), "wounded": ("sit", wounded, False, 1), "sword_low": ("sword_ready", lurk, True, 1), "parry": ("sword_ready", parry, True, 1), "loom": ("ready", loom, False, 1), "rear": ("ready", rear, False, 1), "bulwark": ("ready", bulwark, False, 1), "roar": ("ready", roar, False, 2)}
 
 
 def seen(arm, mirrored):

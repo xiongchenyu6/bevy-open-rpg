@@ -112,6 +112,8 @@ const MOON_SWORD: Moves = Moves {
 const SHADOW_SWORD: Moves = Moves {
     ready: "sword_low",
     poised: "sword_low",
+    guard: "parry",
+    braced: None,
     strike: [
         blow("slash_b", 0.24, 0.95),
         blow("slash_c", 0.54, 0.95),
@@ -132,10 +134,10 @@ const SPIRIT: Moves = Moves {
     strike: [blow("blast", 0.15, 0.95); 3],
     ..STAFF
 };
-/// Swings so wide before a heavy blow that the chest is bare.
+/// Draws itself up, so that one sees its face from above, and rears with both fists before a heavy blow.
 const BRUTE: Moves = Moves {
-    ready: "ready",
-    poised: "cast_hold",
+    ready: "loom",
+    poised: "rear",
     strike: [
         blow("claw", 0.60, 0.85),
         blow("slam", 0.70, 0.65),
@@ -143,18 +145,25 @@ const BRUTE: Moves = Moves {
     ],
     heavy: blow("pound", 1.04, 0.40),
     cast: beat("roar", 1.10),
+    charge: "roar",
+    guard: "bulwark",
+    braced: None,
     approach: Approach::Leap(0.55),
     push: None,
     hop: None,
     ..SWORD
 };
+/// A mantis: both arms are blades, which it holds out before it.
 const TALONS: Moves = Moves {
+    ready: "cast_hold",
     strike: [
-        blow("dual_cross", 0.60, 0.85),
+        blow("dual_cross", 0.60, 1.20),
         blow("claw", 0.60, 0.85),
-        blow("dual_cross", 0.60, 0.85),
+        blow("dual_cross", 0.60, 1.20),
     ],
     heavy: blow("spin_kick", 0.60, 1.20),
+    guard: SWORD.guard,
+    braced: SWORD.braced,
     hop: SWORD.hop,
     ..BRUTE
 };
