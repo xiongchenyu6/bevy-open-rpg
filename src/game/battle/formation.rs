@@ -27,7 +27,7 @@ pub(super) struct Body {
 pub(super) fn body_of(model: &str, shape: Shape) -> Body {
     let (side, end) = match model {
         "hero" => ([99, 89, 209, 25], [90, 79, 207, 33]),
-        "yueheng" => ([99, 90, 202, 25], [90, 74, 199, 32]),
+        "yueheng" => ([54, 48, 228, 21], [40, 68, 232, 16]),
         "linger" => ([65, 62, 227, 26], [56, 39, 226, 34]),
         "nanyao" => ([50, 67, 235, 21], [50, 87, 255, 16]),
         "water_serpent" => ([131, 127, 243, 88], [109, 130, 223, 84]),
@@ -174,6 +174,16 @@ impl Formation {
             .filter(|at| !taken.iter().any(|part| part.contains(*at)))
             .map(|at| Vec2::new(at.x - self.hero.x, self.hero.y - at.y) / self.scale)
             .collect()
+    }
+
+    /// Whether all of somebody is seen who stands there while a blow is struck.
+    pub fn shows(&self, model: &str, at: Vec2) -> bool {
+        let figure = self.figure(model, at).inflate(AIR);
+        let screen = Rect::from_corners(Vec2::ZERO, self.canvas.0);
+        let covered = |part: &Rect| meet(*part, figure);
+        screen.contains(figure.min)
+            && screen.contains(figure.max)
+            && !layout(&self.canvas).parts().iter().any(covered)
     }
 
     /// Whether everyone can be seen, the two whatever is open, the others while the commands are there, and the

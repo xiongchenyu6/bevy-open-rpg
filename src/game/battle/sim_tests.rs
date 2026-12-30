@@ -473,9 +473,9 @@ fn real_support_spell_neither_damages_nor_builds_pressure() {
 /// for the blade, and cost the same real time at every frame rate.
 #[test]
 fn real_sword_hit_lands_on_contact_and_costs_equal_time_at_any_frame_rate() {
-    const SWORD_SECS: f64 = 0.72;
-    const CONTACT_SECS: f64 = 0.72 * 0.30;
-    const NORMAL_STOP_SECS: f64 = 0.045;
+    const SWORD_SECS: f64 = 0.97;
+    const CONTACT_SECS: f64 = 0.97 * 0.46;
+    const NORMAL_STOP_SECS: f64 = 0.060;
     for frame in [1.0 / 30.0, 1.0 / 60.0, 1.0 / 144.0, 0.25] {
         let mut app = simulation(&ENEMIES[0], EncounterKind::Random, 0, 7);
         {

@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::{
     ENEMIES, arena, boss_def, creature,
     formation::{self, Body, Shape, body_of},
+    moves,
 };
 use crate::game::{
     journey::BossKind,
@@ -107,7 +108,7 @@ impl Figure {
             glb.rows(&mesh["JOINTS_0"]),
             glb.rows(&mesh["WEIGHTS_0"]),
         );
-        let held = arena::held_by(model).map_or(Vec::new(), |weapon| {
+        let held = moves::held_by(model).map_or(Vec::new(), |weapon| {
             let glb = Glb::open(weapon);
             let mesh = &glb.json["meshes"][0]["primitives"][0]["attributes"];
             let corners = glb.rows(&mesh["POSITION"]);
@@ -198,6 +199,16 @@ impl Figure {
     }
 }
 
+/// Seconds of a clip.
+fn length(library: &Glb, clip: &str) -> f32 {
+    let clips = library.json["animations"].as_array().unwrap();
+    let clip = clips.iter().find(|c| c["name"] == clip).unwrap();
+    let samplers = clip["samplers"].as_array().unwrap().iter();
+    samplers
+        .map(|s| library.rows(&s["input"]).last().unwrap()[0])
+        .fold(0.0, f32::max)
+}
+
 /// How the bones of a clip stand at `part` of its length.
 fn pose(library: &Glb, clip: &str, part: f32) -> HashMap<String, Transform> {
     let clips = library.json["animations"].as_array().unwrap();
@@ -206,10 +217,7 @@ fn pose(library: &Glb, clip: &str, part: f32) -> HashMap<String, Transform> {
         .find(|c| c["name"] == clip)
         .unwrap_or_else(|| panic!("no clip {clip}"));
     let samplers = clip["samplers"].as_array().unwrap();
-    let ends = samplers
-        .iter()
-        .map(|s| library.rows(&s["input"]).last().unwrap()[0]);
-    let now = ends.fold(0.0, f32::max) * part;
+    let now = length(library, clip["name"].as_str().unwrap()) * part;
     let mut pose = HashMap::<String, Transform>::new();
     for channel in clip["channels"].as_array().unwrap() {
         let target = &channel["target"];
@@ -286,7 +294,7 @@ pub(super) fn seen_of(person: &Person, facing: f32) -> Vec<Vec3> {
     const SPOT: f32 = 0.06;
     let frame = frame();
     let (figure, library) = (Figure::of(person.model), Glb::open(person.moves));
-    let ready = pose(&library, arena::moves_of(person).ready, 0.0);
+    let ready = pose(&library, moves::moves_of(person).ready, 0.0);
     let mut nearest = HashMap::<IVec2, Vec3>::new();
     for (at, bone) in figure.corners(&ready) {
         if bone == "held" || is_tail(bone) {
@@ -346,7 +354,7 @@ fn the_formation_knows_how_much_room_everyone_takes() {
             let across = frame().at_height(line, 0.0) - frame().at_height(Vec2::ZERO, 0.0);
             let ahead = map_of(across) * if friend { 1.0 } else { -1.0 };
             let facing = arena::stance(&frame(), ahead, !friend).to_angle();
-            let real = measured(person, arena::moves_of(person).ready, facing);
+            let real = measured(person, moves::moves_of(person).ready, facing);
             let table = body_of(person.model, *shape);
             let sides = |b: Body| [b.left, b.right, b.up, b.down];
             let (real, table) = (sides(real), sides(table));
@@ -383,4 +391,46 @@ fn the_formation_knows_how_much_room_everyone_takes() {
         wrong.join("\n"),
         table.join("\n")
     );
+}
+
+/// A blow must meet the one it is meant for: at the second it strikes, something of the body or of what is held
+/// is as far ahead as [`moves::Blow::reach`] says, and not much further.
+#[test]
+fn every_blow_reaches_as_far_as_it_is_said_to() {
+    let one = |person: &Person| {
+        let moves = moves::moves_of(person);
+        let (figure, library) = (Figure::of(person.model), Glb::open(person.moves));
+        let reach = |blow: moves::Blow| {
+            let long = length(&library, blow.clip);
+            let corners = figure.corners(&pose(&library, blow.clip, blow.strike / long));
+            // the outermost finger does not count
+            let mut ahead: Vec<f32> = corners.iter().map(|(at, _)| at.z).collect();
+            ahead.sort_by(|a, b| b.total_cmp(a));
+            ahead[ahead.len() / 200]
+        };
+        let blows = moves.strike.into_iter().chain([moves.heavy]);
+        blows
+            .map(|blow| (person.model, blow, reach(blow)))
+            .collect::<Vec<_>>()
+    };
+    let everyone: Vec<_> = everyone()
+        .into_iter()
+        .filter(|p| !matches!(p.model, "linger" | "nanyao"))
+        .collect();
+    let found: Vec<_> = std::thread::scope(|all| {
+        let one = &one;
+        let each: Vec<_> = everyone
+            .iter()
+            .map(|person| all.spawn(move || one(person)))
+            .collect();
+        each.into_iter()
+            .flat_map(|one| one.join().unwrap())
+            .collect()
+    });
+    let short: Vec<_> = found
+        .iter()
+        .filter(|(_, blow, real)| !(-0.08..0.25).contains(&(real - blow.reach)))
+        .map(|(who, blow, real)| format!("{who} {blow:?}: {real:.2} m"))
+        .collect();
+    assert!(short.is_empty(), "{}", short.join("\n"));
 }

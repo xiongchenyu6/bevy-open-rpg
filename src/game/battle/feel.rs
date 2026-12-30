@@ -12,7 +12,7 @@ use crate::game::PlayerStats;
 use crate::game::world::PlaceCamera;
 
 /// Fraction of the hero's sword action at which the blade reaches the enemy.
-pub(super) const ATTACK_CONTACT_FRACTION: f32 = 0.30;
+pub(super) const ATTACK_CONTACT_FRACTION: f32 = 0.46;
 /// Landing time assumed until a cast sets its own choreography's.
 pub(super) const BASIC_SPELL_CONTACT_SECS: f32 = 0.38;
 /// Fraction of an enemy action at which its lunge peaks on the hero.
@@ -22,8 +22,8 @@ pub(super) const ENEMY_CONTACT_FRACTION: f32 = 0.5;
 /// delay, and a rounding error must not push the hit to the next frame.
 pub(super) const CONTACT_EPSILON_SECS: f32 = 1e-4;
 
-const MAX_HIT_STOP_SECS: f32 = 0.14;
-const KILL_EXTRA_STOP_SECS: f32 = 0.035;
+const MAX_HIT_STOP_SECS: f32 = 0.18;
+const KILL_EXTRA_STOP_SECS: f32 = 0.05;
 /// After a stop ends, the scene must run this long before it may stop again.
 const HIT_STOP_MIN_GAP_SECS: f32 = 0.10;
 const KILL_TRAUMA: f32 = 0.9;
@@ -40,9 +40,10 @@ pub(super) const STREAK_TIMEOUT_SECS: f32 = 6.5;
 pub(super) const STREAK_POP_SECS: f32 = 0.16;
 const ZOOM_RECOVERY_SECS: f32 = 0.28;
 const ZOOM_PUNCH_MAX: f32 = 0.088;
-pub(super) const FOLLOWUP_GAP_SECS: f32 = 0.14;
-const REACTION_SECS: f32 = 0.36;
-const RECOIL_PX: f32 = 26.0;
+pub(super) const FOLLOWUP_GAP_SECS: f32 = 0.26;
+const REACTION_SECS: f32 = 0.55;
+/// Half a step.
+const RECOIL_PX: f32 = 62.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Weight {
@@ -58,9 +59,9 @@ impl Weight {
     fn hit_stop(self) -> f32 {
         match self {
             Self::Light => 0.0,
-            Self::Normal => 0.045,
-            Self::Heavy => 0.070,
-            Self::Crit => 0.095,
+            Self::Normal => 0.060,
+            Self::Heavy => 0.095,
+            Self::Crit => 0.130,
         }
     }
 
@@ -115,6 +116,18 @@ struct Reaction {
     age: f32,
     /// Real-time age, so the flash still plays during hit-stop.
     flash_age: f32,
+}
+
+impl Reaction {
+    /// How far of all the way somebody is driven back, 0..1: a third by the blow itself, the rest once the picture
+    /// runs on. There they catch themselves, and step up again.
+    fn driven(&self) -> f32 {
+        const THROWN: f32 = 0.10;
+        const CAUGHT: f32 = 0.22;
+        let slide = 1.0 - (self.age / THROWN).min(1.0);
+        let back = ((self.age - CAUGHT) / (REACTION_SECS - CAUGHT)).clamp(0.0, 1.0);
+        (1.0 - 0.65 * slide * slide) * (1.0 - back * back * (3.0 - 2.0 * back))
+    }
 }
 
 impl Default for Reaction {
@@ -449,7 +462,7 @@ impl BattleFeel {
             Vec2::ZERO
         };
         Pose {
-            recoil: RECOIL_PX * reaction.strength * settle,
+            recoil: RECOIL_PX * reaction.strength * reaction.driven(),
             tremor,
             squash: Vec2::new(
                 1.0 - 0.12 * reaction.strength * wobble,
@@ -596,6 +609,26 @@ fn cues_for(
     [enemy_cue, hero_cue]
 }
 
+/// The companion's part of a loss lands a beat after the hero's, and if it is the last one, it is hers.
+fn in_two(cue: HitCue, followup: i32) -> [Option<HitCue>; 2] {
+    let hers = followup.clamp(0, cue.damage);
+    if hers == 0 {
+        return [Some(cue), None];
+    }
+    let first = HitCue {
+        damage: cue.damage - hers,
+        kill: false,
+        ..cue
+    };
+    let second = HitCue {
+        weight: Weight::Normal,
+        damage: hers,
+        delay: cue.delay + FOLLOWUP_GAP_SECS,
+        ..cue
+    };
+    [Some(first).filter(|cue| cue.damage > 0), Some(second)]
+}
+
 pub(super) fn advance(
     time: Res<Time>,
     mut feel: ResMut<BattleFeel>,
@@ -615,10 +648,13 @@ pub(super) fn observe(
 ) {
     let now = (state.enemy.hp, stats.hp);
     if let Some(seen) = feel.seen_hp {
-        for cue in cues_for(&state, stats.hp, stats.max_hp, seen, feel.dt)
-            .into_iter()
-            .flatten()
-        {
+        let [enemy, hero] = cues_for(&state, stats.hp, stats.max_hp, seen, feel.dt);
+        let followup = match state.phase {
+            Phase::PlayerActing => state.followup,
+            _ => 0,
+        };
+        let enemy = enemy.map_or([None, None], |cue| in_two(cue, followup));
+        for cue in enemy.into_iter().chain([hero]).flatten() {
             feel.queue(cue);
         }
     }
@@ -726,7 +762,7 @@ mod tests {
         assert!((feel.dt() - (0.25 - Weight::Crit.hit_stop())).abs() < 1e-5);
         feel.advance(0.25);
         assert!((feel.dt() - 0.25).abs() < 1e-6);
-        feel.advance(0.25);
+        feel.advance(0.5);
         assert_eq!(feel.shake_offset(), Vec2::ZERO);
         assert_eq!(feel.pose(Target::Enemy), Pose::REST);
     }
@@ -851,14 +887,16 @@ mod tests {
     #[test]
     fn sword_damage_waits_for_the_blade_and_counters_hit_hardest() {
         let mut state = status_test_state(EncounterKind::Random);
-        super::super::start_player_acting(&mut state, PlayerAction::Attack);
+        super::super::start_player_acting(&mut state, PlayerAction::Attack, None);
         state.enemy.hp = 88;
         let [enemy, hero] = cues_for(&state, 50, 100, (100, 50), 0.0);
         let enemy = enemy.expect("enemy lost hp");
         assert!(hero.is_none());
         assert_eq!(enemy.damage, 12);
         assert_eq!(enemy.weight, Weight::Normal);
-        assert!((enemy.delay - 0.72 * ATTACK_CONTACT_FRACTION).abs() < 1e-6);
+        let contact = contact_delay(&state, PlayerAction::Attack);
+        assert!(contact > 0.3, "no time to get there");
+        assert!((enemy.delay - contact).abs() < 1e-6);
 
         state.tactics.last_hit.counter = true;
         state.enemy.hp = 0;
@@ -874,6 +912,55 @@ mod tests {
         state.enemy.hp = 95;
         let [enemy, _] = cues_for(&state, 50, 100, (100, 50), 0.0);
         assert_eq!(enemy.unwrap().weight, Weight::Light);
+    }
+
+    #[test]
+    fn a_companions_blow_is_felt_a_beat_after_the_heros_and_may_be_the_last() {
+        let whole = HitCue {
+            kill: true,
+            ..cue(Weight::Crit, 0.4)
+        };
+        let [first, second] = in_two(whole, 3).map(Option::unwrap);
+        assert_eq!((first.damage, second.damage), (7, 3));
+        assert_eq!((first.kill, second.kill), (false, true));
+        assert_eq!(
+            (first.weight, second.weight),
+            (Weight::Crit, Weight::Normal)
+        );
+        assert!((second.delay - first.delay - FOLLOWUP_GAP_SECS).abs() < 1e-6);
+        assert!(in_two(whole, 0)[1].is_none());
+        assert!(in_two(whole, 10)[0].is_none());
+
+        // both freeze the picture: the second comes after the first has let go
+        let mut feel = BattleFeel::default();
+        for cue in [first, second] {
+            feel.queue(cue);
+        }
+        let mut stops = 0;
+        let mut stopped = false;
+        for _ in 0..240 {
+            feel.advance(1.0 / 240.0);
+            stops += u32::from(feel.is_hit_stopped() && !stopped);
+            stopped = feel.is_hit_stopped();
+        }
+        assert_eq!(stops, 2);
+    }
+
+    #[test]
+    fn whoever_is_struck_is_driven_back_half_a_step_and_comes_up_again() {
+        let mut feel = BattleFeel::default();
+        feel.queue(cue(Weight::Normal, 0.0));
+        let mut way = Vec::new();
+        for _ in 0..60 {
+            feel.advance(1.0 / 60.0);
+            way.push(feel.pose(Target::Enemy).recoil / super::super::arena::PX);
+        }
+        let furthest = way.iter().copied().fold(0.0, f32::max);
+        assert!((0.25..0.5).contains(&furthest), "{furthest} m");
+        let at = way.iter().position(|m| *m == furthest).unwrap();
+        assert!(way[..=at].windows(2).all(|w| w[0] <= w[1]));
+        assert!(way[at..].windows(2).all(|w| w[0] >= w[1]));
+        assert_eq!(way[59], 0.0);
     }
 
     #[test]

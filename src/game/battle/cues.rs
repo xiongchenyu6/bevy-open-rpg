@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use super::{
-    BattleState, CLOSING, EnemyIntent, EnemyStatuses, Phase, PlayerAction, arena,
+    BattleState, CLOSING, EnemyIntent, EnemyStatuses, Phase, PlayerAction, acts,
     feel::{self, BattleFeel, BattleStreakState, ENEMY_CONTACT_FRACTION, Target, Weight},
     ui::moments,
 };
@@ -121,7 +121,7 @@ pub(super) fn listen(
     run: Res<RunState>,
     feel: Res<BattleFeel>,
     streak: Res<BattleStreakState>,
-    fighters: Query<(&arena::Fighter, &Person)>,
+    fighters: Query<(&acts::Fighter, &Person)>,
     mut sound: ResMut<Sound>,
     mut seen: Local<Option<Seen>>,
 ) {
@@ -157,10 +157,10 @@ pub(super) fn listen(
             Phase::EnemyActing => suffer(&state, &was, &feel, &mut sound),
             Phase::Won => {
                 // the wind takes the body
-                sound.play("vanish").pan(ENEMY).after(arena::PARTING);
+                sound.play("vanish").pan(ENEMY).after(acts::PARTING);
             }
             Phase::Lost => {
-                let body = arena::landing(&fighters, Target::Hero, Weight::Normal);
+                let body = acts::landing(&fighters, Target::Hero, Weight::Normal);
                 let beaten = sound.play("beaten").pan(HERO);
                 beaten.landing(body.map_or(0.0, |(ground, _)| ground));
             }
@@ -193,7 +193,7 @@ pub(super) fn listen(
         _ => fatal.map(|blow| blow.weight),
     };
     if let Some(weight) = fatal.filter(|_| !was.felled)
-        && let Some((ground, girth)) = arena::landing(&fighters, Target::Enemy, weight)
+        && let Some((ground, girth)) = acts::landing(&fighters, Target::Enemy, weight)
     {
         let (_, cry) = voices(state.enemy.face);
         let (gain, pitch) = if guardian { (1.3, 0.7) } else { (1.0, 0.8) };

@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+mod acts;
 mod arena;
 #[cfg(test)]
 mod body_tests;
@@ -6,6 +7,7 @@ mod cues;
 mod feel;
 mod formation;
 mod impact_post;
+mod moves;
 mod posts;
 mod rules;
 #[cfg(test)]
@@ -35,7 +37,7 @@ use super::vfx::{
     status::{self, MIASMA_MAX, StatusBurstKind, StatusVfxState},
 };
 use super::world::{Person, WorldSet};
-pub(in crate::game) use arena::weapon_of;
+pub(in crate::game) use moves::weapon_of;
 
 // ---------------------------------------------------------------------------
 // Data
@@ -600,6 +602,8 @@ struct BattleState {
     phase_duration: f32,
     menu_index: usize,
     player_action: Option<PlayerAction>,
+    /// What the companion's extra blow takes, of all that this action took.
+    followup: i32,
     /// Seconds from the cast to the visible landing of the spell being played.
     spell_contact_secs: f32,
     intent: EnemyIntent,
@@ -628,6 +632,8 @@ struct BattleState {
     statuses: EnemyStatuses,
     /// Said since the interface last listened.
     news: Vec<News>,
+    /// Companions who have just done something for the hero.
+    helped: Vec<Companion>,
     /// What a beginner may need to know this turn.
     lesson: Option<BattleLesson>,
     /// How often he asked for something that he cannot do.
@@ -750,7 +756,7 @@ impl Plugin for BattlePlugin {
             )
             .add_systems(
                 Update,
-                arena::fall.after(arena::perform).in_set(WorldSet::Act),
+                acts::fall.after(acts::perform).in_set(WorldSet::Act),
             )
             .add_systems(OnExit(AppState::Reward), (arena::close, close_place))
             .add_systems(OnExit(AppState::Ending), (arena::close, close_place))
@@ -765,7 +771,7 @@ impl Plugin for BattlePlugin {
                     arena::line_up,
                     ApplyDeferred,
                     arena::regroup,
-                    arena::perform,
+                    acts::perform,
                     cues::listen,
                     spawn_contact_impact_juice,
                     sync_status_vfx_state,
@@ -786,7 +792,7 @@ impl Plugin for BattlePlugin {
             )
             .add_systems(
                 PostUpdate,
-                arena::follow_blades
+                acts::follow_blades
                     .in_set(vfx::Painting)
                     .after(vfx::play)
                     .before(vfx::show),
@@ -890,6 +896,7 @@ fn spawn_battle(
     };
     commands.insert_resource(BattleState {
         news: lines.into_iter().map(News::Told).collect(),
+        helped: Vec::new(),
         lesson: None,
         refused: 0,
         spoils: Vec::new(),
@@ -903,6 +910,7 @@ fn spawn_battle(
         phase_duration: 0.8,
         menu_index: 0,
         player_action: None,
+        followup: 0,
         spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
         intent: enemy.moves[0],
         guarding: false,
@@ -1090,7 +1098,7 @@ fn battle_input(
     if let Command::Art(id) = command {
         state.spell_contact_secs = vfx::contact_secs(skill::skill(id).vfx);
     }
-    start_player_acting(&mut state, command.action());
+    start_player_acting(&mut state, command.action(), deed.follow);
     show_deed(&mut commands, &state, command, &deed);
 }
 
@@ -1206,19 +1214,21 @@ fn sync_battle_automation_view(
 
 /// Time a spell's target keeps reacting after the landing before the turn moves on.
 const SPELL_SETTLE_SECS: f32 = 0.40;
+/// The same after a companion's extra blow: the foe sets off when she is almost back.
+const FOLLOWUP_SETTLE_SECS: f32 = 0.38;
 
 fn action_duration(action: PlayerAction) -> f32 {
     match action {
-        PlayerAction::Attack => 0.72,
+        PlayerAction::Attack => 0.97,
         PlayerAction::Guard => 0.32,
         PlayerAction::Spell => 0.88,
-        PlayerAction::Combo => 0.92,
+        PlayerAction::Combo => 1.16,
         PlayerAction::Item => 0.40,
         PlayerAction::Flee => 0.45,
     }
 }
 
-fn start_player_acting(state: &mut BattleState, action: PlayerAction) {
+fn start_player_acting(state: &mut BattleState, action: PlayerAction, followup: Option<i32>) {
     state.phase = Phase::PlayerActing;
     state.phase_duration = action_duration(action);
     if action == PlayerAction::Spell {
@@ -1227,8 +1237,14 @@ fn start_player_acting(state: &mut BattleState, action: PlayerAction) {
             .phase_duration
             .max(state.spell_contact_secs + SPELL_SETTLE_SECS);
     }
+    state.followup = followup.unwrap_or(0);
+    if state.followup > 0 {
+        let lands = Contact::of(state, action).followup().delay;
+        state.phase_duration = state.phase_duration.max(lands + FOLLOWUP_SETTLE_SECS);
+    }
     state.timer = state.phase_duration;
     state.player_action = Some(action);
+    state.helped.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -1356,9 +1372,11 @@ fn battle_tick(
             let healed = companion_support(&run, &mut stats);
             let restored = spirit_witch_support(&run, &mut stats);
             if healed.is_some() {
+                state.helped.push(Companion::Linger);
                 commands.spawn(blows::blessing(vfx::skills::WATER, 0.0));
             }
             if restored.is_some() {
+                state.helped.push(Companion::SpiritWitch);
                 commands.spawn(blows::blessing(vfx::skills::WOOD, 0.3));
             }
             for (kind, amount) in [
@@ -1759,7 +1777,13 @@ fn begin_enemy_turn(
     let burn_damage = tick_burn(state);
     age_control_immunity(state);
     state.intent = next_intent(state);
-    last(state, if state.enemy_attacked { 0.60 } else { 0.34 });
+    let secs = match state.executing_intent {
+        _ if !state.enemy_attacked => 0.34,
+        EnemyIntent::Heavy => 1.10,
+        EnemyIntent::Special | EnemyIntent::Drain => 0.72,
+        _ => 0.92,
+    };
+    last(state, secs);
     EnemyTurnResult {
         attack: state.enemy_attacked.then_some(EnemyAttackResult {
             damage: dmg,
@@ -2153,6 +2177,7 @@ mod tests {
             phase_duration: 0.8,
             menu_index: 0,
             player_action: Some(PlayerAction::Spell),
+            followup: 0,
             spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
             intent: EnemyIntent::Strike,
             guarding: false,
@@ -2169,6 +2194,7 @@ mod tests {
             player_shield: 0,
             statuses: EnemyStatuses::default(),
             news: Vec::new(),
+            helped: Vec::new(),
             lesson: None,
             refused: 0,
             spoils: Vec::new(),
@@ -2282,11 +2308,11 @@ mod tests {
     fn spell_turn_outlasts_the_landing_of_a_long_choreography() {
         let mut state = status_test_state(EncounterKind::Random);
         state.spell_contact_secs = vfx::contact_secs(skill::VfxStyle::Starfall);
-        start_player_acting(&mut state, PlayerAction::Spell);
+        start_player_acting(&mut state, PlayerAction::Spell, None);
         assert!(state.phase_duration >= state.spell_contact_secs + SPELL_SETTLE_SECS);
 
         state.spell_contact_secs = vfx::contact_secs(skill::VfxStyle::StormChain);
-        start_player_acting(&mut state, PlayerAction::Spell);
+        start_player_acting(&mut state, PlayerAction::Spell, None);
         assert_eq!(state.phase_duration, action_duration(PlayerAction::Spell));
     }
 

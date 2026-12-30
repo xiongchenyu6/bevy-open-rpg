@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use super::{
+    acts::strike_from,
     arena::PX,
     formation::{Body, Formation, Shape, body_of},
 };
@@ -157,7 +158,7 @@ fn hidden(place: &Place, spot: Vec2, body: Body, covered: &impl Fn(Vec3) -> bool
 pub(super) fn find(
     place: &Place,
     near: Vec2,
-    foe: &Person,
+    person: &Person,
     formation: &Formation,
     covered: impl Fn(Vec3) -> bool,
     painted: impl Fn(Vec2) -> Option<Painted>,
@@ -171,10 +172,10 @@ pub(super) fn find(
     /// Metres that the best view is worth.
     const WORTH: f32 = 14.0;
     /// Metres they would walk rather than have somebody hidden, and rather than have more of them hidden than can
-    /// be borne.
+    /// be borne: of who waits, and of who strikes.
     const HIDDEN: f32 = 200.0;
     const LOST: f32 = 2000.0;
-    const BORNE: f32 = 0.04;
+    const BORNE: (f32, f32) = (0.04, 0.12);
     /// The same for every metre that the camera would have to leave the painting.
     const BEYOND: f32 = 400.0;
     /// And for every metre that a companion stands beside their place, and how much of that can be borne.
@@ -182,9 +183,9 @@ pub(super) fn find(
     let open = |p: Vec2, r: f32| place.ground.fits(p, r);
     let shape = Shape::of(&formation.canvas);
     let hidden = |spot: Vec2, model: &str| hidden(place, spot, body_of(model, shape), &covered);
-    let ghost = |spot: Vec2, model: &str| {
+    let ghost = |spot: Vec2, model: &str, borne: f32| {
         let share = hidden(spot, model);
-        share * HIDDEN + (share - BORNE).max(0.0) * LOST
+        share * HIDDEN + (share - borne).max(0.0) * LOST
     };
     // a companion whose place is not free stands as close to it as the ground of the others reaches, and how far
     // that is in the picture
@@ -198,7 +199,8 @@ pub(super) fn find(
         (free, away.length())
     };
     let room = view::room(place.frame.size, formation.half_view());
-    let (backdrop, model, girth) = (formation.backdrop(foe.model), foe.model, foe.girth);
+    let (model, girth) = (person.model, person.girth);
+    let backdrop = formation.backdrop(model);
     let mut best = (f32::MAX, near, level(place, near, formation.foe));
     let mut ring: f32 = 0.0;
     while ring <= FURTHEST {
@@ -229,23 +231,24 @@ pub(super) fn find(
             if cost >= best.0 {
                 continue;
             }
-            cost += ghost(hero, "hero") + ghost(foe, model);
+            cost += ghost(hero, "hero", BORNE.0) + ghost(foe, model, BORNE.0);
             for (who, offset) in &formation.allies {
                 if cost >= best.0 {
                     break;
                 }
                 let (spot, aside) = beside_him(hero, *offset);
                 cost += aside * ASIDE.0 + (aside - ASIDE.1).max(0.0) * LOST;
-                cost += ghost(spot, companion_model(*who));
+                cost += ghost(spot, companion_model(*who), BORNE.0);
             }
             if cost >= best.0 {
                 continue;
             }
             // where the two strike from, and what is between them
+            let (his, its) = strike_from(hero, foe, person);
+            cost += ghost(his, "hero", BORNE.1) + ghost(its, model, BORNE.1);
             for i in 1..8 {
                 let spot = hero.lerp(foe, i as f32 / 8.0);
-                let weight = if matches!(i, 2 | 6) { 30.0 } else { 2.0 };
-                cost += hidden(spot, "hero") * weight;
+                cost += hidden(spot, "hero") * 2.0;
                 if !open(spot, 0.3) {
                     cost += 0.6;
                 }

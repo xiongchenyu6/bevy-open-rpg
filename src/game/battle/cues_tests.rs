@@ -119,7 +119,7 @@ fn the_sword_is_loudest_in_the_air_just_before_it_lands() {
     let mut app = fight(&[]);
     let cues = hear(&mut app, command(PlayerAction::Attack));
     assert_eq!(names(&cues), ["whoosh"]);
-    let contact = 0.72 * feel::ATTACK_CONTACT_FRACTION;
+    let contact = feel::contact_delay(app.world().resource::<BattleState>(), PlayerAction::Attack);
     assert!(cues[0].lands && (contact - 0.06..contact).contains(&cues[0].delay));
 }
 
@@ -146,7 +146,7 @@ fn armour_rings_and_a_broken_stance_shatters_on_contact() {
         state.tactics.last_hit.resisted = true;
     });
     assert_eq!(names(&start), ["broken", "whoosh"]);
-    let contact = 0.72 * feel::ATTACK_CONTACT_FRACTION;
+    let contact = feel::contact_delay(app.world().resource::<BattleState>(), PlayerAction::Attack);
     assert!((start[0].delay - contact).abs() < 0.001);
     let blow = strike(&mut app, Target::Enemy, Weight::Normal);
     assert_eq!(names(&blow), ["parry"]);

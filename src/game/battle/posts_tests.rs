@@ -218,8 +218,10 @@ struct Found {
     view: f32,
     /// How far the camera would have to leave the painting, in interface units.
     beyond: f32,
-    /// How much of everyone's real body is behind something painted, 0..1.
+    /// How much of everyone's real body is behind something painted, 0..1, where they wait and where the two are
+    /// when they strike each other.
     hidden: Vec<(&'static str, f32)>,
+    striking: Vec<(&'static str, f32)>,
     /// Metres of the picture between where the others stand and where the formation wants them.
     aside: Vec<(&'static str, f32)>,
 }
@@ -265,20 +267,23 @@ static FIGHTS: LazyLock<Vec<Found>> = LazyLock::new(|| {
                 let room = view::room(place.frame.size, formation.half_view());
                 let beyond = (centre.abs() - room).max(Vec2::ZERO) * PX * formation.scale;
                 let ahead = (posts.foe - posts.hero).normalize();
+                let hero = Person::human("hero");
+                let gone = |person: &Person, at: Vec2, looks: Vec2| {
+                    let (body, feet) = (body(person, looks.to_angle()), place.stand(at));
+                    let gone = body.iter().filter(|p| shown.covers(feet + **p)).count();
+                    (person.model, gone as f32 / body.len() as f32)
+                };
                 let allies = posts.allies.iter();
                 let friends = allies.map(|(who, at)| (Person::human(companion_model(*who)), *at));
-                let hidden = [(*foe, posts.foe), (Person::human("hero"), posts.hero)]
+                let party = [(hero, posts.hero)].into_iter().chain(friends);
+                let hidden = [gone(foe, posts.foe, stance(&place.frame, -ahead, true))]
                     .into_iter()
-                    .chain(friends)
-                    .enumerate()
-                    .map(|(i, (person, at))| {
-                        let ahead = if i == 0 { -ahead } else { ahead };
-                        let facing = stance(&place.frame, ahead, i == 0).to_angle();
-                        let (body, feet) = (body(&person, facing), place.stand(at));
-                        let gone = body.iter().filter(|p| shown.covers(feet + **p)).count();
-                        (person.model, gone as f32 / body.len() as f32)
-                    })
+                    .chain(
+                        party.map(|(who, at)| gone(&who, at, stance(&place.frame, ahead, false))),
+                    )
                     .collect();
+                let (his, its) = strike_from(posts.hero, posts.foe, foe);
+                let striking = vec![gone(&hero, his, ahead), gone(foe, its, -ahead)];
                 let aside = |who: &'static str, at: Vec2, offset: Vec2| {
                     let away = picture_of(place, at) - picture_of(place, posts.hero) - offset / PX;
                     (who, away.length())
@@ -294,6 +299,7 @@ static FIGHTS: LazyLock<Vec<Found>> = LazyLock::new(|| {
                     view: view_from(place, posts.hero, &formation.backdrop(foe.model), &painted),
                     beyond: beyond.max_element(),
                     hidden,
+                    striking,
                     aside: companions
                         .chain([aside(foe.model, posts.foe, formation.foe)])
                         .collect(),
@@ -342,6 +348,12 @@ fn whoever(of: &[(&str, f32)], much: f32) -> Option<String> {
 #[test]
 fn nobody_fights_behind_something_painted() {
     no_fight(|f| whoever(&f.hidden, 0.1));
+}
+
+/// Where a blow lands is what everybody looks at.
+#[test]
+fn nobody_strikes_from_behind_something_painted() {
+    no_fight(|f| whoever(&f.striking, 0.2));
 }
 
 /// The formation keeps them clear of the plates and of each other. Who has no room there and goes elsewhere stands

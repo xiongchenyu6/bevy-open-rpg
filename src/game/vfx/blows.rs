@@ -316,6 +316,34 @@ pub fn tumble(cue: Cue) -> Effect {
     })
 }
 
+/// Somebody pushes off or comes down hard: dust around their feet.
+pub fn scuff(feet: Vec3, force: f32) -> Effect {
+    let cue = Cue {
+        from: feet,
+        to: feet,
+        contact: 0.0,
+        seed: feet.x.fract() * 9.0,
+    };
+    Effect::new(cue, 0.6, move |c, t, cue| {
+        let (count, radius) = ((4.0 + 4.0 * force) as usize, 60.0 + 70.0 * force);
+        c.level(-1.0);
+        c.dust(cue.to, t, 0.6, radius, count, SCUFF.seed(cue.seed));
+        if force > 0.7 {
+            c.level(1.0);
+            let crumbs = (5.0 * force) as usize;
+            stones(
+                c,
+                cue.to,
+                t,
+                crumbs,
+                330.0 * force,
+                10.0,
+                EARTH.seed(cue.seed),
+            );
+        }
+    })
+}
+
 /// The wind wipes a beaten foe off the picture: the ink it was drawn with blows away in dry strokes.
 pub fn parting() -> Effect {
     Effect::new(Site::foe(0.0), 0.62, |c, t, cue| {
