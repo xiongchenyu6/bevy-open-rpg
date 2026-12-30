@@ -879,6 +879,48 @@ fn film(app: &mut App, screen: Vec2) -> Entity {
     app.world_mut().spawn(camera(screen)).id()
 }
 
+/// Along every shore and wall, whichever way the keys send him, he stays in the middle of the picture.
+#[test]
+fn the_camera_never_leaves_the_hero() {
+    const SCREEN: Vec2 = Vec2::new(1280.0, 720.0);
+    in_every_location(|name| {
+        let place = Place::shipped(name);
+        let shores = spots(&place, 0.4).into_iter();
+        let shores: Vec<Vec2> = shores
+            .filter(|spot| place.ground.clearance(*spot) < BODY + 0.2)
+            .collect();
+        let frame = place.frame;
+        let mut app = app_in(Place::shipped(name), vec![]);
+        let camera = film(&mut app, SCREEN);
+        // the journey does not go on when he comes to the end of the stage
+        app.world_mut().resource_mut::<RunSceneState>().exit = None;
+        let half = Vec2::new(SCREEN.x / SCREEN.y, 1.0) * view::HEIGHT / 2.0;
+        let mut wrong = Vec::new();
+        for start in shores.iter().step_by(shores.len() / 12 + 1) {
+            for x in -1..=1 {
+                for y in (-1..=1).filter(|y| (x, *y) != (0, 0)) {
+                    stand(&mut app, *start);
+                    app.world_mut().get_mut::<PlaceCamera>(camera).unwrap().cut = true;
+                    let mut off: f32 = 0.0;
+                    for _ in 0..70 {
+                        hold(&mut app, IVec2::new(x, y), 1);
+                        let hero = place.stand(scene(&app).at.unwrap()) + Vec3::Y * 0.9;
+                        let best = view::within(frame.size, half, 0.0, frame.plane(hero));
+                        let eye = app.world().get::<Transform>(camera).unwrap();
+                        off = off.max(frame.plane(eye.translation).distance(best));
+                    }
+                    if off > half.y * 0.5 {
+                        wrong.push(format!(
+                            "from {start} to {x},{y} the camera is {off:.1} m off"
+                        ));
+                    }
+                }
+            }
+        }
+        wrong
+    });
+}
+
 /// The mouse on the screen, as the game hears it.
 fn press(app: &mut App, at: Vec2) {
     let mut windows = app.world_mut().query::<&mut Window>();
