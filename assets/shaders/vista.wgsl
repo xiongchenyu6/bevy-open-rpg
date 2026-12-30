@@ -27,6 +27,8 @@ struct Vista {
     wind: f32,
     // whoever stands in front is only seen in water
     water: f32,
+    // hair and tassels that swing: where each is fixed, and from there to its tip
+    strands: array<vec4<f32>, 2>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -90,6 +92,19 @@ fn drops(at: vec2<f32>, size: f32, times: f32, pixel: f32) -> f32 {
     return long * across * step(0.45, here) * here;
 }
 
+// How far a strand has swung aside here: not at all where it is fixed, and a wave runs out to its tip.
+fn swing(p: vec2<f32>, strand: vec4<f32>, own: f32) -> vec2<f32> {
+    let way = strand.zw * vec2(own, 1.0);
+    let long = max(length(way), 0.001);
+    let side = vec2(-way.y, way.x) / long;
+    let from_root = (p - strand.xy) * vec2(own, 1.0);
+    let along = dot(from_root, way) / (long * long);
+    let off = abs(dot(from_root, side)) / long;
+    let free = smoothstep(0.05, 0.9, along) * smoothstep(1.3, 1.02, along) * smoothstep(0.42, 0.24, off);
+    let wave = 0.6 * sin((turned(1130.0) - along * 0.30) * TURN) + 0.4 * sin((turned(2490.0) - along * 0.55) * TURN);
+    return side * wave * free * long * 0.13;
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let size = vec2<f32>(textureDimensions(art));
@@ -121,7 +136,8 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let ring = sin((far_off * 3.5 - turned(1700.0)) * TURN) * exp(-far_off * 0.8);
     let wet = vista.water * smoothstep(1.02, 0.90, apart);
     let bent = touched / max(far_off, 0.05) * ring * wet * 0.006;
-    let at = moved + flutter * vec2(1.0 / own, 1.0) + bent * vec2(1.0 / own, 1.0);
+    let swung = swing(moved, vista.strands[0], own) + swing(moved, vista.strands[1], own);
+    let at = moved + (flutter + swung + bent) * vec2(1.0 / own, 1.0);
 
     let painted = textureSampleBias(art, art_sampler, at, -0.4);
     // white paper around the painting stays out of sight

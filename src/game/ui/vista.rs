@@ -37,6 +37,8 @@ pub struct Scene {
     pub wind: f32,
     /// Whether one sees who stands in front in water, over which rings run.
     pub water: f32,
+    /// Hair and tassels that swing: where each is fixed (xy), and from there to its tip (zw).
+    pub strands: [Vec4; 2],
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]

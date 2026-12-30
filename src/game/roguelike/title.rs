@@ -423,6 +423,10 @@ fn layout(canvas: &Canvas) -> Layout {
         rain: 0.0,
         wind: 0.008,
         water: 0.0,
+        strands: [
+            vec4(0.841, 0.157, 0.073, 0.025),
+            vec4(0.756, 0.187, 0.038, 0.068),
+        ],
     };
     Layout {
         scene: if upright {
@@ -432,6 +436,10 @@ fn layout(canvas: &Canvas) -> Layout {
                 reach: Vec2::new(0.28, 0.32),
                 shore: 0.60,
                 shade: 0.10,
+                strands: [
+                    vec4(0.664, 0.487, 0.003, 0.065),
+                    vec4(0.495, 0.488, -0.026, 0.037),
+                ],
                 ..night
             }
         } else {

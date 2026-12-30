@@ -163,6 +163,7 @@ fn scene(plate: &Plate, canvas: &Canvas, secs: f32) -> Scene {
         rain: plate.rain,
         wind: 0.0,
         water: f32::from(plate.water.is_some()),
+        strands: [Vec4::ZERO; 2],
     }
 }
 
