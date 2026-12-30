@@ -129,9 +129,10 @@ const SPIRIT: Moves = Moves {
     strike: [blow("blast", 0.15, 0.95); 3],
     ..STAFF
 };
+/// Swings so wide before a heavy blow that the chest is bare.
 const BRUTE: Moves = Moves {
     ready: "ready",
-    poised: "ready",
+    poised: "cast_hold",
     strike: [
         blow("claw", 0.60, 0.85),
         blow("slam", 0.70, 0.65),

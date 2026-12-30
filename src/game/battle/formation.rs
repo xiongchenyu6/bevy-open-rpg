@@ -12,7 +12,10 @@ use super::ui::{
     intent,
     layout::{MOST, art_layout, layout, meet, nearest_free},
 };
-use crate::game::{journey::Companion, roguelike::cast, ui::Canvas, world::view};
+use crate::game::{journey::Companion, roguelike::cast, ui::Canvas, vfx::canvas, world::view};
+
+/// Picture units that a metre of height takes.
+pub(super) const RISE: f32 = super::arena::PX * canvas::COS;
 
 /// What someone who stands ready takes of the picture, from the point they stand on: to both sides, up to
 /// the head, down to the nearest foot. Wings may reach higher.
@@ -84,6 +87,16 @@ impl Body {
     }
 }
 
+/// Where numbers rise from the head of someone who takes this of the screen, beside it on the side that the blow
+/// comes from. There is room for two or three of them.
+pub(super) fn rising(figure: Rect, side: f32) -> Rect {
+    let head = Vec2::new(
+        figure.center().x + side * figure.width() * 0.22,
+        figure.min.y,
+    );
+    Rect::from_center_size(head - Vec2::Y * 18.0, Vec2::new(140.0, 110.0))
+}
+
 impl Formation {
     /// Where someone's feet are on the screen.
     fn spot(&self, at: Vec2) -> Vec2 {
@@ -95,20 +108,34 @@ impl Formation {
         body_of(model, Shape::of(&self.canvas)).on_screen(self.spot(at), self.scale)
     }
 
-    /// Where a piece of this size hangs close to the foe's head and covers nobody and nothing: its middle, in
-    /// picture units from the foe's feet, y down the screen.
-    pub fn berth(&self, foe: &str, size: Vec2) -> Vec2 {
-        let place = self.free_at_head(foe, size);
-        (place.unwrap_or(self.over_head(foe, size)) - self.spot(self.foe)) / self.scale
+    /// Where a piece of this size hangs close to the head of the foe, who is so many metres above its place, and
+    /// covers nobody and nothing: its middle, in picture units from that place, y down the screen. What hangs there
+    /// while numbers rise leaves `room` for them.
+    pub fn berth(&self, foe: &str, high: f32, size: Vec2, room: Option<Rect>) -> Vec2 {
+        let place = self.free_at_head(foe, high, size, room);
+        (place.unwrap_or(self.over_head(foe, high, size)) - self.spot(self.foe)) / self.scale
     }
 
-    fn over_head(&self, foe: &str, size: Vec2) -> Vec2 {
+    /// Metres that a foe rises to be out of the sword's reach, or less where the plates are in the way.
+    pub fn headroom(&self, foe: &str) -> f32 {
+        const OUT_OF_REACH: f32 = 0.6;
         let head = self.figure(foe, self.foe).min.y;
+        let room = head - layout(&self.canvas).foe.max.y - AIR;
+        (room / self.scale / RISE).clamp(0.0, OUT_OF_REACH)
+    }
+
+    /// What the foe takes of the screen so many metres above its place.
+    fn aloft(&self, foe: &str, high: f32) -> Rect {
+        self.figure(foe, self.foe + Vec2::Y * high * RISE)
+    }
+
+    fn over_head(&self, foe: &str, high: f32, size: Vec2) -> Vec2 {
+        let head = self.aloft(foe, high).min.y;
         Vec2::new(self.spot(self.foe).x, head - size.y * 0.5 - 2.0)
     }
 
     /// Nothing that belongs to the foe's head lies above the plates.
-    fn free_at_head(&self, foe: &str, size: Vec2) -> Option<Vec2> {
+    fn free_at_head(&self, foe: &str, high: f32, size: Vec2, kept: Option<Rect>) -> Option<Vec2> {
         let places = layout(&self.canvas);
         let mut room = Rect::from_corners(Vec2::ZERO, self.canvas.0).inflate(-AIR);
         room.min.y = places.foe.max.y;
@@ -116,14 +143,15 @@ impl Formation {
             .allies
             .iter()
             .map(|(who, at)| (cast::companion_model(*who), *at));
-        let taken: Vec<Rect> = [("hero", Vec2::ZERO), (foe, self.foe)]
-            .into_iter()
+        let taken: Vec<Rect> = std::iter::once(("hero", Vec2::ZERO))
             .chain(allies)
             .map(|(model, at)| self.figure(model, at))
+            .chain([self.aloft(foe, high)])
             .chain(places.parts())
             .chain(art_layout(&self.canvas, MOST).parts())
+            .chain(kept)
             .collect();
-        nearest_free(self.over_head(foe, size), size, room, &taken)
+        nearest_free(self.over_head(foe, high, size), size, room, &taken)
     }
 
     /// The free room between the two, for something large that nobody has to stand behind. Whoever writes there
@@ -203,7 +231,7 @@ impl Formation {
             .into_iter()
             .map(|(model, at)| self.figure(model, at))
             .all(|figure| seen(figure, &parts) && seen(figure, &arts))
-            && self.free_at_head(foe, intent::SIZE).is_some()
+            && self.free_at_head(foe, 0.0, intent::SIZE, None).is_some()
             && self
                 .allies
                 .iter()
@@ -354,7 +382,10 @@ fn aslant(canvas: &Canvas, allies: &[Companion], foe: &str) -> Formation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::battle::{ENEMIES, boss_def, ui::layout::tests::canvases};
+    use crate::game::battle::{
+        ENEMIES, EnemyIntent, boss_def,
+        ui::{layout::tests::canvases, numbers::STREAK},
+    };
     use crate::game::journey::BossKind;
 
     const PARTIES: [&[Companion]; 4] = [
@@ -408,6 +439,12 @@ mod tests {
             .into_iter()
             .chain(allies)
             .collect()
+    }
+
+    /// Whether it is one of those that fly out of reach.
+    fn soars(foe: &str) -> bool {
+        let mut known = ENEMIES.iter().filter(|def| def.model == foe);
+        known.any(|def| def.moves.contains(&EnemyIntent::Soar))
     }
 
     /// Every shape of screen with every party and every foe.
@@ -494,9 +531,14 @@ mod tests {
     #[test]
     fn the_sign_over_a_foe_covers_neither_people_nor_the_interface() {
         let mut wrong = Vec::new();
-        for (canvas, foe, f) in fights() {
+        let fights = fights().flat_map(|(canvas, foe, f)| {
+            let heights = [Some(0.0), soars(foe).then(|| f.headroom(foe))];
+            let heights = heights.into_iter().flatten();
+            heights.map(move |high| (canvas, foe, f.clone(), high))
+        });
+        for (canvas, foe, f, high) in fights {
             let size = intent::SIZE;
-            let middle = f.spot(f.foe) + f.berth(foe, size) * f.scale;
+            let middle = f.spot(f.foe) + f.berth(foe, high, size, None) * f.scale;
             let sign = Rect::from_center_size(middle, size);
             let screen = Rect::from_corners(Vec2::ZERO, canvas.0);
             if !(screen.contains(sign.min) && screen.contains(sign.max)) {
@@ -504,13 +546,15 @@ mod tests {
             }
             let people = everyone(&f, foe)
                 .into_iter()
+                .filter(|(who, _)| *who != foe)
                 .map(|(who, at)| f.figure(who, at))
+                .chain([f.aloft(foe, high)])
                 .collect();
             let parts = layout(&canvas).parts();
             for others in [people, parts] {
                 wrong.extend(covered(others, &format!("{foe}'s sign"), sign, &canvas));
             }
-            let away = apart(sign, f.figure(foe, f.foe));
+            let away = apart(sign, f.aloft(foe, high));
             if away > 40.0 {
                 wrong.push(format!("{foe}'s sign is {away} away at {:?}", canvas.0));
             }
@@ -564,6 +608,41 @@ mod tests {
                 .map(|(who, at)| f.figure(who, at))
                 .collect();
             wrong.extend(roomy(foe, f.after(foe), 150.0, people, &canvas));
+        }
+        nothing(wrong);
+    }
+
+    #[test]
+    fn the_count_of_blows_covers_neither_the_numbers_nor_anybody() {
+        let mut wrong = Vec::new();
+        for (canvas, foe, f) in fights() {
+            let numbers = rising(f.figure(foe, f.foe), -1.0);
+            let middle = f.spot(f.foe) + f.berth(foe, 0.0, STREAK, Some(numbers)) * f.scale;
+            let count = Rect::from_center_size(middle, STREAK);
+            wrong.extend(covered(vec![numbers], "the count", count, &canvas));
+            wrong.extend(covered(
+                layout(&canvas).parts(),
+                "the count",
+                count,
+                &canvas,
+            ));
+            for (who, at) in everyone(&f, foe) {
+                wrong.extend(covered(vec![count], who, f.figure(who, at), &canvas));
+            }
+        }
+        nothing(wrong);
+    }
+
+    #[test]
+    fn who_soars_is_seen_to_rise_and_stays_clear_of_the_plates() {
+        let mut wrong = Vec::new();
+        for (canvas, foe, f) in fights().filter(|(_, foe, _)| soars(foe)) {
+            let high = f.headroom(foe);
+            if high < 0.25 {
+                wrong.push(format!("{foe} rises {high} m at {:?}", canvas.0));
+            }
+            let plates = vec![layout(&canvas).hero, layout(&canvas).foe];
+            wrong.extend(covered(plates, foe, f.aloft(foe, high), &canvas));
         }
         nothing(wrong);
     }

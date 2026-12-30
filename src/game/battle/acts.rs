@@ -52,6 +52,9 @@ pub(super) struct Fighter {
     pub role: Role,
     pub at: Vec2,
     pub home: Vec2,
+    /// Metres above the ground: where it hangs while it soars, and where it is by now.
+    pub keeps: f32,
+    pub high: f32,
     pub facing: f32,
     pub act: Option<Act>,
     pub moves: &'static Moves,
@@ -67,6 +70,8 @@ impl Fighter {
             role,
             at,
             home,
+            keeps: 0.0,
+            high: 0.0,
             facing,
             act: None,
             moves,
@@ -608,16 +613,25 @@ fn waiting(state: &BattleState, stats: &PlayerStats, fighter: &Fighter) -> &'sta
     let moves = fighter.moves;
     match fighter.role {
         Role::Foe if state.tactics.broken || state.statuses.stunned => moves.reeling,
+        // it beats its wings on the spot
+        Role::Foe if soars(state) => moves.run.0,
         Role::Foe => match state.intent {
             EnemyIntent::Charge | EnemyIntent::Heavy | EnemyIntent::Crush => moves.poised,
             EnemyIntent::Brace | EnemyIntent::Parry => moves.guard,
-            EnemyIntent::Soar => moves.charge,
             _ if state.boss_phase2 => moves.true_form.unwrap_or(moves.ready),
             _ => moves.ready,
         },
         Role::Hero if stats.hp * 10 <= stats.max_hp * 3 && state.phase == Phase::Menu => "tired",
         _ => moves.ready,
     }
+}
+
+/// Whether the foe hangs where a sword hardly reaches it. It comes down when its own turn begins, or when it can no
+/// longer hold itself up.
+fn soars(state: &BattleState) -> bool {
+    state.intent == EnemyIntent::Soar
+        && matches!(state.phase, Phase::Menu | Phase::PlayerActing)
+        && !(state.tactics.broken || state.statuses.stunned || state.statuses.frozen)
 }
 
 /// A cheer, then they stand at ease.
@@ -736,6 +750,13 @@ pub(super) fn perform(
             }
         }
 
+        fighter.keeps = if is_foe && soars(&state) {
+            arena.headroom
+        } else {
+            0.0
+        };
+        fighter.high += (fighter.keeps - fighter.high) * (1.0 - (-6.0 * dt).exp());
+
         // where the act has taken them
         let before = fighter.at;
         let (mut high, mut veil) = (0.0, 0.0);
@@ -806,7 +827,8 @@ pub(super) fn perform(
         let nudge = line * (pose.recoil / PX) * if is_foe { 1.0 } else { -1.0 };
         let shiver =
             place.frame.right * (pose.tremor.x / PX) + place.frame.up * (pose.tremor.y / PX);
-        transform.translation = place.stand(fighter.at + nudge) + shiver + Vec3::Y * high;
+        transform.translation =
+            place.stand(fighter.at + nudge) + shiver + Vec3::Y * (high + fighter.high);
         transform.rotation = people::turned(fighter.facing);
         // both hold still on the frame of the blow
         let frozen = is_foe && state.statuses.frozen;
@@ -969,6 +991,19 @@ pub(super) mod tests {
             BossKind::DreamEclipse,
         ];
         ENEMIES.iter().chain(bosses.map(boss_def))
+    }
+
+    #[test]
+    fn who_soars_comes_down_for_its_own_turn_and_when_its_stance_breaks() {
+        let mut state = status_test_state(EncounterKind::Random);
+        (state.phase, state.intent) = (Phase::Menu, EnemyIntent::Soar);
+        assert!(soars(&state));
+        state.phase = Phase::EnemyActing;
+        assert!(!soars(&state));
+        state.phase = Phase::PlayerActing;
+        assert!(soars(&state));
+        state.tactics.broken = true;
+        assert!(!soars(&state));
     }
 
     /// A blow of the hero, and the companion's after it.

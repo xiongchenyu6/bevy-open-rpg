@@ -25,8 +25,9 @@ pub(super) struct Omen {
     then: Option<EnemyIntent>,
 }
 
-/// What the sign takes of the screen.
-pub(in crate::game::battle) const SIZE: Vec2 = Vec2::new(138.0, 60.0);
+/// What the sign takes of the screen, with the move after this one that hangs out of its lower corner so far.
+pub(in crate::game::battle) const SIZE: Vec2 = Vec2::new(138.0 + NEXT.x, 60.0 + NEXT.y);
+const NEXT: Vec2 = Vec2::new(12.0, 15.0);
 
 /// Icon of a move, its colour, its name and what it means.
 fn sign_of(intent: EnemyIntent) -> (&'static str, Color, &'static str, &'static str) {
@@ -159,6 +160,11 @@ pub(super) fn announce(
                     position_type: PositionType::Absolute,
                     width: Val::Px(SIZE.x),
                     height: Val::Px(SIZE.y),
+                    padding: UiRect {
+                        right: Val::Px(NEXT.x),
+                        bottom: Val::Px(NEXT.y),
+                        ..default()
+                    },
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     display: Display::None,
@@ -207,7 +213,8 @@ fn write(sign: &mut ChildSpawnerCommands, kit: &mut Kit, omen: Omen, new: bool) 
         ground,
         Node {
             left: Val::Px(side),
-            right: Val::Px(side),
+            right: Val::Px(side + NEXT.x),
+            bottom: Val::Px(NEXT.y),
             ..around(0.0)
         },
     ));
@@ -251,8 +258,8 @@ fn write(sign: &mut ChildSpawnerCommands, kit: &mut Kit, omen: Omen, new: bool) 
             ground,
             Node {
                 position_type: PositionType::Absolute,
-                right: Val::Px(side - 12.0),
-                bottom: Val::Px(-15.0),
+                right: Val::Px(side),
+                bottom: Val::ZERO,
                 width: Val::Px(38.0),
                 height: Val::Px(32.0),
                 align_items: AlignItems::Center,
@@ -275,8 +282,8 @@ fn write(sign: &mut ChildSpawnerCommands, kit: &mut Kit, omen: Omen, new: bool) 
             Node {
                 position_type: PositionType::Absolute,
                 left: Val::Px(6.0),
-                right: Val::Px(-10.0),
-                top: Val::Px(SIZE.y * 0.5 - 6.0),
+                right: Val::Px(NEXT.x - 10.0),
+                top: Val::Px((SIZE.y - NEXT.y) * 0.5 - 6.0),
                 height: Val::Px(12.0),
                 ..default()
             },
@@ -286,7 +293,7 @@ fn write(sign: &mut ChildSpawnerCommands, kit: &mut Kit, omen: Omen, new: bool) 
 
 /// Keeps the sign at the foe's head while the camera moves.
 pub(super) fn follow(sight: Sight, mut signs: Query<&mut Node, With<Omen>>) {
-    let at = sight.berth(SIZE);
+    let at = sight.berth(SIZE, None);
     for mut node in &mut signs {
         let Some(at) = at else {
             node.display = Display::None;

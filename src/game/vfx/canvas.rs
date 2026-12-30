@@ -10,7 +10,7 @@ use bevy::prelude::*;
 
 /// Sine and cosine of the angle the camera looks down at.
 const SIN: f32 = 0.587_785;
-const COS: f32 = 0.809_017;
+pub const COS: f32 = 0.809_017;
 
 /// One pixel nearer to the viewer without moving on screen.
 pub const NEARER: Vec3 = Vec3::new(0.0, SIN, COS);

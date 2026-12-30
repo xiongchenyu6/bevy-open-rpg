@@ -35,9 +35,10 @@ use super::{
     EncounterKind, HERO_POS,
     acts::{self, Fighter, Role},
     feel::Target,
-    formation::{self, Formation},
+    formation::{self, Formation, RISE},
     moves::{moves_of, weapon_of},
     posts::{self, Posts, crowds, picture_of},
+    ui::numbers::STREAK,
 };
 use crate::game::{
     roguelike::{FightRank, RunState},
@@ -59,6 +60,8 @@ pub(super) struct Arena {
     foe: Vec2,
     /// Where somebody comes down who leaps past the foe.
     pub flank: Option<Vec2>,
+    /// Metres that the foe rises where it soars.
+    pub headroom: f32,
     formation: Formation,
 }
 
@@ -66,6 +69,7 @@ impl Arena {
     fn new(place: &Place, posts: &Posts, foe: &Person, formation: Formation) -> Self {
         Self {
             flank: acts::flank(place, &formation, (posts.hero, posts.foe), foe.girth),
+            headroom: formation.headroom(foe.model),
             origin: place.frame.plane(place.stand(posts.hero)) + Vec2::new(0.0, FEET / PX)
                 - HERO_POS.truncate() / PX,
             hero: posts.hero,
@@ -129,8 +133,8 @@ pub(super) struct Sight<'w, 's> {
 }
 
 impl Sight<'_, '_> {
-    /// Their feet, and how many interface units a picture unit has.
-    fn feet(&self, who: Target) -> Option<(Vec2, f32, &'static str)> {
+    /// Their feet as if they stood on the ground, how many interface units a picture unit has, and who it is.
+    fn feet(&self, who: Target) -> Option<(Vec2, f32, &Fighter, &'static str)> {
         let place = self.places.get(&self.scenery.as_ref()?.place)?;
         let (camera, eye, projection) = self.cameras.single().ok()?;
         let lens = view::Lens::new(place.frame, camera, eye, projection, &self.scale)?;
@@ -140,21 +144,29 @@ impl Sight<'_, '_> {
         };
         let (fighter, person) = self.fighters.iter().find(|(f, _)| f.role == role)?;
         let feet = lens.spot(place.stand(fighter.at));
-        Some((feet, lens.metre / PX, person.model))
+        Some((feet, lens.metre / PX, fighter, person.model))
     }
 
-    /// What someone takes of the screen, in interface units.
-    pub fn figure(&self, who: Target) -> Option<Rect> {
-        let (feet, scale, model) = self.feet(who)?;
+    /// Where numbers rise from someone's head, on the side that a blow comes from.
+    pub fn numbers(&self, who: Target) -> Option<Rect> {
+        let (feet, scale, fighter, model) = self.feet(who)?;
+        let feet = feet - Vec2::Y * fighter.high * RISE * scale;
         let body = formation::body_of(model, formation::Shape::of(&self.screen));
-        Some(body.on_screen(feet, scale))
+        let side = if who == Target::Hero { 1.0 } else { -1.0 };
+        Some(formation::rising(body.on_screen(feet, scale), side))
     }
 
-    /// The middle of a piece of this size that goes with the foe's head without covering anybody.
-    pub fn berth(&self, size: Vec2) -> Option<Vec2> {
-        let (feet, scale, model) = self.feet(Target::Enemy)?;
-        let arena = self.arena.as_ref()?;
-        Some(feet + arena.formation.berth(model, size) * scale)
+    /// The middle of a piece of this size that goes with the foe's head without covering anybody, nor `room`.
+    pub fn berth(&self, size: Vec2, room: Option<Rect>) -> Option<Vec2> {
+        let (feet, scale, fighter, model) = self.feet(Target::Enemy)?;
+        let formation = &self.arena.as_ref()?.formation;
+        Some(feet + formation.berth(model, fighter.keeps, size, room) * scale)
+    }
+
+    /// Where the blows are counted.
+    pub fn count(&self) -> Option<Rect> {
+        let middle = self.berth(STREAK, self.numbers(Target::Enemy))?;
+        Some(Rect::from_center_size(middle, STREAK))
     }
 
     /// The free room between the two.
@@ -188,7 +200,7 @@ pub(super) fn hold_sheet(
     strides.moved = arena.moved();
     for fighter in &fighters {
         let gone = picture_of(place, fighter.at) - picture_of(place, fighter.home);
-        let gone = on_ground(gone * PX);
+        let gone = on_ground(gone * PX) + Vec3::Y * fighter.high * PX;
         match fighter.role {
             Role::Hero => strides.hero = gone,
             Role::Foe => strides.foe = gone,

@@ -155,12 +155,13 @@ pub(super) fn land(
     let screen = Rect::from_corners(Vec2::ZERO, canvas.0).inflate(-4.0);
     let mut taken: Vec<Rect> = numbers.iter().map(|number| number.room).collect();
     taken.extend(layout(&canvas).parts());
+    taken.extend(sight.count());
     for (entity, mut due) in &mut due {
         if due.wait > feel::CONTACT_EPSILON_SECS {
             due.wait -= feel.dt();
             continue;
         }
-        let Some(figure) = sight.figure(due.on) else {
+        let Some(room) = sight.numbers(due.on) else {
             // nobody stands there yet; where nobody ever will, it is not written
             due.wait -= time.delta_secs();
             if due.wait < -8.0 {
@@ -175,12 +176,7 @@ pub(super) fn land(
         let text = due.kind.text(due.amount);
         let size = due.kind.size(due.amount.abs() as f32 / whole.max(1) as f32);
         let own = extent(&text, size) + Vec2::Y * RISE;
-        // beside the head, on the side that the blow came from
-        let side = if due.on == Target::Hero { 1.0 } else { -1.0 };
-        let point = Vec2::new(
-            figure.center().x + side * figure.width() * 0.22,
-            figure.min.y - own.y * 0.2,
-        );
+        let point = room.center();
         let middle = nearest_free(point, own, screen, &taken).unwrap_or(point);
         let room = Rect::from_center_size(middle, own);
         taken.push(room);
@@ -266,6 +262,9 @@ pub(super) fn rise(
 #[derive(Component)]
 pub(super) struct Streak(u32);
 
+/// What the count takes of the screen.
+pub(in crate::game::battle) const STREAK: Vec2 = Vec2::new(112.0, 60.0);
+
 /// Fewer are nothing to count.
 const WORTH_COUNTING: u32 = 3;
 
@@ -282,11 +281,8 @@ pub(super) fn count(
     sight: Sight,
     mut shown: Query<(Entity, &Streak, &mut Node, &mut UiTransform)>,
 ) {
-    const SIZE: Vec2 = Vec2::new(112.0, 60.0);
     let hits = streak.streak_hits;
-    let at = sight
-        .berth(SIZE)
-        .filter(|_| worth_counting(hits, state.phase));
+    let at = sight.count().filter(|_| worth_counting(hits, state.phase));
     let mut there = false;
     for (entity, counted, mut node, mut form) in &mut shown {
         let Some(at) = at.filter(|_| counted.0 == hits) else {
@@ -294,8 +290,7 @@ pub(super) fn count(
             continue;
         };
         there = true;
-        node.left = Val::Px(at.x - SIZE.x * 0.5);
-        node.top = Val::Px(at.y - SIZE.y * 0.5);
+        (node.left, node.top) = (Val::Px(at.min.x), Val::Px(at.min.y));
         form.scale = Vec2::splat(1.0 + 0.45 * streak.pop_secs / feel::STREAK_POP_SECS);
     }
     let Some(at) = at.filter(|_| !there) else {
@@ -310,7 +305,7 @@ pub(super) fn count(
                 align_items: AlignItems::Baseline,
                 justify_content: JustifyContent::Center,
                 column_gap: Val::Px(4.0),
-                ..super::at(Rect::from_center_size(at, SIZE))
+                ..super::at(at)
             },
             UiTransform::from_rotation(Rot2::degrees(-5.0)),
         ))
