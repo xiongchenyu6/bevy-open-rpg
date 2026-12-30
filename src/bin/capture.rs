@@ -276,6 +276,10 @@ const PRESETS: &[(&str, &str)] = &[
     ),
     ("rogue-title", "the title before the first journey"),
     (
+        "rogue-title-bygone",
+        "the title for whoever has a journey from before the story was told anew",
+    ),
+    (
         "rogue-title-saved",
         "the title with a journey to go on with",
     ),
@@ -1649,7 +1653,9 @@ fn open_screen(app: &mut App, preset: &str) {
         return open_told(app, what);
     }
     if preset.starts_with("rogue-title") {
-        if preset != "rogue-title" {
+        if preset == "rogue-title-bygone" {
+            app.world_mut().resource_mut::<Menu>().bygone = true;
+        } else if preset != "rogue-title" {
             begin_run(app, 0x717E, 5, 2);
             let run = app.world_mut().remove_resource::<RunState>().unwrap();
             app.world_mut().resource_mut::<Menu>().saved = Some(Stand::of(&run));

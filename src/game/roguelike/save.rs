@@ -25,6 +25,9 @@ use super::{
 const SAVE_HEADER: &str = "LOVE_RPG_SAVE_V3";
 #[cfg(target_arch = "wasm32")]
 const WEB_STORAGE_KEY: &str = "love-rpg-run-v3";
+/// Where a journey lies that was begun before the story was told anew.
+#[cfg(target_arch = "wasm32")]
+const BYGONE_KEY: &str = "love-rpg-run-v1";
 
 pub struct SavedRun {
     pub stats: PlayerStats,
@@ -300,6 +303,8 @@ pub fn serialize_run(
     lines.push(format!("rng={}", rng.0));
     lines.push(format!("chapter={}", run.chapter));
     lines.push(format!("stage={}", run.stage));
+    // For the page, which names the place on its button (web/stages.js) before the game runs.
+    lines.push(format!("place={}", run.journey_beat().title));
     lines.push(format!("play_seconds={:.3}", run.play_seconds));
     lines.push(format!(
         "chapter_play_seconds={}",
@@ -437,6 +442,7 @@ pub fn serialize_run(
             })
             .collect();
         lines.push(format!("scene_markers={}", markers.join(",")));
+        lines.push(format!("scene_found={}", join_usize(&scene.found)));
         lines.push(format!("scene_touched={}", join_usize(&scene.touched)));
     }
 
@@ -632,6 +638,11 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
                     scene.markers.push(marker);
                 }
             }
+            "scene_found" => {
+                if let Some(scene) = &mut scene {
+                    scene.found = parse_usize_list(val);
+                }
+            }
             "scene_touched" => {
                 if let Some(scene) = &mut scene {
                     scene.touched = parse_usize_list(val);
@@ -687,6 +698,26 @@ fn native_save_path() -> Option<std::path::PathBuf> {
     )
 }
 
+/// Where a journey lies that was begun before the story was told anew.
+#[cfg(not(target_arch = "wasm32"))]
+fn bygone_path() -> Option<std::path::PathBuf> {
+    Some(native_save_path()?.with_file_name("run_save_v1.txt"))
+}
+
+/// Calls a method of localStorage, which not every browser has or gives.
+#[cfg(target_arch = "wasm32")]
+fn web_storage(method: &str, key: &str, value: Option<&str>) -> Option<String> {
+    let window = web_sys::window()?;
+    let storage = js_sys::Reflect::get(&window, &"localStorage".into()).ok()?;
+    let method = js_sys::Reflect::get(&storage, &method.into()).ok()?;
+    let method = method.dyn_ref::<js_sys::Function>()?;
+    let given = match value {
+        Some(value) => method.call2(&storage, &key.into(), &value.into()),
+        None => method.call1(&storage, &key.into()),
+    };
+    given.ok()?.as_string()
+}
+
 pub fn write_saved_run(
     stats: &PlayerStats,
     rng: &Rng,
@@ -705,59 +736,36 @@ pub fn write_saved_run(
         let _ = std::fs::write(path, payload);
     }
     #[cfg(target_arch = "wasm32")]
-    {
-        if let Some(window) = web_sys::window()
-            && let Ok(storage) = js_sys::Reflect::get(&window, &"localStorage".into())
-            && !storage.is_null()
-            && !storage.is_undefined()
-            && let Ok(set_fn) = js_sys::Reflect::get(&storage, &"setItem".into())
-            && let Some(func) = set_fn.dyn_ref::<js_sys::Function>()
-        {
-            let _ = func.call2(&storage, &WEB_STORAGE_KEY.into(), &payload.into());
-        }
-    }
+    web_storage("setItem", WEB_STORAGE_KEY, Some(&payload));
 }
 
 pub fn load_saved_run() -> Option<SavedRun> {
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        let path = native_save_path()?;
-        let raw = std::fs::read_to_string(path).ok()?;
-        deserialize_run(&raw)
-    }
+    let raw = std::fs::read_to_string(native_save_path()?).ok()?;
     #[cfg(target_arch = "wasm32")]
-    {
-        let window = web_sys::window()?;
-        let storage = js_sys::Reflect::get(&window, &"localStorage".into()).ok()?;
-        if storage.is_null() || storage.is_undefined() {
-            return None;
-        }
-        let get_fn = js_sys::Reflect::get(&storage, &"getItem".into()).ok()?;
-        let func = get_fn.dyn_ref::<js_sys::Function>()?;
-        let val = func.call1(&storage, &WEB_STORAGE_KEY.into()).ok()?;
-        let raw = val.as_string()?;
-        deserialize_run(&raw)
-    }
+    let raw = web_storage("getItem", WEB_STORAGE_KEY, None)?;
+    deserialize_run(&raw)
 }
 
-pub fn clear_saved_run() {
+/// Whether a journey is kept that was begun before the story was told anew. Nobody can go on with it.
+pub fn has_bygone_run() -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        if let Some(path) = native_save_path() {
-            let _ = std::fs::remove_file(path);
-        }
+        bygone_path().is_some_and(|path| path.exists())
     }
     #[cfg(target_arch = "wasm32")]
-    {
-        if let Some(window) = web_sys::window()
-            && let Ok(storage) = js_sys::Reflect::get(&window, &"localStorage".into())
-            && !storage.is_null()
-            && !storage.is_undefined()
-            && let Ok(rm_fn) = js_sys::Reflect::get(&storage, &"removeItem".into())
-            && let Some(func) = rm_fn.dyn_ref::<js_sys::Function>()
-        {
-            let _ = func.call1(&storage, &WEB_STORAGE_KEY.into());
-        }
+    web_storage("getItem", BYGONE_KEY, None).is_some()
+}
+
+/// Forgets the journey, and one from before with it.
+pub fn clear_saved_run() {
+    #[cfg(not(target_arch = "wasm32"))]
+    for path in native_save_path().into_iter().chain(bygone_path()) {
+        let _ = std::fs::remove_file(path);
+    }
+    #[cfg(target_arch = "wasm32")]
+    for key in [WEB_STORAGE_KEY, BYGONE_KEY] {
+        web_storage("removeItem", key, None);
     }
 }
 
@@ -793,6 +801,7 @@ fn checkpoint_fingerprint(stats: &PlayerStats, run: &RunState, scene: &RunSceneS
     mix(at.x as u64);
     mix(at.y as u64);
     mix(scene.touched.len() as u64);
+    mix(scene.found.len() as u64);
     mix(u64::from(scene.intro_shown));
     mix(u64::from(scene.mimic_awake));
     let mut cleared_bits = 0u64;
@@ -935,6 +944,7 @@ mod tests {
         scene.facing = 1.5;
         scene.intro_shown = true;
         scene.markers[0].cleared = true;
+        scene.found = vec![1];
         scene.touched = vec![0, 2];
 
         let encoded = serialize_run(&stats, &rng, &run, Some(&scene));
@@ -966,7 +976,20 @@ mod tests {
             marker.watch = Watch::calm();
         }
         assert_eq!(restored_scene.markers, scene.markers);
+        assert_eq!(restored_scene.found, scene.found);
         assert_eq!(restored_scene.touched, scene.touched);
+    }
+
+    /// `journey` in web/stages.js reads these lines.
+    #[test]
+    fn a_save_tells_the_page_where_the_journey_stands() {
+        let mut rng = Rng(7);
+        let mut run = RunState::new(&mut rng);
+        (run.chapter, run.stage) = (3, 2);
+        let raw = serialize_run(&PlayerStats::default(), &rng, &run, None);
+        for told in ["chapter=3", "stage=2", "place=黑水残镇"] {
+            assert!(raw.lines().any(|line| line == told), "no line {told}");
+        }
     }
 
     #[test]

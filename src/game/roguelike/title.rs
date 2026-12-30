@@ -9,7 +9,7 @@ use crate::game::{
     state::AppState,
     ui::{
         Canvas, INK, NOT_YET, PAPER, TEXT,
-        ink::{Drawn, Kit, Paint, Tone},
+        ink::{Brush, Drawn, Kit, Paint, Tone},
         pieces,
         unroll::node,
         vista::{Canvases, MIST, Scene, Vista, settled},
@@ -69,6 +69,8 @@ impl Stand {
 pub struct Menu {
     /// The journey that can be gone on with.
     pub saved: Option<Stand>,
+    /// There is none, but one from before the story was told anew.
+    pub bygone: bool,
     selected: usize,
     /// The saved journey is about to be given up; the same press again does it.
     pub sure: bool,
@@ -121,12 +123,17 @@ fn open(
         picture.seen = 0.0;
     }
     // runs that follow a script leave the player's own journey alone
-    let saved = if interactive.is_some() {
-        save::load_saved_run().map(|saved| Stand::of(&saved.run))
+    let (saved, bygone) = if interactive.is_some() {
+        let saved = save::load_saved_run().map(|saved| Stand::of(&saved.run));
+        (saved, saved.is_none() && save::has_bygone_run())
     } else {
-        menu.saved
+        (menu.saved, menu.bygone)
     };
-    *menu = Menu { saved, ..default() };
+    *menu = Menu {
+        saved,
+        bygone,
+        ..default()
+    };
 }
 
 fn input(
@@ -515,6 +522,44 @@ fn write_name(root: &mut ChildSpawnerCommands, kit: &mut Kit, at: &Layout) {
     });
 }
 
+/// Said to whoever comes back to a journey that nobody can go on with.
+const TOLD_ANEW: &str = "故事已重写，旧旅程难续，还请从头再走一遭。";
+
+/// A few words on a stroke of ink above `foot`, drawn at `opening`.
+fn write_note(
+    list: &mut ChildSpawnerCommands,
+    kit: &mut Kit,
+    foot: Rect,
+    text: &str,
+    opening: Option<f32>,
+) {
+    const SIZE: f32 = 21.0;
+    // the brush runs dry beyond the words
+    const LEFT: f32 = 28.0;
+    const RIGHT: f32 = 100.0;
+    const AIR: f32 = 14.0;
+    let text = pieces::phrased(text, SIZE, foot.width() - LEFT - RIGHT);
+    let high = text.lines().count() as f32 * SIZE * 1.45 + 2.0 * AIR;
+    let below = foot.min.y - GAP;
+    let ground = kit.paint(Brush::Stroke, INK.with_alpha(0.74));
+    let area = Node {
+        padding: UiRect::left(Val::Px(LEFT)),
+        align_items: AlignItems::Center,
+        ..node(Rect::new(foot.min.x, below - high, foot.max.x, below))
+    };
+    let mut stroke = list.spawn((ground, area));
+    let mut words = Entity::PLACEHOLDER;
+    stroke.with_children(|stroke| {
+        let text = (kit.words(text, SIZE, TEXT), TextLayout::no_wrap());
+        words = stroke.spawn(text).id();
+    });
+    if let Some(at) = opening {
+        stroke.insert(Drawn::after(at, 0.26));
+        let mut commands = list.commands();
+        commands.entity(words).insert(Drawn::after(at + 0.06, 0.18));
+    }
+}
+
 /// `opening` is the moment at which the first stroke is drawn, when the screen opens.
 fn write_entries(
     list: &mut ChildSpawnerCommands,
@@ -523,6 +568,9 @@ fn write_entries(
     menu: &Menu,
     opening: Option<f32>,
 ) {
+    if menu.bygone {
+        write_note(list, kit, at.stroke, TOLD_ANEW, opening);
+    }
     let count = menu.entries().len();
     for (index, entry) in menu.entries().iter().enumerate() {
         let up = (count - 1 - index) as f32 * (at.stroke.height() + GAP);

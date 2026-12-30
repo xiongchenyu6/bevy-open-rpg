@@ -330,6 +330,19 @@ fn the_mechanism_resets_on_a_mistake_and_pays_once() {
 }
 
 #[test]
+fn a_find_that_was_seen_once_stays_on_the_map() {
+    let mut app = app(vec![SceneMarker::new(NodeKind::Chest, "exit", 0)]);
+    app.update();
+    assert!(!scene(&app).knows(0));
+    for at in [Vec2::new(18.0, 15.0), SPAWN] {
+        stand(&mut app, at);
+        app.update();
+        assert!(scene(&app).knows(0), "from {at}");
+    }
+    assert!(saved_and_restored(&app).knows(0));
+}
+
+#[test]
 fn the_way_out_opens_once_the_required_things_are_done() {
     let mut app = app(vec![
         SceneMarker::new(NodeKind::Story, "spot", 0),
@@ -716,8 +729,10 @@ fn spots(place: &Place, step: f32) -> Vec<Vec2> {
 }
 
 fn hero_at(place: &Place, at: Vec2) -> RunSceneState {
-    let mut scene = RunSceneState::default();
-    scene.at = Some(at);
+    let mut scene = RunSceneState {
+        at: Some(at),
+        ..default()
+    };
     scene.place(place);
     scene
 }

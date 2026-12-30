@@ -137,6 +137,8 @@ pub struct RunSceneState {
     pub at: Option<Vec2>,
     pub facing: f32,
     pub markers: Vec<SceneMarker>,
+    /// The finds that the hero has come across.
+    pub found: Vec<usize>,
     /// Parts of the mechanism that are lit.
     pub touched: Vec<usize>,
     /// Parts that turned out not to be the one, where a single one is asked for. Never saved.
@@ -264,8 +266,31 @@ impl RunSceneState {
         left
     }
 
+    /// The same in words.
+    pub fn left_to_do(&self) -> String {
+        let left: Vec<_> = self.missing().iter().map(|kind| kind.label()).collect();
+        format!("还差：{}", left.join("、"))
+    }
+
     pub fn gate_open(&self) -> bool {
         self.missing().is_empty()
+    }
+
+    /// Whether the party knows of a marker: of all that has to be done, and of the finds it has come across.
+    pub fn knows(&self, marker: usize) -> bool {
+        !self.markers[marker].kind.optional() || self.found.contains(&marker)
+    }
+
+    /// A find that the hero comes near is known from then on.
+    fn look_around(&mut self) {
+        const NEAR: f32 = 8.0;
+        let Some(hero) = self.at else { return };
+        for (index, marker) in self.markers.iter().enumerate() {
+            let near = marker.kind.optional() && marker.at.distance(hero) < NEAR;
+            if near && !self.found.contains(&index) {
+                self.found.push(index);
+            }
+        }
     }
 
     /// The hero stands at the way on and it is closed.
@@ -823,6 +848,7 @@ pub fn walk(
         step(scene, place, Vec2::ZERO, time.delta_secs());
     }
     intent.clear();
+    scene.look_around();
     if let Some(target) = used {
         use_target(scene, target, &mut journey);
         if journey.dialogue.active {
@@ -966,8 +992,7 @@ fn leave(scene: &mut RunSceneState, journey: &mut Journey) {
         run.stage += 1;
         journey.next.set(AppState::NodeMap);
     } else if arrived {
-        let left: Vec<_> = scene.missing().iter().map(|kind| kind.label()).collect();
-        let text = format!("{}\n还差：{}", way.shut, left.join("、"));
+        let text = format!("{}\n{}", way.shut, scene.left_to_do());
         journey
             .notices
             .write(Notice::new(text, at, crate::game::ui::GOLD_BRIGHT));
