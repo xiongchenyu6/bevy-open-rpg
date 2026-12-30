@@ -1,0 +1,272 @@
+/* Ink and paper: the page has to look like one of the game's own screens. All sizes are in the units of the game
+   (`Canvas` in src/game/ui/mod.rs): 1280 by 720 of them on a wide window, 480 on the short side of a phone.
+
+   No picture stands beside a var(), nor in one: Safari would load it anew at every change of style, and show nothing
+   until then. And masks have their old name, which every browser understands. */
+
+@font-face { font-family: "Page Brush"; src: url(fonts/brush.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "Page Words"; src: url(fonts/words.woff2) format("woff2"); font-weight: 600; font-display: block; }
+
+:root {
+  --ink: #12181a; --paper: #eadfc6; --vermilion: #b5322a; --words: #f1e8d6;
+  --on-paper: #2a2420; --quiet-on-paper: #6b5b47;
+  --brush: "Page Brush", "Kaiti SC", STKaiti, KaiTi, serif;
+  --serif: "Page Words", "Songti SC", "Noto Serif CJK SC", SimSun, serif;
+  --w: 100vw; --h: 100vh;
+  --u: max(min(var(--w) / 1280, var(--h) / 720), min(min(var(--w), var(--h)) / 480, 1px));
+  --press: calc(44 * var(--u)); /* what a finger or a pointer has to meet */
+  /* The shapes of the paintings. Written by tools/page/standins.py. */
+  --wide-ratio: 1.7778; --tall-ratio: 0.5625;
+}
+@supports (height: 100dvh) { :root { --h: 100dvh; } }
+@media (max-width: 700px), (max-height: 500px) { :root { --press: calc(60 * var(--u)); } }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--ink); color: var(--words); }
+body { font: 600 calc(19 * var(--u)) / 1.45 var(--serif); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+button, input { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; cursor: pointer; touch-action: manipulation; appearance: none; }
+strong, h2 { font: 400 1em / 1.15 var(--brush); }
+small { font-size: calc(17 * var(--u)); }
+ul, ol { list-style: none; }
+p > span, li > span > span { display: inline-block; }
+:focus-visible { outline: calc(2 * var(--u)) solid currentColor; outline-offset: calc(3 * var(--u)); }
+#bevy-canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+.unseen { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* --- the title, laid out as in src/game/roguelike/title.rs ------------------------------------------------------ */
+
+#cover {
+  --high: calc(var(--h) * .88); --left: max(var(--w) * .066, 24 * var(--u)); --top: calc(var(--h) * .05);
+  --name: calc(var(--high) * 382 / 1358);
+  position: fixed; inset: 0; z-index: 1; overflow: clip; background: var(--ink); /* `hidden` would still let focus scroll it */
+}
+
+/* As much of the picture as assets/shaders/vista.wgsl shows, at the place where it stands in the first seconds. */
+#painting {
+  --own: var(--wide-ratio); --keep-x: .7; --keep-y: .3; --shore: 66%; --clear: radial-gradient(21% 56% at 76% 50%, transparent 80%, #000 120%);
+  --high-side: calc(max(var(--h), var(--w) / var(--own)) / .93); --long-side: calc(var(--high-side) * var(--own));
+  position: absolute; z-index: -1; width: var(--long-side); height: var(--high-side);
+  left: calc(var(--long-side) * -.002 - clamp(var(--long-side) * .025, (var(--long-side) - var(--w)) * var(--keep-x), var(--long-side) * .975 - var(--w)));
+  top: calc(var(--high-side) * -.0108 - clamp(var(--high-side) * .025, (var(--high-side) - var(--h)) * var(--keep-y), var(--high-side) * .975 - var(--h)));
+}
+#painting picture, #painting img, #painting::before, #mist { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Both paintings, very small, until they are here. Written by tools/page/standins.py. */
+#painting::before { content: ""; background: url(data:image/webp;base64,UklGRkIBAABXRUJQVlA4IDYBAAAwBwCdASooABcAPrVUoU0nJKMiJWsw4BaJQBUk9KAuaSMsxxmRANEFyD9lnltB8RAvabsv9RNzBDaVB72N6lW76IAA/vsHvq2bIlCAfycDGpek11h1DiFHY8PzeKucy32cUU4hkkY3t54BP4D/UiVF7Ar6IDJlGrjdW4DaSXUXaFdqN6+VHa/k/D4mA/0x5xLzBVRN08/uQuEhGCP6W0bc3h3epHPbm0/EuLWAFt3JOLmEa3CvaX7tZS/EpjEQj4OWAC4ZcSmz2shBebYpQH1NDcbdVe8dCiGxXXE42mi1CFT9r4XnJmcHXN3llkiegFh76L+DRKQtoxfoGfdDndhz4LEUH1LTL4fDNALm3VKGeHZUn5upshE4OdujgK14GJ6kPZ9+YUE0O/xgwAXauFjdAADIgAAA) 0 0 / 100% 100%; filter: blur(calc(16 * var(--u))); }
+@media (orientation: portrait) { #painting::before { background-image: url(data:image/webp;base64,UklGRlYBAABXRUJQVlA4IEoBAAAwBwCdASoWACgAPrVQoEynJKMiJWzI4BaJZQC3udzBhFv504zASMAz/H8xawlKkPn4FDDErD16+PZY2UYgdz12wAAA/vnHceD/a9Im/DueBZXnz9U5gH5ZVDHwjq481TApdSG/0FuZJHk/P04eF7ZRMUkZxcNXsXdKarMhmT6mHFUnB+pvvpExCODAyknFMmbTaKBBvJgYl7FLOyWn5r7cuXBrF0w/aClY+ZO1vM7PkzjAO6V29r7Zw3GJ9+eYQfM28gsM9ofwoX2JYEfvZstdUcM2a0XFf6egaanvDNhNt9Md6cVI+iTWWjI9SFGTnxQucZuOZlqXF3mbF8trYZQnI7YkQhOazWflzLXpO3k/B3grwXbz+IREy2HKbFAX3Xj8+ZZ+U3zrZew0+qlhUP/HG0BepwludyUKZdZ39lYf71Bm+7OyCfgAAAA=); } }
+#painting img { opacity: 0; transition: opacity .5s; }
+#painting img.here { opacity: 1; }
+
+/* Mist drifts over the water behind the hero, and lanterns rise from it. */
+#mist {
+  --lying: linear-gradient(transparent calc(var(--shore) - 36%), #000 calc(var(--shore) - 4%), #000 calc(var(--shore) + 12%), rgb(0 0 0 / .45));
+  overflow: hidden; opacity: .46; -webkit-mask: var(--lying), var(--clear); -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+#mist i {
+  position: absolute; inset: 0 auto 0 0; width: calc(100% + var(--h) * 2.1); background: #95aebc; animation: drift 106s linear infinite;
+  -webkit-mask: url(assets/ui/ink/mist.webp); -webkit-mask-size: calc(var(--h) * 2.1); mask-mode: luminance;
+}
+@keyframes drift { to { transform: translateX(calc(var(--h) * -2.1)); } }
+#lanterns i {
+  --side: calc(var(--h) * .1 * var(--near));
+  position: absolute; left: calc(var(--x) * var(--w)); top: calc(var(--h) * (var(--rises) + .12 * var(--near))); width: var(--side); height: var(--side); opacity: 0;
+  background: radial-gradient(closest-side, rgb(255 165 84 / .34), transparent); animation: rise var(--secs) linear var(--late) infinite;
+}
+#lanterns i::before { content: ""; position: absolute; inset: 38% 41%; background: linear-gradient(#bc531c, #ffd486); clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%); }
+@keyframes rise { 10%, 70% { opacity: 1; } to { opacity: 0; transform: translate(calc(var(--h) * .16), calc(var(--h) * (-.45 - .35 * var(--near)))); } }
+
+/* What is written on the left has a calm ground. */
+#cover::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgb(0 0 0 / .244) 12%, rgb(0 0 0 / .2) calc(12% + var(--h) * .15), rgb(0 0 0 / .112) calc(12% + var(--h) * .3), rgb(0 0 0 / .033) calc(12% + var(--h) * .45), transparent calc(12% + var(--h) * .6));
+}
+
+#name { position: absolute; left: var(--left); top: var(--top); width: var(--name); height: var(--high); }
+#name::before { content: ""; position: absolute; inset: 0; background: var(--paper); -webkit-mask: url(assets/ui/ink/name.webp) 0 0 / 100% 100%; }
+#name img { width: 100%; height: 100%; opacity: 0; }
+.unwritten #name { visibility: hidden; }
+.writing #name img { opacity: 1; filter: url(#writing); }
+/* Hardly there but painted already: otherwise the name is missing for one frame when it takes over. */
+.writing #name::before { opacity: .004; }
+
+#seal {
+  --side: max(var(--high) * .105, 50 * var(--u));
+  position: absolute; left: calc(var(--left) + var(--high) * .012); top: calc(var(--top) + var(--high) * .99 - var(--side)); width: calc(var(--side) * .64); height: var(--side);
+  display: grid; place-content: center; transform: rotate(-4deg); background: url(assets/ui/paper/seal.webp) 0 0 / 100% 100%;
+  font: 400 calc(var(--side) * .37) / 1 var(--brush); color: var(--paper); writing-mode: vertical-rl;
+}
+
+#way-in { position: absolute; left: calc(var(--left) + var(--name) + var(--w) * .035); top: calc(var(--top) + var(--high) - 74 * var(--u)); width: calc(452 * var(--u)); height: calc(74 * var(--u)); }
+#begin { width: 100%; height: 100%; gap: calc(15 * var(--u)); padding: 0 0 0 calc(33 * var(--u)); }
+#begin strong { font-size: calc(35 * var(--u)); }
+
+@media (orientation: portrait) {
+  #cover { --high: min(var(--h) * .5, 620 * var(--u)); --left: calc(var(--w) * .08); --top: calc(var(--h) * .04); }
+  #painting { --own: var(--tall-ratio); --keep-x: 0; --keep-y: .5; --shore: 60%; --clear: radial-gradient(28% 32% at 51% 70%, transparent 80%, #000 120%); }
+  #cover::before { opacity: .2; }
+  #way-in { left: max((var(--w) - 452 * var(--u)) / 2, 20 * var(--u)); top: auto; bottom: calc(34 * var(--u)); }
+}
+
+/* The title opens like the game's own: the name is written, the stroke is drawn, the seal comes down. */
+#corner { transition: opacity .3s; }
+.unwritten :is(#begin, #seal, #above) { visibility: hidden; }
+.unwritten #corner { opacity: 0; }
+.writing #begin .gauge { background: none; }
+.writing #begin .gauge i { animation: drawn .35s ease-out .25s backwards; }
+.writing #begin > :not(.gauge) { animation: appear .2s .5s backwards; }
+.writing #seal { animation: pressed .12s ease-in .7s backwards; }
+@keyframes drawn { from { transform: translateX(-110%); } }
+@keyframes pressed { from { opacity: 0; transform: rotate(-4deg) scale(1.4); } }
+/* What the stroke says comes at once and not piece by piece. */
+#begin .lines { transition: opacity .25s; }
+#begin:not([data-state], .told) .lines { opacity: 0; }
+/* While the engine starts, the page can hardly draw. This gleam on wet ink the browser moves without it. */
+#begin[data-state=starting] .gauge::after {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; background: linear-gradient(100deg, transparent, rgb(255 226 196 / .34), transparent);
+  will-change: transform; animation: gleam 1.8s ease-in-out infinite;
+}
+@keyframes gleam { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+/* The words go before the picture does: the game writes its own on a stroke in the same place. */
+.playing #cover { opacity: 0; transition: opacity .5s ease-in-out; pointer-events: none; }
+.playing #begin > :not(.gauge) { opacity: 0; transition: opacity .15s; }
+
+/* --- a stroke of the brush: a button, and a gauge as well ----------------------------------------------------------- */
+
+.stroke { position: relative; display: inline-flex; align-items: center; gap: calc(12 * var(--u)); min-height: max(var(--press), 54 * var(--u)); padding: 0 calc(30 * var(--u)) 0 calc(24 * var(--u)); color: var(--words); text-align: left; white-space: nowrap; isolation: isolate; }
+.stroke strong { font-size: calc(26 * var(--u)); }
+.lines { line-height: 1.3; }
+.lines > * { display: block; }
+.stroke small { color: var(--paper); }
+.gauge, .gauge i, .stroke.plain::before { content: ""; position: absolute; inset: 0; background: rgb(18 24 26 / .78); -webkit-mask: url(assets/ui/ink/dab.webp) 0 0 / 100% 100%; }
+/* The game keeps the ends of a long stroke and draws out its middle: two of them on each other come close. */
+.long .gauge { -webkit-mask: url(assets/ui/ink/stroke.webp) 0 0 / auto 100% no-repeat, url(assets/ui/ink/stroke.webp) 100% 0 / auto 100% no-repeat; }
+.gauge, .stroke.plain::before { z-index: -1; }
+/* The red has the wet end of a short stroke, which moves on inside the long one. A few bristles are ahead of `--level`. */
+.gauge i {
+  --ahead: calc(10 * var(--u));
+  right: calc(-1 * var(--ahead)); background: var(--vermilion);
+  -webkit-mask: url(assets/ui/ink/dab.webp) 100% 50% no-repeat, linear-gradient(#000 0 0) 0 0 no-repeat; -webkit-mask-size: auto 150%, calc(100% - 90 * var(--u));
+  transform: translateX(calc((var(--level, 1) - 1) * (100% - var(--ahead)))); transition: transform .35s ease-out;
+}
+.stroke.plain::before { background: var(--plain, var(--ink)); }
+
+/* --- corners ------------------------------------------------------------------------------------------------------- */
+
+#corner { position: fixed; z-index: 2; top: calc(12 * var(--u) + env(safe-area-inset-top)); right: calc(12 * var(--u) + env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: flex-end; gap: calc(6 * var(--u)); }
+.quiet { position: relative; width: var(--press); height: var(--press); display: grid; place-content: center; isolation: isolate; color: var(--paper); }
+.quiet::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ink); opacity: .62; -webkit-mask: url(assets/ui/ink/blot.webp) 0 0 / 100% 100%; transition: opacity .2s; }
+.quiet:hover::before { opacity: .9; }
+.icon { display: block; width: calc(27 * var(--u)); height: calc(27 * var(--u)); background: currentColor; -webkit-mask: center / contain no-repeat; }
+.icon.settings { -webkit-mask-image: url(assets/ui/icons/settings.webp); }
+.icon.install { -webkit-mask-image: url(assets/ui/icons/install.webp); }
+.icon.close { -webkit-mask-image: url(assets/ui/icons/close.webp); }
+.icon.sound { -webkit-mask-image: url(assets/ui/icons/sound.webp); }
+.icon.map { -webkit-mask-image: url(assets/ui/icons/map.webp); }
+.icon.share { -webkit-mask-image: url(assets/ui/icons/share.webp); }
+
+/* The game keeps the lower left corner free while one walks, and a strip at the left edge while one fights. */
+.playing #corner > :not(#open-settings) { display: none; }
+.playing #open-settings { position: fixed; transition: opacity .2s; }
+.playing #open-settings::before { opacity: .8; }
+[data-scene=RunScene] #open-settings, [data-scene=Battle] #open-settings { left: calc(16 * var(--u) + env(safe-area-inset-left)); bottom: calc(18 * var(--u) + env(safe-area-inset-bottom)); }
+[data-scene=Battle] #open-settings { bottom: calc(108 * var(--u)); }
+@media (max-height: 500px) { [data-scene=Battle] #open-settings { bottom: calc(84 * var(--u)); } }
+@media (orientation: portrait) { [data-scene=Battle] #open-settings { bottom: auto; top: calc(292 * var(--u)); } }
+:is([data-scene=Reading], [data-scene=NodeMap], [data-scene=Reward], [data-scene=Ending]) #open-settings { opacity: 0; visibility: hidden; }
+/* Where the game cannot be drawn, nobody needs it on the home screen. */
+body:has(:is([data-state=noGraphics], [data-state=noDevice])) #install { display: none; }
+
+/* What stands above the stroke: what has gone wrong, and on an upright window the offer of a new version. */
+#above, noscript .notice { position: absolute; left: 0; bottom: calc(100% + 10 * var(--u)); }
+#above { display: grid; gap: calc(10 * var(--u)); justify-items: start; }
+#begin[hidden] + #above, noscript .notice { bottom: 0; }
+/* On the dark rocks, clear of the hero and his moon. */
+#update { position: fixed; --plain: rgb(48 64 69 / .92); right: calc(22 * var(--u) + env(safe-area-inset-right)); bottom: calc(20 * var(--u) + env(safe-area-inset-bottom)); }
+@media (orientation: portrait) { #update { position: relative; right: auto; bottom: auto; } }
+/* A torn-off strip of the paper that the sheets are made of. */
+.notice {
+  width: max-content; max-width: min(440 * var(--u), var(--w) - 40 * var(--u)); padding: 0 calc(8 * var(--u)); color: var(--on-paper); background: #e6d9bc padding-box; text-wrap: balance;
+  border: calc(14 * var(--u)) solid transparent; border-image: url(assets/ui/paper/sheet.webp) 56 fill stretch repeat; border-image-width: calc(18 * var(--u)); filter: drop-shadow(0 calc(5 * var(--u)) calc(12 * var(--u)) rgb(8 12 14 / .5));
+}
+
+/* --- sheets of paper ----------------------------------------------------------------------------------------------- */
+
+.sheet {
+  position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; overflow: visible; flex-direction: column;
+  max-width: calc(var(--w) - 16 * var(--u) - env(safe-area-inset-left) - env(safe-area-inset-right)); max-height: calc(var(--h) - 16 * var(--u) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  color: var(--on-paper); background: #e6d9bc padding-box;
+  border: calc(30 * var(--u)) solid transparent; border-image: url(assets/ui/paper/sheet.webp) 56 fill; border-image-width: calc(34 * var(--u));
+  filter: drop-shadow(0 calc(10 * var(--u)) calc(24 * var(--u)) rgb(8 12 14 / .6));
+}
+.sheet[open] { display: flex; }
+/* What is written on it is moved under its edge; the cross stays in the corner. */
+.sheet > .page { overflow: auto; overscroll-behavior: contain; padding: calc(12 * var(--u)) calc(16 * var(--u)) calc(10 * var(--u)); }
+.sheet::backdrop { background: rgb(18 24 26 / .6); }
+.sheet[open], .sheet[open]::backdrop { animation: appear .2s ease-out; }
+@keyframes appear { from { opacity: 0; } }
+.sheet h2 { font-size: calc(42 * var(--u)); }
+.sheet > .close { position: absolute; z-index: 1; top: calc(8 * var(--u) - var(--press) / 2); right: calc(8 * var(--u) - var(--press) / 2); width: var(--press); height: var(--press); display: grid; place-content: center; color: var(--paper); background: url(assets/ui/paper/seal.webp) center no-repeat; background-size: calc(44 * var(--u)); }
+.quiet-words { color: var(--quiet-on-paper); }
+.actions { display: flex; flex-wrap: wrap; gap: calc(14 * var(--u)); margin-top: calc(18 * var(--u)); }
+
+#settings { --columns: 2; }
+#settings > .page { display: grid; grid-template-columns: calc(330 * var(--u)) calc(530 * var(--u)); gap: calc(56 * var(--u)); }
+#settings section:first-of-type { display: flex; flex-direction: column; justify-content: space-between; }
+.row { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(66 * var(--u)); }
+.row > span:first-of-type { flex: 0 0 calc(84 * var(--u)); }
+.choice { display: flex; align-items: center; gap: calc(12 * var(--u)); min-height: var(--press); margin-right: calc(26 * var(--u)); white-space: nowrap; }
+
+.slider { flex: 1; position: relative; height: var(--press); display: flex; align-items: center; }
+.slider::before, .slider::after { content: ""; position: absolute; inset: calc(50% - 4 * var(--u)) 0; height: calc(8 * var(--u)); background: var(--on-paper); opacity: .4; -webkit-mask: url(assets/ui/ink/line.webp) 0 0 / 100% 100%; }
+.slider::after { background: var(--vermilion); opacity: 1; clip-path: inset(0 calc(100% - var(--level, 1) * 100%) 0 0); }
+.slider input { position: relative; z-index: 1; width: 100%; height: 100%; }
+.slider input::-webkit-slider-thumb { appearance: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); background: var(--vermilion); border-radius: 52% 48% 47% 53% / 49% 53% 47% 51%; }
+.slider input::-moz-range-thumb { width: calc(24 * var(--u)); height: calc(24 * var(--u)); background: var(--vermilion); border: 0; border-radius: 52% 48% 47% 53% / 49% 53% 47% 51%; }
+
+:is(#sample, #told-in) { margin: calc(-14 * var(--u)) 0 0 calc(98 * var(--u)); font-size: calc(17 * var(--u)); text-wrap: balance; }
+#sample > i { color: transparent; }
+#go-home { align-self: start; margin-top: calc(8 * var(--u)); }
+
+.mark { position: relative; width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+.mark::before { content: ""; position: absolute; inset: 0; background: var(--on-paper); opacity: .3; -webkit-mask: url(assets/ui/ink/blot.webp) 0 0 / 100% 100%; }
+.mark:checked::after { content: ""; position: absolute; inset: calc(-6 * var(--u)) calc(-8 * var(--u)) calc(2 * var(--u)) calc(-2 * var(--u)); background: var(--vermilion); -webkit-mask: url(assets/ui/icons/confirm.webp) center / contain no-repeat; }
+
+#languages button { position: relative; min-height: var(--press); padding: 0 calc(20 * var(--u)); isolation: isolate; white-space: nowrap; }
+#languages [aria-pressed=true] { color: var(--words); }
+#languages [aria-pressed=true]::before { content: ""; position: absolute; inset: calc(50% - 20 * var(--u)) 0; z-index: -1; background: var(--vermilion); -webkit-mask: url(assets/ui/ink/dab.webp) 0 0 / 100% 100%; }
+
+/* The numbers of the chapters are the seals of the game's atlas; the red rises in them as their files arrive. */
+#saved-list { display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: calc(6 * var(--u)) calc(20 * var(--u)); margin-top: calc(12 * var(--u)); }
+#saved-list li { display: grid; grid-template-columns: calc(46 * var(--u)) 1fr; grid-template-rows: auto auto; column-gap: calc(12 * var(--u)); align-items: center; min-height: calc(58 * var(--u)); }
+.number { position: relative; grid-row: 1 / 3; width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.number b { position: absolute; inset: 0; display: grid; place-content: center; font: 400 calc(27 * var(--u)) / 1 var(--brush); color: var(--on-paper); opacity: .45; }
+.number b + b { color: var(--paper); opacity: 1; background: url(assets/ui/paper/seal.webp) 0 0 / 100% 100%; clip-path: inset(calc(100% - var(--level) * 100%) 0 0 0); transition: clip-path .35s; }
+#saved-list strong { font-size: calc(25 * var(--u)); align-self: end; }
+#saved-list small { color: var(--quiet-on-paper); align-self: start; line-height: 1.2; }
+
+/* On a phone everything fits without scrolling, except on its side if it is a short one. */
+@media (max-aspect-ratio: 1) { #settings > .page { grid-template-columns: 1fr; gap: calc(10 * var(--u)); width: calc(404 * var(--u)); } #settings:lang(en) { --columns: 1; } }
+@media (max-height: 500px) and (min-aspect-ratio: 1) { #settings > .page { grid-template-columns: calc(300 * var(--u)) calc(560 * var(--u)); gap: calc(40 * var(--u)); } #settings:not(:lang(en)) { --columns: 3; } }
+@media (max-height: 500px) and (min-aspect-ratio: 1) and (max-aspect-ratio: 21/10) { #settings > .page { grid-template-columns: calc(290 * var(--u)) calc(424 * var(--u)); gap: calc(30 * var(--u)); } #settings:lang(zh) { --columns: 2; } #settings:lang(en) { --columns: 1; } }
+@media (max-aspect-ratio: 1), (max-height: 500px) {
+  .row { min-height: var(--press); }
+  /* English names are long: each gets a row, with the size at its end. */
+  :lang(en) #saved-list { row-gap: calc(8 * var(--u)); }
+  :lang(en) #saved-list li { grid-template: auto / calc(38 * var(--u)) 1fr auto; min-height: calc(40 * var(--u)); }
+  :lang(en) .number { grid-row: 1; width: calc(38 * var(--u)); height: calc(38 * var(--u)); }
+  :lang(en) #saved-list strong { font-size: calc(21 * var(--u)); line-height: 1; align-self: center; }
+  :lang(en) #saved-list small { align-self: center; }
+}
+
+.small { width: calc(520 * var(--u)); }
+#install-steps ol { display: grid; gap: calc(12 * var(--u)); margin-top: calc(14 * var(--u)); }
+#install-steps li { display: flex; align-items: center; gap: calc(14 * var(--u)); }
+#install-steps .icon { flex: none; }
+#install-steps b { flex: none; width: calc(38 * var(--u)); height: calc(38 * var(--u)); display: grid; place-content: center; font: 400 calc(23 * var(--u)) / 1 var(--brush); color: var(--paper); background: url(assets/ui/paper/seal.webp) 0 0 / 100% 100%; }
+#chapter-text { margin-top: calc(6 * var(--u)); text-wrap: balance; }
+:is(#chapter-stroke, #lost-again) { width: 100%; height: calc(66 * var(--u)); margin-top: calc(14 * var(--u)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition-duration: .01s !important; }
+}
