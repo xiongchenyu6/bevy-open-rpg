@@ -10,6 +10,7 @@ geometry, the lettering, the brush marks and every sound are the work of the too
 | `places/<place>/` | `ground.place` (frame, walkable ground, heights, lamps, named spots), `height.webp`, `aux.webp` (water, wind, what hides people), for every light `<light>.webp` with `<light>.light.webp`, and `<light>.small.webp` for the atlas | `tools/world`, see its README |
 | `people/` | `<name>.glb` (skinned mesh) and `<name>.webp` (painted skin); `human.glb` holds the clips of all humans, creatures and `chest` have their own | `tools/cast` |
 | `faces/` | who speaks, by the name of the model; the four travellers also `_glad`, `_sad`, `_firm` and `_hurt`, all painted over the calm one | `tools/ui/art.py` |
+| `plates/` | the great moments of the story, seen behind the words (`plate.rs`) | `tools/ui/art.py` |
 | `events/` | one picture for every encounter, by its number | `tools/ui/art.py` |
 | `ui/cards`, `ui/skills`, `ui/hex`, `ui/icons` | treasures and goods, arts, demon marks, signs | `tools/ui/art.py`; the signs of the page by `tools/page/signs.py` |
 | `ui/title`, `ui/ending` | the key art, lying and standing; one picture for each ending | `tools/ui/art.py` |

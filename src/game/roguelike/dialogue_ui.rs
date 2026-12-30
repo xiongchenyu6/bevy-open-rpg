@@ -229,6 +229,11 @@ pub(super) fn covered(canvas: &Canvas) -> f32 {
     layout(canvas, Side::Left).written / canvas.0.y
 }
 
+/// Height of the screen above the ink that the words lie on.
+pub(super) fn above(canvas: &Canvas) -> f32 {
+    canvas.0.y - layout(canvas, Side::Left).band
+}
+
 /// What a conversation leaves free of the screen for the people, with the portrait on this side of the words.
 /// Answers and gifts that are still to come count, so that nobody has to move when they appear.
 pub(super) fn room(canvas: &Canvas, dialogue: &RunDialogue, side: Side) -> Rect {
@@ -293,14 +298,17 @@ pub fn update(
         return;
     };
     let page = dialogue.page().filter(|_| dialogue.active);
+    // a painting has its own place for everybody, and whoever speaks in it is seen there
+    let place = page.filter(|page| page.plate.is_none());
+    let shot = dialogue.shot.filter(|_| place.is_some());
     let now = Painted {
         open: page.is_some(),
         canvas: *canvas,
         page: dialogue.pages.len() * 1000 + dialogue.idx,
-        picture: page.and_then(|page| page.portrait().or_else(|| dialogue.scene.clone())),
+        picture: place.and_then(|page| page.portrait().or_else(|| dialogue.scene.clone())),
         answers: dialogue.in_choice(),
-        side: dialogue.shot.map(|shot| shot.side).unwrap_or_default(),
-        ink: dialogue.shot.map_or(0.0, |shot| shot.covered) * canvas.0.y,
+        side: shot.map(|shot| shot.side).unwrap_or_default(),
+        ink: shot.map_or(0.0, |shot| shot.covered) * canvas.0.y,
     };
     let first = now.open && !painted.open;
     let fresh = first || now.canvas != painted.canvas || now.side != painted.side;

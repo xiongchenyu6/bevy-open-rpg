@@ -22,7 +22,7 @@ use super::{
     dialogue_ui,
     event::RunDialogue,
     graph::NodeKind,
-    puzzle,
+    plate, puzzle,
     scene::{Footing, Notice, RunSceneState, Target},
     stages::{FOX, event_actor},
 };
@@ -395,6 +395,7 @@ pub(super) fn spawn(
                 .with_child(kit.words("空格", 16.0, INK));
             prompt.spawn((PromptText, kit.words("", 21.0, TEXT)));
         });
+    plate::spawn(&mut commands, scope());
     dialogue_ui::spawn(&mut commands, scope());
     // back from a fight the place is still open; a new one gets its title
     if !scene.intro_shown {

@@ -71,6 +71,8 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
   and how it looks. Costs are checked before the dice; an answer is settled once. A line may name who speaks
   (`@linger …`, or `@final_oracle=白衣人 …` for another name on the screen) and what the face shows
   (`@linger:sad …`; the moods are `glad`, `sad`, `firm` and `hurt`). A page that nobody speaks has no portrait.
+- **`plate.rs`** — the great moments as paintings: `#meeting …` in front of a line lays one over the stage while that
+  line is read. The eye wanders over it between two points of `PLATES`, and ink closes before it and opens on it.
 - **`narrative.rs`** — `Cost`, what an answer promises and gives, compensation for what the hero already has, and
   `RunState::narrative_log`, the ledger of every settled decision from which journal and endings are written.
 - **`puzzle.rs`** — the mechanisms: parts to touch in order, with a clue; a wrong touch costs nothing but time.

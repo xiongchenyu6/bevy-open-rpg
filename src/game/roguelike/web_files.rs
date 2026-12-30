@@ -72,7 +72,7 @@ fn people_of(chapter: usize, index: usize) -> BTreeSet<&'static str> {
     people
 }
 
-/// Everything that may be told on a stage, as far as it has faces of its own.
+/// Everything that may be told on a stage, as far as it has faces and paintings of its own.
 fn told_on(chapter: usize, index: usize) -> Vec<Page> {
     let (stage, mut run) = (stage_at(chapter, index), run_at(chapter, index));
     let mut lines = vec![run.journey_intro().party_line];
@@ -142,6 +142,7 @@ fn stage_files() -> String {
             for page in told_on(chapter, index) {
                 // calm faces look out of many screens and belong to every stage
                 shown.extend(page.portrait().filter(|_| page.mood.is_some()));
+                shown.extend(page.plate.map(|plate| format!("plates/{plate}.webp")));
             }
             for file in shown.into_iter().collect::<BTreeSet<_>>() {
                 let stages = files.entry(file).or_default();
@@ -228,15 +229,17 @@ fn nobody_is_shipped_whom_no_stage_shows() {
 }
 
 #[test]
-fn every_face_is_seen_on_some_stage() {
+fn every_face_and_every_painting_is_seen_on_some_stage() {
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
     let files = stage_files();
-    for file in std::fs::read_dir(assets.join("faces")).expect("faces") {
-        let name = file.expect("a file").file_name();
-        let path = format!("faces/{}", name.to_str().expect("a plain name"));
-        let own = |mood: &&str| path.ends_with(&format!("_{mood}.webp"));
-        if page::MOODS.iter().any(|mood| own(&mood)) {
-            assert!(files.contains(&path), "nobody sees {path}");
+    for folder in ["faces", "plates"] {
+        for file in std::fs::read_dir(assets.join(folder)).expect(folder) {
+            let name = file.expect("a file").file_name();
+            let path = format!("{folder}/{}", name.to_str().expect("a plain name"));
+            let own = |mood: &&str| path.ends_with(&format!("_{mood}.webp"));
+            if folder == "plates" || page::MOODS.iter().any(|mood| own(&mood)) {
+                assert!(files.contains(&path), "nobody sees {path}");
+            }
         }
     }
 }

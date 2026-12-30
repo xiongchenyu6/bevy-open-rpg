@@ -2,7 +2,7 @@
 //!
 //! Authored lines carry their speaker in front: `@linger 灵儿轻声：「…」`, with what the face shows
 //! `@linger:sad …`, or with another name on the screen `@final_oracle=白衣人 …`. A line without a mark
-//! is narration.
+//! is narration. Before all that, `#meeting …` names the painting that is seen behind the words.
 
 use super::{
     event::portrait,
@@ -72,8 +72,15 @@ pub struct Page {
     pub who: Option<(String, String)>,
     /// What the speaker's face shows, nothing while it is calm.
     pub mood: Option<String>,
+    /// The great moment that is seen behind the words, one of [`super::plate::PLATES`].
+    pub plate: Option<String>,
     pub text: String,
     pub gains: Vec<Gain>,
+}
+
+/// The mark at the beginning of a line, and the line without it.
+fn marked(line: &str, sign: char) -> Option<(&str, &str)> {
+    line.strip_prefix(sign)?.split_once(' ')
 }
 
 /// A mark, and what it adds behind `sign`.
@@ -85,9 +92,13 @@ fn added(mark: &str, sign: char) -> (&str, Option<&str>) {
 impl Page {
     pub fn new(line: impl AsRef<str>) -> Self {
         let line = line.as_ref();
-        let marked = line.strip_prefix('@').and_then(|rest| rest.split_once(' '));
-        let Some((mark, text)) = marked else {
+        let (plate, line) = match marked(line, '#') {
+            Some((plate, line)) => (Some(plate.into()), line),
+            None => (None, line),
+        };
+        let Some((mark, text)) = marked(line, '@') else {
             return Self {
+                plate,
                 text: line.into(),
                 ..Default::default()
             };
@@ -97,6 +108,7 @@ impl Page {
         Self {
             who: Some((face.into(), name.unwrap_or(name_of(face)).into())),
             mood: mood.map(Into::into),
+            plate,
             text: text.into(),
             gains: Vec::new(),
         }
@@ -116,7 +128,7 @@ impl Page {
     }
 }
 
-/// Pages of authored lines. Short narration in a row shares a page.
+/// Pages of authored lines. Short narration in a row shares a page, unless the picture behind it changes.
 pub fn pages<S: AsRef<str>>(lines: impl IntoIterator<Item = S>) -> Vec<Page> {
     const FULL: usize = 96;
     let mut pages: Vec<Page> = Vec::new();
@@ -125,6 +137,7 @@ pub fn pages<S: AsRef<str>>(lines: impl IntoIterator<Item = S>) -> Vec<Page> {
             Some(last)
                 if last.who.is_none()
                     && page.who.is_none()
+                    && last.plate == page.plate
                     && last.text.chars().count() + page.text.chars().count() <= FULL =>
             {
                 last.text.push_str(&page.text);
@@ -159,7 +172,7 @@ impl Choice {
 
 #[cfg(test)]
 mod tests {
-    use super::super::content;
+    use super::super::{content, plate::PLATES};
     use super::*;
 
     #[test]
@@ -172,14 +185,15 @@ mod tests {
     }
 
     #[test]
-    fn a_mark_can_change_the_face() {
-        let page = Page::new("@linger:sad=送药的少女 「搭把手。」");
+    fn a_mark_can_change_the_face_and_bring_a_painting() {
+        let page = Page::new("#meeting @linger:sad=送药的少女 「搭把手。」");
         assert_eq!(page.who, Some(("linger".into(), "送药的少女".into())));
         assert_eq!(page.portrait().as_deref(), Some("faces/linger_sad.webp"));
+        assert_eq!(page.plate.as_deref(), Some("meeting"));
         assert_eq!(page.text, "「搭把手。」");
         let calm = Page::new("@linger 好。").portrait();
         assert_eq!(calm.as_deref(), Some("faces/linger.webp"));
-        let told = Page::new("雨下得很急。");
+        let told = Page::new("#meeting 雨下得很急。");
         assert_eq!(
             (told.portrait(), told.text.as_str()),
             (None, "雨下得很急。")
@@ -187,7 +201,18 @@ mod tests {
     }
 
     #[test]
-    fn every_face_that_a_line_names_is_there() {
+    fn a_painting_begins_a_page_of_its_own() {
+        let told = pages(["雨停了。", "#gate 门开着。", "#gate 光漾出来。", "天亮了。"]);
+        let told: Vec<(Option<&str>, &str)> = told
+            .iter()
+            .map(|page| (page.plate.as_deref(), page.text.as_str()))
+            .collect();
+        let gate = (Some("gate"), "门开着。光漾出来。");
+        assert_eq!(told, [(None, "雨停了。"), gate, (None, "天亮了。")]);
+    }
+
+    #[test]
+    fn every_face_and_painting_that_a_line_names_is_there() {
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         let sources = [
             include_str!("content.rs"),
@@ -198,7 +223,7 @@ mod tests {
         ];
         let literals = sources.iter().flat_map(|source| source.split('"'));
         let lines: Vec<Page> = literals
-            .filter(|text| text.starts_with('@'))
+            .filter(|text| text.starts_with(['@', '#']))
             .map(Page::new)
             .collect();
         assert!(lines.len() > 200, "{}", lines.len());
@@ -209,7 +234,14 @@ mod tests {
             if let Some(mood) = &page.mood {
                 assert!(MOODS.contains(&mood.as_str()), "no face is {mood}");
             }
-            if let Some(file) = page.portrait() {
+            if let Some(name) = &page.plate {
+                assert!(PLATES.iter().any(|plate| plate.name == name), "{name}");
+            }
+            let painting = page
+                .plate
+                .as_ref()
+                .map(|name| format!("plates/{name}.webp"));
+            for file in page.portrait().into_iter().chain(painting) {
                 assert!(assets.join(&file).is_file(), "{file} is missing");
             }
         }

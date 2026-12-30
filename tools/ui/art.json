@@ -2202,6 +2202,84 @@
    "prompt": "Portrait of nanyao (assets/faces).",
    "seeds": 1
   },
+  "refs/face_aunt": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Portrait of aunt (assets/faces).",
+   "seeds": 1
+  },
+  "refs/face_old_doctor": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Portrait of old_doctor (assets/faces).",
+   "seeds": 1
+  },
+  "refs/face_villager_f": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Portrait of villager_f (assets/faces).",
+   "seeds": 1
+  },
+  "plates/meeting_first": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Painted story illustration for a Chinese ink-style fantasy game, a page of a fine ink comic: bold black ink outlines, rich painterly brushwork and watercolour washes, atmospheric depth, masterful composition, cinematic light, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no writing, no seal, no signature, no border, no frame. Night, heavy slanting rain in the stone courtyard of an old Chinese inn, seen through the eyes of someone who has just come round the corner with a lantern. In the centre of the picture and close to us, the girl of the reference image kneels on the wet flagstones, her face in the upper third of the picture; she is soaked by the rain, wet strands of her long black hair with the teal ribbon stick to her cheeks. She wears a loose thick white cotton robe with a high closed teal cross collar, teal borders on its wide sleeves, a teal sash and a long teal skirt. Before her a boatman lies unconscious on his back across the lower part of the picture, his head on the right at the foot of a white plastered wall: a weathered man of thirty with a grey cloth headband and closed eyes, in the clothes of old China, a coarse brown hemp cross-collar tunic tied with a rope, wide grey hemp trousers and straw sandals. With both hands she pulls a strip of white cloth tight round his waist. She has just raised her head and looks straight at us, serious and brave. From the left edge of the picture one hand in a wide cream-white sleeve holds a bamboo stick from whose end a round glowing paper lantern hangs; its warm light falls on her face and on the rain. Exactly two people and that one hand. Puddles mirror the light, dark tiled roofs behind the rain.",
+   "seeds": 8,
+   "over": "refs/face_linger.1"
+  },
+  "plates/meeting": {
+   "kind": "card",
+   "size": "1792x1024",
+   "out": [1344, 768],
+   "prompt": "This painting is finished in its upper left part; towards the right edge and the lower edge there is only blurred underpaint. Finish it there with the same bold black ink outlines, hatching and watercolour washes, in the same light, so that one continuous scene fills the sheet to all four edges. At the bottom: wet flagstones of the courtyard with puddles that mirror the lantern, rain drops splash on them; on the left the dark trousers of the one who holds the lantern go on down. On the right: the plastered wall goes on into the dark of the night, grey and stained by the rain, wet bamboo hangs over its tiled top, two old oars and a fish basket lean against it. Keep the finished part exactly as it is, all people, faces, hands and clothes. Nobody else appears. No bare paper, no border, no text, no letters, no signs.",
+   "seeds": 5,
+   "pick": 1,
+   "over": "plates/meeting_wide.1",
+   "inset": 0.005,
+   "quality": 80
+  },
+  "plates/bowl_first": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Painted story illustration for a Chinese ink-style fantasy game, a page of a fine ink comic: bold black ink outlines, rich painterly brushwork and watercolour washes, atmospheric depth, masterful composition, cinematic light, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no writing, no seal, no signature, no border, no frame. Night in a poor village sickroom in old China, lit only by the red embers of a small clay stove and one oil lamp, rain falls behind the open door. Left of the centre and close to us sits the old doctor of the first reference image, long white beard, black cap, dark green robe; his face is in the upper third of the picture, he looks at us gravely. In front of his breast he holds in both hands one small steaming bowl of black medicine, the brightest thing in the picture. On the right, further back in the doorway, the young mother of the second reference image, in a patched green hemp robe, kneels on the floor and holds her sleeping sick child wrapped in a blanket in her arms; she looks at the bowl. Exactly three people: the old doctor, the mother and the small child.",
+   "seeds": 5,
+   "over": [
+    "refs/face_old_doctor.1",
+    "refs/face_villager_f.1"
+   ]
+  },
+  "plates/bowl": {
+   "kind": "card",
+   "size": "1792x1024",
+   "out": [1344, 768],
+   "prompt": "This painting is finished in its upper left part; towards the right edge and the lower edge there is only blurred underpaint. Finish it there with the same bold black ink outlines, hatching and watercolour washes, in the same light, so that one continuous scene fills the sheet to all four edges. The open doorway behind the kneeling mother stays as it is: a wooden frame, and outside the deep blue night with long white threads of rain and the corner of a tiled roof. On the right the open door leaf of old planks stands beside the doorway, and behind it the dark clay wall goes on in the shadow with one bundle of dried herbs. At the bottom: the dark green robe of the old doctor falls to the ground, worn flagstones with the red glow of the embers and a blue shimmer of the wet night at the threshold. Keep the finished part as it is, all people, faces, clothes and poses. Nobody else appears. No bare paper, no torn edges, no border, no text, no letters, no signs.",
+   "seeds": 6,
+   "pick": 5,
+   "over": "plates/bowl_wide.1",
+   "inset": 0.005,
+   "quality": 80
+  },
+  "plates/mirror_first": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Painted story illustration for a Chinese ink-style fantasy game, a page of a fine ink comic: bold black ink outlines, rich painterly brushwork and watercolour washes, atmospheric depth, masterful composition, cinematic light, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no writing, no seal, no signature, no border, no frame. One single scene in one room, one continuous picture without any dividing line. Night in the dark storeroom of a rich mansion in old China, cold blue-green light, one red lantern glows far behind. A huge round bronze mirror, as tall as a person, leans against the wall in the left half of the picture. Inside the mirror, behind its cold greenish surface, the young woman of the reference image is locked in, seen from the waist up and very close to us: she presses both clenched fists flat against the inside of the surface, her mouth is open in a cry, her desperate eyes look straight at us; her scarlet robe with wide long sleeves looks darker and greener in there. Directly beside the mirror, so near that her shoulder covers a part of its bronze rim, stands the same young woman a second time, free in the room, quiet and upright, one hand on the rim of the mirror; she too looks straight at us, with a thin cold smile. Both have the same face, the same high black ponytail with a gold clasp and the same scarlet robe with a gold phoenix on the breast. Two more small round bronze mirrors lean in the shadow behind her, empty. Exactly two figures: one in the mirror, one before it. The paint runs over all four edges of the sheet, no bare paper anywhere.",
+   "seeds": 6,
+   "over": "faces/yueheng.4"
+  },
+  "plates/mirror": {
+   "kind": "card",
+   "size": "1792x1024",
+   "out": [1344, 768],
+   "prompt": "Keep this painting as it is: the same composition, the same people, faces, clothes and poses, the same light and colours, bold black ink outlines, hatching and watercolour washes. Change only this: both hands of the woman inside the mirror are clenched fists with which she beats against the inside of the surface, right in front of her shoulders, the knuckles towards us; no open hand and no spread fingers inside the mirror. She looks straight at us, desperate. The painting goes on to all four edges of the sheet, what is there continues to the very edge: no white paper, no torn or ragged edge, no border. No text, no letters, no signs.",
+   "seeds": 4,
+   "pick": 1,
+   "over": "plates/mirror_first.3",
+   "inset": 0.03,
+   "quality": 80
+  },
   "faces/linger_sad": {
    "kind": "card",
    "size": "768x768",
@@ -2240,6 +2318,176 @@
    "seeds": 5,
    "pick": 2,
    "over": "refs/face_nanyao.1",
+   "quality": 80
+  },
+  "plates/gate_first": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Painted story illustration for a Chinese ink-style fantasy game, a page of a fine ink comic: bold black ink outlines, rich painterly brushwork and watercolour washes, atmospheric depth, masterful composition, cinematic light, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no writing, no seal, no signature, no border, no frame. We look out through the last gap of a huge round gate of dark carved stone that is being closed: its two black stone wings fill the left and the right side of the picture. In the gap stand four young people side by side, from the waist up, and push the wings shut with all their strength, their hands on the stone edges; a wild rose-white light from our side shines into their faces. From left to right: the young man of the first reference image, topknot with red ribbon, cream-white robe with dark red collar; the girl of the second reference image, long black hair with teal ribbon, white robe with teal collar; the young woman of the third reference image, high ponytail, scarlet robe with a gold phoenix; the young woman of the fourth reference image, silver headdress with horns, indigo dress. Each of them wears a red cord round the wrist, and one glowing red cord runs from wrist to wrist and ties all four together. They look at us, resolute and together. Exactly four people. One single continuous scene without any dividing line. The paint runs over all four edges of the sheet, no bare paper anywhere.",
+   "seeds": 8,
+   "over": [
+    "faces/hero.4",
+    "faces/linger.3",
+    "faces/yueheng.4",
+    "refs/face_nanyao.1"
+   ]
+  },
+  "plates/gate": {
+   "kind": "card",
+   "size": "1792x1024",
+   "out": [1344, 768],
+   "prompt": "Keep this painting as it is: the same composition, the same people, faces, clothes and poses, the same light and colours, bold black ink outlines, hatching and watercolour washes. Change only this: behind the four one sees no white paper but a luminous morning sky, rose and pale gold, over a far range of blue mountains. The painting goes on to all four edges of the sheet, what is there continues to the very edge: no white paper, no torn or ragged edge, no border. No text, no letters, no signs.",
+   "seeds": 4,
+   "pick": 1,
+   "over": "plates/gate_first.8",
+   "inset": 0.035,
+   "quality": 80
+  },
+  "plates/basin": {
+   "kind": "card",
+   "size": "1792x1024",
+   "out": [1344, 768],
+   "prompt": "Painted story illustration for a Chinese ink-style fantasy game, a page of a fine ink comic: bold black ink outlines, rich painterly brushwork and watercolour washes, atmospheric depth, masterful composition, cinematic light, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no writing, no seal, no signature, no border, no frame. We lie on the ground of a stone well and look straight up: above us the eight-sided opening of the well, a rim of old white stone all round the picture, in it the pale dawn sky with hanging bamboo leaves. Three people bend over the rim from outside and look down at us, large and close together, one sees them from the breast up. On the left the young man of the first reference image, topknot with red ribbon, cream-white robe with a dark red collar, serious. In the middle the girl of the second reference image, long black hair, white robe with a teal collar, wide startled eyes, lips parted. Close behind her shoulder on the right the same girl a second time, her skin and robe pale and bluish like moonlight, with a strange sweet smile and bright eyes, her loose black hair floats round her head. Exactly three faces. The paint runs over all four edges of the sheet, no bare paper anywhere.",
+   "seeds": 5,
+   "pick": 5,
+   "over": [
+    "faces/hero.4",
+    "faces/linger.3"
+   ],
+   "inset": 0.03,
+   "quality": 80
+  },
+  "plates/meeting_second": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Keep this painting as it is: the same composition, the same two people, the same poses and hands, the same rain, courtyard, lantern light, bold black ink outlines, hatching and watercolour washes. Change only this: the hand on the left that holds the lantern stick comes out of a plain wide cream-white sleeve, without any green or teal border; the white plastered wall on the right is empty and plain, without any plaque, stone or sign; her cheeks are clean, with clear rain drops on them and no red scratches. Her face is the soft young face of the girl of the second reference image, with the light fringe and the teal ribbon at the back of her hair, but serious, brave and worried. No text, no border, no frame.",
+   "seeds": 4,
+   "over": [
+    "plates/meeting_first.3",
+    "faces/linger.3"
+   ]
+  },
+  "plates/meeting_wide": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "meeting_second.4 without the right 9 % of its width, at 0.79 of its size in the upper left corner on a larger sheet; around it only the colours of its edges, blurred, for the painter to finish.",
+   "seeds": 1
+  },
+  "plates/lanterns_first": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Painted story illustration for a Chinese ink-style fantasy game, a page of a fine ink comic: bold black ink outlines, rich painterly brushwork and watercolour washes, atmospheric depth, masterful composition, cinematic light, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no writing, no seal, no signature, no border, no frame. Night at the reedy bank of a wide river in old China. On the black-blue water many small glowing paper lotus lanterns drift away into the dark, tall reeds stand on both sides, far behind lies a half-sunken wooden boat. Left of the centre and close to us the girl of the first reference image, long black hair with a teal ribbon, loose white robe with teal borders, sits on a straw mat at the water's edge; her face is in the upper third of the picture, she looks up at us with a warm little smile and holds out to us with her fingertips one half-folded lotus petal of pink lantern paper. Right beside her sits the little girl of the second reference image, six years old, two round hair buns with red ribbons, pink robe, her head bent, and smooths a crumpled sheet of lantern paper on her knees. The lanterns throw warm golden light on both faces from below, cool moonlight on their hair. Exactly two people. One single continuous scene without any dividing line. The paint runs over all four edges of the sheet, no bare paper anywhere.",
+   "seeds": 5,
+   "over": [
+    "faces/linger.3",
+    "faces/lantern_girl.1"
+   ]
+  },
+  "plates/lanterns_second": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Keep this painting as it is: the same composition, the same people, faces, clothes and poses, the same light and colours, bold black ink outlines, hatching and watercolour washes. Change only this: the girl in white looks up straight at us with a warm little smile. The sheet of paper on the knees of the little girl is plain pale pink lantern paper with a few folds, without any lines, signs or marks. The painting goes on to all four edges of the sheet, what is there continues to the very edge: no white paper, no torn or ragged edge, no border. No text, no letters, no signs.",
+   "seeds": 4,
+   "over": "plates/lanterns_first.5"
+  },
+  "plates/lanterns_wide": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "lanterns_second.1 at 0.80 of its size at the left, a little below the upper edge, on a larger sheet; around it only the colours of its edges, blurred, for the painter to finish.",
+   "seeds": 1
+  },
+  "plates/lanterns": {
+   "kind": "card",
+   "size": "1792x1024",
+   "out": [1344, 768],
+   "prompt": "This painting is finished in its left part; towards the right edge and the lower edge there is only blurred underpaint. Finish it there with the same bold black ink outlines, hatching and watercolour washes, in the same light, so that one continuous scene fills the sheet to all four edges. At the top: the dark night sky with the round full moon. On the right: the wide dark river goes on, tall reeds, a few floating lotus lanterns with their reflections. At the bottom: the dark water before the straw mat with faint reflections. The young woman smiles with clear eyes and dry smooth cheeks. The little girl holds a plain sheet of pink paper with both hands and looks up. Keep the finished part as it is, all people, faces, clothes and poses. Nobody else appears. No bare paper, no torn edges, no border, no text, no letters, no signs.",
+   "seeds": 6,
+   "pick": 1,
+   "over": "plates/lanterns_wide.1",
+   "inset": 0.005,
+   "quality": 80
+  },
+  "plates/noodles_first": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Painted story illustration for a Chinese ink-style fantasy game, a page of a fine ink comic: bold black ink outlines, rich painterly brushwork and watercolour washes, atmospheric depth, masterful composition, cinematic light, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no writing, no seal, no signature, no border, no frame. A dream of home in a haze of pale violet and gold. Left of the centre and close to us, from the waist up, the sturdy old woman of the reference image, grey hair in a bun under a blue headscarf, plum-coloured robe, looks straight at us: a warm motherly smile with closed lips, laughing folds round her eyes, one brow raised in mock reproach, eyes full of love; her face is in the upper third of the picture. With both hands she holds out to us a big white bowl of steaming noodles with thin strips of yellow ginger on top; the steam curls up in the warm light. Behind her the courtyard of an old Chinese country inn: on the right an open wooden door, inside it a low brick stove with a glowing fire; along the wall a row of big round brown clay wine jars covered with red cloth; on the left behind a low wall a wide river, flat as a mirror. Everything belongs to old China: no pipes, no lamps, no glass bottles, no switches. Exactly one person. The paint runs over all four edges of the sheet, no bare paper anywhere.",
+   "seeds": 5,
+   "over": "refs/face_aunt.1"
+  },
+  "plates/noodles_second": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Keep this painting as it is: the same composition, the same people, faces, clothes and poses, the same light and colours, bold black ink outlines, hatching and watercolour washes. Change only this: the walls of the house are bare old plaster: no box, no switch, no lock and no pipe on them; the strips of ginger on the noodles are thin and pale yellow. Her smile is warm and motherly, her brows are relaxed. The painting goes on to all four edges of the sheet, what is there continues to the very edge: no white paper, no torn or ragged edge, no border. No text, no letters, no signs.",
+   "seeds": 4,
+   "over": "plates/noodles_first.4"
+  },
+  "plates/noodles_wide": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "noodles_second.2 at 0.72 of its size near the upper left corner on a larger sheet; around it only the colours of its edges, blurred, for the painter to finish.",
+   "seeds": 1
+  },
+  "plates/noodles": {
+   "kind": "card",
+   "size": "1792x1024",
+   "out": [1344, 768],
+   "prompt": "This painting is finished in its upper left middle; towards the right edge and the lower edge there is only blurred underpaint. Finish it there with the same bold black ink outlines, hatching and watercolour washes, in the same light, so that one continuous scene fills the sheet to all four edges. The sky of the early dawn fills the whole upper left with soft violet and pale gold clouds, down to the misty trees behind the calm river. At the bottom: her violet robe and her long dark grey apron fall straight down in plain folds, beside her the wet stone slabs of the yard in warm light, and the low stone wall goes on to the left. On the right: the old plastered wall of the inn goes on in the shade under the eaves, plain and empty, with one big brown clay jar at its foot. There is only one bowl of noodles, the one in her hands, and only one fire. Keep the finished part as it is, all people, faces, clothes and poses. Nobody else appears. No bare paper, no torn edges, no border, no text, no letters, no signs.",
+   "seeds": 6,
+   "pick": 5,
+   "over": "plates/noodles_wide.1",
+   "inset": 0.01,
+   "quality": 80
+  },
+  "plates/bowl_second": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Keep this painting as it is: the same composition, the same old doctor, mother and child, the same clothes, hands, room, rain, light, colours, bold black ink outlines, hatching and washes. Change only this: the old doctor has turned his eyes to us and looks straight at us, grave and questioning. The painting goes on to all four edges of the sheet: walls, beams and floor continue there, no white paper, no torn or ragged edge, no border. The walls are bare, without any scribble, sign or letter.",
+   "seeds": 4,
+   "over": "plates/bowl_first.3"
+  },
+  "plates/bowl_wide": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "bowl_second.2 at 0.84 of its size in the upper left corner on a larger sheet; around it only the colours of its edges, blurred, for the painter to finish.",
+   "seeds": 1
+  },
+  "plates/bonfire_first": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Painted story illustration for a Chinese ink-style fantasy game, a page of a fine ink comic: bold black ink outlines, rich painterly brushwork and watercolour washes, atmospheric depth, masterful composition, cinematic light, the scene fills the whole picture to all four edges, ancient China, no text, no letters, no writing, no seal, no signature, no border, no frame. Night festival in a mountain village of the southern tribes: a huge bonfire burns higher than a man, sparks fly up into the violet night sky, behind it a wooden drum tower and dancing people, only as dark shapes. Left of the centre and close to us the girl of the first reference image, long black hair with a teal ribbon, loose white robe with teal borders, turns round to us in the dance; her face is in the upper third of the picture, lit by the fire, she laughs with joy and stretches out her open hand to us; her hair and her wide sleeves fly. On the right and further back the young woman of the second reference image, silver headdress with horns, braids, dark indigo dress with a silver collar, stands still beside a long wooden drum on a stand; she looks down at the two drumsticks that lie on it, serious and alone. Exactly two people in the light. One single continuous scene without any dividing line. The paint runs over all four edges of the sheet, no bare paper anywhere.",
+   "seeds": 6,
+   "over": [
+    "faces/linger.3",
+    "refs/face_nanyao.1"
+   ]
+  },
+  "plates/bonfire_second": {
+   "kind": "draft",
+   "size": "1792x1024",
+   "prompt": "Keep this painting as it is: the same composition, the same people, faces, clothes and poses, the same light and colours, bold black ink outlines, hatching and watercolour washes. Change only this: the girl in white looks straight at us and laughs. The tops of the mountains are bare, nothing stands on them. The two drumsticks lie on the drum, the hands of the woman with the silver headdress hang down beside it. The painting goes on to all four edges of the sheet, what is there continues to the very edge: no white paper, no torn or ragged edge, no border. No text, no letters, no signs.",
+   "seeds": 4,
+   "over": "plates/bonfire_first.4"
+  },
+  "plates/bonfire_wide": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "1792x1024",
+   "prompt": "bonfire_second.1 without a cross on the mountain and the peak of a cap, at 0.90 of its size in the upper left corner on a larger sheet; around it only the colours of its edges, blurred, for the painter to finish.",
+   "seeds": 1
+  },
+  "plates/bonfire": {
+   "kind": "card",
+   "size": "1792x1024",
+   "out": [1344, 768],
+   "prompt": "This painting is finished in its upper left part; towards the right edge and the lower edge there is only blurred underpaint. Finish it there with the same bold black ink outlines, hatching and watercolour washes, in the same light, so that one continuous scene fills the sheet to all four edges. At the bottom: the trodden ground of the village square in the light of the fire, a few stones. On the right: the wooden house with its tiled roof goes on, a warm window, dark hills behind it. The woman with the silver headdress stands behind her big drum with a clear smooth face and looks down; her two empty hands rest flat on the rim of the drum, and the two drumsticks lie on the drum beside them, nobody holds them. The villager in front of the house wears a plain dark cloth wound tightly round his head and knotted at the back, his forehead and brows are free. Keep the finished part as it is, all people, faces, clothes and poses. Nobody else appears. No bare paper, no torn edges, no border, no text, no letters, no signs.",
+   "seeds": 6,
+   "pick": 3,
+   "over": "plates/bonfire_wide.1",
+   "inset": 0.012,
    "quality": 80
   }
  }

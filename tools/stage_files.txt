@@ -289,3 +289,11 @@
 1.1,7.7 places/yuhang_inn/height.webp
 1.1 places/yuhang_inn/night.light.webp
 1.1 places/yuhang_inn/night.webp
+2.1 plates/basin.webp
+6.3 plates/bonfire.webp
+4.1 plates/bowl.webp
+7.11 plates/gate.webp
+3.3 plates/lanterns.webp
+1.1,7.3 plates/meeting.webp
+5.3 plates/mirror.webp
+7.7 plates/noodles.webp

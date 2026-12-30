@@ -2,7 +2,7 @@
 
 art.py paint <raw dir> [name or folder ...]     every seed, to <raw dir>/<name>.<seed>.png; PAINTER is the command: <model> <out.png> <WxH> <seed> <prompt> [-r <picture to paint over>]
 art.py sheet <raw dir> <out.jpg> [name or folder ...]   all seeds side by side, to choose from
-art.py make <raw dir> [name or folder ...]      assets/ui/<name>.webp (events and faces: assets/<name>.webp) from the picked seeds
+art.py make <raw dir> [name or folder ...]      assets/ui/<name>.webp (events, faces and plates: assets/<name>.webp) from the picked seeds
 
 A draft is a raw picture that others are painted over. Where words do not get an object right it is `drawn`: a sketch by hand or a render, kept with the raw pictures. `over` may name several."""
 import json, os, subprocess, sys
@@ -78,7 +78,7 @@ def make(raw, name, a):
         rgb = np.where(small > 0.004, pre / np.maximum(small, 0.004), 255 if kind != "cut" else 0)
         img = np.dstack([np.clip(rgb, 0, 255), small * 255]).round().astype(np.uint8)
     else: img = cv2.resize(img, (w, h), interpolation=way)
-    path = f"{ASSETS}/{'' if name.startswith(('events', 'faces')) else 'ui/'}{name}.webp"; os.makedirs(os.path.dirname(path), exist_ok=True)
+    path = f"{ASSETS}/{'' if name.startswith(('events', 'faces', 'plates')) else 'ui/'}{name}.webp"; os.makedirs(os.path.dirname(path), exist_ok=True)
     cv2.imwrite(path, img, [cv2.IMWRITE_WEBP_QUALITY, quality]); return w, h, os.path.getsize(path)
 
 
