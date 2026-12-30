@@ -784,9 +784,17 @@
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of two crossed straight swords, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 3,
-   "pick": 2
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: two crossed straight double-edged Chinese swords, each with a cloud-shaped guard, a wrapped grip and a round pommel, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "icons/fight_shape.1"
+  },
+  "icons/fight_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: two crossed straight double-edged Chinese swords, each with a cloud-shaped guard, a wrapped grip and a round pommel, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/poison": {
    "kind": "icon",
@@ -864,9 +872,17 @@
    "kind": "icon",
    "size": "512x512",
    "out": [128, 128],
-   "prompt": "One bold simple pictogram of a bronze bell with two sound waves, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
-   "seeds": 3,
-   "pick": 2
+   "prompt": "Repaint this black silhouette on white paper with a big ink brush, with the same shape, size and place: an old Chinese temple bell of bronze with a domed top, a ring to hang it from, bands and round studs on its body, a round striking mark and a lobed rim, and two curved sound waves on either side, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "icons/sound_shape.1"
+  },
+  "icons/sound_shape": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "512x512",
+   "prompt": "Sketch: an old Chinese temple bell of bronze with a domed top, a ring to hang it from, bands and round studs on its body, a round striking mark and a lobed rim, and two curved sound waves on either side, brush-painted in solid pure black ink with a few thick confident strokes, like a seal carving, flat silhouette without grey shading, large and centred on a pure white background, no text, no frame, no seal, nothing else.",
+   "seeds": 1
   },
   "icons/confirm": {
    "kind": "icon",
