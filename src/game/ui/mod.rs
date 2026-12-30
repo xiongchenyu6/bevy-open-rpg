@@ -96,6 +96,7 @@ pub fn show_tooltips(
     mut commands: Commands,
     font: Option<Res<super::core::GameFont>>,
     canvas: Res<Canvas>,
+    hand: Option<Res<super::InteractiveInputState>>,
     targets: Query<(
         &Interaction,
         &Tooltip,
@@ -138,8 +139,9 @@ pub fn show_tooltips(
             ));
         return;
     };
+    let asks = hand.is_none_or(|hand| hand.asks());
     let asking = targets.iter().find(|(interaction, tooltip, _, _, seen)| {
-        **interaction != Interaction::None && !tooltip.0.is_empty() && seen.get()
+        asks && **interaction != Interaction::None && !tooltip.0.is_empty() && seen.get()
     });
     let Some((_, tooltip, computed, transform, _)) = asking else {
         *visibility = Visibility::Hidden;

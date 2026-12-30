@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 
 use super::{
-    event::{DialogueSource, RunDialogue, portrait},
+    event::{Aside, DialogueSource, RunDialogue, portrait},
     narrative::{Gain, Terms},
     page::{Choice, Page},
     skill,
@@ -20,6 +20,7 @@ use crate::game::{
         ink::{Brush, Drawn, Kit, Tone},
         pieces::{self, Ground, Scroll},
     },
+    web_runtime,
 };
 
 /// Characters a second, and how much longer a stop is.
@@ -57,8 +58,9 @@ pub struct Typing {
 #[derive(Component)]
 pub struct Cue(f32);
 
+/// The line below the words.
 #[derive(Component)]
-pub struct Refusal;
+pub struct Below;
 
 pub fn spawn(commands: &mut Commands, scope: impl Bundle) {
     let part = |part: Part| {
@@ -105,7 +107,10 @@ pub fn pointer_input(
     if !dialogue.active {
         return;
     }
-    let hover_allowed = interactive.is_none_or(|state| state.pointer_warm_secs > 0.0);
+    let hover_allowed = interactive
+        .as_ref()
+        .is_none_or(|hand| hand.pointer_active());
+    let finger = interactive.is_some_and(|hand| hand.finger);
     let mut answered = false;
     for (action, interaction) in &buttons {
         let pressed = *interaction == Interaction::Pressed;
@@ -114,11 +119,14 @@ pub fn pointer_input(
         }
         match *action {
             Action::Answer(index) if dialogue.in_choice() && index < dialogue.choices.len() => {
-                if dialogue.selected != index {
+                let known = dialogue.selected == index;
+                if !known {
                     dialogue.selected = index;
                     dialogue.refusal = None;
                 }
-                answered |= pressed;
+                // a finger brings a picture forward before it takes it
+                let picture = dialogue.choices[index].card.is_some();
+                answered |= pressed && (known || !finger || !picture);
             }
             Action::ReadOn if pressed && !dialogue.in_choice() => intent.confirm = true,
             _ => {}
@@ -276,8 +284,8 @@ pub fn update(
     mut roots: Query<&mut Visibility, With<DialogueRoot>>,
     mut parts: Query<(Entity, &Part, &mut Node)>,
     mut answers: Query<(&Action, &mut Tone)>,
-    refusals: Query<Entity, With<Refusal>>,
-    mut told: Local<Option<String>>,
+    below: Query<Entity, With<Below>>,
+    mut told: Local<Option<Aside>>,
     mut cards: Local<Vec<Handle<Image>>>,
 ) {
     let Ok(mut visibility) = roots.single_mut() else {
@@ -308,10 +316,11 @@ pub fn update(
         *cards = dialogue
             .choices
             .iter()
-            .filter_map(|choice| Some(card_picture(choice.card?)))
+            .filter_map(|choice| choice.card.clone())
             .map(|path| kit.assets.load(path))
             .collect();
     }
+    let mut rewritten = false;
     if now != *painted {
         let mut at = layout(&canvas, now.side);
         if now.picture.is_none() {
@@ -334,6 +343,7 @@ pub fn update(
                 continue;
             }
             commands.entity(entity).despawn_children();
+            rewritten |= *part == Part::Words;
             let Some(page) = page else { continue };
             let wait = if first { 0.22 } else { 0.0 };
             commands.entity(entity).with_children(|parent| match part {
@@ -435,22 +445,22 @@ pub fn update(
             tone.set_if_neq(Tone(colour));
         }
     }
-    if *told != dialogue.refusal {
-        for entity in &refusals {
-            commands.entity(entity).despawn();
+    let aside = dialogue.aside();
+    if *told != aside || rewritten {
+        for entity in &below {
+            commands.entity(entity).try_despawn();
         }
-        if let (Some(reason), Some((words, ..))) = (
-            &dialogue.refusal,
-            parts.iter().find(|(_, part, _)| **part == Part::Words),
-        ) {
+        let words = parts.iter().find(|(_, part, _)| **part == Part::Words);
+        if let (Some(aside), Some((words, ..))) = (&aside, words) {
+            let (text, colour) = match aside {
+                Aside::Refusal(reason) => (reason.as_str(), crate::game::ui::CORAL),
+                Aside::About(about) => (*about, MUTED),
+            };
             commands.entity(words).with_children(|line| {
-                line.spawn((
-                    Refusal,
-                    kit.words(reason.clone(), 21.0, crate::game::ui::CORAL),
-                ));
+                line.spawn((Below, kit.words(text, 21.0, colour)));
             });
         }
-        told.clone_from(&dialogue.refusal);
+        *told = aside;
     }
 }
 
@@ -578,10 +588,6 @@ fn write_words(
 }
 
 /// What deserves a scroll of its own when it is received: picture, name and what it does.
-fn card_picture(card: &str) -> String {
-    format!("ui/cards/{card}.webp")
-}
-
 fn prize(gain: Gain) -> Option<(String, &'static str, String)> {
     match gain {
         Gain::Relic(relic) => Some((
@@ -716,13 +722,13 @@ fn write_answers(
     for (index, choice) in dialogue.choices.iter().enumerate() {
         let chosen = index == dialogue.selected;
         let wait = 0.05 * index as f32;
-        match choice.card.filter(|_| scrolls > 0) {
-            Some(card) => {
+        match choice.card.clone().filter(|_| scrolls > 0) {
+            Some(picture) => {
                 pieces::scroll(
                     parent,
                     kit,
                     Scroll {
-                        picture: card_picture(card),
+                        picture,
                         name: &choice.label,
                         about: String::new(),
                         tags: tags(choice),
@@ -759,8 +765,8 @@ fn write_answers(
                     chosen,
                     Action::Answer(index),
                     |row, kit| {
-                        if let Some(card) = choice.card {
-                            let picture = kit.assets.load(card_picture(card));
+                        if let Some(picture) = choice.card.clone() {
+                            let picture = kit.assets.load(picture);
                             row.spawn((
                                 kit.picture(Brush::Blot, picture),
                                 Node {
@@ -888,13 +894,15 @@ pub fn animate(
     mut rest: Query<&mut TextSpan>,
     mut cues: Query<(&mut Cue, &mut ImageNode, &mut Node)>,
     dialogue: Res<RunDialogue>,
+    stats: Res<PlayerStats>,
     mut cards: Query<(&Lifted, &mut UiTransform, &mut ImageNode), Without<Cue>>,
 ) {
     let dt = time.delta_secs();
+    let pace = web_runtime::writing_pace();
     let mut writing = false;
     for (mut line, mut text, children) in &mut lines {
         let before = line.shown;
-        line.wait -= dt;
+        line.wait -= dt * pace;
         while line.wait <= 0.0 && line.shown < line.text.len() {
             let c = line.text[line.shown];
             line.shown += 1;
@@ -932,7 +940,13 @@ pub fn animate(
         if (next - now).abs() > 0.01 {
             at.translation.y = Val::Px(next);
         }
-        let light = if chosen { 1.0 } else { 0.72 };
+        let cost = dialogue.choices.get(card.0).and_then(|c| c.terms.cost);
+        let light = match cost {
+            // out of reach
+            Some(Gain::Gold(price)) if stats.gold as i32 + price < 0 => 0.42,
+            _ if chosen => 1.0,
+            _ => 0.72,
+        };
         let colour = Color::srgb(light, light, light);
         if sheet.color != colour {
             sheet.color = colour;
@@ -1019,6 +1033,31 @@ mod tests {
             .insert(Interaction::Pressed);
         app.update();
         assert_eq!((selected(&app), confirmed(&app)), (1, true));
+    }
+
+    #[test]
+    fn a_finger_says_a_line_at_once_but_looks_at_wares_first() {
+        let touch = |app: &mut App, index| {
+            app.world_mut().resource_mut::<Intent>().clear();
+            app.world_mut()
+                .spawn((Button, Action::Answer(index), Interaction::Pressed));
+            app.update();
+            confirmed(app)
+        };
+        let mut talk = app(true);
+        talk.insert_resource(InteractiveInputState::of_a_finger());
+        assert!(touch(&mut talk, 1));
+        let mut stall = app(true);
+        stall.insert_resource(InteractiveInputState::of_a_finger());
+        let run = RunState::new(&mut Rng::default());
+        let mut dialogue = stall.world_mut().resource_mut::<RunDialogue>();
+        dialogue.open_market(&run);
+        let goodbye = dialogue.choices.len() - 1;
+        assert_eq!(dialogue.selected, goodbye, "nothing is bought by accident");
+        assert!(!touch(&mut stall, 0));
+        assert_eq!(selected(&stall), 0);
+        assert!(touch(&mut stall, 0));
+        assert!(touch(&mut stall, goodbye));
     }
 
     #[test]

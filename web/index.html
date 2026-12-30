@@ -81,11 +81,14 @@
     <label class="row"><span data-text="master"></span><span class="slider"><input type="range" data-sound="master" min="0" max="100"></span></label>
     <label class="row"><span data-text="music"></span><span class="slider"><input type="range" data-sound="music" min="0" max="100"></span></label>
     <label class="row"><span data-text="effects"></span><span class="slider"><input type="range" data-sound="effects" min="0" max="100"></span></label>
+    <label class="row"><span data-text="pace"></span><span class="slider"><input id="pace" type="range" min="0" max="4"></span></label>
+    <p id="sample" class="quiet-words" aria-hidden="true"><span></span><i></i></p>
     <div class="row">
       <label class="choice"><input type="checkbox" class="mark" data-sound="muted"><span data-text="muted"></span></label>
       <label id="widen" class="choice" hidden><input type="checkbox" class="mark"><span data-text="widen"></span></label>
     </div>
     <div id="languages" class="row"><span data-text="language"></span><button type="button" value="zh-CN" lang="zh-CN" data-text="chinese"></button><button type="button" value="en" lang="en" data-text="english"></button></div>
+    <button id="go-home" type="button" class="stroke plain"><strong></strong><span class="lines"><span></span><small></small></span></button>
   </section>
   <section id="saved">
     <h2 data-name="saved"></h2>

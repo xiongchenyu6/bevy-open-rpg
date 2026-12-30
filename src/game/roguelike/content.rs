@@ -5,7 +5,7 @@
 //! choices push the 道心 / 情缘 counters that pick the final ending.
 
 use super::narrative::Cost;
-use super::{Relic, skill::SkillId};
+use super::{Relic, RunState, skill::SkillId};
 
 // ---------------------------------------------------------------------------
 // Effects an option can apply
@@ -2082,19 +2082,154 @@ pub fn market_intro(chapter: usize, stage: usize) -> &'static str {
     }
 }
 
-/// What a stall sells: picture, name, price, what it does.
-pub const WARES: [(&str, &str, u32, Effect); 3] = [
-    ("potion", "灵药", 40, Effect::GainPotions(1)),
-    ("tonic", "淬体丹", 70, Effect::GainMaxHp(12)),
-    ("whetstone", "砺剑石", 60, Effect::GainAtk(2)),
-];
+/// Something on a stall.
+#[derive(Clone, Copy)]
+pub struct Ware {
+    pub kind: WareKind,
+    pub name: &'static str,
+    pub price: u32,
+    pub effect: Effect,
+    /// What it is good for.
+    pub about: &'static str,
+    /// What happens once it is bought.
+    pub sold: &'static str,
+}
 
-/// What the seller says once it is bought.
-pub const SOLD: [&str; 3] = [
-    "@merchant=摊主 摊主麻利地包好一瓶灵药：「路上当心，别磕着。」",
-    "丹丸入腹，筋骨微微发热，像刚在日头下走了一段远路。",
-    "你借了摊主半瓢水，蹲在摊边把剑磨了一遍。提起来一照，刃口里看得见自己的眉毛。",
-];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WareKind {
+    /// Picture of `assets/ui/cards`.
+    Plain(&'static str),
+    Treasure(Relic),
+}
+
+const POTION: Ware = Ware {
+    kind: WareKind::Plain("potion"),
+    name: "灵药",
+    price: 40,
+    effect: Effect::GainPotions(1),
+    about: "危急时喝一瓶，气血就回来了",
+    sold: "@merchant=摊主 摊主麻利地包好一瓶灵药：「路上当心，别磕着。」",
+};
+const TONIC: Ware = Ware {
+    kind: WareKind::Plain("tonic"),
+    name: "淬体丹",
+    price: 70,
+    effect: Effect::GainMaxHp(12),
+    about: "身子骨从此结实一分",
+    sold: "丹丸入腹，筋骨微微发热，像刚在日头下走了一段远路。",
+};
+const WHETSTONE: Ware = Ware {
+    kind: WareKind::Plain("whetstone"),
+    name: "砺剑石",
+    price: 60,
+    effect: Effect::GainAtk(2),
+    about: "磨过一回，剑剑都更利",
+    sold: "你借了摊主半瓢水，蹲在摊边把剑磨了一遍。提起来一照，刃口里看得见自己的眉毛。",
+};
+const INCENSE: Ware = Ware {
+    kind: WareKind::Plain("incense"),
+    name: "定神香",
+    price: 55,
+    effect: Effect::GainMaxMp(5),
+    about: "心定了，仙术就多使得出一式",
+    sold: "香还没点，闻着就静了。走出几步，心里那些乱糟糟的声音，一样一样停了下来。",
+};
+const HEART_GUARD: Ware = Ware {
+    kind: WareKind::Plain("heart_guard"),
+    name: "护心甲",
+    price: 75,
+    effect: Effect::GainDef(2),
+    about: "贴身穿着，挨哪一下都轻些",
+    sold: "@merchant=摊主 他替你把系带勒紧，敲了敲胸口那块铜：「别处都好说，这一块最要紧。」",
+};
+
+fn treasure(relic: Relic, price: u32, sold: &'static str) -> Ware {
+    Ware {
+        kind: WareKind::Treasure(relic),
+        name: relic.name(),
+        price,
+        effect: Effect::Relic(relic),
+        about: relic.desc(),
+        sold,
+    }
+}
+
+/// What the stall of a stage sells: elixirs everywhere, one thing of the region's needs, and what the seller has
+/// kept for somebody with a full purse.
+fn stall(chapter: usize, stage: usize) -> [Ware; 3] {
+    let own = match (chapter, stage) {
+        (1, 2) => [
+            INCENSE,
+            treasure(
+                Relic::SpiritPendant,
+                120,
+                "@merchant=摊主 「本来是一对。那一只掉水里了，这一只夜里老响。」他递得飞快，「你拿走，我好睡觉。」",
+            ),
+        ],
+        (2, 0) => [HEART_GUARD, TONIC],
+        (2, 2) => [
+            WHETSTONE,
+            treasure(
+                Relic::SwordTassel,
+                130,
+                "@merchant=摊主 「当兵的押在我这儿的，说打完仗来赎。」他把穗子理了理，「仗都打完三年了。挂你剑上吧，别叫它落灰。」",
+            ),
+        ],
+        (4, 0) => [
+            INCENSE,
+            treasure(
+                Relic::PixiuPouch,
+                150,
+                "@merchant=摊主 「只进不出，灵得很。」他收了钱，往袋口里瞄了一眼，「唉，头一回见它出门。」",
+            ),
+        ],
+        (4, 3) => [
+            HEART_GUARD,
+            treasure(
+                Relic::TortoiseArmor,
+                200,
+                "@merchant=摊主 「过桥就穿它。」他把甲翻过来，上头三个箭眼，一个也没透，「我就是这么过来的。」",
+            ),
+        ],
+        (5, 0) => [
+            TONIC,
+            treasure(
+                Relic::ThunderDrum,
+                220,
+                "@merchant=摊主 「山里人不肯买，说它敲的不是调子。」他缩着脖子拍了一下，山那头真的响了一声，「……快拿走，快拿走。」",
+            ),
+        ],
+        (6, 3) => [
+            INCENSE,
+            treasure(
+                Relic::KunlunMirror,
+                260,
+                "@merchant=摊主 「照过了，里头是我自己，没少也没多。」他拿袖子擦了擦镜面，「这年头，这样的镜子不好找。」",
+            ),
+        ],
+        (6, 7) => [
+            WHETSTONE,
+            treasure(
+                Relic::SandalCharm,
+                300,
+                "@merchant=摊主 「我娘给我求的，保一条命，只保一回。」他想了想，「我不往前走了，用不上。你用得上。」",
+            ),
+        ],
+        _ => [WHETSTONE, TONIC],
+    };
+    [POTION, own[0], own[1]]
+}
+
+/// What is left on the stall for this hero. Where a treasure lay that he has, the seller puts something plain.
+pub fn wares(run: &RunState) -> [Ware; 3] {
+    let all = stall(run.chapter, run.stage);
+    let plain = [TONIC, WHETSTONE];
+    let other = plain.into_iter().find(|ware| ware.kind != all[1].kind);
+    all.map(|ware| match (ware.kind, other) {
+        (WareKind::Treasure(relic), Some(other)) if run.has_relic(relic) => other,
+        _ => ware,
+    })
+}
 
 /// What the seller says when the hero leaves the stall.
 pub fn market_goodbye(chapter: usize, stage: usize) -> &'static str {

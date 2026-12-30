@@ -5,7 +5,7 @@ use bevy::{prelude::*, ui::VisualBox};
 
 use super::{
     super::{
-        ARTS, BattleLesson, BattleState, COMMANDS, Phase,
+        ARTS, BattleLesson, BattleState, COMMANDS, EnemyIntent, Phase,
         rules::{self, Answer, Command, Forecast, Refusal},
         skill_cost,
     },
@@ -55,9 +55,6 @@ const GREAT_ART: usize = 3;
 const ELIXIR: usize = 4;
 const FLEE: usize = 5;
 
-/// These need no second look: one touch is enough.
-const AT_ONCE: [usize; 4] = [0, 1, ARTS, ELIXIR];
-
 const DIGITS: [KeyCode; 8] = [
     KeyCode::Digit1,
     KeyCode::Digit2,
@@ -69,8 +66,9 @@ const DIGITS: [KeyCode; 8] = [
     KeyCode::Digit8,
 ];
 
-/// Turns presses and number keys into what the rules listen to. Pointing at something chooses it, and so does
-/// the first touch; pressing what is chosen does it.
+/// Turns presses and number keys into what the rules listen to. With the mouse, pointing at something chooses it
+/// and a click does it. A finger chooses with the first touch, which shows what would come of it, and does it with
+/// the second.
 pub(in crate::game::battle) fn point(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     interactive: Option<Res<InteractiveInputState>>,
@@ -115,7 +113,8 @@ pub(in crate::game::battle) fn point(
         }
         _ => {}
     }
-    let hover = interactive.is_none_or(|hand| hand.pointer_active());
+    let hover = interactive.as_ref().is_none_or(|h| h.pointer_active());
+    let finger = interactive.is_some_and(|hand| hand.finger);
     for (slot, interaction) in &slots {
         let pressed = *interaction == Interaction::Pressed;
         if *interaction == Interaction::None || !pressed && !hover {
@@ -138,7 +137,8 @@ pub(in crate::game::battle) fn point(
             _ => continue,
         };
         let known = choose(i);
-        if pressed && (known || !open && AT_ONCE.contains(&i)) {
+        // the arts only unroll
+        if pressed && (known || !finger || !open && i == ARTS) {
             intent.confirm = true;
         }
     }
@@ -650,6 +650,7 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
         weak,
         stronger,
         resisted,
+        parried,
         fells,
         healed,
         restored,
@@ -666,6 +667,7 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
     match ahead.refusal {
         Some(Refusal::NoWayOut) => return vec![Fact::Words("它堵死了退路")],
         Some(Refusal::NoElixir) => return vec![Fact::Words("药已经喝完了")],
+        Some(Refusal::Whole) => return vec![Fact::Words("气血还满着，先留着吧")],
         Some(Refusal::Momentum) => all.push(Fact::Words("气势还没攒满")),
         Some(Refusal::Spirit) | None => {}
     }
@@ -697,12 +699,11 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
         all.push(Fact::Seal("势", "趁势出手：多伤一半"));
     }
     if resisted {
-        all.push(count(
-            "defence",
-            MUTED,
-            String::new(),
-            "它护住了要害：剑招只伤得了一半",
-        ));
+        all.push(count("defence", MUTED, String::new(), "剑招只伤得了它一半"));
+    }
+    if parried {
+        let about = "它正等着你的剑：这一剑伤不到它，还会还到你身上";
+        all.push(count("parry", CORAL, String::new(), about));
     }
     if pressure > 0 && !fells && !breaks {
         all.push(Fact::Marks(pressure));
@@ -720,7 +721,10 @@ fn facts(command: Command, ahead: &Foresight, state: &BattleState) -> Vec<Fact> 
         all.push(Fact::Price { cost, enough });
     }
     if command == Command::Guard {
-        if let (Answer::Blow(..), Answer::Blow(least, most)) = (ahead.answer, answer) {
+        let crushing = state.intent == EnemyIntent::Crush;
+        if crushing && matches!(answer, Answer::Blow(..)) {
+            all.push(Fact::Words("这一下守不住"));
+        } else if let (Answer::Blow(..), Answer::Blow(least, most)) = (ahead.reply.answer, answer) {
             let about = "守住之后还会伤到你多少";
             all.push(count("guard", SPIRIT, range(least, most), about));
         }
@@ -1188,6 +1192,9 @@ fn lesson(lesson: BattleLesson) -> (usize, &'static str) {
         BattleLesson::Counter => (0, "借到了它的力，\n下一剑多伤一半。"),
         BattleLesson::Break => (0, "它的架势散了，\n趁现在狠狠来一下。"),
         BattleLesson::Haze => (ARTS, "御守挡不住瘴气。\n用风用火，吹散它！"),
+        BattleLesson::Crush => (0, "这一下御守挡不住，\n可它也护不住自己。先打！"),
+        BattleLesson::Parry => (ARTS, "它架着剑等你先动手。\n别用剑，用仙术。"),
+        BattleLesson::Soar => (ARTS, "它飞高了，剑够不着。\n仙术打得到。"),
     }
 }
 
@@ -1265,7 +1272,7 @@ pub(super) fn teach(
 mod tests {
     use super::*;
     use crate::game::{
-        battle::{EncounterKind, EnemyIntent, tests::status_test_state},
+        battle::{EncounterKind, tests::status_test_state},
         core::Rng,
         journey::BossKind,
         roguelike::skill::ALL_SKILLS,
@@ -1309,28 +1316,36 @@ mod tests {
         assert!(!intent.confirm);
     }
 
+    fn with_a_finger(skills: &[SkillId]) -> App {
+        let mut app = app(skills);
+        app.insert_resource(InteractiveInputState::of_a_finger());
+        app
+    }
+
     #[test]
-    fn one_touch_strikes_guards_and_drinks() {
-        for i in [0, 1, ARTS, ELIXIR] {
+    fn a_click_does_what_it_is_on() {
+        for i in 0..COMMANDS {
             let mut app = app(&[]);
-            app.world_mut().resource_mut::<BattleState>().menu_index = 5;
             assert!(touch(&mut app, Slot::Command(i), Interaction::Pressed).confirm);
             assert_eq!(state(&app).menu_index, i);
         }
     }
 
     #[test]
-    fn the_great_art_and_flight_want_a_second_touch() {
-        for i in [GREAT_ART, 5] {
-            let mut app = app(&[]);
+    fn a_finger_chooses_first_and_acts_with_the_second_touch() {
+        for i in (1..COMMANDS).filter(|i| *i != ARTS) {
+            let mut app = with_a_finger(&[]);
             assert!(!touch(&mut app, Slot::Command(i), Interaction::Pressed).confirm);
+            assert_eq!(state(&app).menu_index, i);
             assert!(touch(&mut app, Slot::Command(i), Interaction::Pressed).confirm);
         }
+        let mut app = with_a_finger(&ARTS_OF_FIRE);
+        assert!(touch(&mut app, Slot::Command(ARTS), Interaction::Pressed).confirm);
     }
 
     #[test]
     fn the_first_touch_shows_an_art_and_the_second_casts_it() {
-        let mut app = app(&ARTS_OF_FIRE);
+        let mut app = with_a_finger(&ARTS_OF_FIRE);
         app.world_mut().resource_mut::<BattleState>().skill_menu = true;
         assert!(!touch(&mut app, Slot::Art(2), Interaction::Pressed).confirm);
         assert_eq!(state(&app).skill_cursor, 2);
@@ -1389,13 +1404,11 @@ mod tests {
 
     fn foresight(command: Command, state: &BattleState, stats: &PlayerStats) -> Foresight {
         let run = RunState::new(&mut Rng::default());
-        let (answer, haze) = rules::answer(state, stats, &run);
         Foresight {
             chosen: Some(command),
             refusal: rules::refusal(command, state, stats, &run),
             forecast: rules::foresee(command, state, stats, &run),
-            answer,
-            haze,
+            reply: rules::reply(state, stats, &run),
         }
     }
 

@@ -185,12 +185,15 @@ fn read_gain(text: &str) -> Option<Gain> {
     gain_of(name, n.parse().ok()?)
 }
 
-const ALL_LESSONS: [BattleLesson; 5] = [
+const ALL_LESSONS: [BattleLesson; 8] = [
     BattleLesson::Charge,
     BattleLesson::Heavy,
     BattleLesson::Counter,
     BattleLesson::Break,
     BattleLesson::Haze,
+    BattleLesson::Crush,
+    BattleLesson::Parry,
+    BattleLesson::Soar,
 ];
 
 fn lesson_to_id(lesson: BattleLesson) -> usize {
@@ -376,6 +379,7 @@ pub fn serialize_run(
     lines.push(format!("puzzles_solved={}", run.route_puzzles_solved));
     lines.push(format!("fights_won={}", run.fights_won));
     lines.push(format!("falls={}", run.falls));
+    lines.push(format!("lost_here={}", run.lost_here));
     let lesson_ids: Vec<usize> = run
         .battle_lessons_seen
         .iter()
@@ -562,6 +566,7 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
             "puzzles_solved" => run.route_puzzles_solved = val.parse().unwrap_or(0),
             "fights_won" => run.fights_won = val.parse().unwrap_or(0),
             "falls" => run.falls = val.parse().unwrap_or(0),
+            "lost_here" => run.lost_here = val.parse().unwrap_or(0),
             "lessons" => {
                 run.battle_lessons_seen = parse_usize_list(val)
                     .into_iter()
@@ -897,7 +902,7 @@ mod tests {
         run.stage = 2;
         run.daoxin = 3;
         run.qingyuan = 5;
-        run.falls = 2;
+        (run.falls, run.lost_here) = (2, 1);
         run.card_shown = true;
         run.cord_taken = true;
         run.relics = vec![Relic::SwordTassel, Relic::PeachHairpin];
@@ -941,7 +946,7 @@ mod tests {
         assert_eq!(restored.run.stage, 2);
         assert_eq!(restored.run.daoxin, 3);
         assert_eq!(restored.run.qingyuan, 5);
-        assert_eq!(restored.run.falls, 2);
+        assert_eq!((restored.run.falls, restored.run.lost_here), (2, 1));
         assert_eq!(restored.run.relics, run.relics);
         assert_eq!(restored.run.hexes, run.hexes);
         assert_eq!(restored.run.skills, run.skills);
@@ -961,7 +966,7 @@ mod tests {
     }
 
     #[test]
-    fn after_a_defeat_the_next_try_is_whole_but_poorer() {
+    fn after_a_defeat_he_stands_up_whole() {
         use bevy::ecs::system::RunSystemOnce;
         let mut world = World::new();
         let mut run = RunState::new(&mut Rng(7));
@@ -978,7 +983,7 @@ mod tests {
         world.run_system_once(settle_on_ending).unwrap();
         let stats = world.resource::<PlayerStats>();
         assert_eq!((stats.hp, stats.mp), (stats.max_hp, stats.max_mp));
-        assert_eq!((stats.gold, stats.potions), (70, 2));
+        assert_eq!((stats.gold, stats.potions), (100, 2));
         assert_eq!(world.resource::<RunState>().falls, 1);
     }
 

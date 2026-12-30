@@ -482,7 +482,7 @@ fn every_spot_of_every_location_can_be_reached() {
             }
             needed.sort();
             needed.dedup();
-            for (spot, who, _) in stage.folk {
+            for (spot, who, ..) in stage.folk {
                 if place.anchor(spot, 0.3).is_none() {
                     wrong.push(format!(
                         "stage {chapter}-{index} {}: {spot} of {who}",
@@ -787,13 +787,57 @@ fn what_becomes_of_a_boss_is_told_before_its_reward_even_after_a_break() {
         // the window is closed over the first page
         let mut app = reopened(&app);
         assert_eq!(app.world().resource::<RunState>().current_fight, None);
-        assert_eq!(hear(&mut app).len(), page::pages(clear.after).len());
+        let told = hear(&mut app);
+        let (run, pages) = (app.world().resource::<RunState>(), page::pages(clear.after));
+        if chapter + 1 == CHAPTER_COUNT {
+            // nothing is left to need: the journey ends
+            assert_eq!(told.len(), pages.len() + 1);
+            assert_eq!(heading(&app), Some(AppState::Ending));
+            assert!(run.outcome.is_some());
+            continue;
+        }
+        assert_eq!(told.len(), pages.len());
         assert_eq!(heading(&app), Some(AppState::Reward));
-        assert_eq!(
-            app.world().resource::<RunState>().current_fight,
-            Some(FightRank::Boss)
-        );
+        assert_eq!(run.current_fight, Some(FightRank::Boss));
     }
+}
+
+fn bystander(at: Vec2, after: Option<usize>) -> Bystander {
+    Bystander {
+        at,
+        reach: 1.6,
+        says: Page::new("@aunt 「臭小子。」"),
+        after,
+    }
+}
+
+#[test]
+fn whoever_only_stands_there_waits_until_nothing_else_is_near() {
+    let mut app = one(NodeKind::Spring);
+    app.world_mut()
+        .resource_mut::<RunSceneState>()
+        .bystanders
+        .push(bystander(SPOT + Vec2::X, None));
+    stand(&mut app, SPOT + Vec2::X * 0.6);
+    assert_eq!(scene(&app).target(), Some(Target::Marker(0)));
+    app.world_mut().resource_mut::<RunSceneState>().markers[0].cleared = true;
+    assert_eq!(scene(&app).target(), Some(Target::Bystander(0)));
+    confirm(&mut app);
+    let talk = app.world().resource::<RunDialogue>();
+    assert_eq!((talk.title.as_str(), talk.pages.len()), ("婶婶", 1));
+}
+
+#[test]
+fn somebody_asleep_has_nothing_to_say() {
+    let mut app = one(NodeKind::Story);
+    app.world_mut()
+        .resource_mut::<RunSceneState>()
+        .bystanders
+        .push(bystander(SPAWN, Some(0)));
+    stand(&mut app, SPAWN);
+    assert_eq!(scene(&app).target(), None);
+    app.world_mut().resource_mut::<RunSceneState>().markers[0].cleared = true;
+    assert_eq!(scene(&app).target(), Some(Target::Bystander(0)));
 }
 
 #[test]

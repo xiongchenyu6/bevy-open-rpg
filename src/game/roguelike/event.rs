@@ -12,7 +12,7 @@ use super::page::{self, Choice, Page};
 use super::skill::SkillId;
 use super::staging::Shot;
 use super::{RunCampTactic, RunChapterVow, RunState};
-use crate::game::journey::MapKind;
+use crate::game::{journey::MapKind, ui::pieces::relic_picture};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum DialogueSource {
@@ -62,6 +62,13 @@ pub struct RunDialogue {
     pub choice_guard_secs: f32,
     /// How the camera shows it, once it is chosen.
     pub shot: Option<Shot>,
+}
+
+/// A line below the words.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Aside {
+    Refusal(String),
+    About(&'static str),
 }
 
 pub fn portrait(face: &str) -> String {
@@ -208,7 +215,8 @@ impl RunDialogue {
                     .chain([Gain::Tactic(tactic)])
                     .collect();
                 Choice {
-                    card: Some(card),
+                    card: Some(card_picture(card)),
+                    about: Some(tactic.battle_line()),
                     ..Choice::new(label, Terms { gains, ..default() })
                 }
             })
@@ -223,28 +231,24 @@ impl RunDialogue {
     }
 
     pub fn open_market(&mut self, run: &RunState) {
-        let mut choices: Vec<Choice> = content::WARES
-            .iter()
-            .map(|(card, name, price, effect)| Choice {
-                card: Some(*card),
-                ..Choice::new(
-                    *name,
-                    Terms {
-                        cost: Cost::Gold(*price).gain(),
-                        gains: narrative::promise(*effect),
-                        ..default()
-                    },
-                )
-            })
-            .collect();
-        choices.push(Choice::new("告辞", Terms::default()));
         self.ask(
             "货摊",
             vec![Page::new(content::market_intro(run.chapter, run.stage))],
-            choices,
+            on_the_stall(run),
             DialogueSource::Market,
             portrait("merchant"),
         );
+        // whoever only meant to talk has bought nothing
+        self.selected = self.choices.len() - 1;
+    }
+
+    /// What stands below the words: why the last answer was not accepted, or else what the chosen card is good for.
+    pub fn aside(&self) -> Option<Aside> {
+        if let Some(reason) = &self.refusal {
+            return Some(Aside::Refusal(reason.clone()));
+        }
+        let chosen = self.choices.get(self.selected).filter(|_| self.in_choice());
+        chosen?.about.map(Aside::About)
     }
 
     /// The overlay is waiting for an answer (every page read, unresolved).
@@ -503,6 +507,35 @@ pub(crate) fn resolve_choice(
     }
 }
 
+fn card_picture(card: &str) -> String {
+    format!("ui/cards/{card}.webp")
+}
+
+fn on_the_stall(run: &RunState) -> Vec<Choice> {
+    let wares = content::wares(run).into_iter().map(|ware| {
+        let (picture, gains) = match ware.kind {
+            content::WareKind::Plain(card) => (card_picture(card), narrative::promise(ware.effect)),
+            // its card bears its name
+            content::WareKind::Treasure(relic) => (relic_picture(relic), Vec::new()),
+        };
+        Choice {
+            card: Some(picture),
+            about: Some(ware.about),
+            ..Choice::new(
+                ware.name,
+                Terms {
+                    cost: Cost::Gold(ware.price).gain(),
+                    gains,
+                    ..default()
+                },
+            )
+        }
+    });
+    wares
+        .chain([Choice::new("告辞", Terms::default())])
+        .collect()
+}
+
 /// The stall stays open until the hero says goodbye.
 fn trade(
     dialogue: &mut RunDialogue,
@@ -511,21 +544,20 @@ fn trade(
     run: &mut RunState,
     rng: &mut Rng,
 ) {
-    let Some((_, _, price, effect)) = content::WARES.get(pick) else {
+    let Some(ware) = content::wares(run).get(pick).copied() else {
         let goodbye = Page::new(content::market_goodbye(run.chapter, run.stage));
         dialogue.conclude(vec![goodbye], stats, run);
         return;
     };
-    match Cost::Gold(*price).pay(stats) {
+    match Cost::Gold(ware.price).pay(stats) {
         Err(reason) => dialogue.refusal = Some(reason),
         Ok(paid) => {
             let mut gains: Vec<Gain> = paid.into_iter().collect();
-            gains.extend(narrative::apply_effect(*effect, stats, run, rng));
+            gains.extend(narrative::apply_effect(ware.effect, stats, run, rng));
             dialogue.refusal = None;
-            dialogue
-                .pages
-                .push(Page::new(content::SOLD[pick]).with(gains));
+            dialogue.pages.push(Page::new(ware.sold).with(gains));
             dialogue.idx = dialogue.pages.len() - 1;
+            dialogue.choices = on_the_stall(run);
         }
     }
 }

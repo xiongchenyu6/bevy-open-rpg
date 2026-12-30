@@ -5,9 +5,10 @@ use bevy::prelude::LinearRgba;
 
 use super::{CHAPTER_COUNT, RunState, content, graph::NodeKind, scene::SceneMarker};
 
-/// Someone who belongs to a stage without being an objective: spot, model, what they do. They stand beside
-/// whoever the spot belongs to; one who sleeps lies right on it.
-pub type Folk = (&'static str, &'static str, &'static str);
+/// Someone who belongs to a stage without being an objective: spot, model, what they do, and what they say to
+/// somebody who stops by. They stand beside whoever the spot belongs to; one who sleeps lies right on it, and
+/// speaks when the story has woken them.
+pub type Folk = (&'static str, &'static str, &'static str, &'static str);
 
 /// What the camera shows of a painting: a point of it in hundredths from the upper left corner, and how close.
 #[derive(Clone, Copy)]
@@ -24,6 +25,8 @@ pub struct Stage {
     pub mood: Mood,
     /// Who tells the story, when it is not one of the party, and what they do before.
     pub teller: Option<(&'static str, &'static str)>,
+    /// What the teller says to somebody who comes back.
+    pub adds: Option<&'static str>,
     /// Where the story is told and where the event waits.
     pub story_spot: &'static str,
     pub event_spot: &'static str,
@@ -138,6 +141,7 @@ const fn stage(place: &'static str, sight: Sight, mood: Mood) -> Stage {
         sight,
         mood,
         teller: None,
+        adds: None,
         story_spot: "story",
         event_spot: "event",
         events: &[],
@@ -152,6 +156,12 @@ impl Stage {
     const fn told_by(self, who: &'static str, doing: &'static str) -> Self {
         Self {
             teller: Some((who, doing)),
+            ..self
+        }
+    }
+    const fn who_adds(self, line: &'static str) -> Self {
+        Self {
+            adds: Some(line),
             ..self
         }
     }
@@ -190,8 +200,18 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
             .told_by("linger", "tend")
             .foes(&[SERPENT])
             .folk(&[
-                ("spawn", "aunt", "idle_easy"),
-                ("story", "villager_m", "sit"),
+                (
+                    "spawn",
+                    "aunt",
+                    "idle_easy",
+                    "@aunt 「灶上给你扣着一碗霉干菜烧肉。谁问都别说，叫客人听见，就轮不到你了。」",
+                ),
+                (
+                    "story",
+                    "villager_m",
+                    "sit",
+                    "@villager_m=落水的船工 「雾一上来，满船的人都笑了。我耳朵背，没听见笑什么，这才掉下来的。」",
+                ),
             ]),
         stage("bamboo_slope", at(30, 38), lit("rain", RAIN)),
         stage("moon_shoal", at(66, 34), lit("moon", Mood::NIGHT))
@@ -203,11 +223,36 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
             .kindles("elite")
             .foes(&[NIGHTMARE])
             .folk(&[
-                ("sleep1", "villager_m", "sleep"),
-                ("sleep2", "villager_m", "sleep"),
-                ("sleep3", "villager_m", "sleep"),
-                ("sleep4", "villager_m", "sleep"),
-                ("sleep5", "villager_m", "sleep"),
+                (
+                    "sleep1",
+                    "villager_m",
+                    "sleep",
+                    "@villager_m=年长的船工 「一、二、三……五个。数到八，咱们才回家。」",
+                ),
+                (
+                    "sleep2",
+                    "villager_m",
+                    "sleep",
+                    "@villager_m=刚醒的船工 「我梦见船靠了岸，媳妇在岸上招手。差一点，我就下船了。」",
+                ),
+                (
+                    "sleep3",
+                    "villager_m",
+                    "sleep",
+                    "@villager_m=刚醒的船工 「满嘴的黑泥味。有水没有？……不是这儿的水。」",
+                ),
+                (
+                    "sleep4",
+                    "villager_m",
+                    "sleep",
+                    "@villager_m=刚醒的船工 「别扶。睡着的时候，都是它替我站的。这回我自己来。」",
+                ),
+                (
+                    "sleep5",
+                    "villager_m",
+                    "sleep",
+                    "@villager_m=刚醒的船工 「船上的药呢？……人要紧，人要紧。药也要紧。」",
+                ),
             ]),
         stage("ruined_temple", at(60, 34), lit("ember", FIRE)),
     ],
@@ -225,7 +270,12 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
             ),
         )
         .foes(&[STONE_GUARD])
-        .folk(&[("rest", "villager_f", "tend")]),
+        .folk(&[(
+            "rest",
+            "villager_f",
+            "tend",
+            "@villager_f=烧火的嫂子 「粥里搁了白芍须子，苦是苦点。灵儿小时候，一碗能喝到天黑。」",
+        )]),
         stage(
             "harbour",
             at(52, 80),
@@ -239,7 +289,12 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         )
         .events(&[12, 2])
         .foes(&[SERPENT, MAIDEN])
-        .folk(&[("exit", "boatman_young", "idle_easy")]),
+        .folk(&[(
+            "exit",
+            "boatman_young",
+            "idle_easy",
+            "@boatman_young=年轻船家 「船能借，命不借。送到石阶底下，我掉头就走，喊我也不回。」",
+        )]),
         stage("moon_stair", at(58, 34), lit("stair", CAVE)),
         stage("moon_cave", at(50, 46), lit("tide", CAVE))
             .events(&[8])
@@ -247,10 +302,13 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         stage("moon_stair", at(60, 40), lit("wraith", CAVE)),
     ],
     &[
-        stage("ferry", at(60, 72), lit("fog", FOG)).told_by("boatman", "idle"),
+        stage("ferry", at(60, 72), lit("fog", FOG))
+            .told_by("boatman", "idle")
+            .who_adds("@boatman 「灯油还剩半壶。省着点，够等到他回来。」"),
         stage("reed_ferry", at(30, 58), lit("souls", FOG)).puzzle(),
         stage("reed_ferry", at(28, 68), lit("lanterns", Mood::NIGHT))
             .told_by("lantern_girl", "sit")
+            .who_adds("@lantern_girl 「爷爷说，灯漂到看不见的地方，就是有人接着了。」")
             .foes(&[SERPENT]),
         stage("river_islet", afar(50, 40), lit("tide", FOG))
             .events(&[10])
@@ -260,15 +318,23 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     &[
         stage("plague_village", at(38, 62), lit("rain", RAIN))
             .told_by("old_doctor", "idle")
-            .folk(&[("story", "villager_f", "pray")]),
+            .who_adds("@old_doctor 「方子我改了十一遍。药不到，改一百遍也是纸。」")
+            .folk(&[(
+                "story",
+                "villager_f",
+                "pray",
+                "@villager_f=孩子的母亲 「老医说，屋里不许哭。我就在外头跪着，等他喊我一声娘。」",
+            )]),
         stage("buddha_steps", at(60, 24), lit("twofires", FIRE)).events(&[7]),
         stage("drowned_town", at(50, 36), lit("blackwater", RAIN)).folk(&[(
             "rest",
             "villager_m",
             "sit",
+            "@villager_m=逃出来的人 「水敲门，敲三下，停一停，再敲三下。真人哪有这个耐心。」",
         )]),
         stage("plague_village", at(44, 32), lit("well", DAWN))
             .told_by("plague_elder", "idle")
+            .who_adds("@plague_elder 「名册我收着。往后再往上添，添的是满月的孩子。」")
             .told_at("well")
             .puzzle(),
         stage("miasma_pool", at(70, 34), lit("miasma", FIRE)),
@@ -276,13 +342,41 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
     &[
         stage("night_market", at(68, 30), lit("fair", FIRE))
             .told_by("villager_m", "idle")
+            .who_adds(
+                "@villager_m=运货人 「你们没见过我，我也没见过你们。」他抬头看天，「……今晚的灯，挺好看。」",
+            )
             .events(&[20, 4])
             .folk(&[
-                ("guide", "city_lady", "idle_easy"),
-                ("market", "city_man", "talk"),
-                ("chest", "guard", "idle"),
-                ("spring", "scholar", "idle_easy"),
-                ("exit", "monk", "idle"),
+                (
+                    "guide",
+                    "city_lady",
+                    "idle_easy",
+                    "@city_lady=看灯的妇人 「我家那口子进了一趟尚书府，出来就改吃素了。从前他见了肉，比见了我还亲。」",
+                ),
+                (
+                    "market",
+                    "city_man",
+                    "talk",
+                    "@city_man=讲价的客人 「瓶口缺了一块，便宜两文。……缺口又不是我咬的！」",
+                ),
+                (
+                    "chest",
+                    "guard",
+                    "idle",
+                    "@guard=守灯的军士 「上头叫我看着灯。箱子的事，一个字也没提。」",
+                ),
+                (
+                    "spring",
+                    "scholar",
+                    "idle_easy",
+                    "@scholar=猜灯谜的书生 「九个都猜中了。剩下一个，『照得见众人，照不见自己』，谜底我没敢写。」",
+                ),
+                (
+                    "exit",
+                    "monk",
+                    "idle",
+                    "@monk=过桥的和尚 「贫僧数了三遍。岸上四十七盏灯，水里四十八盏。」",
+                ),
             ]),
         stage("mansion_gate", at(52, 38), lit("twomoons", Mood::NIGHT))
             .events(&[17])
@@ -301,13 +395,25 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
             "rest",
             "tribal_woman",
             "idle_easy",
+            "@tribal_woman=看火的姑娘 「坐呀。火不收钱，收钱的在那头。」",
         )]),
         stage("drum_path", at(70, 56), lit("marsh", FOG)).events(&[content::EV_FOX_MARSH]),
         stage("miao_stockade", at(38, 56), lit("bonfire", FIRE))
             .told_by("tribal_woman", "idle")
+            .who_adds("@tribal_woman=祭司 「跟她爹一个样。敲鼓，专拣最重的那一声敲。」")
             .folk(&[
-                ("guide", "villager_m", "clap"),
-                ("story", "villager_f", "sing"),
+                (
+                    "guide",
+                    "villager_m",
+                    "clap",
+                    "@villager_m=拍手的汉子 「别看我，看鼓。我手一停，鼓就急。」",
+                ),
+                (
+                    "story",
+                    "villager_f",
+                    "sing",
+                    "@villager_f=唱歌的女子 「调子是我外婆的，词是我自己编的。编了什么？不告诉外人。」",
+                ),
             ]),
         stage("drum_altar", at(46, 56), lit("altar", STORM))
             .foes(&[THUNDER_ROC])
@@ -371,6 +477,38 @@ pub fn event_actor(event: usize) -> Option<(&'static str, &'static str)> {
         content::EV_QIN2 => ("qin_player", "idle"),
         _ => return None,
     })
+}
+
+/// What somebody who stays says when the hero comes back after their own scene.
+pub fn adds(run: &RunState, marker: &SceneMarker) -> Option<&'static str> {
+    if goes_away(run, marker) {
+        return None;
+    }
+    match (marker.kind, marker.content) {
+        (NodeKind::Story, _) => stage_at(run.chapter, run.stage).adds,
+        (NodeKind::Event, 9) => {
+            Some("@escort 「押了三十年镖，头一回走到第二天，一看，还是头一天。」")
+        }
+        (NodeKind::Event, 12) => Some(
+            "@villager_m=仙丹小贩 「昨儿有个带刀的买了一粒，今儿又找回来，我还当他要砸摊子。他说，再来两粒。」",
+        ),
+        (NodeKind::Event, 20) => Some(
+            "@guard=守榜军士 「我媳妇也是打鱼人家的闺女。」他背对着你，「要走趁早。我还没回头呢。」",
+        ),
+        (NodeKind::Event, content::EV_FOX3_WARM) => Some(
+            "@fox_spirit=阿狸 「还不走？」她拿尾巴扫了扫石头上的落花，「我多等一会儿，又不疼。」",
+        ),
+        (NodeKind::Event, content::EV_FOX3_COLD) => Some(
+            "@fox_spirit=白衣女子 「……这回倒是肯回头了。」她没有看你，只把那条伤腿往里收了收。",
+        ),
+        (NodeKind::Event, content::EV_QIN1) => {
+            Some("@qin_player 「还没走？脚步停在那儿，琴听得见。」")
+        }
+        (NodeKind::Event, content::EV_QIN2) => {
+            Some("@qin_player 「去吧。里头要是也有琴声，先听听它差不差那半个音。」")
+        }
+        _ => None,
+    }
 }
 
 /// Whether somebody is gone once the hero has settled with them: taken in, back into the fog, or never quite there.
@@ -524,6 +662,45 @@ mod tests {
                 "teller of {chapter}.{index}"
             );
             assert!(!(stage.puzzle && has(NodeKind::Boss)));
+        }
+    }
+
+    /// People are no furniture: whoever is still there when the hero comes back has a word for them, their own.
+    #[test]
+    fn everybody_who_stays_has_something_to_say() {
+        let mut run = RunState::new(&mut Rng(5));
+        let mut said: Vec<&str> = Vec::new();
+        let mut hear = |who: &str, line: Option<&'static str>| {
+            let line = line.unwrap_or_else(|| panic!("{who} is mute"));
+            let page = super::super::page::Page::new(line);
+            assert_eq!(page.who.map(|(face, _)| face).as_deref(), Some(who));
+            assert!(!said.contains(&line), "{line}");
+            said.push(line);
+        };
+        for (chapter, index) in journey() {
+            (run.chapter, run.stage) = (chapter, index);
+            let stage = stage_at(chapter, index);
+            for (_, who, _, says) in stage.folk {
+                hear(who, Some(says));
+            }
+            // Linger comes along
+            let Some((teller, _)) = stage.teller.filter(|(who, _)| *who != "linger") else {
+                continue;
+            };
+            let plans = JOURNEY_MARKER_PLANS[chapter][..index].iter();
+            let before = plans.filter(|plan| plan.contains(&NodeKind::Story));
+            let story = SceneMarker::new(NodeKind::Story, stage.story_spot, before.count());
+            if !goes_away(&run, &story) {
+                hear(teller, adds(&run, &story));
+            }
+        }
+        for event in EVENTS.iter() {
+            let marker = SceneMarker::new(NodeKind::Event, "event", event.id);
+            if let Some((who, _)) = event_actor(event.id).filter(|(who, _)| *who != FOX)
+                && !goes_away(&run, &marker)
+            {
+                hear(who, adds(&run, &marker));
+            }
         }
     }
 

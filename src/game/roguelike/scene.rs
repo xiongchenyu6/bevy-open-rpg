@@ -18,14 +18,14 @@ use super::super::{
     },
 };
 use super::{
-    FightRank, RunState, battle_mods_for,
+    CHAPTER_COUNT, FightRank, RunState, battle_mods_for,
     book::InventoryOpen,
     commission, content, encounter_kind_for,
     event::{self, RunDialogue},
     graph::NodeKind,
     narrative,
     page::{self, Page},
-    puzzle,
+    puzzle, reward,
     stages::{Stage, guide_actor, map_zone, pick_event, stage_at},
 };
 
@@ -89,9 +89,9 @@ impl SceneMarker {
         }
     }
 
-    /// Visited guides stop attracting attention but remain available to talk.
+    /// Visited guides and stalls stop attracting attention but remain.
     pub fn is_visitable(&self) -> bool {
-        self.kind == NodeKind::Guide || !self.cleared
+        matches!(self.kind, NodeKind::Guide | NodeKind::Market) || !self.cleared
     }
 
     pub fn is_foe(&self) -> bool {
@@ -129,10 +129,22 @@ pub struct RunSceneState {
     pub errand: Option<Target>,
     pub exit: Option<(Vec2, f32)>,
     pub parts: Vec<Vec2>,
+    /// Those by the way who are nobody's errand, as they have been placed.
+    pub bystanders: Vec<Bystander>,
     /// The location's spots are known.
     pub placed: bool,
     /// Was at the closed exit on the last step.
     at_exit: bool,
+}
+
+/// Somebody who has a word for whoever stops by.
+#[derive(Clone, Debug)]
+pub struct Bystander {
+    pub at: Vec2,
+    pub reach: f32,
+    pub says: Page,
+    /// The marker that comes first: until it is settled they are busy with it, or asleep.
+    pub after: Option<usize>,
 }
 
 /// Something the hero can use from here.
@@ -141,6 +153,7 @@ pub enum Target {
     Marker(usize),
     /// Part of the mechanism of a marker.
     Part(usize, usize),
+    Bystander(usize),
 }
 
 impl RunSceneState {
@@ -253,22 +266,31 @@ impl RunSceneState {
                 let reach = if marker.is_foe() { 2.2 } else { marker.reach };
                 (marker.is_visitable(), reach)
             }
+            Target::Bystander(i) => {
+                let who = &self.bystanders[i];
+                let free = who.after.is_none_or(|first| self.markers[first].cleared);
+                (free, who.reach)
+            }
         };
         let distance = self.at?.distance(self.position_of(target));
         (open && distance <= reach).then_some(distance)
     }
 
-    /// What the hero can use right now: the nearest thing.
+    /// What the hero can use right now: the nearest thing, or else the nearest of those who only stand there.
     pub fn target(&self) -> Option<Target> {
         let markers = self.markers.iter().enumerate();
         let things = markers.flat_map(|(i, marker)| match marker.kind {
             NodeKind::Puzzle => (0..self.parts.len()).map(|n| Target::Part(i, n)).collect(),
             _ => vec![Target::Marker(i)],
         });
-        things
-            .filter_map(|thing| Some((self.reaches(thing)?, thing)))
-            .min_by(|(a, _), (b, _)| a.total_cmp(b))
-            .map(|(_, thing)| thing)
+        let bystanders = (0..self.bystanders.len()).map(Target::Bystander);
+        let nearest = |things: &mut dyn Iterator<Item = Target>| {
+            things
+                .filter_map(|thing| Some((self.reaches(thing)?, thing)))
+                .min_by(|(a, _), (b, _)| a.total_cmp(b))
+                .map(|(_, thing)| thing)
+        };
+        nearest(&mut { things }).or_else(|| nearest(&mut { bystanders }))
     }
 
     /// Who the hero is talking to, or the thing in question, if they are still beside each other.
@@ -281,6 +303,7 @@ impl RunSceneState {
         match target {
             Target::Marker(i) => self.markers[i].at,
             Target::Part(_, part) => self.parts[part],
+            Target::Bystander(i) => self.bystanders[i].at,
         }
     }
 
@@ -490,12 +513,23 @@ pub fn end_chapter(
     if dialogue.active || !scene.placed || !scene.markers.iter().any(fallen) {
         return;
     }
+    let last = run.chapter + 1 == CHAPTER_COUNT;
     if std::mem::take(&mut dialogue.reward_after) {
-        run.current_fight = Some(FightRank::Boss);
-        next.set(AppState::Reward);
+        if last {
+            reward::end_journey(&mut run);
+            next.set(AppState::Ending);
+        } else {
+            run.current_fight = Some(FightRank::Boss);
+            next.set(AppState::Reward);
+        }
         return;
     }
-    let after = page::pages(run.chapter_clear_reward().after);
+    let clear = run.chapter_clear_reward();
+    let mut after = page::pages(clear.after);
+    if last {
+        // no reward follows that would say it
+        after.push(Page::new(clear.line));
+    }
     dialogue.tell(run.journey_beat().title, after, None);
     dialogue.reward_after = true;
 }
@@ -708,6 +742,7 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
     let index = match target {
         Target::Marker(index) => index,
         Target::Part(marker, part) => return touch_part(scene, marker, part, journey),
+        Target::Bystander(who) => return chat(scene, who, journey),
     };
     let at = scene.at.unwrap_or_default();
     scene.velocity = Vec2::ZERO;
@@ -729,6 +764,11 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
         }
         NodeKind::Boss => {
             let Some(run) = &journey.run else { return };
+            if run.lost_here > 0 {
+                // he has heard it
+                journey.fight(scene, index, kind, 0, Opening::Even);
+                return;
+            }
             let (title, lines) = content::boss_taunt(run.boss, run.heart_leads());
             let face = battle::boss_face(run.boss);
             journey
@@ -821,6 +861,21 @@ fn open_chest(roll: f32, journey: &mut Journey) {
         vec![Page::new(line).with(gains)],
         Some("events/chest.webp".into()),
     );
+}
+
+fn chat(scene: &mut RunSceneState, who: usize, journey: &mut Journey) {
+    let who = &scene.bystanders[who];
+    if let Some(at) = scene.at.filter(|at| at.distance(who.at) > 0.2) {
+        scene.facing = (who.at - at).to_angle();
+    }
+    scene.velocity = Vec2::ZERO;
+    let Some((face, name)) = &who.says.who else {
+        return;
+    };
+    let picture = event::portrait(face);
+    journey
+        .dialogue
+        .tell(name, vec![who.says.clone()], Some(picture));
 }
 
 fn talk_to_guide(scene: &RunSceneState, run: &RunState, dialogue: &mut RunDialogue) {
@@ -1121,6 +1176,12 @@ pub(super) fn point(
             errand = Some(Target::Marker(i));
         }
     }
+    let by = |i: &usize| {
+        let who = &scene.bystanders[*i];
+        near(who.at) && who.after.is_none_or(|first| scene.markers[first].cleared)
+    };
+    let mut others = (0..scene.bystanders.len()).filter(|_| tap.is_some());
+    let errand = errand.or_else(|| others.find(by).map(Target::Bystander));
     let goal = errand.map_or(spot, |e| scene.position_of(e));
     if scene.go(place, goal, errand) && tap.is_some() {
         let end = scene.route.last().copied().unwrap_or(goal);

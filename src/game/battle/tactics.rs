@@ -1,45 +1,5 @@
-//! Short, readable enemy rhythms and one-round break/riposte opportunities.
+//! The stance of a foe: what shakes it, what breaks it, and the openings of one round that come of it.
 use super::EnemyIntent;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum EnemyStyle {
-    Assault,
-    Armored,
-    Trickster,
-    Spirit,
-}
-
-impl EnemyStyle {
-    pub fn intent(self, turn: u32) -> EnemyIntent {
-        let pattern = match self {
-            Self::Assault => [
-                EnemyIntent::Strike,
-                EnemyIntent::Charge,
-                EnemyIntent::Strike,
-                EnemyIntent::Strike,
-            ],
-            Self::Armored => [
-                EnemyIntent::Brace,
-                EnemyIntent::Charge,
-                EnemyIntent::Strike,
-                EnemyIntent::Gather,
-            ],
-            Self::Trickster => [
-                EnemyIntent::Drain,
-                EnemyIntent::Charge,
-                EnemyIntent::Brace,
-                EnemyIntent::Strike,
-            ],
-            Self::Spirit => [
-                EnemyIntent::Drain,
-                EnemyIntent::Charge,
-                EnemyIntent::Gather,
-                EnemyIntent::Strike,
-            ],
-        };
-        pattern[(turn as usize) % pattern.len()]
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StrikeKind {
@@ -54,13 +14,15 @@ pub(super) struct Hit {
     pub damage: i32,
     pub broke: bool,
     pub counter: bool,
+    /// The foe stood open.
     pub exposed: bool,
     pub resisted: bool,
+    /// The sword met a blade that had waited for it.
+    pub parried: bool,
 }
 
 #[derive(Clone, Debug)]
 pub(super) struct Tactics {
-    pub style: EnemyStyle,
     pub pressure: u8,
     pub limit: u8,
     pub broken: bool,
@@ -74,9 +36,8 @@ pub(super) struct Tactics {
 
 impl Tactics {
     /// `limit` is the pressure under which the stance breaks.
-    pub fn new(style: EnemyStyle, limit: u8) -> Self {
+    pub fn new(limit: u8) -> Self {
         Self {
-            style,
             pressure: 0,
             limit,
             broken: false,
@@ -91,10 +52,15 @@ impl Tactics {
 
     pub fn hit(&mut self, raw: i32, kind: StrikeKind, intent: EnemyIntent, weak: bool) -> Hit {
         let counter = std::mem::take(&mut self.riposte);
-        let exposed = std::mem::take(&mut self.exposed);
-        let resisted =
-            intent == EnemyIntent::Brace && kind == StrikeKind::Sword && !counter && !exposed;
-        let damage = if counter || exposed {
+        let fallen = std::mem::take(&mut self.exposed);
+        let plain = kind == StrikeKind::Sword && !counter && !fallen;
+        let parried = plain && intent == EnemyIntent::Parry;
+        let resisted = plain && matches!(intent, EnemyIntent::Brace | EnemyIntent::Soar);
+        // who swings as wide as that covers nothing
+        let exposed = fallen || intent == EnemyIntent::Crush;
+        let damage = if parried {
+            0
+        } else if counter || exposed {
             (raw * 3 / 2).max(1)
         } else if resisted {
             (raw / 2).max(1)
@@ -102,7 +68,7 @@ impl Tactics {
             raw
         };
         let damage = if weak { damage * 5 / 4 } else { damage };
-        let pressure = if exposed || resisted {
+        let pressure = if fallen || resisted || parried {
             0
         } else {
             (match kind {
@@ -125,6 +91,7 @@ impl Tactics {
             counter,
             exposed,
             resisted,
+            parried,
         };
         self.last_hit
     }
@@ -165,7 +132,7 @@ mod tests {
     use super::*;
     #[test]
     fn brace_resists_swords_but_not_breaking_magic() {
-        let mut t = Tactics::new(EnemyStyle::Armored, 7);
+        let mut t = Tactics::new(7);
         assert_eq!(
             t.hit(20, StrikeKind::Sword, EnemyIntent::Brace, false)
                 .damage,
@@ -181,7 +148,7 @@ mod tests {
     }
     #[test]
     fn break_cancels_once_and_followup_cannot_chain_breaks() {
-        let mut t = Tactics::new(EnemyStyle::Assault, 6);
+        let mut t = Tactics::new(6);
         for _ in 0..6 {
             t.hit(10, StrikeKind::Sword, EnemyIntent::Strike, false);
         }
@@ -202,7 +169,7 @@ mod tests {
     }
     #[test]
     fn heavy_guard_creates_one_counter_and_waiting_expires_it() {
-        let mut t = Tactics::new(EnemyStyle::Assault, 6);
+        let mut t = Tactics::new(6);
         t.successful_guard(EnemyIntent::Strike);
         assert!(!t.riposte);
         t.successful_guard(EnemyIntent::Heavy);
@@ -219,22 +186,27 @@ mod tests {
     }
     #[test]
     fn a_weak_element_hurts_more_and_shakes_the_stance() {
-        let mut t = Tactics::new(EnemyStyle::Assault, 6);
+        let mut t = Tactics::new(6);
         let hit = t.hit(20, StrikeKind::Spell, EnemyIntent::Strike, true);
         assert_eq!((hit.damage, t.pressure), (25, 3));
     }
     #[test]
-    fn enemy_styles_have_different_repeatable_rhythms() {
-        for style in [
-            EnemyStyle::Assault,
-            EnemyStyle::Armored,
-            EnemyStyle::Trickster,
-            EnemyStyle::Spirit,
-        ] {
-            for turn in 0..12 {
-                assert_eq!(style.intent(turn), style.intent(turn + 4));
-            }
-        }
-        assert_ne!(EnemyStyle::Assault.intent(0), EnemyStyle::Armored.intent(0));
+    fn a_waiting_blade_throws_the_sword_back_and_lets_arts_pass() {
+        let mut t = Tactics::new(6);
+        let sword = t.hit(20, StrikeKind::Sword, EnemyIntent::Parry, false);
+        assert_eq!((sword.damage, sword.parried, t.pressure), (0, true, 0));
+        let art = t.hit(20, StrikeKind::Spell, EnemyIntent::Parry, false);
+        assert_eq!((art.damage, art.parried, t.pressure), (20, false, 2));
+        t.riposte = true;
+        let counter = t.hit(20, StrikeKind::Sword, EnemyIntent::Parry, false);
+        assert_eq!((counter.damage, counter.parried), (30, false));
+    }
+    #[test]
+    fn who_swings_wide_stands_open_and_who_flies_is_hard_to_reach() {
+        let mut t = Tactics::new(6);
+        let open = t.hit(20, StrikeKind::Sword, EnemyIntent::Crush, false);
+        assert_eq!((open.damage, open.exposed, t.pressure), (30, true, 1));
+        let high = t.hit(20, StrikeKind::Sword, EnemyIntent::Soar, false);
+        assert_eq!((high.damage, high.resisted, t.pressure), (10, true, 1));
     }
 }

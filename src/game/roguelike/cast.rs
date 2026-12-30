@@ -21,9 +21,10 @@ use super::{
     RunState,
     event::RunDialogue,
     graph::NodeKind,
+    page::Page,
     puzzle,
-    scene::{Footing, Happening, RunSceneState, turn},
-    stages::{FOX, event_actor, goes_away, guide_actor, stage_at},
+    scene::{Bystander, Footing, Happening, RunSceneState, turn},
+    stages::{FOX, adds, event_actor, goes_away, guide_actor, stage_at},
     staging::Camp,
 };
 
@@ -69,6 +70,43 @@ pub struct OnStage;
 #[derive(Component)]
 pub(super) struct Local {
     facing: f32,
+    /// Has somebody else to talk to and looks up only when spoken to.
+    engaged: bool,
+}
+
+/// A creature that is held no longer. It leaves its prison this way while that is told.
+#[derive(Component)]
+pub(super) struct SetFree {
+    way: Vec2,
+    /// Where it stops and looks back.
+    stops: Vec2,
+    /// Metres it has gone.
+    gone: f32,
+    /// Seconds it has stood at the rim.
+    paused: f32,
+}
+
+impl SetFree {
+    /// To beyond the rim of its prison, and one step more.
+    const RIM: f32 = 5.0;
+    const ONE_MORE: f32 = 0.8;
+
+    pub fn new(place: &Place, from: Vec2, people: &[Vec2]) -> Self {
+        let way = way_out(place, from, people);
+        Self {
+            way,
+            stops: from + way * (Self::RIM + Self::ONE_MORE),
+            gone: 0.0,
+            paused: 0.0,
+        }
+    }
+
+    /// What has to be in the picture until it leaves: where it looks back, and as it is taller than a person, the
+    /// ground a little further up.
+    pub fn last_seen(&self, place: &Place) -> [Vec2; 2] {
+        let up = map_of(place.frame.view).normalize_or_zero();
+        [self.stops, self.stops + up * 1.3]
+    }
 }
 
 /// Fades out and is gone, or first walks off at some pace.
@@ -84,15 +122,14 @@ pub(super) struct Sleeper;
 /// What a beaten boss does while its end is told.
 enum Fallen {
     Lies,
-    Stands,
+    GoesFree,
     Fades,
 }
 
 fn fallen(boss: BossKind) -> Fallen {
     match boss {
         BossKind::MountainFiend => Fallen::Lies,
-        // it is free
-        BossKind::ThunderQilin => Fallen::Stands,
+        BossKind::ThunderQilin => Fallen::GoesFree,
         _ => Fallen::Fades,
     }
 }
@@ -248,12 +285,12 @@ pub(super) fn enter(
     assets: Res<AssetServer>,
     footing: Footing,
     run: Option<Res<RunState>>,
-    scene: Option<Res<RunSceneState>>,
+    scene: Option<ResMut<RunSceneState>>,
     cast: Option<Res<Cast>>,
     unseen: Option<Res<Unseen>>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
-    let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
+    let (Some(run), Some(mut scene), Some(place)) = (run, scene, footing.place()) else {
         return;
     };
     let (Some(at), None, None) = (scene.at, cast, unseen) else {
@@ -288,6 +325,9 @@ pub(super) fn enter(
     let mut busy = Vec::new();
     let mut sleepers = Vec::new();
     let mut gone = None;
+    let mut free = None;
+    let mut bystanders = Vec::new();
+    let story = scene.markers.iter().position(|m| m.kind == NodeKind::Story);
     let beside = |at: Vec2, facing: f32| {
         let ahead = Vec2::from_angle(facing);
         let side = ahead.perp() * 1.1 - ahead * 0.4;
@@ -315,7 +355,10 @@ pub(super) fn enter(
                 let entity = person(battle::boss_person(run.boss), marker.at, marker.facing);
                 match fallen(run.boss) {
                     Fallen::Lies => busy.push((entity, "sleep")),
-                    Fallen::Stands => {}
+                    Fallen::GoesFree => {
+                        let people: Vec<Vec2> = trail.iter().copied().take(12).collect();
+                        free = Some((entity, SetFree::new(place, marker.at, &people)));
+                    }
                     Fallen::Fades => gone = Some(entity),
                 }
                 if let Some(who) = freed(run.boss) {
@@ -355,12 +398,18 @@ pub(super) fn enter(
             let entity = person(local_person(model), at, facing + turn);
             actors.insert(i, entity);
             busy.push((entity, doing));
+            bystanders.extend(adds(&run, marker).map(|line| Bystander {
+                at,
+                reach: marker.reach + at.distance(marker.at),
+                says: Page::new(line),
+                after: Some(i),
+            }));
             if doing == "idle" {
-                locals.push((entity, facing));
+                locals.push((entity, facing, false));
             }
         }
     }
-    for (spot, model, doing) in stage.folk {
+    for (spot, model, doing, says) in stage.folk {
         let Some(anchor) = place.anchor(spot, 0.3) else {
             continue;
         };
@@ -379,19 +428,31 @@ pub(super) fn enter(
         busy.push((entity, *doing));
         if *doing == "sleep" {
             sleepers.push(entity);
+        } else if doing.starts_with("idle") || *doing == "talk" {
+            locals.push((entity, facing, *doing == "talk"));
         }
+        bystanders.push(Bystander {
+            at,
+            reach: 1.6,
+            says: Page::new(says),
+            after: story.filter(|_| *doing == "sleep"),
+        });
     }
+    scene.bystanders = bystanders;
     for (entity, doing) in busy {
         commands.entity(entity).insert(Motion::new(doing));
     }
-    for (entity, facing) in locals {
-        commands.entity(entity).insert(Local { facing });
+    for (entity, facing, engaged) in locals {
+        commands.entity(entity).insert(Local { facing, engaged });
     }
     for entity in sleepers {
         commands.entity(entity).insert(Sleeper);
     }
     if let Some(entity) = gone {
         commands.entity(entity).insert(Leaving { pace: 0.0 });
+    }
+    if let Some((entity, free)) = free {
+        commands.entity(entity).insert(free);
     }
     if let Some(anchor) = stage.kindled.and_then(|spot| place.anchor(spot, 0.3)) {
         commands.spawn((
@@ -614,7 +675,7 @@ pub(super) fn follow_hero(
     }
 }
 
-/// Enemies move, locals look up, sleepers wake, and who has no more business here disappears.
+/// Enemies move, locals look up, sleepers wake, and who has no more business here sets off.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn animate_others(
     time: Res<Time>,
@@ -627,13 +688,27 @@ pub(super) fn animate_others(
     mut happenings: MessageReader<Happening>,
     mut bodies: Query<(&mut Transform, &mut Motion, &Person, Option<&Local>), Without<Sleeper>>,
     mut sleepers: Query<&mut Motion, With<Sleeper>>,
-    mut leaving: Query<(Entity, &Leaving, &mut PersonLook)>,
 ) {
     let (Some(run), Some(scene), Some(place), Some(mut cast)) = (run, scene, footing.place(), cast)
     else {
         return;
     };
     let dt = time.delta_secs();
+    let asked = scene.partner().filter(|_| dialogue.active);
+    for (mut transform, _, _, local) in &mut bodies {
+        let (Some(Local { facing, engaged }), Some(hero)) = (local, scene.at) else {
+            continue;
+        };
+        let here = map_of(transform.translation);
+        let spoken_to = asked.is_some_and(|at| at.distance(here) < 0.2);
+        let look = if spoken_to || !engaged && hero.distance(here) < 3.0 {
+            (hero - here).to_angle()
+        } else {
+            *facing
+        };
+        let now = transform.rotation;
+        transform.rotation = now.slerp(people::turned(look), 1.0 - (-4.0 * dt).exp());
+    }
     for happening in happenings.read() {
         let (index, clip) = match happening {
             Happening::Spotted(index) => (index, "roar"),
@@ -655,7 +730,7 @@ pub(super) fn animate_others(
     let mut gone = Vec::new();
     for (index, entity) in &cast.actors {
         let marker = &scene.markers[*index];
-        let Ok((mut transform, mut motion, who, local)) = bodies.get_mut(*entity) else {
+        let Ok((mut transform, mut motion, who, _)) = bodies.get_mut(*entity) else {
             continue;
         };
         if marker.is_foe() {
@@ -678,25 +753,26 @@ pub(super) fn animate_others(
                 motion.idle = "walk";
             }
             gone.push((*index, *entity, if walks { FOX_PACE } else { 0.0 }));
-        } else if let (Some(local), Some(hero)) = (local, scene.at) {
-            let to_hero = hero - map_of(transform.translation);
-            let look = if to_hero.length() < 3.0 {
-                to_hero.to_angle()
-            } else {
-                local.facing
-            };
-            let now = transform.rotation;
-            transform.rotation = now.slerp(people::turned(look), 1.0 - (-4.0 * dt).exp());
         }
     }
     for (index, entity, pace) in gone {
         cast.actors.remove(&index);
-        commands.entity(entity).insert(Leaving { pace });
+        let mut body = commands.entity(entity);
+        body.remove::<Local>().insert(Leaving { pace });
     }
-    for (entity, Leaving { pace }, mut look) in &mut leaving {
-        if *pace > 0.0
-            && let Ok((mut transform, ..)) = bodies.get_mut(entity)
-        {
+}
+
+/// Whoever leaves walks off or fades, even while the hero looks at what the fight has brought.
+pub(super) fn see_off(
+    time: Res<Time>,
+    mut commands: Commands,
+    footing: Footing,
+    mut leaving: Query<(Entity, &Leaving, &mut PersonLook, &mut Transform)>,
+) {
+    let Some(place) = footing.place() else { return };
+    let dt = time.delta_secs();
+    for (entity, Leaving { pace }, mut look, mut transform) in &mut leaving {
+        if *pace > 0.0 {
             let ahead = map_of(transform.rotation * Vec3::Z);
             let at = map_of(transform.translation);
             transform.translation = place.stand(place.ground.slide(at, ahead * pace * dt, 0.25));
@@ -706,6 +782,72 @@ pub(super) fn animate_others(
         }
         if look.dissolve >= 1.0 {
             commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// Where a way leads far over open ground, up the picture rather than behind the words, and not among people.
+fn way_out(place: &Place, from: Vec2, people: &[Vec2]) -> Vec2 {
+    const WIDE: f32 = 0.8;
+    const FAR: usize = 18;
+    const STEP: f32 = 0.5;
+    let up = map_of(place.frame.view).normalize_or(Vec2::Y);
+    let worth = |way: &Vec2| {
+        let steps = (1..=FAR).map(|i| from + *way * i as f32 * STEP);
+        let clear = steps.take_while(|p| place.ground.fits(*p, WIDE)).count();
+        let ahead = people.iter().map(|p| (*p - from).normalize_or_zero());
+        let among = ahead.map(|to| to.dot(*way)).fold(0.0, f32::max);
+        clear as f32 * STEP + way.dot(up) * 2.0 - among * 3.0
+    };
+    let ways = (0..16).map(|i| Vec2::from_angle(i as f32 * FRAC_PI_2 / 4.0));
+    ways.max_by(|a, b| worth(a).total_cmp(&worth(b)))
+        .unwrap_or(up)
+}
+
+/// It steps over the rim of its prison, stops, dares one step more and looks back. When the telling has got that
+/// far, it goes.
+pub(super) fn go_free(
+    time: Res<Time>,
+    mut commands: Commands,
+    footing: Footing,
+    scene: Option<Res<RunSceneState>>,
+    dialogue: Res<RunDialogue>,
+    mut free: Query<(Entity, &mut SetFree, &mut Transform, &mut Motion)>,
+) {
+    const PACE: f32 = 1.2;
+    /// Metres a second at which its walking feet stay planted.
+    const WALKS: f32 = 1.5;
+    let (Some(scene), Some(place)) = (scene, footing.place()) else {
+        return;
+    };
+    let dt = time.delta_secs();
+    let goes = !dialogue.active || dialogue.idx >= 2;
+    for (entity, mut it, mut transform, mut motion) in &mut free {
+        let last = SetFree::RIM + SetFree::ONE_MORE;
+        let walks = goes || it.gone < SetFree::RIM || it.paused > 1.1 && it.gone < last;
+        let at = map_of(transform.translation);
+        let (look, rate) = match scene.at {
+            Some(hero) if !walks && it.gone > SetFree::RIM => ((hero - at).to_angle(), 1.6),
+            _ => (it.way.to_angle(), 3.0),
+        };
+        let now = transform.rotation;
+        transform.rotation = now.slerp(people::turned(look), 1.0 - (-rate * dt).exp());
+        (motion.idle, motion.pace) = if walks {
+            ("walk", PACE / WALKS)
+        } else {
+            ("idle", 1.0)
+        };
+        if goes {
+            let mut body = commands.entity(entity);
+            body.remove::<SetFree>().insert(Leaving { pace: PACE });
+        } else if walks {
+            // it turns before it walks
+            let ahead = map_of(transform.rotation * Vec3::Z).dot(it.way).max(0.0);
+            let to = place.ground.slide(at, it.way * PACE * ahead * dt, 0.5);
+            it.gone += PACE * ahead * dt;
+            transform.translation = place.stand(to);
+        } else if it.gone < last {
+            it.paused += dt;
         }
     }
 }

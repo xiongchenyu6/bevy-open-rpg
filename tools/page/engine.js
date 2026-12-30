@@ -73,6 +73,7 @@ function frame(now) {
     if (seen > 0.25) window.loveUiReady = true;
   }
   window.play.paused = window.loveMenuOpen === true || window.loveDownloadsOpen === true;
+  if (window.loveGoHome) { window.loveGoHome = false; window.play.goHome(); }
   if (state === 'Title' && wanted) {
     const files = filesOf(wanted.stage);
     if (files === 'here') state = 'NodeMap'; else if (files === 'missing') wanted = null;

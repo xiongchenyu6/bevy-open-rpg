@@ -1020,6 +1020,11 @@ fn plan(
             (Companion::SwordSister, _) => None,
             _ => act(moves.cast, 0.45, None),
         },
+        // it takes the sword up and turns it back
+        (Phase::PlayerActing, Role::Foe) if state.tactics.last_hit.parried => {
+            let contact = feel::contact_delay(state, state.player_action?);
+            act(moves.strike[0], contact, None)
+        }
         (Phase::EnemyActing, Role::Foe) if state.enemy_attacked => {
             let contact = state.phase_duration * feel::ENEMY_CONTACT_FRACTION;
             let near = to(hero, girth + 0.32);
@@ -1027,12 +1032,17 @@ fn plan(
                 EnemyIntent::Strike | EnemyIntent::Brace => {
                     act(moves.strike[state.enemy_turns as usize % 3], contact, near)
                 }
-                EnemyIntent::Heavy => act(moves.heavy, contact, near),
+                EnemyIntent::Heavy | EnemyIntent::Crush => act(moves.heavy, contact, near),
                 EnemyIntent::Special | EnemyIntent::Drain => act(moves.cast, contact, None),
-                EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => {
-                    act(blow(moves.charge, 0.2), 0.2, None)
-                }
+                EnemyIntent::Charge
+                | EnemyIntent::Gather
+                | EnemyIntent::Spread
+                | EnemyIntent::Parry
+                | EnemyIntent::Soar => None,
             }
+        }
+        (Phase::EnemyActing, Role::Foe) if state.executing_intent == EnemyIntent::Parry => {
+            act(blow(moves.guard, 0.2), 0.2, None)
         }
         (Phase::EnemyActing, Role::Foe)
             if state.enemy.hp > 0 && !state.statuses.frozen && !state.tactics.broken =>
@@ -1066,8 +1076,12 @@ fn assault_of(intent: EnemyIntent, foe: &str, clip: &str) -> Option<Assault> {
             });
         }
         EnemyIntent::Drain => return Some(Assault::Curse),
-        EnemyIntent::Heavy => return Some(Assault::Slam(1.0)),
-        EnemyIntent::Charge | EnemyIntent::Gather | EnemyIntent::Spread => return None,
+        EnemyIntent::Heavy | EnemyIntent::Crush => return Some(Assault::Slam(1.0)),
+        EnemyIntent::Charge
+        | EnemyIntent::Gather
+        | EnemyIntent::Spread
+        | EnemyIntent::Parry
+        | EnemyIntent::Soar => return None,
         EnemyIntent::Strike | EnemyIntent::Brace => {}
     }
     match (foe, clip) {
@@ -1090,9 +1104,12 @@ fn waiting(state: &BattleState, stats: &PlayerStats, fighter: &Fighter) -> &'sta
     let moves = fighter.moves;
     match fighter.role {
         Role::Foe if state.tactics.broken || state.statuses.stunned => moves.reeling,
-        Role::Foe if matches!(state.intent, EnemyIntent::Charge | EnemyIntent::Heavy) => {
-            moves.poised
-        }
+        Role::Foe => match state.intent {
+            EnemyIntent::Charge | EnemyIntent::Heavy | EnemyIntent::Crush => moves.poised,
+            EnemyIntent::Brace | EnemyIntent::Parry => moves.guard,
+            EnemyIntent::Soar => moves.charge,
+            _ => moves.ready,
+        },
         Role::Hero if stats.hp * 10 <= stats.max_hp * 3 && state.phase == Phase::Menu => "tired",
         _ => moves.ready,
     }

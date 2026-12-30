@@ -260,6 +260,7 @@ fn invitation(run: &RunState, scene: &RunSceneState, target: Target) -> String {
             };
         }
         Target::Marker(index) => index,
+        Target::Bystander(_) => return "搭话".into(),
     };
     let marker = &scene.markers[index];
     match marker.kind {
@@ -438,7 +439,7 @@ fn stand(
         },
     );
     whereabouts(commands, kit, narrow, run, scene, picture);
-    for (i, (icon, tip)) in [("bag", "行囊（Esc）"), ("map", "舆图（M）")]
+    for (i, (icon, tip)) in [("bag", "行囊（Esc）"), ("map", "全程长卷（按两下 M）")]
         .into_iter()
         .enumerate()
     {
@@ -599,7 +600,7 @@ fn whereabouts(
             hud.spawn((
                 Button,
                 Action::Open(View::Here),
-                Tooltip("细看此地".into()),
+                Tooltip("细看此地，点哪儿去哪儿（M）".into()),
                 map,
                 Node {
                     width: Val::Px(size.x),

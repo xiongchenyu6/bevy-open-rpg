@@ -43,8 +43,7 @@ struct Outcome {
 fn simulation(def: &EnemyDef, kind: EncounterKind, chapter: usize, seed: u64) -> App {
     let mut state = tests::status_test_state(kind);
     state.phase = Phase::Menu;
-    state.tactics = Tactics::new(enemy_style(def), def.stance);
-    state.intent = initial_intent(def, kind);
+    state.tactics = Tactics::new(def.stance);
     let mut stats = PlayerStats::default();
     // Same starting bonuses as the title screen's new-run action.
     stats.atk += 2;
@@ -87,6 +86,7 @@ fn simulation(def: &EnemyDef, kind: EncounterKind, chapter: usize, seed: u64) ->
     } else {
         0
     };
+    state.intent = state.enemy.moves[0];
     if let EncounterKind::Boss(boss) = kind {
         run.boss = boss;
     }
@@ -156,7 +156,8 @@ fn step_for(app: &mut App, intent: Intent, frame_secs: f64) {
 
 fn selected_skill(app: &App, policy: Policy) -> Option<usize> {
     let state = app.world().resource::<BattleState>();
-    if state.tactics.riposte || state.tactics.exposed {
+    let open = state.intent == EnemyIntent::Crush;
+    if state.tactics.riposte || state.tactics.exposed || open {
         return best_attack(app);
     }
     let stats = app.world().resource::<PlayerStats>();
@@ -173,7 +174,7 @@ fn selected_skill(app: &App, policy: Policy) -> Option<usize> {
             .position(|id| skill::skill(*id).kind == kind && stats.mp >= skill_cost(*id, run))
     };
     if matches!(policy, Policy::Tactical) {
-        let charging = state.intent == EnemyIntent::Charge;
+        let charging = matches!(state.intent, EnemyIntent::Charge | EnemyIntent::Soar);
         // the first that the moment asks for and the spirit allows
         let wanted = [
             (stats.hp * 2 < stats.max_hp).then(|| of_kind(SkillKind::Mend)),
@@ -229,7 +230,8 @@ fn menu_choice(app: &App, policy: Policy) -> usize {
         if stats.hp * 3 < stats.max_hp && stats.potions > 0 {
             return 4;
         }
-        if state.tactics.riposte || state.tactics.exposed {
+        let open = state.intent == EnemyIntent::Crush;
+        if state.tactics.riposte || state.tactics.exposed || open {
             // the opening is worth the best he has
             return if state.momentum >= run.hex_burst_cost() {
                 3
@@ -253,8 +255,9 @@ fn menu_choice(app: &App, policy: Policy) -> usize {
     if selected_skill(app, policy).is_some() {
         return 2;
     }
-    // Recover mana only against heavy attacks or brace; never waste turns charging a full pool.
-    if matches!(policy, Policy::Tactical) && state.intent == EnemyIntent::Brace {
+    // Recover mana only where the sword does little or harm; never waste turns charging a full pool.
+    let hard = [EnemyIntent::Brace, EnemyIntent::Soar, EnemyIntent::Parry];
+    if matches!(policy, Policy::Tactical) && hard.contains(&state.intent) {
         return 1;
     }
     0

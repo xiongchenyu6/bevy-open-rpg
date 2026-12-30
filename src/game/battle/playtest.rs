@@ -2,8 +2,8 @@
 //! This is a controlled encounter chain, not a measurement of overworld play time.
 use super::*;
 use crate::game::roguelike::{
-    CHAPTERS,
-    reward::{RewardOption, settle},
+    CHAPTER_COUNT, CHAPTERS,
+    reward::{RewardOption, end_journey, settle},
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -45,7 +45,8 @@ fn player_choice(app: &App, player: Player, decisions: &mut Rng) -> (usize, Opti
     let view = app.world().resource::<BattleAutomationView>();
     if matches!(player, Player::Fumble20) && view.riposte_ready {
         if decisions.chance(0.2) {
-            return if app.world().resource::<PlayerStats>().potions > 0 {
+            let stats = app.world().resource::<PlayerStats>();
+            return if stats.potions > 0 && stats.hp < stats.max_hp {
                 (4, None)
             } else {
                 (1, None)
@@ -156,7 +157,7 @@ fn imperfect_battle(app: &mut App, player: Player, decisions: &mut Rng) -> (bool
     (false, true, metrics)
 }
 
-fn prepare_encounter(app: &mut App, def: &EnemyDef, kind: EncounterKind, teaching: bool) {
+fn prepare_encounter(app: &mut App, def: &EnemyDef, kind: EncounterKind, zone: EncounterZone) {
     let mut rng = app.world_mut().remove_resource::<Rng>().unwrap();
     let mut run = app.world_mut().remove_resource::<RunState>().unwrap();
     let rank = if matches!(kind, EncounterKind::Boss(_)) {
@@ -175,12 +176,11 @@ fn prepare_encounter(app: &mut App, def: &EnemyDef, kind: EncounterKind, teachin
     };
     state.phase = Phase::Menu;
     state.player_action = None;
-    state.intent = if teaching {
-        EnemyIntent::Charge
-    } else {
-        initial_intent(def, kind)
-    };
-    state.tactics = Tactics::new(enemy_style(def), def.stance);
+    if kind == EncounterKind::Random && zone == EncounterZone::PlagueVillage {
+        taint(&mut state.enemy.moves);
+    }
+    state.intent = state.enemy.moves[0];
+    state.tactics = Tactics::new(def.stance);
     // Apply real start effects of route-earned relics; this fixture skips renderer spawn.
     state.enemy.hp = (state.enemy.hp - run.opening_strike()).max(1);
     state.enemy.atk = (state.enemy.atk - run.enemy_atk_debuff()).max(1);
@@ -198,7 +198,7 @@ fn prepare_encounter(app: &mut App, def: &EnemyDef, kind: EncounterKind, teachin
         .insert_resource(rng)
         .insert_resource(mods)
         .insert_resource(PendingEncounter {
-            zone: EncounterZone::Village,
+            zone,
             kind,
             foe,
             opening: Opening::Even,
@@ -288,7 +288,7 @@ fn journey_sweep(story_rewards: bool) {
                         encounter != 3 && previous.is_some_and(|p| ENEMIES[p].name == def.name),
                     );
                     app.insert_resource(rng);
-                    prepare_encounter(&mut app, def, kind, chapter == 0 && encounter == 0);
+                    prepare_encounter(&mut app, def, kind, CHAPTERS[chapter].zones[0]);
                     let (won, timeout, mut metrics) =
                         imperfect_battle(&mut app, player, &mut decisions);
                     metrics.repeats = repeated;
@@ -304,7 +304,11 @@ fn journey_sweep(story_rewards: bool) {
                     let mut stats = app.world_mut().remove_resource::<PlayerStats>().unwrap();
                     let mut run = app.world_mut().remove_resource::<RunState>().unwrap();
                     let mut rng = app.world_mut().resource_mut::<Rng>();
-                    settle(RewardOption::Potions(1), &mut stats, &mut run, &mut rng);
+                    if (chapter, encounter) == (CHAPTER_COUNT - 1, 3) {
+                        end_journey(&mut run);
+                    } else {
+                        settle(RewardOption::Potions(1), &mut stats, &mut run, &mut rng);
+                    }
                     app.insert_resource(stats);
                     app.insert_resource(run);
                     app.world_mut().remove_resource::<RunBattleMods>();

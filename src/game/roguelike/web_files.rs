@@ -43,7 +43,7 @@ fn people_of(chapter: usize, index: usize) -> BTreeSet<&'static str> {
     let (stage, run) = (stage_at(chapter, index), run_at(chapter, index));
     let party = run.party_companions().iter().copied().map(companion_model);
     let mut people: BTreeSet<&str> = party.collect();
-    people.extend(stage.folk.iter().map(|(_, who, _)| *who));
+    people.extend(stage.folk.iter().map(|(_, who, ..)| *who));
     people.extend(stage.teller.map(|(who, _)| who));
     if run.is_boss_stage() {
         let bosses = run.chapter_def().bosses.iter();

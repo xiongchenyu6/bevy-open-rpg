@@ -11,7 +11,7 @@ use super::{
 };
 use crate::game::{
     InteractiveInputState,
-    core::{Intent, PlayerStats},
+    core::Intent,
     state::AppState,
     ui::{
         Canvas, INK, NOT_YET, ON_PAPER, PAPER, TEXT, Tooltip, VERMILION,
@@ -983,7 +983,6 @@ fn tell_defeat(
     mut vistas: ResMut<Assets<Vista>>,
     canvas: Res<Canvas>,
     run: Option<Res<RunState>>,
-    stats: Res<PlayerStats>,
     farewell: Res<Farewell>,
     roots: Query<Entity, With<EndingRoot>>,
     mut painted: Local<Option<Canvas>>,
@@ -1020,7 +1019,7 @@ fn tell_defeat(
                 let band = kit.paint(Brush::Band, INK);
                 root.spawn((band, unroll::node(below), Told::at(0.2)));
             }
-            write_farewell(root, &mut kit, &at, &run, stats.gold, farewell.chosen);
+            write_farewell(root, &mut kit, &at, &run, farewell.chosen);
         });
 }
 
@@ -1032,7 +1031,6 @@ fn write_farewell(
     kit: &mut Kit,
     at: &Quiet,
     run: &RunState,
-    gold: u32,
     chosen: usize,
 ) {
     let ending = &content::ENDING_DEFEAT;
@@ -1051,7 +1049,7 @@ fn write_farewell(
         now += 0.12;
     }
     let far = line(&kindly(run), PAPER, now);
-    let left = line(awake(gold), TEXT, now + 0.12);
+    let advice = line(&run.felled, TEXT, now + 0.12);
     root.spawn(Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
@@ -1084,7 +1082,7 @@ fn write_farewell(
                 ..default()
             })
             .with_child(far);
-        column.spawn(left);
+        column.spawn(advice);
         column
             .spawn(Node {
                 flex_direction: if at.beside {
@@ -1118,15 +1116,6 @@ fn write_farewell(
                 }
             });
     });
-}
-
-/// What `RunState::rise` has left him.
-fn awake(gold: u32) -> &'static str {
-    if gold > 0 {
-        "气血和灵力都回来了，只是铜钱散了三成。"
-    } else {
-        "气血和灵力都回来了。"
-    }
 }
 
 /// How far this journey came.

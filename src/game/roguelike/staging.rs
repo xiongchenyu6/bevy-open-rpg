@@ -11,7 +11,7 @@ use super::super::{
 };
 use super::{
     RunCampTactic, RunState,
-    cast::Cast,
+    cast::{Cast, SetFree},
     dialogue_ui,
     event::{DialogueSource, RunDialogue},
     scene::{Footing, RunSceneState},
@@ -222,6 +222,7 @@ pub(super) fn frame_scene(
     mut dialogue: ResMut<RunDialogue>,
     state: Res<State<AppState>>,
     canvas: Res<Canvas>,
+    free: Query<&SetFree>,
     mut cameras: Query<&mut PlaceCamera>,
 ) {
     let (Some(run), Some(scene), Some(place)) = (run, scene, footing.place()) else {
@@ -238,7 +239,10 @@ pub(super) fn frame_scene(
     let holds = |shot: Shot| shot.canvas == *canvas && shot.night == night;
     if dialogue.active && !dialogue.shot.is_some_and(holds) {
         const NEAR: f32 = 2.6;
-        let pair: Vec<Vec2> = std::iter::once(at).chain(scene.partner()).collect();
+        // a creature that comes free is seen up to where it looks back
+        let freed = free.iter().flat_map(|it| it.last_seen(place));
+        let pair = std::iter::once(at).chain(scene.partner()).chain(freed);
+        let pair: Vec<Vec2> = pair.collect();
         let others: Vec<Vec2> = match (&camp, &cast) {
             (Some(_), Some(cast)) => cast.seats.clone(),
             (None, Some(cast)) => cast.party().filter(|p| p.distance(at) < NEAR).collect(),

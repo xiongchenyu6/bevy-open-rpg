@@ -25,7 +25,7 @@ use bevy::{prelude::*, ui::UiSystems};
 
 use super::{
     BattleState, Phase,
-    rules::{self, Answer, Command, Forecast, Refusal},
+    rules::{self, Command, Forecast, Refusal, Reply},
 };
 use crate::game::{
     core::PlayerStats, roguelike::RunState, roguelike::skill::Element, state::AppState,
@@ -38,9 +38,8 @@ struct Foresight {
     chosen: Option<Command>,
     refusal: Option<Refusal>,
     forecast: Forecast,
-    /// The foe's move against the hero as he stands now, and what the haze takes on top.
-    answer: Answer,
-    haze: i32,
+    /// The foe's move against the hero as he stands now.
+    reply: Reply,
 }
 
 impl Foresight {
@@ -50,8 +49,9 @@ impl Foresight {
             self.forecast
         } else {
             Forecast {
-                answer: self.answer,
-                haze: (self.haze, self.haze),
+                answer: self.reply.answer,
+                haze: (self.reply.haze, self.reply.haze),
+                then: self.reply.then,
                 ..default()
             }
         }
@@ -63,10 +63,10 @@ impl Foresight {
 struct Larder(#[allow(dead_code)] Vec<Handle<Image>>);
 
 fn stock_up(mut commands: Commands, assets: Res<AssetServer>, run: Res<RunState>) {
-    const SIGNS: [&str; 20] = [
+    const SIGNS: [&str; 23] = [
         "combo", "charge", "heavy", "curse", "drain", "health", "miasma", "spirit", "defence",
         "counter", "drop", "broken", "poison", "burn", "freeze", "stun", "coin", "resolve", "boss",
-        "camp",
+        "camp", "crush", "parry", "soar",
     ];
     let elements = Element::ALL.map(|element| nature(element).0);
     let icons = SIGNS
@@ -88,7 +88,7 @@ fn look_ahead(
 ) {
     let mut now = Foresight::default();
     if state.phase == Phase::Menu {
-        (now.answer, now.haze) = rules::answer(&state, &stats, &run);
+        now.reply = rules::reply(&state, &stats, &run);
         if let Some(command) = state.chosen(&run) {
             now.chosen = Some(command);
             now.refusal = rules::refusal(command, &state, &stats, &run);
@@ -131,7 +131,7 @@ fn hollow(colour: Color) -> Color {
 }
 
 /// Icon and word of an element.
-fn nature(element: Element) -> (&'static str, &'static str) {
+pub(super) fn nature(element: Element) -> (&'static str, &'static str) {
     match element {
         Element::Sword => ("elem_sword", "剑"),
         Element::Fire => ("elem_fire", "火"),

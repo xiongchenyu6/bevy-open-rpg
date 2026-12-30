@@ -235,7 +235,10 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-told-story", "the story of a stage"),
     ("rogue-told-event", "whom or what one meets on a stage"),
     ("rogue-told-riddle", "the clues of a mechanism"),
-    ("rogue-told-after", "what becomes of a boss"),
+    (
+        "rogue-told-after",
+        "what becomes of a boss; without CAPTURE_PAGE from the moment it begins",
+    ),
     ("rogue-told-cord", "the red cord is taken along"),
     (
         "rogue-told-road",
@@ -1354,10 +1357,12 @@ fn open_told(app: &mut App, what: &str) {
     clear_intent(app);
     if matches!(what, "after" | "cord") {
         stand_before(app, 0);
+        app.world_mut().resource_mut::<RunDialogue>().shot = None;
     }
     if matches!(what, "card" | "opening" | "after" | "cord") {
         // the curtain with the stage's name goes, and the companions catch up
-        for _ in 0..240 {
+        let filmed = what == "after" && std::env::var_os("CAPTURE_PAGE").is_none();
+        for _ in 0..if filmed { 45 } else { 240 } {
             app.update();
         }
     }

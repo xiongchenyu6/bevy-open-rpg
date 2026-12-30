@@ -414,7 +414,7 @@ struct Panels {
     looking: Option<usize>,
     reading: Reading,
     title: Menu,
-    reward: usize,
+    reward: Option<usize>,
 }
 
 #[allow(clippy::too_many_arguments)]

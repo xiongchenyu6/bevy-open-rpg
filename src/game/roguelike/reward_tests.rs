@@ -1,4 +1,4 @@
-use super::super::{ALL_RELICS, CHAPTERS, hex::ALL_HEXES, skill::ALL_SKILLS};
+use super::super::{ALL_RELICS, CHAPTER_COUNT, CHAPTERS, hex::ALL_HEXES, skill::ALL_SKILLS};
 use super::*;
 use crate::game::ui::trial::{self, SHAPES, click, enter, point, press, state, strike, wait};
 
@@ -32,7 +32,7 @@ fn offered() -> App {
     app
 }
 
-fn chosen(app: &App) -> usize {
+fn chosen(app: &App) -> Option<usize> {
     app.world().resource::<RewardChoices>().selected
 }
 
@@ -89,13 +89,13 @@ fn every_chapter_that_is_done_fits_on_every_screen() {
 fn arrows_stay_among_the_offers_and_pointing_previews() {
     let mut app = offered();
     press(&mut app, |keys| keys.left = true);
-    assert_eq!(chosen(&app), 0);
-    for expected in [1, 2, 2] {
+    assert_eq!(chosen(&app), Some(0));
+    for expected in [1, 2, 2].map(Some) {
         press(&mut app, |keys| keys.right = true);
         assert_eq!(chosen(&app), expected);
     }
     point(&mut app, |offer: &Offer| offer.0 == 1);
-    assert_eq!((chosen(&app), is_taken(&app)), (1, false));
+    assert_eq!((chosen(&app), is_taken(&app)), (Some(1), false));
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn one_press_takes_what_is_pressed_and_nothing_else() {
         press(&mut app, |keys| keys.confirm = true);
         press(&mut app, |keys| keys.right = true);
     }
-    assert_eq!((gold(&app), chosen(&app)), (before + 45, 1));
+    assert_eq!((gold(&app), chosen(&app)), (before + 45, Some(1)));
 }
 
 #[test]
@@ -140,6 +140,17 @@ fn the_answer_is_seen_and_does_not_hold_the_player_up() {
 }
 
 #[test]
+fn a_finger_brings_a_scroll_forward_before_it_takes_it() {
+    let mut app = offered();
+    app.insert_resource(InteractiveInputState::of_a_finger());
+    app.world_mut().resource_mut::<RewardChoices>().selected = None;
+    for taken in [false, true] {
+        click(&mut app, |offer: &Offer| offer.0 == 1);
+        assert_eq!((chosen(&app), is_taken(&app)), (Some(1), taken));
+    }
+}
+
+#[test]
 fn a_boss_leads_to_the_next_chapter_and_heals() {
     let mut stats = PlayerStats { hp: 1, ..default() };
     let mut run = journey(FightRank::Boss, 0);
@@ -159,9 +170,9 @@ fn the_heart_decides_how_the_last_chapter_ends() {
     ] {
         let mut run = journey(FightRank::Boss, CHAPTER_COUNT - 1);
         (run.daoxin, run.qingyuan) = (resolve, bond);
-        let mut stats = PlayerStats::default();
-        let to = settle(GOLD, &mut stats, &mut run, &mut Rng::default());
-        assert_eq!((to, run.outcome), (AppState::Ending, Some(outcome)));
+        end_journey(&mut run);
+        assert_eq!((run.outcome, run.current_fight), (Some(outcome), None));
+        assert_eq!(run.chapter_seals, [CHAPTER_COUNT - 1]);
     }
 }
 

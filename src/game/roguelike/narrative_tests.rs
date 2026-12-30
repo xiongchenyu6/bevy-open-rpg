@@ -1,6 +1,6 @@
 //! Exercise production choice resolution, not a second reward model.
 use super::super::narrative::{Cost, Gain, NarrativeKind, apply_effect, in_words};
-use super::super::{CHAPTERS, Relic, skill::SkillId};
+use super::super::{CHAPTERS, JOURNEY_MARKER_PLANS, Relic, content::WareKind, skill::SkillId};
 use super::*;
 
 fn setup() -> (RunDialogue, PlayerStats, RunState, Rng) {
@@ -229,6 +229,48 @@ fn narrative_market_commission_completes_only_after_goodbye() {
     assert!(run.is_route_commission_completed());
     assert_eq!(stats.gold, 95);
     assert!(d.resolved);
+}
+
+#[test]
+fn a_treasure_is_sold_once_and_makes_room_for_something_plain() {
+    let (mut d, mut stats, mut run, mut rng) = setup();
+    (run.chapter, run.stage, stats.gold) = (1, 2, 200);
+    d.open_market(&run);
+    let labels = |d: &RunDialogue| {
+        d.choices
+            .iter()
+            .map(|c| c.label.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels(&d), ["灵药", "定神香", "灵犀佩", "告辞"]);
+    resolve_choice(&mut d, 2, &mut stats, &mut run, &mut rng);
+    assert!(run.has_relic(Relic::SpiritPendant));
+    assert_eq!(stats.gold, 80);
+    assert_eq!(labels(&d), ["灵药", "定神香", "淬体丹", "告辞"]);
+}
+
+#[test]
+fn every_stall_has_its_own_goods_and_nobody_sells_what_is_given() {
+    let mut run = RunState::new(&mut Rng(3));
+    let mut treasures = Vec::new();
+    for (chapter, plans) in JOURNEY_MARKER_PLANS.iter().enumerate() {
+        for (stage, plan) in plans.iter().enumerate() {
+            if !plan.contains(&NodeKind::Market) {
+                continue;
+            }
+            (run.chapter, run.stage) = (chapter, stage);
+            let wares = content::wares(&run);
+            for (i, ware) in wares.iter().enumerate() {
+                assert!(wares[..i].iter().all(|other| other.kind != ware.kind));
+                if let WareKind::Treasure(relic) = ware.kind {
+                    assert_eq!(relic.giver(), None, "{} is handed over", relic.name());
+                    assert!(!treasures.contains(&relic), "{} twice", relic.name());
+                    treasures.push(relic);
+                }
+            }
+        }
+    }
+    assert_eq!(treasures.len(), 7);
 }
 
 fn promised(d: &RunDialogue, pick: usize) -> String {

@@ -3,7 +3,7 @@
 use bevy::{prelude::*, text::LineHeight};
 
 use super::{
-    CHAPTER_COUNT, ChapterClearReward, FightRank, Relic, RunBattleMods, RunOutcome, RunState,
+    ChapterClearReward, FightRank, Relic, RunBattleMods, RunOutcome, RunState,
     cast::OnStage,
     hex::{self, HexMark},
     narrative::{self, Gain},
@@ -64,7 +64,7 @@ pub enum RewardOption {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct RewardChoices {
     pub options: Vec<RewardOption>,
-    pub selected: usize,
+    pub selected: Option<usize>,
     /// Seconds since they are offered.
     secs: f32,
 }
@@ -276,16 +276,6 @@ pub fn settle(
     }
     let clear = *run.chapter_clear_reward();
     run.record_chapter_clear();
-    if run.chapter + 1 >= CHAPTER_COUNT {
-        run.outcome = Some(if run.daoxin.min(run.qingyuan) >= BOTH {
-            RunOutcome::VictoryBoth
-        } else if run.heart_leads() {
-            RunOutcome::VictoryLove
-        } else {
-            RunOutcome::VictoryResolve
-        });
-        return AppState::Ending;
-    }
     stats.max_hp += clear.hp;
     stats.max_mp += clear.mp;
     stats.atk += clear.atk;
@@ -295,8 +285,22 @@ pub fn settle(
     AppState::NodeMap
 }
 
+/// After the last boss there is nothing left to need: what the hero has become decides how it ends.
+pub fn end_journey(run: &mut RunState) {
+    run.current_fight = None;
+    run.record_chapter_clear();
+    run.outcome = Some(if run.daoxin.min(run.qingyuan) >= BOTH {
+        RunOutcome::VictoryBoth
+    } else if run.heart_leads() {
+        RunOutcome::VictoryLove
+    } else {
+        RunOutcome::VictoryResolve
+    });
+}
+
 fn offer(
     run: Option<Res<RunState>>,
+    interactive: Option<Res<InteractiveInputState>>,
     mut rng: ResMut<Rng>,
     mut choices: ResMut<RewardChoices>,
     mut next: ResMut<NextState<AppState>>,
@@ -307,6 +311,8 @@ fn offer(
     };
     *choices = RewardChoices {
         options: roll_rewards(&run, &mut rng),
+        // a finger chooses before it takes
+        selected: interactive.is_none_or(|hand| !hand.finger).then_some(0),
         ..default()
     };
 }
@@ -336,34 +342,35 @@ fn input(
     };
     let count = choices.options.len();
     let before = choices.selected;
-    let hover_allowed = interactive.is_none_or(|state| state.pointer_warm_secs > 0.0);
+    let hover_allowed = interactive
+        .as_ref()
+        .is_none_or(|hand| hand.pointer_active());
+    let finger = interactive.is_some_and(|hand| hand.finger);
     let mut chosen = before;
     for (offer, interaction) in &sheets {
         let pressed = *interaction == Interaction::Pressed;
         if pressed || *interaction == Interaction::Hovered && hover_allowed {
-            chosen = offer.0;
-            intent.confirm |= pressed;
+            intent.confirm |= pressed && (!finger || chosen == Some(offer.0));
+            chosen = Some(offer.0);
         }
     }
     let digits = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
     if let Some(index) = keys.and_then(|k| digits.iter().position(|d| k.just_pressed(*d)))
         && index < count
     {
-        chosen = index;
+        chosen = Some(index);
         intent.confirm = true;
     }
-    if intent.left || intent.up {
-        chosen = chosen.saturating_sub(1);
+    let step = i32::from(intent.right || intent.down) - i32::from(intent.left || intent.up);
+    if step != 0 && count > 0 {
+        let next = chosen.map_or(0, |now| now as i32 + step);
+        chosen = Some(next.clamp(0, count as i32 - 1) as usize);
     }
-    if intent.right || intent.down {
-        chosen += 1;
-    }
-    chosen = chosen.min(count.saturating_sub(1));
     if chosen != before {
         choices.selected = chosen;
     }
     if intent.confirm
-        && let Some(option) = choices.options.get(chosen)
+        && let Some(option) = chosen.and_then(|chosen| choices.options.get(chosen))
     {
         let to = settle(*option, &mut stats, &mut run, &mut rng);
         if to == AppState::NodeMap {
@@ -1113,7 +1120,7 @@ fn move_scrolls(
     let dt = time.delta_secs().min(0.05);
     let taken = taken.map(|t| t.secs);
     for (mut slot, mut scroll, mut form) in &mut slots {
-        let chosen = slot.index == choices.selected;
+        let chosen = choices.selected == Some(slot.index);
         slot.wait -= dt;
         if slot.wait <= 0.0 {
             slot.down = (slot.down + dt / UNROLL).min(1.0);
@@ -1160,7 +1167,9 @@ fn go_on(
 ) {
     let Some(mut taken) = taken else { return };
     if taken.secs == 0.0
-        && let Some((slot, scroll)) = slots.iter().find(|(s, _)| s.index == choices.selected)
+        && let Some((slot, scroll)) = slots
+            .iter()
+            .find(|(s, _)| choices.selected == Some(s.index))
     {
         commands
             .entity(scroll.sheet)

@@ -521,7 +521,8 @@ fn player_hit_weight(action: Option<PlayerAction>, hit: Hit) -> Weight {
 }
 
 fn enemy_hit_weight(intent: EnemyIntent, damage: i32, max_hp: i32) -> Weight {
-    if matches!(intent, EnemyIntent::Heavy | EnemyIntent::Special) || damage * 4 >= max_hp {
+    let great = intent.heavy() || intent == EnemyIntent::Crush;
+    if great || damage * 4 >= max_hp {
         Weight::Heavy
     } else if damage * 20 < max_hp {
         Weight::Light

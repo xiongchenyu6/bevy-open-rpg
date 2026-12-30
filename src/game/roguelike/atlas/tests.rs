@@ -340,15 +340,12 @@ fn touch(app: &mut App, at: Vec2, down: bool) {
 }
 
 #[test]
-fn m_opens_the_journey_and_closes_whatever_is_open() {
+fn m_opens_the_place_then_the_journey_and_then_closes_both() {
     let mut app = app(SCREENS[0]);
-    press(&mut app, KeyCode::KeyM);
-    assert_eq!(view(&app), Some(View::Journey));
-    press(&mut app, KeyCode::KeyM);
-    assert_eq!(view(&app), None);
-    app.world_mut().resource_mut::<Atlas>().open(View::Here);
-    press(&mut app, KeyCode::KeyM);
-    assert_eq!(view(&app), None);
+    for expected in [Some(View::Here), Some(View::Journey), None] {
+        press(&mut app, KeyCode::KeyM);
+        assert_eq!(view(&app), expected);
+    }
 }
 
 #[test]

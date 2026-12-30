@@ -221,6 +221,10 @@ body:has(:is([data-state=noGraphics], [data-state=noDevice])) #install { display
 .slider input::-webkit-slider-thumb { appearance: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); background: var(--vermilion); border-radius: 52% 48% 47% 53% / 49% 53% 47% 51%; }
 .slider input::-moz-range-thumb { width: calc(24 * var(--u)); height: calc(24 * var(--u)); background: var(--vermilion); border: 0; border-radius: 52% 48% 47% 53% / 49% 53% 47% 51%; }
 
+#sample { margin: calc(-14 * var(--u)) 0 0 calc(98 * var(--u)); font-size: calc(17 * var(--u)); }
+#sample > i { color: transparent; }
+#go-home { align-self: start; margin-top: calc(8 * var(--u)); }
+
 .mark { position: relative; width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
 .mark::before { content: ""; position: absolute; inset: 0; background: var(--on-paper); opacity: .3; -webkit-mask: url(assets/ui/ink/blot.webp) 0 0 / 100% 100%; }
 .mark:checked::after { content: ""; position: absolute; inset: calc(-6 * var(--u)) calc(-8 * var(--u)) calc(2 * var(--u)) calc(-2 * var(--u)); background: var(--vermilion); -webkit-mask: url(assets/ui/icons/confirm.webp) center / contain no-repeat; }

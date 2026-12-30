@@ -320,7 +320,7 @@ pub fn interact(
     if !atlas.is_open() {
         match asked {
             Some(Action::Open(view)) => atlas.open(view),
-            _ if key(KeyCode::KeyM) => atlas.open(View::Journey),
+            _ if key(KeyCode::KeyM) => atlas.open(View::Here),
             _ => return,
         }
         looking.0 = None;
@@ -341,7 +341,11 @@ pub fn interact(
     let here = atlas.view == Some(View::Here);
     asked = asked.or(match chapter {
         Some(chapter) => Some(Action::Chapter(chapter)),
-        None if key(KeyCode::KeyM) => Some(Action::Close),
+        None if key(KeyCode::KeyM) => Some(if here {
+            Action::Open(View::Journey)
+        } else {
+            Action::Close
+        }),
         None if intent.confirm && here => looking.0.map(Action::Go),
         None if intent.confirm => Some(Action::Open(View::Here)),
         None => None,

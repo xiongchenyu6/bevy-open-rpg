@@ -21,41 +21,84 @@ pub(super) struct Omen {
     intent: EnemyIntent,
     answer: Answer,
     eased: Answer,
+    /// Its move after this one, if he does what he has chosen.
+    then: Option<EnemyIntent>,
 }
 
 /// What the sign takes of the screen.
 pub(in crate::game::battle) const SIZE: Vec2 = Vec2::new(138.0, 60.0);
 
+/// Icon of a move, its colour, its name and what it means.
+fn sign_of(intent: EnemyIntent) -> (&'static str, Color, &'static str, &'static str) {
+    match intent {
+        EnemyIntent::Strike => ("combo", CORAL, "扑击", "它要扑上来打你"),
+        EnemyIntent::Charge => (
+            "charge",
+            GOLD,
+            "蓄力",
+            "它在蓄力，这回合不动手，下回合必是狠狠一击",
+        ),
+        EnemyIntent::Heavy => (
+            "heavy",
+            PAPER,
+            "重击",
+            "这一下很重。御守能卸去大半，还能借力反击",
+        ),
+        EnemyIntent::Special => (
+            "curse",
+            PAPER,
+            "绝招",
+            "它要使出绝招了。御守能卸去大半，打散架势能叫它落空",
+        ),
+        EnemyIntent::Drain => (
+            "drain",
+            VIOLET,
+            "摄灵",
+            "它要缠住你，伤你的同时吸走灵力。御守守得住灵力",
+        ),
+        EnemyIntent::Brace => (
+            "guard",
+            SPIRIT,
+            "护身",
+            "它护着要害出手：剑招只伤得了它一半，仙术照旧",
+        ),
+        EnemyIntent::Gather => (
+            "health",
+            JADE,
+            "歇气",
+            "它要歇一口气，恢复一些气血，不会动手",
+        ),
+        EnemyIntent::Spread => (
+            "miasma",
+            HAZE,
+            "吐瘴",
+            "它要吐出瘴气：雾再浓一层，它还借此养回气血",
+        ),
+        EnemyIntent::Crush => (
+            "crush",
+            PAPER,
+            "破守",
+            "它抡圆了砸下来，御守挡不住。可它这时浑身是破绽：这一手多伤一半",
+        ),
+        EnemyIntent::Parry => (
+            "parry",
+            SPIRIT,
+            "架剑",
+            "它架着剑等你先动手：剑招会原样还到你身上，仙术和绝技不会",
+        ),
+        EnemyIntent::Soar => (
+            "soar",
+            GOLD,
+            "腾空",
+            "它飞在半空：剑招只够得着它一半，仙术照旧。下一手是俯冲",
+        ),
+    }
+}
+
 impl Omen {
-    fn icon(self) -> (&'static str, Color) {
-        match self.intent {
-            EnemyIntent::Strike => ("combo", CORAL),
-            EnemyIntent::Charge => ("charge", GOLD),
-            EnemyIntent::Heavy => ("heavy", PAPER),
-            EnemyIntent::Special => ("curse", PAPER),
-            EnemyIntent::Drain => ("drain", VIOLET),
-            EnemyIntent::Brace => ("guard", SPIRIT),
-            EnemyIntent::Gather => ("health", JADE),
-            EnemyIntent::Spread => ("miasma", HAZE),
-        }
-    }
-
-    fn about(self) -> &'static str {
-        match self.intent {
-            EnemyIntent::Strike => "它要扑上来打你",
-            EnemyIntent::Charge => "它在蓄力，这回合不动手，下回合必是狠狠一击",
-            EnemyIntent::Heavy => "它蓄足了力，这一下很重。御守能卸去大半，还能借力反击",
-            EnemyIntent::Special => "它要使出绝招了。御守能卸去大半，打散架势能叫它落空",
-            EnemyIntent::Drain => "它要缠住你，伤你的同时吸走灵力",
-            EnemyIntent::Brace => "它护着要害出手：剑招只伤得了它一半，仙术照旧",
-            EnemyIntent::Gather => "它要歇一口气，恢复一些气血，不会动手",
-            EnemyIntent::Spread => "它要吐出瘴气：雾再浓一层，它还借此养回气血",
-        }
-    }
-
     /// Whether it is worth being afraid of.
     fn dangerous(self) -> bool {
-        self.intent.heavy() && !self.averted()
+        (self.intent.heavy() || self.intent == EnemyIntent::Crush) && !self.averted()
     }
 
     /// Whether the chosen command keeps the foe from doing it.
@@ -90,8 +133,9 @@ pub(super) fn announce(
     }
     let now = Omen {
         intent: state.intent,
-        answer: ahead.answer,
+        answer: ahead.reply.answer,
         eased: ahead.coming().answer,
+        then: ahead.coming().then,
     };
     let new = signs.is_empty();
     let sign = if let Some((sign, mut shown, mut bearing)) = signs.iter_mut().next() {
@@ -125,8 +169,17 @@ pub(super) fn announce(
     };
     commands
         .entity(sign)
-        .insert(Tooltip(now.about().into()))
+        .insert(Tooltip(about(now).into()))
         .with_children(|sign| write(sign, &mut kit, now, new));
+}
+
+/// What the sign means, and what comes after it.
+fn about(omen: Omen) -> String {
+    let mut words = sign_of(omen.intent).3.to_string();
+    if let Some(then) = omen.then {
+        words += &format!("\n再下一手：{}", sign_of(then).2);
+    }
+    words
 }
 
 fn breath(omen: Omen) -> f32 {
@@ -161,7 +214,7 @@ fn write(sign: &mut ChildSpawnerCommands, kit: &mut Kit, omen: Omen, new: bool) 
     if new {
         patch.insert(Drawn::after(0.1, 0.25));
     }
-    let (icon, colour) = omen.icon();
+    let (icon, colour, ..) = sign_of(omen.intent);
     let faded = |colour: Color| {
         if averted {
             colour.with_alpha(0.45)
@@ -191,6 +244,27 @@ fn write(sign: &mut ChildSpawnerCommands, kit: &mut Kit, omen: Omen, new: bool) 
             ));
         }
     });
+    if let Some(then) = omen.then {
+        let ground = kit.paint(Brush::Dab, INK.with_alpha(0.72));
+        let (icon, colour, ..) = sign_of(then);
+        let mut next = sign.spawn((
+            ground,
+            Node {
+                position_type: PositionType::Absolute,
+                right: Val::Px(side - 12.0),
+                bottom: Val::Px(-15.0),
+                width: Val::Px(38.0),
+                height: Val::Px(32.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ));
+        if new {
+            next.insert((Late(0.34), Visibility::Hidden));
+        }
+        next.with_child(kit.icon(icon, 22.0, colour.with_alpha(0.9)));
+    }
     if averted {
         // struck out
         let line = kit.paint(Brush::Stroke, GOLD);
@@ -233,6 +307,7 @@ mod tests {
             intent,
             answer,
             eased,
+            then: None,
         }
     }
 
@@ -243,6 +318,19 @@ mod tests {
         assert!(omen(EnemyIntent::Special, blow, Answer::Blow(4, 6)).dangerous());
         assert!(!omen(EnemyIntent::Heavy, blow, Answer::Prevented).dangerous());
         assert!(!omen(EnemyIntent::Strike, blow, blow).dangerous());
+        assert!(omen(EnemyIntent::Crush, blow, blow).dangerous());
+    }
+
+    #[test]
+    fn the_sign_tells_what_comes_after_it() {
+        let blow = Answer::Blow(20, 26);
+        let last = omen(EnemyIntent::Heavy, blow, blow);
+        assert!(!about(last).contains('\n'));
+        let first = Omen {
+            then: Some(EnemyIntent::Heavy),
+            ..last
+        };
+        assert!(about(first).ends_with("再下一手：重击"));
     }
 
     #[test]

@@ -4,10 +4,10 @@
 //! fall badly once and well once on a copy of the fight, so that it never promises what a blow does not keep.
 
 use super::{
-    BattleState, EncounterKind, EnemyInstance, EnemyTurnResult, FightRank, MOMENTUM_MAX, News,
-    PlayerAction, apply_skill_status, begin_enemy_turn, feel::Target, mirror_backlash,
-    run_camp_damage_bonus, run_camp_guard_mp_bonus, skill_cost, sword_sister_followup,
-    tactics::StrikeKind,
+    BattleState, EncounterKind, EnemyInstance, EnemyIntent, EnemyTurnResult, FightRank,
+    MOMENTUM_MAX, News, PlayerAction, apply_skill_status, begin_enemy_turn, feel::Target,
+    mirror_backlash, run_camp_damage_bonus, run_camp_guard_mp_bonus, skill_cost,
+    sword_sister_followup, tactics::StrikeKind, thrown_back,
 };
 use crate::game::{
     core::{PlayerStats, Rng},
@@ -88,6 +88,8 @@ pub(super) enum Refusal {
     Spirit,
     Momentum,
     NoElixir,
+    /// Nothing for an elixir to heal.
+    Whole,
     NoWayOut,
 }
 
@@ -101,7 +103,8 @@ pub(super) fn refusal(
         Command::Attack | Command::Guard => return None,
         Command::Art(id) => (stats.mp < skill_cost(id, run), Refusal::Spirit),
         Command::GreatArt => (state.momentum < run.hex_burst_cost(), Refusal::Momentum),
-        Command::Elixir => (stats.potions == 0, Refusal::NoElixir),
+        Command::Elixir if stats.potions == 0 => (true, Refusal::NoElixir),
+        Command::Elixir => (stats.hp >= stats.max_hp, Refusal::Whole),
         Command::Flee => (
             matches!(state.encounter_kind, EncounterKind::Boss(_)),
             Refusal::NoWayOut,
@@ -185,8 +188,14 @@ fn attack(
     };
     let raw = ((base + camp + run.attack_bonus()) as f32 * hunter(run) * first).round() as i32;
     let blow = strike(state, raw, StrikeKind::Sword, None);
-    let recoil = mirror_backlash(state, stats, blow);
-    let follow = sword_sister_followup(run, stats, &mut state.enemy, dice);
+    let (recoil, follow) = if state.tactics.last_hit.parried {
+        // the sword sister sees what comes of it
+        (thrown_back(state, stats), None)
+    } else {
+        let recoil = mirror_backlash(state, stats, blow);
+        let follow = sword_sister_followup(run, stats, &mut state.enemy, dice);
+        (recoil, follow)
+    };
     build_momentum(state);
     Deed {
         blow,
@@ -382,27 +391,44 @@ pub(super) enum Answer {
     Blow(i32, i32),
 }
 
-/// The foe's next move against the hero as he stands, and what the haze takes from him on top of it.
-pub(super) fn answer(state: &BattleState, stats: &PlayerStats, run: &RunState) -> (Answer, i32) {
+/// The foe's next move against the hero as he stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Reply {
+    pub answer: Answer,
+    /// What the haze takes from him on top of it.
+    pub haze: i32,
+    /// The move that follows it, unless the foe falls or changes before.
+    pub then: Option<EnemyIntent>,
+}
+
+pub(super) fn reply(state: &BattleState, stats: &PlayerStats, run: &RunState) -> Reply {
     if state.enemy.hp <= 0 {
-        return (Answer::Prevented, 0);
+        return Reply {
+            answer: Answer::Prevented,
+            ..Default::default()
+        };
     }
     if changes_form(state).is_some() {
-        return (Answer::Nothing, 0);
+        return Reply::default();
     }
     let throw = |high| {
         let (mut state, mut stats) = (state.clone(), stats.clone());
         let turn = foe_turn(&mut state, &mut stats, run, &mut Loaded::new(high));
-        (turn.attack.map(|attack| attack.damage), turn.miasma_damage)
+        let blow = turn.attack.map(|attack| attack.damage);
+        (blow, turn.miasma_damage, state.intent)
     };
     let held = state.tactics.broken || state.statuses.frozen || state.statuses.stunned;
-    let ((least, haze), (most, _)) = (throw(false), throw(true));
+    let ((least, haze, then), (most, ..)) = (throw(false), throw(true));
     let answer = match (least, most) {
         (Some(least), Some(most)) => Answer::Blow(least, most),
         _ if held || state.intent.strikes() => Answer::Prevented,
         _ => Answer::Nothing,
     };
-    (answer, haze)
+    Reply {
+        answer,
+        haze,
+        then: Some(then),
+    }
 }
 
 /// What a command would do to both sides if it were given now. Pairs are with bad dice and with good ones.
@@ -417,8 +443,10 @@ pub(super) struct Forecast {
     pub weak: bool,
     /// Half as strong again: a counter, or a foe that stands open.
     pub stronger: bool,
-    /// The foe's armour turns half of it away.
+    /// The foe's armour turns half of it away, or it flies too high.
     pub resisted: bool,
+    /// The sword does nothing but come back.
+    pub parried: bool,
     /// The foe falls, however the dice fall.
     pub fells: bool,
     pub healed: (i32, i32),
@@ -437,6 +465,8 @@ pub(super) struct Forecast {
     pub answer: Answer,
     /// What the haze takes from him then, at least and at most.
     pub haze: (i32, i32),
+    /// The foe's move after that.
+    pub then: Option<EnemyIntent>,
 }
 
 pub(super) fn foresee(
@@ -454,9 +484,9 @@ pub(super) fn foresee(
     let (bad, after, left, odds) = throw(false);
     let (good, after_good, left_good, _) = throw(true);
     let hit = after.tactics.last_hit;
-    let (next, haze) = answer(&after, &left, run);
-    let (lucky, thinner) = answer(&after_good, &left_good, run);
-    let answer = match (next, lucky) {
+    let next = reply(&after, &left, run);
+    let lucky = reply(&after_good, &left_good, run);
+    let answer = match (next.answer, lucky.answer) {
         _ if bad.away => Answer::Nothing,
         // a better throw makes a better ward
         (Answer::Blow(a, b), Answer::Blow(c, d)) => Answer::Blow(a.min(c), b.max(d)),
@@ -483,6 +513,7 @@ pub(super) fn foresee(
         weak: bad.weak,
         stronger: hit.counter || hit.exposed,
         resisted: hit.resisted,
+        parried: hit.parried,
         fells: after.enemy.hp <= 0,
         healed: (bad.healed, good.healed),
         restored: bad.restored,
@@ -504,8 +535,9 @@ pub(super) fn foresee(
         haze: if bad.away {
             (0, 0)
         } else {
-            (haze.min(thinner), haze.max(thinner))
+            (next.haze.min(lucky.haze), next.haze.max(lucky.haze))
         },
+        then: next.then.filter(|_| !bad.away),
     }
 }
 
@@ -514,13 +546,13 @@ mod tests {
     use super::*;
     use crate::game::{
         battle::{
-            EnemyIntent, Phase, RunCampTactic, TimedDamageStatus,
+            Phase, RunCampTactic, TimedDamageStatus,
             tests::{run_with_linger, status_test_state},
         },
         roguelike::{ALL_RELICS, hex::ALL_HEXES, skill::ALL_SKILLS},
     };
 
-    const INTENTS: [EnemyIntent; 8] = [
+    const INTENTS: [EnemyIntent; 11] = [
         EnemyIntent::Charge,
         EnemyIntent::Brace,
         EnemyIntent::Special,
@@ -529,6 +561,9 @@ mod tests {
         EnemyIntent::Gather,
         EnemyIntent::Drain,
         EnemyIntent::Spread,
+        EnemyIntent::Crush,
+        EnemyIntent::Parry,
+        EnemyIntent::Soar,
     ];
     const BOSSES: [BossKind; 7] = [
         BossKind::MountainFiend,
@@ -678,13 +713,18 @@ mod tests {
         let mut dice = Rng(77);
         for _ in 0..4000 {
             let (mut state, mut stats, run) = some_fight(&mut dice);
-            let (told, haze) = answer(&state, &stats, &run);
+            let Reply {
+                answer: told,
+                haze,
+                then,
+            } = reply(&state, &stats, &run);
             if changes_form(&state).is_some() {
                 assert_eq!(told, Answer::Nothing);
                 continue;
             }
             let turn = foe_turn(&mut state, &mut stats, &run, &mut dice);
             assert_eq!(turn.miasma_damage, haze);
+            assert_eq!(then, Some(state.intent));
             match (turn.attack, told) {
                 (Some(attack), Answer::Blow(least, most)) => {
                     assert_within("blow", attack.damage, (least, most), "standing");
@@ -764,6 +804,9 @@ mod tests {
         );
         assert_eq!(why(Command::GreatArt, &state), Some(Refusal::Momentum));
         assert_eq!(why(Command::Elixir, &state), Some(Refusal::NoElixir));
+        let full = PlayerStats::default();
+        let why_not = refusal(Command::Elixir, &state, &full, &run);
+        assert_eq!(why_not, Some(Refusal::Whole));
         assert_eq!(why(Command::Flee, &state), None);
         state.encounter_kind = EncounterKind::Boss(BossKind::RiverDemon);
         assert_eq!(why(Command::Flee, &state), Some(Refusal::NoWayOut));

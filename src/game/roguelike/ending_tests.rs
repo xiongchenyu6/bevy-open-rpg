@@ -25,6 +25,7 @@ fn full(outcome: RunOutcome) -> RunState {
     run.fights_won = 1_234;
     run.route_contacts_helped = 123;
     run.route_puzzles_solved = 123;
+    run.felled = "这回倒在照影国师手下。重手先御守，守住了还能反击。它怕土，也怕暗。".into();
     (run.fox_stage, run.fox_kind, run.qin_stage) = (3, 2, 2);
     let mut titles: Vec<&str> = EVENTS.iter().map(|event| event.title).collect();
     let mut choices: Vec<&str> = EVENTS

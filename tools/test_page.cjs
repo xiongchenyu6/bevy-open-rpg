@@ -485,6 +485,50 @@ story('the game rests while the settings are open, and has the keyboard again af
   assert.equal(await page.evaluate(() => document.activeElement.id), 'bevy-canvas');
 });
 
+story('a key of the game leads from the settings button back into the game, and does there what it says', async page => {
+  await begin(page);
+  await page.evaluate(() => {
+    window.pressed = [];
+    document.querySelector('#bevy-canvas').addEventListener('keydown', event => window.pressed.push(event.key));
+  });
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'open-settings');
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.id, window.pressed]), ['bevy-canvas', ['ArrowRight']]);
+});
+
+story('the writing is as fast as the player wants it, and stays so for the next visit', async page => {
+  const pace = page.getByRole('slider', {name: '出字'});
+  assert.equal(await page.evaluate(() => window.loveWritingPace), 1);
+  await page.click('#open-settings');
+  assert.equal(await read(page, '#sample'), '云从山外来，落在剑上。');
+  await pace.press('Home');
+  assert.equal(await page.evaluate(() => window.loveWritingPace), 0.3);
+  await page.waitForFunction(() => document.querySelector('#sample i').textContent === '');
+  await page.reload();
+  assert.equal(await page.evaluate(() => window.loveWritingPace), 0.3);
+});
+
+story('the settings lead back to the title, and say what becomes of the journey', async page => {
+  await page.click('#open-settings');
+  await page.waitForSelector('#go-home', {state: 'hidden'});
+  await page.keyboard.press('Escape');
+  await begin(page);
+  await setOut(page, '1.1');
+  await travelled(page, '1.1');
+  await page.click('#open-settings');
+  await says(page, '#go-home', '存好了');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.play.enter('Battle'));
+  await has(page, 'loveState', 'Battle');
+  await page.click('#open-settings');
+  await says(page, '#go-home', '重新打');
+  await page.click('#go-home');
+  await has(page, 'loveState', 'Title');
+  await page.waitForSelector('#settings', {state: 'hidden'});
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'bevy-canvas');
+});
+
 story('the settings button keeps out of the way of what is read', async page => {
   await begin(page);
   await setOut(page, '1.1');

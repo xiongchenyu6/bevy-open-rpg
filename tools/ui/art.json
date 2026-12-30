@@ -250,6 +250,22 @@
    "prompt": "Sketch: a straight slender double-edged Chinese jian sword with a small bronze guard shaped like a cloud, a wrapped black grip and a round bronze pommel lies across a big wet dark grey whetstone on a low wooden stand, a burst of fine golden sparks and drops of water where its edge touches the stone. The stone is one smooth clean block.",
    "seeds": 1
   },
+  "cards/incense": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [384, 384],
+   "prompt": "Painted game card illustration, ancient China, of one small round bronze incense burner on three short legs with a pierced domed lid, one thin thread of pale blue smoke curls straight up from it. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4,
+   "pick": 4
+  },
+  "cards/heart_guard": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [384, 384],
+   "prompt": "Painted game card illustration, ancient China, of one sturdy brown leather breastplate of a wandering swordsman standing upright by itself, made of small overlapping leather plates laced with dark red cord, with two leather shoulder straps and one plain round polished bronze disc over the heart. The object is large, centred and filling most of the picture. Ink outlines with rich painterly brushwork, soft warm light from one side and cool moonlit edge light, the background is one plain very dark blue-green ink wash that covers the whole picture to all four edges, no people, no text, no border, no frame.",
+   "seeds": 4,
+   "pick": 4
+  },
   "cards/coins": {
    "kind": "card",
    "size": "768x768",

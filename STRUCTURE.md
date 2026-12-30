@@ -15,7 +15,9 @@ grows by treasures, arts, demon marks, the seal of each chapter and by 道心 an
   of a chapter), `RunScene` (a stage on foot), `Battle`, `Reward`, `Ending`. Conversations, the book and the atlas
   lie over `RunScene` and are resources, not states.
 - `GamePlugin` (`game/mod.rs`) has neither camera nor input: `DesktopInputPlugin` turns keys, mouse and touch into
-  `Intent`, and the capture binary writes `Intent` from a script. Everything reads `Intent` only.
+  `Intent`, and the capture binary writes `Intent` from a script. Everything reads `Intent` only. `input.rs` also
+  weighs presses: a mouse acts at once, a finger chooses with the first touch and acts with the second, one that rests
+  asks what a thing is, and a press meant for the last screen does nothing on the next (`Hush`).
 - `core.rs`: `Intent`, `PlayerStats`, the fonts and `Rng`, from which all chance of a journey comes.
   `journey.rs`: `MapKind` (the places as the story names them), `Companion`, `BossKind`.
 
@@ -50,11 +52,12 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
   stages (the first of each chapter in `STORY_SCENES`, the others in `STORY_EXTRA`),
   22 events, each with a number for life (`event(id)`; 15 belong to one stage each,
   7 are the turns of 阿狸's three and 苏弦's two meetings), option costs/risks/rewards,
-  seven boss confrontations, the red cord, market prices, camp setup prose and four
-  endings. The fox relationship can be repaired; the musician's first choice changes
+  seven boss confrontations, the red cord, what each stall sells (`stall`), camp setup
+  prose and four endings. The fox relationship can be repaired; the musician's first choice changes
   her reunion gift.
 - **`stages.rs`** — the 41 stages: place and light, who tells the story and at which
-  spot, the stage's own event and enemies, and the people who only live there (`Folk`).
+  spot, the stage's own event and enemies, and the people who only live there (`Folk`)
+  with what they say. Whoever stays has a line for somebody who comes back (`adds`).
   A spot `<name>_seat` in the place's `ground.place` seats whoever belongs to `<name>`.
   Its tests pin which story and which meeting is told at which stage.
 - **`scene.rs`** — the rules of a stage on foot, without a picture: `RunSceneState` (marks, where the hero is, what
@@ -131,7 +134,8 @@ takes one away, a broken stance all of them.
 - `rules.rs` — what a command does (`act`), what the foe's turn does (`foe_turn`), and what both would do (`foresee`,
   `answer`). A forecast is the same code on a copy of the fight, once with bad and once with good dice (`Dice`: the
   run's `Rng`, or `Loaded`). A new rule therefore needs no second place where the screen learns of it.
-- `tactics.rs` — the rhythm of the foes (`EnemyStyle` gives the next `EnemyIntent`) and the stance: blows add pressure,
+- `tactics.rs` — what a foe can mean to do (`EnemyIntent`) and the stance. Every foe has its own order of moves
+  (`EnemyDef.moves`), which the screen shows two moves ahead. Blows add pressure,
   at `EnemyDef.stance` (6 to 12) it breaks, the foe misses its turn and the next blow hurts half as much again. Who
   guards against a heavy blow may counter it.
 - `formation.rs` — where everyone stands and how close the camera is, worked out from the outlines of the figures
@@ -204,7 +208,7 @@ effects in `Sound::record` for tests.
 
 ## Controls
 
-- 地图: 方向键/WASD 移动 · 空格与身旁标记互动 · 清完标记走「门」过图 · M 舆图
+- 地图: 方向键/WASD 移动 · 空格与身旁的人或标记互动 · 清完标记走「门」过图 · M 此地的图，再按是全程长卷，再按收起
 - ESC 或行囊按钮: 打开/合上行囊之书 · 左/右 或 1–4 换页 · 方向键看图 · 滚轮、拖动、上/下 滚动 · 点书外合上
 - 对话/选项: 上/下 选择 · 空格 确认
 - 战斗: 方向键选指令(出剑/御守/仙术/绝技/灵药/脱身),空格/Enter 使出;1–6 直接使出,仙术里是 1–8;Esc 从仙术退回;
@@ -249,7 +253,7 @@ the game and turns into the running game without a cut.
 - `stages.js` — brings the files of a stage when the game asks for it, with a sheet of paper if that takes longer
   than a moment; asks once in a chapter where data costs money; fetches the next six stages ahead without a word,
   one after the other, and drops that at once when the player wants something else.
-- `settings.js` (sound, language, full screen), `saved.js` (which chapters are saved, saving them all, making
+- `settings.js` (sound, pace of the writing, language, full screen, back to the title), `saved.js` (which chapters are saved, saving them all, making
   room), `install.js` (home screen), `stroke.js` (words on a brush stroke).
 - `texts.js` and `names.js` — every word of the page in Chinese and English; what is written with the brush is in
   `names.js`. The game itself is told in Chinese. `web/fonts/` holds just the letters of these two files, so run
@@ -264,6 +268,8 @@ Page and game speak through `window` (`src/game/web_runtime.rs`):
 | set by the page | |
 |---|---|
 | `loveMenuOpen`, `loveDownloadsOpen` | a sheet of the page is open: the game rests and hears no key |
+| `loveWritingPace` | how fast conversations are written, as a multiple of the usual speed |
+| `loveGoHome` | the player wants to go back to the title; the game takes it back |
 | `loveStageDownload` | `{stage, status}` with a stage like `2.5` and `downloading`, `ready` or `cancelled` |
 | `lovePrepareStage(stage, onTheWay)` | the game asks for the files of a stage; `onTheWay` from one to the next there is no way back, only a pause |
 | `loveReleaseStages()` | the journey is over, its files may go |

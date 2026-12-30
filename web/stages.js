@@ -58,7 +58,7 @@ async function bring(mine) {
 
 function begin(mine) {
   window.loveStageDownload = {stage: mine.stage, status: 'ready'};
-  sheet.close();
+  putAway();
   void use(['common', `chapter${chapterOf(mine.stage)}`]).catch(error => console.warn(error));
   try { localStorage.setItem(REACHED, mine.stage); } catch { /* the next visit fetches the first stage ahead */ }
   [from, ahead] = [mine.stage, AHEAD];
@@ -103,10 +103,17 @@ stroke.onclick = () => {
 };
 sheet.querySelector('.close').onclick = stop;
 sheet.oncancel = event => { event.preventDefault(); stop(); };
+/** The browser tells of it later, when something else may be wanted already. */
+let closing = false;
+function putAway() {
+  closing = sheet.open;
+  sheet.close();
+}
 sheet.onclose = () => {
-  window.loveDownloadsOpen = false;
+  window.loveDownloadsOpen = sheet.open;
   // At the second Escape in a row a browser closes a sheet without asking.
-  if (request && window.loveStageDownload.status === 'downloading') stop();
+  if (!closing && request) stop();
+  closing = false;
 };
 
 /** On the title that means going back. Between two stages there is no way back, only a rest. */
@@ -116,7 +123,7 @@ function stop() {
   else {
     request = null;
     window.loveStageDownload = {stage: mine.stage, status: 'cancelled'};
-    sheet.close();
+    putAway();
   }
   void callOff();
 }

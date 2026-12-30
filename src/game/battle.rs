@@ -12,7 +12,7 @@ mod ui;
 pub(crate) use feel::BattleFeel;
 use feel::{Contact, Target};
 use rules::{Command, Deed, Dice};
-use tactics::{EnemyStyle, Tactics};
+use tactics::Tactics;
 use ui::numbers::{self, Kind};
 
 use super::core::{Intent, PlayerStats, Rng};
@@ -159,6 +159,10 @@ struct EnemyDef {
     max_hp: i32,
     atk: i32,
     def: i32,
+    /// What it does, over and over.
+    moves: &'static [EnemyIntent],
+    /// What people tell who have met one.
+    habit: &'static str,
     /// Model in `assets/people`.
     model: &'static str,
     /// Elements that hurt it most and shake its stance.
@@ -174,6 +178,13 @@ struct EnemyDef {
 const ENEMIES: [EnemyDef; 9] = [
     EnemyDef {
         name: "碧水妖蛇",
+        moves: &[
+            EnemyIntent::Charge,
+            EnemyIntent::Heavy,
+            EnemyIntent::Strike,
+            EnemyIntent::Drain,
+        ],
+        habit: "先盘起身子蓄一回力，再咬下来。那一口才重",
         max_hp: 38,
         atk: 12,
         def: 3,
@@ -185,6 +196,8 @@ const ENEMIES: [EnemyDef; 9] = [
     },
     EnemyDef {
         name: "苔甲石卫",
+        moves: &[EnemyIntent::Brace, EnemyIntent::Crush, EnemyIntent::Strike],
+        habit: "举臂慢，砸下来却挡不住。它抡臂的时候，浑身都是破绽",
         max_hp: 52,
         atk: 15,
         def: 5,
@@ -196,6 +209,14 @@ const ENEMIES: [EnemyDef; 9] = [
     },
     EnemyDef {
         name: "洞翼夜魇",
+        moves: &[
+            EnemyIntent::Drain,
+            EnemyIntent::Soar,
+            EnemyIntent::Heavy,
+            EnemyIntent::Drain,
+            EnemyIntent::Strike,
+        ],
+        habit: "靠吸人灵力活着。吸饱了就飞高，再扑下来",
         max_hp: 46,
         atk: 18,
         def: 4,
@@ -207,6 +228,13 @@ const ENEMIES: [EnemyDef; 9] = [
     },
     EnemyDef {
         name: "火魄灯灵",
+        moves: &[
+            EnemyIntent::Strike,
+            EnemyIntent::Heavy,
+            EnemyIntent::Gather,
+            EnemyIntent::Heavy,
+        ],
+        habit: "忽明忽暗，不必蓄力：一亮就是重的",
         max_hp: 36,
         atk: 20,
         def: 2,
@@ -218,6 +246,8 @@ const ENEMIES: [EnemyDef; 9] = [
     },
     EnemyDef {
         name: "雷羽妖鹏",
+        moves: &[EnemyIntent::Soar, EnemyIntent::Heavy, EnemyIntent::Strike],
+        habit: "先腾空，再俯冲。它在天上的时候，剑只够得着一半",
         max_hp: 58,
         atk: 21,
         def: 4,
@@ -229,6 +259,13 @@ const ENEMIES: [EnemyDef; 9] = [
     },
     EnemyDef {
         name: "血刃螳妖",
+        moves: &[
+            EnemyIntent::Strike,
+            EnemyIntent::Charge,
+            EnemyIntent::Heavy,
+            EnemyIntent::Heavy,
+        ],
+        habit: "两把刀，重的一来就是连着两下",
         max_hp: 62,
         atk: 23,
         def: 5,
@@ -240,6 +277,8 @@ const ENEMIES: [EnemyDef; 9] = [
     },
     EnemyDef {
         name: "影面剑魇",
+        moves: &[EnemyIntent::Parry, EnemyIntent::Heavy, EnemyIntent::Drain],
+        habit: "架着剑等人先动手，递过去的剑招会原样还回来",
         max_hp: 68,
         atk: 25,
         def: 6,
@@ -251,6 +290,13 @@ const ENEMIES: [EnemyDef; 9] = [
     },
     EnemyDef {
         name: "苍苔灵龟",
+        moves: &[
+            EnemyIntent::Brace,
+            EnemyIntent::Charge,
+            EnemyIntent::Heavy,
+            EnemyIntent::Gather,
+        ],
+        habit: "壳硬，气也长，缩一会儿就养回一口血",
         max_hp: 74,
         atk: 18,
         def: 8,
@@ -262,6 +308,14 @@ const ENEMIES: [EnemyDef; 9] = [
     },
     EnemyDef {
         name: "莲华水魅",
+        moves: &[
+            EnemyIntent::Drain,
+            EnemyIntent::Gather,
+            EnemyIntent::Drain,
+            EnemyIntent::Charge,
+            EnemyIntent::Heavy,
+        ],
+        habit: "一口一口喝你的灵力，喝够了才动手",
         max_hp: 44,
         atk: 17,
         def: 3,
@@ -284,6 +338,12 @@ const FINAL_SANCTUM_ENCOUNTERS: [usize; 4] = [0, 2, 6, 8];
 
 const MOUNTAIN_FIEND_BOSS: EnemyDef = EnemyDef {
     name: "赤鬼山妖",
+    moves: &[
+        EnemyIntent::Charge,
+        EnemyIntent::Special,
+        EnemyIntent::Strike,
+    ],
+    habit: "嘴馋，气也粗：它一鼓腮，碎石妖火就要来了",
     max_hp: 126,
     atk: 16,
     def: 6,
@@ -296,6 +356,12 @@ const MOUNTAIN_FIEND_BOSS: EnemyDef = EnemyDef {
 
 const MOON_WRAITH_BOSS: EnemyDef = EnemyDef {
     name: "月魄妖",
+    moves: &[
+        EnemyIntent::Charge,
+        EnemyIntent::Special,
+        EnemyIntent::Drain,
+    ],
+    habit: "不吵也不凶，挨着人坐一会儿，那人的灵力就没了",
     max_hp: 220,
     atk: 27,
     def: 7,
@@ -308,6 +374,12 @@ const MOON_WRAITH_BOSS: EnemyDef = EnemyDef {
 
 const RIVER_DEMON_BOSS: EnemyDef = EnemyDef {
     name: "河魇蛟",
+    moves: &[
+        EnemyIntent::Charge,
+        EnemyIntent::Special,
+        EnemyIntent::Strike,
+    ],
+    habit: "它盘起身子的时候，浪已经在路上了",
     max_hp: 275,
     atk: 33,
     def: 8,
@@ -320,6 +392,12 @@ const RIVER_DEMON_BOSS: EnemyDef = EnemyDef {
 
 const MIASMA_ROOT_BOSS: EnemyDef = EnemyDef {
     name: "瘴母根",
+    moves: &[
+        EnemyIntent::Charge,
+        EnemyIntent::Special,
+        EnemyIntent::Strike,
+    ],
+    habit: "它自己不走，让瘴气替它走。瘴气怕风，也怕火",
     max_hp: 440,
     atk: 50,
     def: 10,
@@ -332,6 +410,12 @@ const MIASMA_ROOT_BOSS: EnemyDef = EnemyDef {
 
 const MIRROR_MINISTER_BOSS: EnemyDef = EnemyDef {
     name: "照影国师",
+    moves: &[
+        EnemyIntent::Charge,
+        EnemyIntent::Special,
+        EnemyIntent::Brace,
+    ],
+    habit: "他举镜护身时，剑招只伤得了一半，仙术照旧",
     max_hp: 560,
     atk: 54,
     def: 12,
@@ -344,6 +428,12 @@ const MIRROR_MINISTER_BOSS: EnemyDef = EnemyDef {
 
 const THUNDER_QILIN_BOSS: EnemyDef = EnemyDef {
     name: "雷麟",
+    moves: &[
+        EnemyIntent::Charge,
+        EnemyIntent::Special,
+        EnemyIntent::Strike,
+    ],
+    habit: "它先昂头，雷才落。昂头的工夫，是唯一的空当",
     max_hp: 600,
     atk: 60,
     def: 13,
@@ -356,6 +446,12 @@ const THUNDER_QILIN_BOSS: EnemyDef = EnemyDef {
 
 const DREAM_ECLIPSE_BOSS: EnemyDef = EnemyDef {
     name: "宿命水影",
+    moves: &[
+        EnemyIntent::Charge,
+        EnemyIntent::Special,
+        EnemyIntent::Strike,
+    ],
+    habit: "没有自己的脸，招也是借来的",
     max_hp: 800,
     atk: 64,
     def: 15,
@@ -396,6 +492,9 @@ pub enum BattleLesson {
     Counter,
     Break,
     Haze,
+    Crush,
+    Parry,
+    Soar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -413,12 +512,21 @@ enum EnemyIntent {
     Drain,
     /// 吐瘴：不攻击，瘴气浓一层，此后每回合蚀去气血。
     Spread,
+    /// 破守：御守挡不住的一砸；抡起来的时候门户大开。
+    Crush,
+    /// 架剑：自己不动手，把递过来的剑招还回去。
+    Parry,
+    /// 腾空：不攻击，剑招只够得着一半，下一手是俯冲。
+    Soar,
 }
 
 impl EnemyIntent {
     /// Whether the hero is hit.
     fn strikes(self) -> bool {
-        !matches!(self, Self::Charge | Self::Gather | Self::Spread)
+        !matches!(
+            self,
+            Self::Charge | Self::Gather | Self::Spread | Self::Parry | Self::Soar
+        )
     }
 
     /// Whether it had better be met with a guard, which turns it into a counter.
@@ -432,6 +540,10 @@ const MOMENTUM_MAX: u32 = 3;
 /// An announced blow taken without a guard is what loses fights.
 const HEAVY_FORCE: f32 = 2.8;
 const SPECIAL_FORCE: f32 = 1.7;
+/// A blow that no guard softens, for which it leaves itself open.
+const CRUSH_FORCE: f32 = 1.7;
+/// What a sword gets back from a blade that has waited for it.
+const PARRY_FORCE: f32 = 1.2;
 /// Health that each layer of the haze takes every round, guard or not.
 const MIASMA_BITE: i32 = 3;
 /// Health that the root draws from each layer when it breathes out more.
@@ -453,6 +565,8 @@ struct EnemyInstance {
     affix: Option<Affix>,
     /// Portrait in `assets/faces`.
     face: &'static str,
+    habit: &'static str,
+    moves: Vec<EnemyIntent>,
     weak: [Element; 2],
     hp: i32,
     max_hp: i32,
@@ -695,9 +809,6 @@ fn spawn_battle(
         .as_ref()
         .map(|encounter| encounter.kind)
         .unwrap_or(EncounterKind::Random);
-    let teaching_opening = matches!(kind, EncounterKind::Random)
-        && run.fights_won == 0
-        && !run.battle_lessons_seen.contains(&BattleLesson::Charge);
     let opening = encounter
         .as_ref()
         .map(|encounter| encounter.opening)
@@ -707,6 +818,10 @@ fn spawn_battle(
         EncounterKind::Boss(boss) => boss_def(boss),
     };
     let mut enemy = scaled_enemy(def, mods.as_deref(), &mut rng);
+    let zone = encounter.as_ref().map(|encounter| encounter.zone);
+    if kind == EncounterKind::Random && zone == Some(EncounterZone::PlagueVillage) {
+        taint(&mut enemy.moves);
+    }
 
     let run_camp_tactic = run.take_camp_tactic();
     let mut lines: Vec<String> = Vec::new();
@@ -725,6 +840,12 @@ fn spawn_battle(
     let (hp, mp) = (stats.hp, stats.mp);
     if apply_run_route_guidance_to_boss(&run, kind, &mut stats, &mut enemy) {
         say("你照应过的人送了药，还说了它的习性。");
+    }
+
+    let known = familiar(run.lost_here, enemy.max_hp);
+    if known > 0 {
+        enemy.hp -= known;
+        say("它的路数你早看熟了，一上来就抢到了先手。");
     }
 
     let rested = stats.hp;
@@ -769,23 +890,18 @@ fn spawn_battle(
         lesson: None,
         refused: 0,
         spoils: Vec::new(),
-        enemy,
         encounter_kind: kind,
         phase: Phase::Menu,
         timer: 0.0,
         enemy_turns: 0,
-        tactics: Tactics::new(enemy_style(def), def.stance),
+        tactics: Tactics::new(def.stance),
         executing_intent: EnemyIntent::Strike,
         enemy_attacked: false,
         phase_duration: 0.8,
         menu_index: 0,
         player_action: None,
         spell_contact_secs: feel::BASIC_SPELL_CONTACT_SECS,
-        intent: if teaching_opening {
-            EnemyIntent::Charge
-        } else {
-            initial_intent(def, kind)
-        },
+        intent: enemy.moves[0],
         guarding: false,
         guarded: false,
         guard_block: 0,
@@ -800,6 +916,7 @@ fn spawn_battle(
         statuses: EnemyStatuses::default(),
         momentum,
         run_camp_tactic,
+        enemy,
     });
 }
 
@@ -873,6 +990,8 @@ fn scaled_enemy(def: &EnemyDef, mods: Option<&RunBattleMods>, rng: &mut Rng) -> 
         name: def.name.into(),
         affix: None,
         face: def.model,
+        habit: def.habit,
+        moves: def.moves.to_vec(),
         weak: def.weak,
         hp: def.max_hp,
         max_hp: def.max_hp,
@@ -909,20 +1028,11 @@ fn scaled_enemy(def: &EnemyDef, mods: Option<&RunBattleMods>, rng: &mut Rng) -> 
     enemy
 }
 
-fn enemy_style(def: &EnemyDef) -> EnemyStyle {
-    match def.model {
-        "stone_guardian" | "moss_turtle" => EnemyStyle::Armored,
-        "cave_bat" | "shadow_swordsman" => EnemyStyle::Trickster,
-        "fire_wisp" | "lotus_spirit" | "water_serpent" => EnemyStyle::Spirit,
-        _ => EnemyStyle::Assault,
-    }
-}
-
-fn initial_intent(def: &EnemyDef, kind: EncounterKind) -> EnemyIntent {
-    if matches!(kind, EncounterKind::Boss(_)) {
-        EnemyIntent::Charge
-    } else {
-        enemy_style(def).intent(0)
+/// In the plague land every creature breathes haze where elsewhere it would only snap or draw breath.
+fn taint(moves: &mut [EnemyIntent]) {
+    let light = |m: &&mut EnemyIntent| matches!(m, EnemyIntent::Gather | EnemyIntent::Strike);
+    if let Some(breath) = moves.iter_mut().find(light) {
+        *breath = EnemyIntent::Spread;
     }
 }
 
@@ -1006,13 +1116,13 @@ fn show_deed(commands: &mut Commands, state: &BattleState, command: Command, dee
     }
     let kind = match command {
         _ if contact.crit => Kind::Crit,
-        _ if hit.resisted => Kind::Guarded,
+        _ if hit.resisted || hit.parried => Kind::Guarded,
         _ if deed.weak => Kind::Weak,
         Command::GreatArt => Kind::Crit,
         Command::Art(_) => Kind::Art,
         _ => Kind::Blow,
     };
-    if deed.blow > 0 {
+    if deed.blow > 0 || hit.parried {
         numbers::write(commands, Target::Enemy, kind, deed.blow, contact.delay);
     }
     if hit.broke {
@@ -1043,6 +1153,9 @@ fn battle_lessons(mut state: ResMut<BattleState>, mut run: ResMut<RunState>) {
         (state.tactics.exposed, BattleLesson::Break),
         (state.intent.heavy(), BattleLesson::Heavy),
         (state.intent == EnemyIntent::Charge, BattleLesson::Charge),
+        (state.intent == EnemyIntent::Crush, BattleLesson::Crush),
+        (state.intent == EnemyIntent::Parry, BattleLesson::Parry),
+        (state.intent == EnemyIntent::Soar, BattleLesson::Soar),
     ];
     let new = now
         .into_iter()
@@ -1158,6 +1271,7 @@ fn battle_tick(
                 Some(EncounterKind::Boss(_))
             );
             run.fights_won += 1;
+            run.lost_here = 0;
             let gold = ((battle_gold_reward(state.enemy.gold, boss) as f32
                 * run.gold_multiplier()
                 * run.hex_gold_mul())
@@ -1274,6 +1388,7 @@ fn battle_tick(
             if let Some(scene) = scene.as_deref_mut() {
                 scene.finish_battle(false);
             }
+            run.felled = felled(&state);
             run.outcome = Some(RunOutcome::Defeat);
             run.current_fight = None;
             commands.remove_resource::<RunBattleMods>();
@@ -1281,6 +1396,27 @@ fn battle_tick(
         }
         Phase::Menu => {}
     }
+}
+
+/// Health that a foe loses at once to somebody who has fallen before it more than once: a tenth for every
+/// further fall, up to three.
+fn familiar(falls: u32, max_hp: i32) -> i32 {
+    max_hp * falls.saturating_sub(1).min(3) as i32 / 10
+}
+
+/// Who brought the hero down and what helps against it.
+fn felled(state: &BattleState) -> String {
+    let hint = match state.executing_intent {
+        _ if !state.enemy_attacked && state.miasma > 0 => "瘴气守不住，得用仙术吹薄。",
+        EnemyIntent::Heavy | EnemyIntent::Special => "重手先御守，守住了还能反击。",
+        EnemyIntent::Crush => "它抡臂的时候别守，抢着打。",
+        _ => "气血见底了，先喝口灵药。",
+    };
+    let [one, other] = state.enemy.weak.map(|element| ui::nature(element).1);
+    format!(
+        "这回倒在{}手下。{hint}它怕{one}，也怕{other}。",
+        state.enemy.name
+    )
 }
 
 /// Puts into the picture what the foe's turn did.
@@ -1550,9 +1686,7 @@ fn begin_enemy_turn(
     let intent = state.intent;
     let mut drained = 0;
     let mut healed = 0;
-    let (dmg, strong) = if intent == EnemyIntent::Charge {
-        (0, false)
-    } else if intent == EnemyIntent::Gather {
+    let (dmg, strong) = if intent == EnemyIntent::Gather {
         // 凝气回合不攻击；首领回复消耗本战有限的再生余力。
         let requested = (state.enemy.max_hp / 12).max(3);
         healed = heal_enemy(state, requested);
@@ -1561,9 +1695,15 @@ fn begin_enemy_turn(
         state.miasma = (state.miasma + 1).min(MIASMA_MAX);
         healed = heal_enemy(state, i32::from(state.miasma) * MIASMA_FEED);
         (0, false)
+    } else if !intent.strikes() {
+        (0, false)
     } else {
+        // no guard holds against that
+        let guarding = guarding && intent != EnemyIntent::Crush;
+        state.guarded = guarding;
         let (mult, strong) = match intent {
             EnemyIntent::Heavy => (HEAVY_FORCE, true),
+            EnemyIntent::Crush => (CRUSH_FORCE, true),
             EnemyIntent::Drain => (0.7, false),
             EnemyIntent::Brace => (0.65, false),
             _ => (1.0, false),
@@ -1590,7 +1730,7 @@ fn begin_enemy_turn(
             state.tactics.successful_guard(intent);
             state.momentum = (state.momentum + 1).min(MOMENTUM_MAX);
         }
-        if intent == EnemyIntent::Drain {
+        if intent == EnemyIntent::Drain && !guarding {
             drained = 3.min(stats.mp);
         }
         (dmg, strong)
@@ -1709,40 +1849,15 @@ fn absorb_with_shield(state: &mut BattleState, dmg: i32) -> i32 {
     dmg - absorbed
 }
 
-/// 掷下一回合的意图；首领每逢秘法回合提前亮出重击预警，
-/// 二阶段真身还会扭曲意图池(雷麟连环蓄力、月魄嗜灵)。
+/// Its next move. A great blow falls only after what leads up to it; whoever is kept from that strikes plainly.
 fn next_intent(state: &BattleState) -> EnemyIntent {
-    if state.intent == EnemyIntent::Charge {
-        return if matches!(state.encounter_kind, EncounterKind::Boss(_)) {
-            EnemyIntent::Special
-        } else {
-            EnemyIntent::Heavy
-        };
-    }
-    if let EncounterKind::Boss(boss) = state.encounter_kind {
-        if state
-            .enemy_turns
-            .is_multiple_of(boss_special_cadence(boss, state.boss_phase2))
-        {
-            return EnemyIntent::Charge;
-        }
-        return match (boss, state.boss_phase2, state.enemy_turns % 3) {
-            (BossKind::MoonWraith, _, _) => EnemyIntent::Drain,
-            (BossKind::MiasmaRoot, true, _) => EnemyIntent::Spread,
-            (BossKind::MirrorMinister, _, 2) => EnemyIntent::Brace,
-            (BossKind::DreamEclipse, true, _) if state.eclipse_heart => EnemyIntent::Drain,
-            (_, _, _) => EnemyIntent::Strike,
-        };
-    }
-    state.tactics.style.intent(state.enemy_turns)
-}
-
-/// 首领秘法节奏：默认每三回合；宿命水影二阶段加速到每两回合。
-fn boss_special_cadence(boss: BossKind, phase2: bool) -> u32 {
-    if phase2 && matches!(boss, BossKind::DreamEclipse | BossKind::ThunderQilin) {
-        2
+    let moves = &state.enemy.moves;
+    let turn = state.enemy_turns as usize + moves.len();
+    let (before, next) = (moves[(turn - 1) % moves.len()], moves[turn % moves.len()]);
+    if next.heavy() && state.intent != before {
+        EnemyIntent::Strike
     } else {
-        3
+        next
     }
 }
 
@@ -1783,6 +1898,14 @@ fn begin_boss_special_turn(
     })
 }
 
+/// What a sword gets back from a blade that has waited for it. Nobody dies of his own blow.
+fn thrown_back(state: &BattleState, stats: &mut PlayerStats) -> i32 {
+    let blow = ((state.enemy.atk as f32 * PARRY_FORCE) as i32 - stats.def).max(1);
+    let before = stats.hp;
+    stats.hp = (stats.hp - blow).max(1);
+    before - stats.hp
+}
+
 /// 照影国师二阶段：玩家武力攻击被镜界照回两成。返回反噬的气血。
 fn mirror_backlash(state: &BattleState, stats: &mut PlayerStats, dmg: i32) -> i32 {
     if dmg <= 0
@@ -1796,13 +1919,19 @@ fn mirror_backlash(state: &BattleState, stats: &mut PlayerStats, dmg: i32) -> i3
     before - stats.hp
 }
 
-/// Boss 二阶段变身：属性调整，返回它喊的那一句。每个 boss 的真身机制不同，
-/// 与 `next_intent` / `mirror_backlash` / 秘术节奏配合。
+/// Boss 二阶段变身：属性与招式的调整，返回它喊的那一句。每个 boss 的真身机制不同。
 fn boss_phase2_transform(
     boss: BossKind,
     enemy: &mut EnemyInstance,
     eclipse_heart: bool,
 ) -> &'static str {
+    use EnemyIntent::{Charge, Special, Spread};
+    match boss {
+        BossKind::MiasmaRoot => enemy.moves = vec![Charge, Special, Spread],
+        // one after the other, without a breath between them
+        BossKind::ThunderQilin | BossKind::DreamEclipse => enemy.moves = vec![Charge, Special],
+        _ => {}
+    }
     match boss {
         BossKind::MountainFiend => {
             enemy.atk += 3;
@@ -1988,9 +2117,12 @@ mod tests {
     use crate::game::roguelike::graph::NodeKind;
 
     pub(super) fn foe(name: &str, max_hp: i32, atk: i32, def: i32) -> EnemyInstance {
+        use EnemyIntent::{Charge, Heavy, Strike};
         EnemyInstance {
             affix: None,
             face: "hero",
+            habit: "",
+            moves: vec![Strike, Charge, Heavy, Strike],
             weak: [Element::Dark; 2],
             name: name.into(),
             hp: max_hp,
@@ -2002,13 +2134,17 @@ mod tests {
     }
 
     pub(super) fn status_test_state(encounter_kind: EncounterKind) -> BattleState {
+        let mut enemy = foe("试炼妖", 100, 8, 2);
+        if let EncounterKind::Boss(boss) = encounter_kind {
+            enemy.moves = boss_def(boss).moves.to_vec();
+        }
         BattleState {
-            enemy: foe("试炼妖", 100, 8, 2),
+            enemy,
             encounter_kind,
             phase: Phase::PlayerActing,
             timer: 0.0,
             enemy_turns: 0,
-            tactics: Tactics::new(EnemyStyle::Assault, 8),
+            tactics: Tactics::new(8),
             executing_intent: EnemyIntent::Strike,
             enemy_attacked: false,
             phase_duration: 0.8,
@@ -2346,6 +2482,116 @@ mod tests {
         ] {
             assert_eq!((boss_def(boss).name, boss_def(boss).max_hp), (name, max_hp));
         }
+    }
+
+    /// What it does in its first `turns` turns if nobody stops it.
+    fn course(moves: &[EnemyIntent], turns: u32) -> Vec<EnemyIntent> {
+        let mut state = status_test_state(EncounterKind::Random);
+        state.enemy.moves = moves.to_vec();
+        state.intent = moves[0];
+        let mut course = vec![state.intent];
+        for turn in 1..turns {
+            state.enemy_turns = turn;
+            state.intent = next_intent(&state);
+            course.push(state.intent);
+        }
+        course
+    }
+
+    #[test]
+    fn no_two_creatures_fight_alike() {
+        let courses: Vec<_> = ENEMIES.iter().map(|foe| course(foe.moves, 12)).collect();
+        for (i, one) in courses.iter().enumerate() {
+            assert!(
+                ENEMIES[i].habit.chars().count() <= 32,
+                "{}",
+                ENEMIES[i].name
+            );
+            // each can hurt, and none of them does nothing but wait for it
+            assert!(one.iter().filter(|intent| intent.strikes()).count() >= 6);
+            for (j, other) in courses.iter().enumerate().skip(i + 1) {
+                assert_ne!(one, other, "{} {}", ENEMIES[i].name, ENEMIES[j].name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_great_blow_does_not_fall_when_what_leads_up_to_it_was_stopped() {
+        for foe in &ENEMIES {
+            for (i, intent) in foe.moves.iter().enumerate() {
+                let before = foe.moves[(i + foe.moves.len() - 1) % foe.moves.len()];
+                if !intent.heavy() || before == EnemyIntent::Strike {
+                    continue;
+                }
+                let mut state = status_test_state(EncounterKind::Random);
+                state.enemy.moves = foe.moves.to_vec();
+                state.enemy_turns = (foe.moves.len() + i - 1) as u32;
+                state.intent = before;
+                state.tactics.broken = true;
+                let mut stats = PlayerStats::default();
+                begin_enemy_turn(&mut state, &mut stats, &mut Rng(1), 0, 0, 35, 0);
+                assert_eq!(state.intent, EnemyIntent::Strike, "{}", foe.name);
+            }
+        }
+    }
+
+    #[test]
+    fn in_the_plague_land_every_creature_breathes_haze() {
+        for foe in ENEMIES {
+            let mut moves = foe.moves.to_vec();
+            taint(&mut moves);
+            let breaths = moves.iter().filter(|m| **m == EnemyIntent::Spread);
+            let expected = usize::from(
+                encounter_pool(EncounterZone::PlagueVillage)
+                    .iter()
+                    .any(|index| ENEMIES[*index].name == foe.name),
+            );
+            assert!(breaths.count() >= expected, "{}", foe.name);
+        }
+    }
+
+    #[test]
+    fn who_has_fallen_twice_begins_ahead() {
+        let ahead = [0, 1, 2, 3, 4, 9].map(|falls| familiar(falls, 200));
+        assert_eq!(ahead, [0, 0, 20, 40, 60, 60]);
+    }
+
+    #[test]
+    fn a_defeat_names_the_foe_and_what_helps() {
+        let mut state = status_test_state(EncounterKind::Random);
+        (state.enemy_attacked, state.executing_intent) = (true, EnemyIntent::Heavy);
+        state.enemy.weak = [Element::Water, Element::Ice];
+        let words = felled(&state);
+        assert!(
+            words.contains("试炼妖") && words.contains("御守"),
+            "{words}"
+        );
+        assert!(words.ends_with("它怕水，也怕冰。"), "{words}");
+        state.executing_intent = EnemyIntent::Crush;
+        assert!(felled(&state).contains("别守"));
+    }
+
+    #[test]
+    fn a_guard_keeps_the_spirit_but_does_not_stop_a_crushing_blow() {
+        let hurt = |intent, guarding| {
+            let mut state = status_test_state(EncounterKind::Random);
+            (state.intent, state.guarding, state.enemy.atk) = (intent, guarding, 30);
+            let mut stats = PlayerStats::default();
+            let turn = begin_enemy_turn(&mut state, &mut stats, &mut Rng(3), 0, 0, 35, 0);
+            (
+                turn.attack.unwrap().damage,
+                turn.drained,
+                state.tactics.riposte,
+            )
+        };
+        assert_eq!(hurt(EnemyIntent::Drain, false).1, 3);
+        assert_eq!(hurt(EnemyIntent::Drain, true).1, 0);
+        assert_eq!(
+            hurt(EnemyIntent::Crush, true),
+            hurt(EnemyIntent::Crush, false)
+        );
+        assert!(!hurt(EnemyIntent::Crush, true).2);
+        assert!(hurt(EnemyIntent::Heavy, true).2);
     }
 
     #[test]

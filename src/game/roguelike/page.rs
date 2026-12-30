@@ -128,8 +128,10 @@ pub fn pages<S: AsRef<str>>(lines: impl IntoIterator<Item = S>) -> Vec<Page> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Choice {
     pub label: String,
-    /// Picture of `assets/ui/cards`: the choice is a card instead of a line.
-    pub card: Option<&'static str>,
+    /// Its picture: the choice is a card instead of a line.
+    pub card: Option<String>,
+    /// What it is good for, said when it is the chosen one.
+    pub about: Option<&'static str>,
     pub terms: Terms,
 }
 
@@ -138,6 +140,7 @@ impl Choice {
         Self {
             label: label.into(),
             card: None,
+            about: None,
             terms,
         }
     }

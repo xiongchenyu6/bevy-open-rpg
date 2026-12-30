@@ -72,6 +72,12 @@ pub fn fetch_stage(stage: StageAt, _on_the_way: bool) -> Files {
     stage_files(stage)
 }
 
+/// How fast conversations are written, as a multiple of the usual speed. The page's settings decide.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn writing_pace() -> f32 {
+    1.0
+}
+
 #[cfg(target_arch = "wasm32")]
 use bevy::asset::io::{AssetReader, AssetReaderError, PathStream, Reader};
 #[cfg(any(target_arch = "wasm32", test))]
@@ -153,8 +159,27 @@ mod browser {
         .insert_resource(DemandGate(gate))
         .add_systems(
             PreUpdate,
-            bridge.after(super::super::gather_keyboard_intent),
-        );
+            bridge.after(super::super::input::gather_keyboard_intent),
+        )
+        .add_systems(Update, go_home);
+    }
+    pub fn writing_pace() -> f32 {
+        value("loveWritingPace").as_f64().unwrap_or(1.0) as f32
+    }
+    /// The page's settings lead back to the title. The journey goes on from where it was saved last.
+    fn go_home(
+        state: Res<State<super::super::AppState>>,
+        mut next: ResMut<NextState<super::super::AppState>>,
+        mut dialogue: ResMut<super::super::roguelike::event::RunDialogue>,
+    ) {
+        if value("loveGoHome").as_bool() != Some(true) {
+            return;
+        }
+        set("loveGoHome", false);
+        if *state.get() != super::super::AppState::Title {
+            *dialogue = default();
+            next.set(super::super::AppState::Title);
+        }
     }
     /// The page calls the stages 1.1 to 7.11.
     fn name((chapter, stage): StageAt) -> String {
@@ -238,7 +263,7 @@ mod browser {
     }
 }
 #[cfg(target_arch = "wasm32")]
-pub use browser::{fetch_stage, install, stage_files};
+pub use browser::{fetch_stage, install, stage_files, writing_pace};
 
 #[cfg(test)]
 mod tests {

@@ -297,6 +297,9 @@ fn act(state: &BattleState, was: &mut Seen, run: &RunState, feel: &BattleFeel, s
     match action {
         PlayerAction::Attack => {
             sound.play("whoosh").pan(HERO * 0.5).landing(contact - 0.04);
+            if state.tactics.last_hit.parried {
+                sound.play("parry").pan(ENEMY).landing(contact);
+            }
         }
         PlayerAction::Guard => {
             sound.play("guard").pan(HERO);
@@ -427,7 +430,7 @@ fn suffer(state: &BattleState, was: &Seen, feel: &BattleFeel, sound: &mut Sound)
             EnemyIntent::Special | EnemyIntent::Drain => {
                 sound.play(roar).gain(0.8).pan(ENEMY);
             }
-            EnemyIntent::Heavy => {
+            EnemyIntent::Heavy | EnemyIntent::Crush => {
                 sound.play(cry).pitch(0.86).pan(ENEMY);
                 sound.play("whoosh").pitch(0.8).landing(contact - 0.04);
             }
@@ -449,6 +452,11 @@ fn suffer(state: &BattleState, was: &Seen, feel: &BattleFeel, sound: &mut Sound)
     } else if state.executing_intent == EnemyIntent::Charge {
         sound.play(roar).gain(0.5).pan(ENEMY);
         sound.play("curse").gain(0.6).pan(ENEMY);
+    } else if state.executing_intent == EnemyIntent::Soar {
+        sound.play(cry).pan(ENEMY);
+        sound.play("whoosh").pitch(0.7).pan(ENEMY);
+    } else if state.executing_intent == EnemyIntent::Parry {
+        sound.play("draw").gain(0.7).pan(ENEMY);
     } else if state.executing_intent == EnemyIntent::Spread {
         sound.play("haze").pan(ENEMY);
     } else if state.executing_intent == EnemyIntent::Gather {

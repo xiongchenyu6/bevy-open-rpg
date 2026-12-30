@@ -1340,6 +1340,10 @@ pub struct RunState {
     pub fights_won: u32,
     /// Lost fights, each of which he was sent back to.
     pub falls: u32,
+    /// How many of them since his last victory.
+    pub lost_here: u32,
+    /// What brought him down the last time, and what helps against it. Only for the picture after it.
+    pub felled: String,
     pub battle_lessons_seen: Vec<crate::game::battle::BattleLesson>,
     /// The last ordinary enemy met.
     pub last_foe: Option<usize>,
@@ -1404,6 +1408,8 @@ impl RunState {
             outcome: None,
             fights_won: 0,
             falls: 0,
+            lost_here: 0,
+            felled: String::new(),
             battle_lessons_seen: Vec::new(),
             last_foe: None,
             puzzle_mistakes: 0,
@@ -1417,10 +1423,10 @@ impl RunState {
         }
     }
 
-    /// A bell rings and he stands before the lost fight again: whole, but with three coins in ten gone.
+    /// A bell rings and he stands before the lost fight again, whole.
     pub fn rise(&mut self, stats: &mut PlayerStats) {
         self.falls += 1;
-        stats.gold -= stats.gold * 3 / 10;
+        self.lost_here += 1;
         stats.full_restore();
         stats.potions = stats.potions.max(2);
     }
@@ -2367,6 +2373,7 @@ impl Plugin for RoguelikePlugin {
                         ApplyDeferred,
                         cast::follow_hero,
                         cast::animate_others,
+                        cast::go_free,
                         cast::light_parts,
                         staging::frame_scene,
                     )
@@ -2401,6 +2408,12 @@ impl Plugin for RoguelikePlugin {
                     .chain()
                     .in_set(super::world::WorldSet::Act)
                     .run_if(in_state(AppState::RunScene)),
+            )
+            .add_systems(
+                Update,
+                cast::see_off
+                    .in_set(super::world::WorldSet::Act)
+                    .run_if(in_state(AppState::RunScene).or_else(in_state(AppState::Reward))),
             )
             .add_systems(OnEnter(AppState::Ending), save::settle_on_ending);
     }

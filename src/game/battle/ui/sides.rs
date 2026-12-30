@@ -369,6 +369,8 @@ fn foe_face(
     plate
         .spawn((
             FoeFace,
+            Interaction::default(),
+            Tooltip(format!("{}：{}", state.enemy.name, state.enemy.habit).into()),
             UiTransform::default(),
             Node {
                 position_type: PositionType::Absolute,

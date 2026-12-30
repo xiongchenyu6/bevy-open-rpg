@@ -3,7 +3,7 @@
 use std::f32::consts::FRAC_PI_4;
 
 use super::super::{
-    cast::{in_line, way_here},
+    cast::{SetFree, in_line, way_here},
     graph::NodeKind,
     page::{self, Page},
     scene::stage_markers,
@@ -73,6 +73,42 @@ fn whoever_talks_is_seen_on_every_screen() {
         hidden.len(),
         hidden.join("\n")
     );
+}
+
+/// The creature of the sixth chapter walks out of its ring while that is told, and all of it can be seen.
+#[test]
+fn a_freed_creature_stays_in_the_picture_until_it_has_looked_back() {
+    let stage = &STAGES[5][4];
+    let place = Place::shipped(stage.place);
+    let mut run = RunState::new(&mut Rng(7));
+    (run.chapter, run.stage) = (5, 4);
+    let mut scene = RunSceneState::new(
+        run.journey_map(),
+        stage_markers(&mut run, stage, &mut Rng(7)),
+    );
+    scene.place(&place);
+    let boss = scene.markers.iter().find(|m| m.kind == NodeKind::Boss);
+    let ring = boss.expect("a boss").at;
+    let dialogue = talk(NodeKind::Boss, 0, &run).unwrap();
+    for turn in 0..8 {
+        let away = Vec2::from_angle(turn as f32 * FRAC_PI_4) * 2.0;
+        let hero = place.ground.nearest_open(ring + away, 0.35).unwrap();
+        let party = (1..5).map(|i| hero + away * 0.6 * i as f32);
+        let people: Vec<Vec2> = std::iter::once(hero).chain(party).collect();
+        let [stops, beyond] = SetFree::new(&place, ring, &people).last_seen(&place);
+        assert!(place.ground.fits(stops, 0.5), "no ground from {turn}");
+        for screen in [(1280.0, 720.0), (844.0, 390.0), (390.0, 844.0)] {
+            let canvas = Canvas::fit(Vec2::from(screen)).0;
+            let shot = shot(
+                &place,
+                &[hero, ring, stops, beyond],
+                &[],
+                &canvas,
+                &dialogue,
+            );
+            assert!(shot.seen > 0.9, "from {turn} on {screen:?}: {}", shot.seen);
+        }
+    }
 }
 
 /// The words that open a stage are about the party: it is in the picture with everybody who came along.
