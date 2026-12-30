@@ -396,6 +396,30 @@ fn enemies_give_chase_and_catch_whoever_stands_still() {
 }
 
 #[test]
+fn whoever_comes_back_to_the_game_is_left_alone_at_first() {
+    let mut app = one(NodeKind::Fight);
+    app.world_mut().resource_mut::<RunState>().stage = 1;
+    stand(&mut app, SPOT + Vec2::new(0.8, 0.0));
+    let world = app.world();
+    let saved = save::serialize_run(
+        world.resource(),
+        world.resource(),
+        world.resource(),
+        Some(scene(&app)),
+    );
+    let scene = save::deserialize_run(&saved).unwrap().scene.unwrap();
+    app.insert_resource(scene);
+    let mut met = |seconds: f32| {
+        (0..(seconds / 0.033) as usize).any(|_| {
+            app.update();
+            heading(&app).is_some()
+        })
+    };
+    assert!(!met(4.5), "it strikes at once");
+    assert!(met(3.0), "it never strikes");
+}
+
+#[test]
 fn whoever_has_lost_here_is_not_caught_again() {
     let mut app = one(NodeKind::Fight);
     let mut run = app.world_mut().resource_mut::<RunState>();

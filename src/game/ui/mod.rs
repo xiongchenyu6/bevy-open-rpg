@@ -199,14 +199,49 @@ fn beside(about: Rect, size: Vec2, canvas: Vec2, others: &[Rect]) -> Vec2 {
 /// Width at which centred Chinese words of `size` break into lines of about the same length, `most` wide at the
 /// longest: no lone word is left for the last line.
 pub fn even(words: &str, size: f32, most: f32) -> f32 {
-    let count = words.chars().count() as f32;
-    let lines = (count / (most / size).floor()).ceil().max(1.0);
-    (((count / lines).ceil() + 0.5) * size).min(most)
+    let widest = (most / size).floor().max(1.0) as usize;
+    let few = rows(words, widest).len();
+    let row = (1..=widest).find(|row| rows(words, *row).len() == few);
+    ((row.unwrap_or(widest) as f32 + 0.5) * size).min(most)
+}
+
+/// How many letters stand in each line where `most` fit. No line begins with a mark that closes, and none ends with
+/// one that opens.
+fn rows(words: &str, most: usize) -> Vec<usize> {
+    let words: Vec<char> = words.chars().collect();
+    let parts = |at: usize| {
+        at == words.len()
+            || !"，。、；：！？…—」』）》".contains(words[at])
+                && !"「『（《".contains(words[at - 1])
+    };
+    let (mut from, mut rows) = (0, Vec::new());
+    while from < words.len() {
+        let end = (from + most).min(words.len());
+        let to = (from + 1..=end).rev().find(|at| parts(*at)).unwrap_or(end);
+        rows.push(to - from);
+        from = to;
+    }
+    rows
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_word_is_left_alone_on_the_last_line() {
+        const AIM: &str = "药船叫雾卷回了水月洞天。水路走不得，翻过十里坡去找人。";
+        let broken = |size: f32, most: f32| rows(AIM, (even(AIM, size, most) / size) as usize);
+        assert_eq!(rows(AIM, 13), [13, 12, 2], "as wide as it can get");
+        assert_eq!(broken(16.0, 13.5 * 16.0), [9, 9, 9]);
+        assert_eq!(broken(16.0, 232.0), [14, 13]);
+        assert_eq!(broken(14.0, 164.0), [9, 9, 9]);
+        assert_eq!(
+            rows("他说，好。「走吧」", 2),
+            [1, 2, 2, 2, 2],
+            "marks stay with their words"
+        );
+    }
 
     #[test]
     fn a_hint_never_covers_the_button_beside_what_it_explains() {

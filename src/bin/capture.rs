@@ -235,6 +235,10 @@ const PRESETS: &[(&str, &str)] = &[
     ),
     ("rogue-told-story", "the story of a stage"),
     ("rogue-told-event", "whom or what one meets on a stage"),
+    (
+        "rogue-told-answered",
+        "what comes of the answer CAPTURE_PAGE=0.. to that: who stays, and who goes how",
+    ),
     ("rogue-told-riddle", "the clues of a mechanism"),
     (
         "rogue-told-solved",
@@ -1502,7 +1506,7 @@ fn open_told(app: &mut App, what: &str) {
     };
     let (kind, usual) = match what {
         "card" | "opening" => (NodeKind::Guide, 5),
-        "event" => (NodeKind::Event, 26),
+        "event" | "answered" => (NodeKind::Event, 26),
         "riddle" | "solved" => (NodeKind::Puzzle, 33),
         "market" => (NodeKind::Market, 0),
         "boss" | "after" => (NodeKind::Boss, 4),
@@ -1562,6 +1566,17 @@ fn open_told(app: &mut App, what: &str) {
     }
     let page = asked_page();
     let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
+    if what == "answered" {
+        (dialogue.idx, dialogue.selected) = (dialogue.pages.len() - 1, page);
+        for f in 0.. {
+            if !app.world().resource::<RunDialogue>().active {
+                break;
+            }
+            app.world_mut().resource_mut::<Intent>().confirm = f % 18 == 12;
+            app.update();
+        }
+        return clear_intent(app);
+    }
     if what == "night" {
         (dialogue.idx, dialogue.selected) = (dialogue.pages.len() - 1, page);
         return;

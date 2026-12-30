@@ -15,7 +15,7 @@ use super::event::RunDialogue;
 use super::graph::NodeKind;
 use super::hex::ALL_HEXES;
 use super::narrative::{Gain, NarrativeKind, NarrativeRecord};
-use super::scene::{RunSceneState, SceneMarker};
+use super::scene::{RunSceneState, SceneMarker, Watch};
 use super::skill::{ALL_SKILLS, SkillId};
 use super::{
     ALL_RELICS, CHAPTER_COUNT, RunCampTactic, RunChapterVow, RunOutcome, RunRouteCommission,
@@ -628,6 +628,7 @@ pub fn deserialize_run(raw: &str) -> Option<SavedRun> {
                     let kind = id_to_node(kind.parse().ok()?)?;
                     let mut marker = SceneMarker::new(kind, spot, content.parse().ok()?);
                     marker.cleared = cleared == "1";
+                    marker.watch = Watch::calm();
                     scene.markers.push(marker);
                 }
             }
@@ -961,6 +962,9 @@ mod tests {
         assert_eq!(restored_scene.map, MapKind::RiverTown);
         assert_eq!(restored_scene.at, scene.at);
         assert_eq!(restored_scene.facing, 1.5);
+        for marker in &mut scene.markers {
+            marker.watch = Watch::calm();
+        }
         assert_eq!(restored_scene.markers, scene.markers);
         assert_eq!(restored_scene.touched, scene.touched);
     }

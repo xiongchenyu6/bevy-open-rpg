@@ -80,9 +80,19 @@ pub struct Watch {
     pub chasing: bool,
     /// Metres a second it is moving at.
     pub pace: f32,
-    /// Seconds it stays calm after a fight the hero ran from.
+    /// Seconds in which it does not look for the hero.
     calm: f32,
     clock: f32,
+}
+
+impl Watch {
+    /// The hero has run from it, or has just come back to the game: he gets some seconds to see where he is.
+    pub fn calm() -> Self {
+        Self {
+            calm: 5.0,
+            ..default()
+        }
+    }
 }
 
 impl SceneMarker {
@@ -193,10 +203,7 @@ impl RunSceneState {
             self.mimic_awake &= marker.kind != NodeKind::Chest;
             marker.cleared = true;
         } else {
-            marker.watch = Watch {
-                calm: 5.0,
-                ..default()
-            };
+            marker.watch = Watch::calm();
         }
     }
 
@@ -1169,12 +1176,46 @@ impl Lead {
     }
 }
 
-/// Clicking or tapping the ground walks there, holding on leads along; on something usable, uses it.
+/// Where a finger or the mouse is, in the window's own units.
+#[derive(SystemParam)]
+pub(super) struct Hand<'w, 's> {
+    mouse: Option<Res<'w, ButtonInput<MouseButton>>>,
+    touches: Option<Res<'w, Touches>>,
+    windows: Query<'w, 's, &'static Window>,
+}
+
+impl Hand<'_, '_> {
+    fn tap(&self) -> Option<Vec2> {
+        let mut fingers = self.touches.iter().flat_map(|t| t.iter_just_pressed());
+        let finger = fingers.next().map(|t| t.position());
+        finger.or_else(|| self.mouse(ButtonInput::just_pressed))
+    }
+
+    fn down(&self) -> Option<Vec2> {
+        let mut fingers = self.touches.iter().flat_map(|t| t.iter());
+        let finger = fingers.next().map(|t| t.position());
+        finger.or_else(|| self.mouse(ButtonInput::pressed))
+    }
+
+    fn mouse(&self, on: fn(&ButtonInput<MouseButton>, MouseButton) -> bool) -> Option<Vec2> {
+        let mouse = self.mouse.as_ref()?;
+        let window = self.windows.iter().next()?;
+        on(mouse, MouseButton::Left)
+            .then(|| window.cursor_position())
+            .flatten()
+    }
+
+    /// Real pixels to one unit.
+    fn scale(&self) -> f32 {
+        self.windows.iter().next().map_or(1.0, Window::scale_factor)
+    }
+}
+
+/// Clicking or tapping the ground walks there, holding on leads along; on something usable or its badge, uses it.
 pub(super) fn point(
     time: Res<Time>,
-    mouse: Option<Res<ButtonInput<MouseButton>>>,
-    touches: Option<Res<Touches>>,
-    windows: Query<&Window>,
+    hand: Hand,
+    signs: super::hud::Signs,
     buttons: Query<&Interaction>,
     scene: Option<ResMut<RunSceneState>>,
     footing: Footing,
@@ -1201,19 +1242,7 @@ pub(super) fn point(
             pointed.write(Pointed(place.stand(goal)));
         }
     }
-    let mouse = |pressed: fn(&ButtonInput<MouseButton>, MouseButton) -> bool| {
-        let mouse = mouse.as_ref()?;
-        pressed(mouse, MouseButton::Left)
-            .then(|| windows.iter().next().and_then(Window::cursor_position))
-            .flatten()
-    };
-    let finger = touches.as_ref();
-    let tap = finger
-        .and_then(|t| t.iter_just_pressed().next().map(|t| t.position()))
-        .or_else(|| mouse(ButtonInput::just_pressed));
-    let down = finger
-        .and_then(|t| t.iter().next().map(|t| t.position()))
-        .or_else(|| mouse(ButtonInput::pressed));
+    let (tap, down) = (hand.tap(), hand.down());
     let busy = dialogue.active
         || inventory.0
         || atlas.is_open()
@@ -1272,7 +1301,14 @@ pub(super) fn point(
         near(who.at) && who.after.is_none_or(|first| scene.markers[first].cleared)
     };
     let mut others = (0..scene.bystanders.len()).filter(|_| tap.is_some());
-    let errand = errand.or_else(|| others.find(by).map(Target::Bystander));
+    let sign = tap.and_then(|_| signs.at(cursor * hand.scale()));
+    let sign = sign.filter(|thing| match thing {
+        Target::Part(_, part) => scene.untried(*part),
+        _ => true,
+    });
+    let errand = sign
+        .or(errand)
+        .or_else(|| others.find(by).map(Target::Bystander));
     let goal = errand.map_or(spot, |e| scene.position_of(e));
     if scene.go(place, goal, errand) && tap.is_some() {
         let end = scene.route.last().copied().unwrap_or(goal);

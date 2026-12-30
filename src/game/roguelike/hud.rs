@@ -105,11 +105,48 @@ pub(super) struct Pinned {
     lift: f32,
 }
 
+/// Over something that can be used, or at the edge of the screen on the side where it is.
 #[derive(Component)]
 pub(super) struct Badge {
     marker: usize,
     /// Every part of a mechanism has its own.
     part: Option<usize>,
+}
+
+impl Badge {
+    fn thing(&self) -> Target {
+        match self.part {
+            Some(part) => Target::Part(self.marker, part),
+            None => Target::Marker(self.marker),
+        }
+    }
+}
+
+/// The badges as something to press.
+#[derive(SystemParam)]
+pub(super) struct Signs<'w, 's> {
+    badges: Query<
+        'w,
+        's,
+        (
+            &'static Badge,
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+        ),
+    >,
+}
+
+impl Signs<'_, '_> {
+    /// What the badge at this point of the screen stands for, with some room around it for a finger. In real pixels.
+    pub fn at(&self, point: Vec2) -> Option<Target> {
+        const ROOM: f32 = 8.0;
+        let mut hit = self.badges.iter().filter(|(_, node, at)| {
+            let room = ROOM / node.inverse_scale_factor();
+            let badge = Rect::from_center_size(at.translation, node.size());
+            node.size().min_element() > 0.0 && badge.inflate(room).contains(point)
+        });
+        hit.next().map(|(badge, ..)| badge.thing())
+    }
 }
 
 /// Pressing it leads the hero to the nearest thing of this kind.
@@ -132,20 +169,28 @@ pub(super) struct Rising {
     life: f32,
 }
 
-/// Ink over the screen with the location's name. It draws back to a patch behind the words when
-/// the location is there, and is gone once they could be read.
+/// Ink over the screen until the location is there. With its name on it, the ink draws back to a patch behind the
+/// words, and is gone once they could be read.
 #[derive(Component)]
 pub(super) struct Veil {
     age: f32,
     open: f32,
+    named: bool,
+}
+
+impl Veil {
+    fn new(named: bool) -> Self {
+        let (age, open) = (0.0, 0.0);
+        Self { age, open, named }
+    }
 }
 
 const DRAW_BACK: f32 = 0.9;
 const READ: f32 = 2.5;
 const LEAVE: f32 = 0.6;
 const PATCH: f32 = 0.5;
-/// Longest line of the aim under the small map.
-const AIM_LETTERS: f32 = 14.5;
+/// Room at either side of the words under the small map.
+const MARGIN: f32 = 2.0;
 
 /// The hero, the way out, or one of the stage's markers.
 #[derive(Component)]
@@ -325,6 +370,7 @@ pub(super) fn spawn(
     let (Some(run), Some(scene), None) = (run, scene, unseen) else {
         return;
     };
+    let there = scenery.as_ref().is_some_and(|s| s.ready);
     let picture = scenery.map(|s| s.picture.clone()).unwrap_or_default();
     stand(&mut commands, &mut kit, &canvas, &run, &scene, picture);
     let parts = puzzle::riddle(scene.map).parts.len();
@@ -398,9 +444,12 @@ pub(super) fn spawn(
         });
     plate::spawn(&mut commands, scope());
     dialogue_ui::spawn(&mut commands, scope());
-    // back from a fight the place is still open; a new one gets its title
+    // a new place gets its title; back from a fight it is still open; gone on with, it comes out of the ink
     if !scene.intro_shown {
         title(&mut commands, &mut kit, &canvas, &run);
+    } else if !there {
+        let ground = kit.flood(INK, 1.0);
+        commands.spawn((Veil::new(false), scope(), ground, over_all()));
     }
 }
 
@@ -566,6 +615,14 @@ pub(crate) fn vitals(
         });
 }
 
+fn map_size(narrow: bool) -> Vec2 {
+    if narrow {
+        Vec2::new(168.0, 106.0)
+    } else {
+        Vec2::new(236.0, 150.0)
+    }
+}
+
 /// The small map, the place's name and what is left to do in it.
 fn whereabouts(
     commands: &mut Commands,
@@ -575,11 +632,7 @@ fn whereabouts(
     scene: &RunSceneState,
     picture: Handle<Image>,
 ) {
-    let size = if narrow {
-        Vec2::new(168.0, 106.0)
-    } else {
-        Vec2::new(236.0, 150.0)
-    };
+    let size = map_size(narrow);
     let map = kit.picture(Brush::Blot, picture);
     let ground = kit.paint(Brush::Stroke, wash());
     let mut goals: Vec<NodeKind> = Vec::new();
@@ -617,7 +670,7 @@ fn whereabouts(
             hud.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
+                padding: UiRect::axes(Val::Px(MARGIN), Val::Px(7.0)),
                 row_gap: Val::Px(3.0),
                 margin: UiRect::top(Val::Px(-10.0)),
                 ..default()
@@ -626,7 +679,7 @@ fn whereabouts(
                 // the brush runs dry beyond the words
                 below.spawn((
                     ground,
-                    at_corner(Val::Px(-22.0), Val::Px(-64.0), Val::ZERO, Val::ZERO),
+                    at_corner(Val::Px(-34.0), Val::Px(-76.0), Val::ZERO, Val::ZERO),
                 ));
                 below.spawn((
                     kit.title(
@@ -702,6 +755,21 @@ fn goal(row: &mut ChildSpawnerCommands, kit: &Kit, kind: NodeKind) {
     });
 }
 
+/// The whole screen, above everything else of a location.
+fn over_all() -> impl Bundle {
+    let node = Node {
+        position_type: PositionType::Absolute,
+        width: Val::Percent(100.0),
+        height: Val::Percent(100.0),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        row_gap: Val::Px(10.0),
+        ..default()
+    };
+    (node, GlobalZIndex(60))
+}
+
 fn title(commands: &mut Commands, kit: &mut Kit, canvas: &Canvas, run: &RunState) {
     let beat = run.journey_beat();
     let ground = kit.flood(INK, 1.0);
@@ -710,25 +778,7 @@ fn title(commands: &mut Commands, kit: &mut Kit, canvas: &Canvas, run: &RunState
     let size = (canvas.0.x * 0.86 / letters).min(104.0);
     let round = (canvas.0.y * 0.62).min(420.0);
     commands
-        .spawn((
-            Veil {
-                age: 0.0,
-                open: 0.0,
-            },
-            scope(),
-            ground,
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: Val::Px(10.0),
-                ..default()
-            },
-            GlobalZIndex(60),
-        ))
+        .spawn((Veil::new(true), scope(), ground, over_all()))
         .with_children(|veil| {
             veil.spawn((
                 ring,
@@ -755,7 +805,7 @@ fn title(commands: &mut Commands, kit: &mut Kit, canvas: &Canvas, run: &RunState
         });
 }
 
-/// Lifts the title once the location is there, and never before it could be read.
+/// Lifts the ink once the location is there, and a name never before it could be read.
 #[allow(clippy::type_complexity)]
 pub(super) fn lift_veil(
     time: Res<Time>,
@@ -770,7 +820,7 @@ pub(super) fn lift_veil(
         ),
     >,
     mut paints: ResMut<Assets<Paint>>,
-    mut veils: Query<(Entity, &mut Veil, &MaterialNode<Paint>, &Children)>,
+    mut veils: Query<(Entity, &mut Veil, &MaterialNode<Paint>, Option<&Children>)>,
 ) {
     let there = scenery.is_some_and(|s| s.ready);
     let dt = time.delta_secs().min(0.05);
@@ -778,16 +828,16 @@ pub(super) fn lift_veil(
         veil.age += dt;
         // a model that fails to load must not keep the curtain down
         let whole = there && (undressed.is_empty() || veil.age > 6.0);
-        if veil.open == 0.0 && (!whole || veil.age < 0.8) {
+        if veil.open == 0.0 && (!whole || veil.named && veil.age < 0.8) {
             continue;
         }
         let before = veil.open;
         veil.open += dt;
-        if (intent.confirm || intent.cancel) && veil.open < READ {
+        if (!veil.named || intent.confirm || intent.cancel) && veil.open < READ {
             veil.open = READ;
         }
         if veil.open >= READ && before < READ {
-            for child in children.iter() {
+            for child in children.into_iter().flat_map(|c| c.iter()) {
                 commands.entity(child).insert(Tone(Color::NONE));
             }
         }
@@ -796,9 +846,14 @@ pub(super) fn lift_veil(
             continue;
         }
         let back = EaseFunction::CubicInOut.sample_clamped(veil.open / DRAW_BACK);
+        let patch = if veil.named {
+            1.0 - (1.0 - PATCH) * back
+        } else {
+            1.0
+        };
         let leave = ((veil.open - READ) / LEAVE).clamp(0.0, 1.0);
         if let Some(mut paint) = paints.get_mut(&node.0) {
-            paint.spread((1.0 - (1.0 - PATCH) * back) * (1.0 - leave * leave));
+            paint.spread(patch * (1.0 - leave * leave));
         }
     }
 }
@@ -837,6 +892,7 @@ pub(super) fn update(
     mut roots: Query<&mut Visibility, (With<HudRoot>, Without<Done>)>,
     mut plate: Plate,
     time: Res<Time>,
+    canvas: Res<Canvas>,
     mut lines: Query<(&Line, &mut Text, &TextFont, &mut Node, &mut TextColor), Without<Errand>>,
     mut goals: Query<(&Goal, &mut ImageNode, &mut UiTransform)>,
     mut ticks: Query<(&Done, &mut Visibility), Without<HudRoot>>,
@@ -867,7 +923,8 @@ pub(super) fn update(
         };
         if text.0 != now {
             if let (Line::Task, FontSize::Px(size)) = (line, font.font_size) {
-                node.max_width = Val::Px(even(&now, size, size * AIM_LETTERS));
+                let most = map_size(canvas.narrow()).x - 2.0 * MARGIN;
+                node.max_width = Val::Px(even(&now, size, most));
             }
             text.0 = now;
         }
@@ -953,18 +1010,18 @@ pub(super) fn point_out(
         let Some(marker) = scene.markers.get(badge.marker) else {
             continue;
         };
-        let (thing, at) = match badge.part {
+        let at = match badge.part {
             Some(part) => match scene.parts.get(part) {
-                Some(at) => (Target::Part(badge.marker, part), *at),
+                Some(at) => *at,
                 None => continue,
             },
-            None => (Target::Marker(badge.marker), marker.at),
+            None => marker.at,
         };
         pinned.at = above(at, 2.15);
         // what is said about it stands in the same spot
         let told = rising.iter().any(|said| said.at.distance(pinned.at) < 0.5);
         let over = marker.cleared || badge.part.is_some_and(|p| scene.refused.contains(&p));
-        node.display = shown(!quiet && !over && target != Some(thing) && !told);
+        node.display = shown(!quiet && !over && target != Some(badge.thing()) && !told);
         pinned.lift = bob;
         let lit = badge.part.is_some_and(|part| scene.touched.contains(&part));
         for icon in inside {
@@ -1121,4 +1178,72 @@ pub(super) fn curtain_up(
     veils: Query<(), With<Veil>>,
 ) -> bool {
     player.is_none() || veils.is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::world::painting::Mood;
+    use bevy::{ecs::system::RunSystemOnce, math::Affine2};
+    use std::time::Duration;
+
+    /// Seconds until the ink is off a location that is there after `loading` seconds.
+    fn gone_after(loading: f32, named: bool) -> f32 {
+        const STEP: f32 = 1.0 / 30.0;
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<Intent>()
+            .init_resource::<Assets<Paint>>()
+            .insert_resource(Scenery::bare("", Mood::NIGHT, Handle::default()))
+            .add_systems(Update, lift_veil);
+        let paint = MaterialNode(Handle::<Paint>::default());
+        let veil = app.world_mut().spawn((Veil::new(named), paint)).id();
+        for step in 1..600 {
+            let now = step as f32 * STEP;
+            let world = app.world_mut();
+            world.resource_mut::<Scenery>().ready = now >= loading;
+            let step = Duration::from_secs_f32(STEP);
+            world.resource_mut::<Time>().advance_by(step);
+            app.update();
+            if app.world().get_entity(veil).is_err() {
+                return now;
+            }
+        }
+        panic!("the ink never leaves");
+    }
+
+    #[test]
+    fn a_badge_is_pressed_where_it_is_and_a_little_around_it() {
+        let mut app = App::new();
+        let badge = |marker, part, size: f32, at: Vec2| {
+            let node = ComputedNode {
+                size: Vec2::splat(size),
+                inverse_scale_factor: 0.5,
+                ..default()
+            };
+            let at = UiGlobalTransform::from(Affine2::from_translation(at));
+            (Badge { marker, part }, node, at)
+        };
+        let world = app.world_mut();
+        world.spawn(badge(0, None, 60.0, Vec2::new(1000.0, 300.0)));
+        world.spawn(badge(1, Some(2), 60.0, Vec2::new(1000.0, 500.0)));
+        world.spawn(badge(2, None, 0.0, Vec2::new(200.0, 200.0))); // not shown
+        let mut at = |x: f32, y: f32| {
+            let look = move |signs: Signs| signs.at(Vec2::new(x, y));
+            app.world_mut().run_system_once(look).unwrap()
+        };
+        assert_eq!(at(1000.0, 300.0), Some(Target::Marker(0)));
+        assert_eq!(at(1044.0, 300.0), Some(Target::Marker(0)));
+        assert_eq!(at(1050.0, 300.0), None);
+        assert_eq!(at(990.0, 520.0), Some(Target::Part(1, 2)));
+        assert_eq!(at(200.0, 200.0), None);
+    }
+
+    #[test]
+    fn ink_stays_until_the_place_is_there_and_a_name_until_it_is_read() {
+        let near = |a: f32, b: f32| assert!((a - b).abs() < 0.1, "{a} instead of {b}");
+        near(gone_after(4.0, false), 4.0 + LEAVE);
+        near(gone_after(4.0, true), 4.0 + READ + LEAVE);
+        near(gone_after(0.0, true), 0.8 + READ + LEAVE);
+    }
 }

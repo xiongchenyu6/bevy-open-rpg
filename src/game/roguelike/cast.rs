@@ -174,10 +174,29 @@ impl SetFree {
     }
 }
 
-/// Fades out and is gone, or first walks off at some pace.
-#[derive(Component)]
+/// Fades out and is gone, or walks off first.
+#[derive(Component, Default)]
 pub(super) struct Leaving {
-    pace: f32,
+    /// Metres a second, for one who walks.
+    course: Vec2,
+    /// How often it stops on its way and looks back at the hero.
+    looks: u8,
+    secs: f32,
+}
+
+impl Leaving {
+    /// Seconds from one look back to the next, and how many of them it stands.
+    const ROUND: f32 = 2.3;
+    const STANDS: f32 = 0.9;
+
+    fn looks_back(&self) -> bool {
+        self.secs < Self::ROUND * f32::from(self.looks)
+            && self.secs % Self::ROUND > Self::ROUND - Self::STANDS
+    }
+
+    fn fades(&self) -> bool {
+        self.secs >= Self::ROUND * f32::from(self.looks)
+    }
 }
 
 /// Lies asleep until the stage's story is told.
@@ -392,7 +411,7 @@ pub(super) fn enter(
                 body.insert(SetFree::new(place, stand.at, &people));
             }
             Role::Fades => {
-                body.insert(Leaving { pace: 0.0 });
+                body.insert(Leaving::default());
             }
             _ => {}
         }
@@ -757,23 +776,24 @@ pub(super) fn animate_others(
                 motion.idle = "ready";
             }
             if marker.cleared {
-                gone.push((*index, *entity, 0.0));
+                gone.push((*index, *entity, Leaving::default()));
             }
         } else if marker.kind == NodeKind::Chest {
             motion.idle = if marker.cleared { "opened" } else { "idle" };
         } else if marker.cleared && !dialogue.active && goes_away(&run, marker) {
-            let walks = who.model == FOX;
-            if let Some(hero) = scene.at.filter(|_| walks) {
-                let away = map_of(transform.translation) - hero;
-                transform.rotation = people::turned(away.to_angle());
-                motion.idle = "walk";
+            let mut leaving = Leaving::default();
+            if who.model == FOX {
+                let party = cast.party.iter().map(|fellow| fellow.at);
+                let people: Vec<Vec2> = scene.at.into_iter().chain(party).collect();
+                let way = way_out(place, map_of(transform.translation), &people);
+                (leaving.course, leaving.looks) = (way * FOX_PACE, 3);
             }
-            gone.push((*index, *entity, if walks { FOX_PACE } else { 0.0 }));
+            gone.push((*index, *entity, leaving));
         }
     }
-    for (index, entity, pace) in gone {
+    for (index, entity, leaving) in gone {
         cast.actors.remove(&index);
-        commands.entity(entity).insert(Leaving { pace });
+        commands.entity(entity).insert(leaving);
     }
 }
 
@@ -782,18 +802,37 @@ pub(super) fn see_off(
     time: Res<Time>,
     mut commands: Commands,
     footing: Footing,
-    mut leaving: Query<(Entity, &Leaving, &mut PersonLook, &mut Transform)>,
+    scene: Option<Res<RunSceneState>>,
+    mut leaving: Query<(
+        Entity,
+        &mut Leaving,
+        &mut PersonLook,
+        &mut Transform,
+        &mut Motion,
+    )>,
 ) {
     let Some(place) = footing.place() else { return };
+    let hero = scene.and_then(|scene| scene.at);
     let dt = time.delta_secs();
-    for (entity, Leaving { pace }, mut look, mut transform) in &mut leaving {
-        if *pace > 0.0 {
-            let ahead = map_of(transform.rotation * Vec3::Z);
+    for (entity, mut it, mut look, mut transform, mut motion) in &mut leaving {
+        it.secs += dt;
+        let walks = it.course != Vec2::ZERO;
+        if walks {
             let at = map_of(transform.translation);
-            transform.translation = place.stand(place.ground.slide(at, ahead * pace * dt, 0.25));
-            look.dissolve += dt / 3.2;
-        } else {
-            look.dissolve += dt / 0.9;
+            let back = hero.filter(|_| it.looks_back()).map(|hero| hero - at);
+            let now = transform.rotation;
+            let to = people::turned(back.unwrap_or(it.course).to_angle());
+            transform.rotation = now.slerp(to, 1.0 - (-5.0 * dt).exp());
+            motion.idle = if back.is_some() { "idle" } else { "walk" };
+            if back.is_none() {
+                // it turns before it walks
+                let ahead = map_of(transform.rotation * Vec3::Z);
+                let step = it.course * ahead.dot(it.course.normalize()).max(0.0) * dt;
+                transform.translation = place.stand(place.ground.slide(at, step, 0.25));
+            }
+        }
+        if it.fades() {
+            look.dissolve += dt / if walks { 3.2 } else { 0.9 };
         }
         if look.dissolve >= 1.0 {
             commands.entity(entity).despawn();
@@ -854,7 +893,10 @@ pub(super) fn go_free(
         };
         if goes {
             let mut body = commands.entity(entity);
-            body.remove::<SetFree>().insert(Leaving { pace: PACE });
+            body.remove::<SetFree>().insert(Leaving {
+                course: it.way * PACE,
+                ..default()
+            });
         } else if walks {
             // it turns before it walks
             let ahead = map_of(transform.rotation * Vec3::Z).dot(it.way).max(0.0);
@@ -975,6 +1017,63 @@ mod tests {
         world = app.world_mut();
         let dark = lights.map(|light| world.get::<Quench>(light).expect("a light").amount);
         dark.into()
+    }
+
+    #[test]
+    fn the_fox_looks_back_three_times_before_it_is_gone() {
+        let mut places = Assets::<Place>::default();
+        let place = places.add(Place::sketch(&[("spawn", Vec2::new(4.0, 4.0))], |_| false));
+        let mut scene = RunSceneState::new(MapKind::MoonEchoCorridor, Vec::new());
+        scene.at = Some(Vec2::new(4.0, 4.0));
+        let from = Vec2::new(5.5, 4.0);
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                20,
+            )))
+            .insert_resource(places)
+            .insert_resource(scene)
+            .insert_resource(Scenery::bare("sketch", stage_at(0, 0).mood, place))
+            .add_systems(Update, see_off);
+        let fox = Leaving {
+            course: Vec2::X * FOX_PACE,
+            looks: 3,
+            secs: 0.0,
+        };
+        let at = Transform::from_translation(Vec3::ZERO).with_rotation(people::turned(0.0));
+        let body = (fox, PersonLook::default(), Motion::new("trapped"), at);
+        let fox = app.world_mut().spawn(body).id();
+        let placed = |app: &App| {
+            app.world()
+                .resource::<Assets<Place>>()
+                .iter()
+                .next()
+                .unwrap()
+                .1
+                .stand(from)
+        };
+        let start = placed(&app);
+        app.world_mut()
+            .get_mut::<Transform>(fox)
+            .unwrap()
+            .translation = start;
+        let (mut looks, mut stood, mut gone) = (0, false, 0.0);
+        for _ in 0..1000 {
+            app.update();
+            let Ok(it) = app.world().get_entity(fox) else {
+                assert_eq!(looks, 3);
+                assert!(gone > 3.0, "it fades after {gone} metres");
+                return;
+            };
+            let stands = it.get::<Motion>().unwrap().idle == "idle";
+            looks += u32::from(stands && !stood);
+            stood = stands;
+            let whole = it.get::<PersonLook>().unwrap().dissolve == 0.0;
+            if whole {
+                gone = map_of(it.get::<Transform>().unwrap().translation).distance(from);
+            }
+        }
+        panic!("it never leaves");
     }
 
     #[test]
