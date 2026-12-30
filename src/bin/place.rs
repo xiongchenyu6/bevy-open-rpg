@@ -2,10 +2,13 @@
 //!
 //! ```text
 //! cargo run --bin place -- <place> <outdir> [picture=night] [walk=start,ferry] [cast=hero,linger]
-//!     [frames=120] [every=30] [zoom=1] [size=1920x1080] [rain=0.6] [mist=0.4]
+//!     [frames=120] [every=30] [zoom=1] [size=1920x1080] [rain=0.6] [mist=0.4] [quench=0:4.5:3]
 //! ```
+//!
+//! `quench` lets the painting lose its light around a point, as far as the third number says, within two seconds.
+//! A stop of the walk is the name of an anchor or a point of the map: `walk=3.6:8.7,ferry`.
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, f32::consts::FRAC_PI_4, time::Duration};
 
 use bevy::{
     app::PluginsState,
@@ -25,7 +28,7 @@ use love_rpg::game::{
     roguelike::scene::BODY,
     world::{
         Motion, Person, Place, PlaceCamera, WorldPlugin, WorldSet,
-        painting::{self, Mood, Scenery},
+        painting::{self, Mood, Quench, Scenery},
         people, view, world,
     },
 };
@@ -43,6 +46,7 @@ struct Options {
     walk: Vec<String>,
     cast: Vec<String>,
     zoom: f32,
+    quench: Option<[f32; 3]>,
 }
 
 fn main() {
@@ -101,8 +105,12 @@ fn main() {
         walk: list("walk"),
         cast: list("cast"),
         zoom: number("zoom", 1.0),
+        quench: options.get("quench").map(|v| {
+            let parts: Vec<f32> = v.split(':').map(|n| n.parse().expect("quench")).collect();
+            parts.try_into().expect("quench=x:y:reach")
+        }),
     })
-    .add_systems(Update, (enter, walk).chain().in_set(WorldSet::Act));
+    .add_systems(Update, (enter, walk, dim).chain().in_set(WorldSet::Act));
 
     let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
@@ -193,38 +201,48 @@ fn enter(
     *done = true;
     let first = options.walk.first().map_or("start", String::as_str);
     let spot = |name: &str| {
-        place
+        if let Some((x, y)) = name.split_once(':') {
+            let at = Vec2::new(x.parse().expect("x"), y.parse().expect("y"));
+            return (at, FRAC_PI_4 * 5.0);
+        }
+        let anchor = place
             .anchor(name, BODY)
-            .unwrap_or_else(|| panic!("no spot called {name}: {:?}", place.anchors.keys()))
+            .unwrap_or_else(|| panic!("no spot called {name}: {:?}", place.anchors.keys()));
+        (anchor.at, anchor.facing)
     };
-    let start = spot(first);
+    let (start, facing) = spot(first);
     for mut camera in &mut cameras {
-        camera.target = place.stand(start.at);
+        camera.target = place.stand(start);
         camera.zoom = options.zoom;
+        camera.cut = true;
+    }
+    if let Some([x, y, reach]) = options.quench {
+        let at = Transform::from_translation(place.stand(Vec2::new(x, y)));
+        commands.spawn((Quench { reach, amount: 0.0 }, at));
     }
     for (i, name) in options.cast.iter().enumerate() {
-        let side = Vec2::from_angle(start.facing).perp()
+        let side = Vec2::from_angle(facing).perp()
             * (i as f32 - (options.cast.len() - 1) as f32 / 2.0)
             * 0.95;
         let at = place
             .ground
-            .nearest_open(start.at + side, BODY)
-            .unwrap_or(start.at);
+            .nearest_open(start + side, BODY)
+            .unwrap_or(start);
         let model: &'static str = Box::leak(name.clone().into_boxed_str());
         let person = people::spawn(
             &mut commands,
             &assets,
             Person::human(model),
             place.stand(at),
-            start.facing,
+            facing,
         );
         let mut stops = Vec::new();
         let mut from = at;
         for name in options.walk.iter().skip(1) {
             let to = place
                 .ground
-                .nearest_open(spot(name).at + side, BODY)
-                .unwrap_or(spot(name).at);
+                .nearest_open(spot(name).0 + side, BODY)
+                .unwrap_or(spot(name).0);
             stops.extend(
                 place
                     .ground
@@ -233,11 +251,13 @@ fn enter(
             );
             from = to;
         }
-        commands.entity(person).insert(Walker {
-            stops,
-            at,
-            facing: start.facing,
-        });
+        commands.entity(person).insert(Walker { stops, at, facing });
+    }
+}
+
+fn dim(time: Res<Time>, mut quenches: Query<&mut Quench>) {
+    for mut quench in &mut quenches {
+        quench.amount = (quench.amount + time.delta_secs() / 2.0).min(1.0);
     }
 }
 

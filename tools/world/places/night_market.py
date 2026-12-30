@@ -8,6 +8,7 @@ ANCHORS = {  # x, y, facing in degrees (0 = +X), reach
     "spawn": (3.5, -23.5, 90), "guide": (6.8, -10.8, 200), "story": (-7.0, -8.8, -30), "market": (8.6, -4.0, -60), "event": (15.4, 8.2, 90),
     "chest": (10.8, 18.2, -90), "spring": (19.2, -10.4, 135), "exit": (27.0, 3.6, 0),
 }
+MOVED = {"chest": (10.8, 17.95, -90), "exit": (26.75, 3.6, 0), "market": (7.85, -4.5, -60)}  # on the map, since the painting is done
 
 
 def build():

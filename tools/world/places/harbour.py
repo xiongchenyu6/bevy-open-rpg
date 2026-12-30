@@ -4,6 +4,7 @@ from props_xianling import *
 SIZE, CENTRE, MOODS = (48, 30), (0, 0, 0), ("windlamp",)
 LIGHTS = {"windlamp": (((58, 0, 72), 1.9, (.72, .66, .95)), ((.15, .24, .42), 1.15), 0.80)}
 ANCHORS = {"spawn": anchor(-19.2, 3.4, 340), "guide": anchor(-12.6, 1.4, 320), "event": anchor(-4.8, 5.6, 120), "elite": anchor(5.8, -5.6, 200, 2.0), "fight1": anchor(-9.4, -5.6, 330, 2.5), "spring": anchor(-15.8, -9.6, 220), "chest": anchor(-10.9, -18.6, 60), "exit": anchor(12.8, -12.8, 330)}
+MOVED = {"spawn": (-15.98, -10.92, -20, 1.2), "spring": (-4.88, -18.21, 265, 1.2)}  # on the map, since the painting is done
 SEA = -1.25
 SHORE = [(-34, -13), (-24, -14.6), (-18.6, -14.4), (-13.0, -12.2), (-8.2, -10.6), (-4.2, -8.0), (-1.4, -4.4), (0.4, -.4), (3.0, 3.4), (6.6, 6.2), (10.6, 8.2), (15.2, 9.2), (20, 10.4), (27, 12.4), (36, 14)]
 shore = lambda U: np.interp(U, *zip(*SHORE)) + .7 * vnoise(U * .28, 0, seed=4) + .25 * vnoise(U * .9, 0, seed=5)

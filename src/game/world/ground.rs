@@ -119,6 +119,21 @@ impl Ground {
         p
     }
 
+    /// From now on nobody gets nearer to `spot` than `radius`: a fire, or somebody who stands there.
+    pub fn keep_off(&mut self, spot: Vec2, radius: f32) {
+        // the widest clearance a file can hold
+        let far = radius + 255.0 * 0.02;
+        let corner = |p: Vec2| ((p - self.origin) / self.cell).max(Vec2::ZERO).as_uvec2();
+        let (low, high) = (corner(spot - far), corner(spot + far));
+        for y in low.y as usize..(high.y as usize + 1).min(self.depth) {
+            for x in low.x as usize..(high.x as usize + 1).min(self.width) {
+                let i = y * self.width + x;
+                let room = (self.centre_of(i).distance(spot) - radius).max(0.0);
+                self.clear[i] = self.clear[i].min(room);
+            }
+        }
+    }
+
     pub fn fits(&self, p: Vec2, radius: f32) -> bool {
         self.clearance(p) >= radius
     }
@@ -252,6 +267,27 @@ impl Ground {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_way_leads_around_whoever_stands_in_it() {
+        let mut ground = walled();
+        let (from, to, there) = (
+            Vec2::new(2.0, 2.0),
+            Vec2::new(8.0, 2.0),
+            Vec2::new(5.0, 2.0),
+        );
+        assert_eq!(ground.path(from, to, 0.3), Some(vec![to]));
+        ground.keep_off(there, 0.3);
+        let mut at = from;
+        for corner in ground.path(from, to, 0.3).expect("a way around") {
+            let steps = (0..=20).map(|i| at.lerp(corner, i as f32 / 20.0));
+            assert!(steps.into_iter().all(|p| p.distance(there) > 0.5));
+            at = corner;
+        }
+        assert!(at.distance(to) < 0.01);
+        let pushed = ground.slide(from, to - from, 0.3);
+        assert!(pushed.distance(there) > 0.5, "went through: {pushed}");
+    }
 
     /// 12 x 12 m of open floor with a wall across the middle that has one gap.
     fn walled() -> Ground {

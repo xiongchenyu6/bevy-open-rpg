@@ -2,19 +2,21 @@
 //!
 //! - [`place`]: the location file (picture frame, ground, lamps, named spots)
 //! - [`ground`]: movement and paths on the walkable ground
-//! - [`painting`]: the picture, its water, wind, rain, shadows and lamps
+//! - [`painting`]: the picture, its water, wind, shadows and lamps
+//! - [`fire`]: tongues and sparks over the painted flames
 //! - [`people`]: models, ink outline, light from the painting, animation
 //! - [`view`]: the camera
 
 use bevy::prelude::*;
 
+mod fire;
 pub mod ground;
 pub mod painting;
 pub mod people;
 pub mod place;
 pub mod view;
 
-pub use people::{Bones, Held, Motion, Person, PersonLook};
+pub use people::{Bones, Gaze, Held, Motion, Person, PersonLook};
 pub use place::{Anchor, Place, map_of, world};
 pub use view::PlaceCamera;
 
@@ -36,6 +38,7 @@ impl Plugin for WorldPlugin {
             .configure_sets(Update, (WorldSet::Act, WorldSet::Show).chain())
             .add_plugins((
                 painting::PaintingPlugin,
+                fire::FirePlugin,
                 people::PeoplePlugin,
                 view::ViewPlugin,
             ));

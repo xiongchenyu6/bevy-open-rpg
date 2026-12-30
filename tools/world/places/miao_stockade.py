@@ -10,6 +10,7 @@ C = compose(-.52, .5, -1.0)
 A = lambda s, t, face=-45, reach=1.2: (*[round(v, 2) for v in st(s, t)], face, reach)
 ANCHORS = {"spawn": A(-3.4, -16.6, 60), "guide": A(-5.4, 2.0, -45), "story": A(6.4, -5.8, 135), "fight1": A(-3.2, -8.0), "elite": A(7.8, 4.2), "spring": A(14.2, -3.2, 45),
            "chest": A(-15.2, -10.4, 0), "exit": A(7.7, 14.0, 90)}
+MOVED = {"chest": (-12.93, -13.44, 0, 1.2), "fight1": (-1.23, -6.73, -45, 1.2), "story": (6.7, -3.08, 135, 1.2)}  # on the map, since the painting is done
 FIRE = (1.0, -1.6)
 ROAD = [(-5.5, -36), (-4.6, -24), (-3.4, -16), (-2.6, -10), FIRE, (5.0, 4), (8.6, 8), (8.6, 24), (12, 36)]
 shelf = lambda s: 11.3 + .4 * math.sin(s * .4)

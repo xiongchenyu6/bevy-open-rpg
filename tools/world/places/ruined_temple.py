@@ -4,6 +4,7 @@ from props_xianling import *
 SIZE, CENTRE, MOODS = (48, 30), (0, 0, 0), ("ember",)
 LIGHTS = {"ember": (((48, 0, -58), 1.7, (.55, .64, 1.0)), ((.17, .16, .27), 1.0), 1.0)}
 ANCHORS = {"spawn": (0.0, -10.2, 90, 1.2), "boss": (0.0, 3.6, 270, 2.0)}
+MOVED = {"spawn": (0, -10.2, 120, 1.2)}  # on the map, since the painting is done
 W = lambda U, V: ((U - V) * S2, (U + V) * S2)
 EAST, SOUTH = 10.6, -12.4   # edges of the terrace
 

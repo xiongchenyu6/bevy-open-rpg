@@ -8,6 +8,7 @@ CX, CY = 1.0, -6.0
 RING = (-20, 8, 35, 62, 118, 145, 172, 200, 228, 254)
 TURN = {35: 35, 62: 8, 228: -28}  # mirrors that would be seen edge-on show some of their face
 ANCHORS = {"spawn": (CX, -20.6, 90), "boss": (CX, CY + 1.2, -90)}
+MOVED = {"spawn": (1, -20.6, 75)}  # on the map, since the painting is done
 
 
 def build():

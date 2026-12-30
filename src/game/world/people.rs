@@ -7,6 +7,7 @@ use std::{collections::HashMap, time::Duration};
 
 use bevy::{
     animation::{AnimatedBy, AnimationTargetId, RepeatAnimation, transition::AnimationTransitions},
+    app::AnimationSystems,
     asset::AssetEventSystems,
     camera::visibility::NoFrustumCulling,
     gltf::{Gltf, GltfAssetLabel},
@@ -24,7 +25,7 @@ use bevy::{
 
 use super::{
     Place, WorldSet,
-    painting::{FrameUniform, Glow, Scenery, WeatherUniform, add_mips},
+    painting::{FrameUniform, Glow, Quench, Scenery, WeatherUniform, add_mips, burning},
 };
 
 /// Someone standing in the location. The entity's transform is where their feet are.
@@ -55,7 +56,7 @@ pub struct PersonLook {
     pub flash_amount: f32,
     /// 0 whole, 1 gone.
     pub dissolve: f32,
-    /// Opacity where scenery is in front of them.
+    /// Opacity of their outline where scenery is in front of them.
     pub hidden: f32,
     /// Ink line in metres.
     pub outline: f32,
@@ -68,7 +69,7 @@ impl Default for PersonLook {
             flash: LinearRgba::WHITE,
             flash_amount: 0.0,
             dissolve: 0.0,
-            hidden: 0.25,
+            hidden: 0.85,
             outline: 0.013,
             shadow: true,
         }
@@ -136,6 +137,59 @@ pub struct Bones(HashMap<String, Entity>);
 impl Bones {
     pub fn get(&self, name: &str) -> Option<Entity> {
         self.0.get(name).copied()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, Entity)> {
+        self.0.iter().map(|(name, bone)| (name.as_str(), *bone))
+    }
+}
+
+/// Where somebody looks: the head turns there, as far as a neck does.
+#[derive(Component, Default, Debug)]
+pub struct Gaze {
+    pub at: Option<Vec3>,
+    /// Radians to the left and up that the head is turned now.
+    turned: Vec2,
+}
+
+/// Turns heads after the clips have posed everybody.
+fn gaze(
+    time: Res<Time>,
+    mut people: Query<(&mut Gaze, &Bones, &GlobalTransform), With<AnimationPlayer>>,
+    placed: Query<&GlobalTransform>,
+    mut bones: Query<(&mut Transform, &ChildOf)>,
+) {
+    /// Nobody looks over their back.
+    const BEHIND: f32 = 2.0;
+    const FAR: Vec2 = Vec2::new(1.15, 0.45);
+    for (mut gaze, skeleton, body) in &mut people {
+        let (Some(neck), Some(head)) = (skeleton.get("neck_01"), skeleton.get("head")) else {
+            continue;
+        };
+        let Ok(eyes) = placed.get(head) else { continue };
+        let body = body.rotation();
+        let way = gaze.at.map(|at| body.inverse() * (at - eyes.translation()));
+        let goal = way.map_or(Vec2::ZERO, |way| {
+            Vec2::new(way.x.atan2(way.z), way.y.atan2(way.xz().length()))
+        });
+        let goal = if goal.x.abs() > BEHIND {
+            Vec2::ZERO
+        } else {
+            goal.clamp(-FAR, FAR)
+        };
+        let left = goal - gaze.turned;
+        gaze.turned += left * (1.0 - (-5.0 * time.delta_secs()).exp());
+        let half = gaze.turned / 2.0;
+        let turn = Quat::from_euler(EulerRot::YXZ, half.x, -half.y, 0.0);
+        let turn = body * turn * body.inverse();
+        for bone in [neck, head] {
+            if let Ok((mut bone, parent)) = bones.get_mut(bone)
+                && let Ok(parent) = placed.get(parent.parent())
+            {
+                let parent = parent.rotation();
+                bone.rotation = parent.inverse() * turn * parent * bone.rotation;
+            }
+        }
     }
 }
 
@@ -218,13 +272,7 @@ fn hand_over(
             .from_asset(format!("people/{}.glb", held.name)),
         );
         for outline in [false, true] {
-            let material = materials.add(InkMaterial {
-                uniform: PersonUniform::default(),
-                skin: assets.load(format!("people/{}.webp", held.name)),
-                height: scenery.height.clone(),
-                aux: scenery.aux.clone(),
-                outline,
-            });
+            let material = materials.add(InkMaterial::new(&assets, &scenery, held.name, outline));
             let mut part = commands.spawn((
                 InHand(person),
                 Mesh3d(mesh.clone()),
@@ -336,7 +384,24 @@ struct InkMaterial {
     #[texture(4)]
     #[sampler(5)]
     aux: Handle<Image>,
+    /// The painting: leaves and flames in front of somebody are as thick as they are painted.
+    #[texture(6)]
+    #[sampler(7)]
+    picture: Handle<Image>,
     outline: bool,
+}
+
+impl InkMaterial {
+    fn new(assets: &AssetServer, scenery: &Scenery, model: &str, outline: bool) -> Self {
+        Self {
+            uniform: PersonUniform::default(),
+            skin: assets.load(format!("people/{model}.webp")),
+            height: scenery.height.clone(),
+            aux: scenery.aux.clone(),
+            picture: scenery.picture.clone(),
+            outline,
+        }
+    }
 }
 
 #[repr(C)]
@@ -365,7 +430,12 @@ impl Material for InkMaterial {
     }
 
     fn alpha_mode(&self) -> AlphaMode {
-        AlphaMode::AlphaToCoverage
+        AlphaMode::Blend
+    }
+
+    /// People come after what lies on the ground and before every effect, each body before its own outline.
+    fn depth_bias(&self) -> f32 {
+        if self.outline { -999.98 } else { -1000.0 }
     }
 
     fn specialize(
@@ -374,6 +444,10 @@ impl Material for InkMaterial {
         _: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        // the parts nobody sees still stand in front of their own outline
+        if let Some(depth) = &mut descriptor.depth_stencil {
+            depth.depth_write_enabled = Some(true);
+        }
         if key.bind_group_data.outline {
             descriptor.vertex.shader_defs.push("OUTLINE".into());
             if let Some(fragment) = &mut descriptor.fragment {
@@ -400,6 +474,11 @@ impl Plugin for PeoplePlugin {
             )
             .add_systems(
                 PostUpdate,
+                gaze.after(AnimationSystems)
+                    .before(TransformSystems::Propagate),
+            )
+            .add_systems(
+                PostUpdate,
                 light
                     .after(TransformSystems::Propagate)
                     .before(AssetEventSystems)
@@ -423,18 +502,8 @@ fn dress(
     let (Ok((person, at)), Some(scenery)) = (people.get(ready.entity), scenery) else {
         return;
     };
-    let skin = InkMaterial {
-        uniform: PersonUniform::default(),
-        skin: assets.load(format!("people/{}.webp", person.model)),
-        height: scenery.height.clone(),
-        aux: scenery.aux.clone(),
-        outline: false,
-    };
-    let line = materials.add(InkMaterial {
-        outline: true,
-        ..skin.clone()
-    });
-    let skin = materials.add(skin);
+    let [skin, line] = [false, true]
+        .map(|outline| materials.add(InkMaterial::new(&assets, &scenery, person.model, outline)));
     let mut bones = HashMap::new();
     let mut open = vec![(ready.entity, Vec::<Name>::new())];
     while let Some((entity, path)) = open.pop() {
@@ -559,12 +628,13 @@ fn animate(
     libraries: Res<Libraries>,
     mut people: Query<(
         &Person,
+        &Dressed,
         &mut Motion,
         &mut AnimationPlayer,
         &mut AnimationTransitions,
     )>,
 ) {
-    for (person, mut motion, mut player, mut transitions) in &mut people {
+    for (person, dressed, mut motion, mut player, mut transitions) in &mut people {
         let Some(library) = libraries.0.get(person.moves) else {
             continue;
         };
@@ -606,6 +676,9 @@ fn animate(
                         / library.length[p],
                 )
             });
+            // everybody breathes and sets off in their own time
+            let own = (first || is_gait(clip)).then_some(dressed.seed.fract());
+            let phase = phase.or(own.filter(|_| repeat == RepeatAnimation::Forever));
             let active = transitions.play(&mut player, node, fade);
             active.set_repeat(repeat).set_speed(speed);
             if let Some(phase) = phase {
@@ -629,33 +702,44 @@ fn is_gait(clip: &str) -> bool {
 
 /// Takes each person's light from the painting around them and from the nearest lamps.
 fn light(
+    time: Res<Time>,
     scenery: Res<Scenery>,
     places: Res<Assets<Place>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<InkMaterial>>,
     people: Query<(Entity, &PersonLook, &Dressed, &GlobalTransform)>,
     glows: Query<(&Glow, &GlobalTransform, Option<&Carried>)>,
+    quenches: Query<(&Quench, &GlobalTransform)>,
 ) {
     let Some(place) = places.get(&scenery.place).filter(|_| scenery.ready) else {
         return;
     };
     let mood = &scenery.mood;
+    let burn = |(number, lamp)| burning(number, lamp, mood, time.elapsed_secs(), quenches.iter());
+    let bright: Vec<f32> = place.lamps.iter().enumerate().map(burn).collect();
     for (person, look, dressed, at) in &people {
         let feet = at.translation();
         let chest = feet + Vec3::Y * 1.1;
+        let gone = quenches
+            .iter()
+            .map(|(quench, at)| quench.takes(at.translation(), feet))
+            .fold(0.0, f32::max);
         let ground = images
             .get(&scenery.light)
-            .map_or(Vec3::splat(0.2), |i| sample(i, place.frame.uv(feet)));
+            .map_or(Vec3::splat(0.2), |i| sample(i, place.frame.uv(feet)))
+            * (1.0 - 0.75 * gone);
         let lamp_colour = Vec3::new(mood.lamp.red, mood.lamp.green, mood.lamp.blue);
         let mut lamps: Vec<(f32, Vec4, Vec4)> = place
             .lamps
             .iter()
-            .map(|l| {
+            .zip(&bright)
+            .filter(|(l, _)| !l.fire || mood.fires)
+            .map(|(l, bright)| {
                 (
                     l.position,
                     if l.fire { 8.0 } else { 6.0 },
                     lamp_colour,
-                    mood.lamp_strength,
+                    mood.lamp_strength * bright,
                 )
             })
             .chain(

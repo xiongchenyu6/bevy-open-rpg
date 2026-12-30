@@ -7,6 +7,7 @@ P = {
     "spawn": (-20.6, -7.2, 0), "guide": (-13.0, -1.6, 200), "fight1": (-.6, -2.6, 0), "rest": (-7.2, 3.8, 90), "event": (6.6, .4, 90), "spring": (1.2, 6.8, 90), "chest": (-6.6, -18.2, 45), "exit": (17.2, 6.6, 60),
 }
 ANCHORS = {k: (*[round(c, 2) for c in S(u, w)], a) for k, (u, w, a) in P.items()}
+MOVED = {"guide": (-8.56, -10.82, 200), "fight1": (-2.2, 8.3, 0)}  # on the map, since the painting is done
 WATER = -.75
 
 

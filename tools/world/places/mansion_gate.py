@@ -8,6 +8,7 @@ ANCHORS = {  # x, y, facing in degrees (0 = +X), reach
     "spawn": (13.0, -20.6, 90), "guide": (19.2, -8.6, 200), "fight1": (6.0, -3.6, 200), "event": (-8.6, -8.0, 60), "elite": (-11.4, 1.0, 0),
     "chest": (-25.4, -1.6, 0), "spring": (11.6, 5.6, 90), "exit": (-19.4, 7.6, 90),
 }
+MOVED = {"chest": (-25.9, -1.35, 0), "elite": (-12.9, 1, 0), "spring": (11.35, 5.6, 90)}  # on the map, since the painting is done
 
 
 def build():

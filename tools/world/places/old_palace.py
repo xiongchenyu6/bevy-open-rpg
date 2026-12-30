@@ -12,6 +12,7 @@ ANCHORS = {
     "spawn": (-2.0, -23.0, 90), "guide": (-4.4, -13.8, 330), "fight1": (1.0, -2.6, 90), "story": (-4.0, 3.2, 135), "event": (11.6, 3.6, 135), "exit": (3.2, 7.4, 90),
     "spring": (10.4, -7.4, 0), "chest": (21.6, .6, 200),
 }
+MOVED = {"fight1": (0.5, 5, 90)}  # on the map, since the painting is done
 
 
 def build():

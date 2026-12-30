@@ -9,6 +9,7 @@ LIGHTS = {"thunder": (((54, 0, -46), 3.4, (.74, .86, 1.0)), ((.24, .30, .50), 1.
 C = compose(-.25, .5, .5)
 A = lambda s, t, face=-45, reach=1.2: (*[round(v, 2) for v in st(s, t)], face, reach)
 ANCHORS = {"spawn": A(-11.4, -10.8, 60), "boss": A(.4, 1.8, -90)}
+MOVED = {"spawn": (-4.47, -15.79, 75, 1.2)}  # on the map, since the painting is done
 WAY = [(-28, -30), (-17, -16.4), (-11.4, -10.8), (-6.2, -6.0)]
 TREE = (-13.6, 1.4)
 RIDGE = [(-3.6, 16.2), (4, 18.6), (13, 24), (22, 36)]

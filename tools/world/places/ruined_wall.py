@@ -8,6 +8,7 @@ ANCHORS = {
     "spawn": (-6.5, -19.5, 60), "guide": (-4.2, -14.4, 200), "fight1": (-4.5, -5.0, 90), "story": (9.0, 1.6, 45), "rest": (-16.9, -5.0, 150),
     "exit": (1.0, 6.2, 90), "chest": (-15.1, 4.4, 300), "spring": (5.9, -11.9, 20),
 }
+MOVED = {"fight1": (-2.5, 4, 90)}  # on the map, since the painting is done
 WALL, Z0 = 9.0, -.20  # wall line and water level
 
 

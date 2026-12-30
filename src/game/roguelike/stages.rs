@@ -427,10 +427,21 @@ pub const STAGES: [&[Stage]; CHAPTER_COUNT] = [
         stage("nuwa_altar", at(50, 46), lit("mirror", CAVE)).puzzle(),
         stage("old_palace", at(46, 50), lit("lamps", FIRE)).events(&[1]),
         stage("dream_waterway", at(40, 36), lit("scales", FOG)),
-        stage("yuhang_inn", at(50, 42), lit("dream", DAWN))
-            .told_by("aunt", "idle")
-            .events(&[19])
-            .foes(&[SERPENT]),
+        // nobody has lit the fire in the garden
+        stage(
+            "yuhang_inn",
+            at(50, 42),
+            lit(
+                "dream",
+                Mood {
+                    fires: false,
+                    ..DAWN
+                },
+            ),
+        )
+        .told_by("aunt", "idle")
+        .events(&[19])
+        .foes(&[SERPENT]),
         stage("nuwa_altar", at(50, 46), lit("lifeline", CAVE)),
         stage("old_palace", at(54, 42), lit("hearts", FIRE))
             .told_at("event")

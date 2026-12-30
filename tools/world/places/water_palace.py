@@ -9,6 +9,7 @@ ANCHORS = {
     "spawn": (-1.0, -24.0, 90), "guide": (-3.6, -17.0, 300), "fight1": (-.6, -15.4, 90), "elite": (-.6, -3.4, 315), "event": (-14.0, -3.8, 180),
     "spring": (-10.4, 6.7, 90), "exit": (-1.0, 8.6, 90), "chest": (15.8, -5.1, 135),
 }
+MOVED = {"spring": (-9.9, 7.2, 90)}  # on the map, since the painting is done
 Z0 = -.85
 
 

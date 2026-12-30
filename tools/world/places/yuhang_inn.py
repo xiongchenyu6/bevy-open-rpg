@@ -11,6 +11,7 @@ ANCHORS = {  # x, y, facing in degrees (0 = +X), reach
     "rest": (-3.0, -13.0, 200), "spring": (5.6, -12.0, 45), "dock": (12.4, -3.0, 0),
     "chest": (-11.4, -17.4, 90), "fight1": (6.5, 1.0, 200), "fight2": (7.5, -15.5, 135), "guide": (8.6, 5.2, 200),
 }
+MOVED = {"chest": (-10.65, -17.4, 90), "guide": (8.85, 4.2, 200), "market": (2.85, 8.45, 90), "spring": (5.35, -12, 45), "fight1": (0.1, 6.5, 200)}  # on the map, since the painting is done
 
 
 def far_bank(x, y):

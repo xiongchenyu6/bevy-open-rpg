@@ -7,6 +7,7 @@ ANCHORS = {
     "spawn": (3.4, -20.6, 90), "guide": (-1.4, -1.9, 270), "story": (6.0, 3.6, 90), "fight1": (3.2, -2.8, 0), "fight2": (-5.6, -17.4, 0), "elite": (15.4, -1.6, 180), "rest": (-1.2, 5.4, 90),
     "puzzle1": (-4.6, -3.55, 135), "puzzle2": (8.4, -15.4, 135), "puzzle3": (-8.5, 5.7, 135), "chest": (17.0, 6.0, 180), "spring": (-15.4, -8.8, 135), "exit": (12.8, 18.4, 45),
 }
+MOVED = {"spring": (-15.15, -8.3, 135)}  # on the map, since the painting is done
 WATER = -1.0
 PALETTE.update({"straw": ((.255, .195, .105), .95), "grass": ((.084, .108, .044), .95), "moss": ((.092, .115, .048), .95), "earth": ((.135, .098, .062), .9), "bamboo": ((.140, .122, .058), .6)})  # sodden, sickly country, last year's poles
 

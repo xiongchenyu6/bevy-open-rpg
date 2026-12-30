@@ -32,6 +32,9 @@ fights on ground at least 6 m across, `boss` on an arena at least 14 m across. A
 way from spawn to exit passes the required ones in a natural order. place.py reports unreachable anchors and export.py
 reports hidden ones: both lists must say none.
 
+The scene is built around `ANCHORS`: grass and stones keep clear of them. Once a place is painted they stay as they are,
+and a spot that has to move is written into `MOVED = {"name": (x, y, facing, reach)}`, in metres on the map.
+
 ## What makes a place good
 
 - A strong silhouette and one landmark that says where you are; a readable main path; side pockets.

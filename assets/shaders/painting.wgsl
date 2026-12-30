@@ -5,10 +5,9 @@
     mesh_view_bindings::{view, globals, lights},
     shadows::fetch_directional_shadow,
 }
-#import "shaders/place.wgsl"::{Frame, Weather, picture_uv, world_at, stored_height, hash2, hash1, noise, fbm, wind_offset, mist_amount, flame}
+#import "shaders/place.wgsl"::{Frame, Weather, LEAF, FLAME, AIR, WATER, is, light_of, world_at, stored_height, hash2, hash1, noise, stirred, mist_amount}
 
 const LAMPS: u32 = 48u;
-const PEOPLE: u32 = 24u;
 const GLOWS: u32 = 8u;
 
 struct Painting {
@@ -16,10 +15,12 @@ struct Painting {
     weather: Weather,
     key: vec4<f32>,      // towards the light that throws shadows, w: shadow strength
     shade: vec4<f32>,    // colour a shadow tints towards, w: fade to black 0..1
-    counts: vec4<u32>,   // lamps, people, glows
+    counts: vec4<u32>,   // lamps in sight, places that lost their light, moving lights
     pointed: vec4<f32>,  // where somebody pointed, w: 0 just now .. 1 gone
-    lamps: array<vec4<f32>, LAMPS>,     // position, w: 1 lantern, 2 open fire
-    people: array<vec4<f32>, PEOPLE>,   // feet, w: radius of the contact shadow
+    lamps: array<vec4<f32>, LAMPS>,       // position, w: how much brighter or darker than painted it burns now
+    flames: array<vec4<f32>, LAMPS>,      // foot in the picture, metres right and up of its middle, z: height, w: how fast the light falls off
+    quenched: array<vec4<f32>, 4>,        // position, w: reach
+    quench: vec4<f32>,                    // how much of the light is gone at each of them
     glow_at: array<vec4<f32>, GLOWS>,   // moving lights: position, w: reach
     glow_colour: array<vec4<f32>, GLOWS>,
 };
@@ -31,13 +32,81 @@ struct Painting {
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var aux_map: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(5) var aux_sampler: sampler;
 
-fn surface(uv: vec2<f32>) -> vec4<f32> {
+struct Surface {
+    height: f32,
+    // shares of the four stored pixels around the point
+    water: f32,
+    leaves: f32,
+};
+
+// What the picture shows here, running smoothly from one stored pixel to the next, so that no edge has steps.
+fn surface(uv: vec2<f32>) -> Surface {
     let dims = vec2<f32>(textureDimensions(height_map));
-    return textureLoad(height_map, clamp(vec2<i32>(uv * dims), vec2(0), vec2<i32>(dims) - 1), 0);
+    let q = uv * dims - 0.5;
+    let i = vec2<i32>(floor(q));
+    let f = fract(q);
+    let top = vec2<i32>(dims) - 1;
+    var out = Surface(0.0, 0.0, 0.0);
+    for (var k = 0; k < 4; k++) {
+        let c = vec2(k & 1, k >> 1u);
+        let s = textureLoad(height_map, clamp(i + c, vec2(0), top), 0);
+        let share = mix(1.0 - f.x, f.x, f32(c.x)) * mix(1.0 - f.y, f.y, f32(c.y));
+        out.height += stored_height(s) * share;
+        out.water += select(0.0, share, is(s.b, WATER));
+        out.leaves += select(0.0, share, is(s.b, LEAF));
+    }
+    return out;
 }
 
-fn is_water(s: vec4<f32>) -> bool {
-    return s.b > 0.3 && s.b < 0.7;
+// How much of its light the picture has lost here.
+fn darkness(p: vec3<f32>) -> f32 {
+    var gone = 0.0;
+    for (var i = 0u; i < m.counts.y; i++) {
+        let at = m.quenched[i];
+        gone = max(gone, m.quench[i] * (1.0 - smoothstep(0.55, 1.0, distance(p.xz, at.xz) / at.w)));
+    }
+    return gone;
+}
+
+// 1 where the painted flame itself is.
+fn burns(uv: vec2<f32>) -> f32 {
+    let q = textureGather(2, height_map, aux_sampler, uv);
+    let on = step(abs(q - FLAME), vec4(0.01));
+    let f = fract(uv * vec2<f32>(textureDimensions(height_map)) - 0.5);
+    return smoothstep(0.2, 0.8, mix(mix(on.w, on.z, f.x), mix(on.x, on.y, f.x), f.y));
+}
+
+fn height_at(uv: vec2<f32>) -> f32 {
+    let dims = vec2<f32>(textureDimensions(height_map));
+    return stored_height(textureLoad(height_map, clamp(vec2<i32>(uv * dims), vec2(0), vec2<i32>(dims) - 1), 0));
+}
+
+struct Ash {
+    colour: vec3<f32>,
+    share: f32,        // how much of it shows instead of the flame
+    world: vec3<f32>,  // where what lies behind the flame is
+};
+
+// A painted flame that loses its light sinks from its tip to its foot. Behind it comes out what the picture shows to both sides
+// of it, turned over like the page of a book.
+fn died(uv: vec2<f32>, size: vec2<f32>) -> Ash {
+    let plane = vec2(uv.x - 0.5, 0.5 - uv.y) * size;
+    for (var i = 0u; i < m.counts.x; i++) {
+        let flame = m.flames[i];
+        let d = plane - flame.xy;
+        let half = flame.z * 0.6 + 0.45;
+        if (flame.z <= 0.0 || abs(d.x) > half || d.y < -flame.z * 0.8 - 0.1 || d.y > flame.z * 1.3 + 0.3) { continue; }
+        let gone = darkness(m.lamps[i].xyz);
+        let right = uv + vec2(2.0 * (half - d.x) / size.x, 0.0);
+        let left = right - vec2(4.0 * half / size.x, 0.0);
+        let seen = mix(textureSampleLevel(picture, picture_sampler, left, 1.0).rgb, textureSampleLevel(picture, picture_sampler, right, 1.0).rgb,
+            smoothstep(-0.35, 0.35, d.x / half));
+        let still = 1.2 - 2.0 * gone;   // share of its height that still burns
+        return Ash(seen,
+            smoothstep(still - 0.12, still + 0.12, d.y / flame.z) * step(0.02, gone),
+            world_at(m.frame, uv, min(height_at(left), height_at(right))));
+    }
+    return Ash(vec3(0.0), 0.0, vec3(0.0));
 }
 
 // Slope (xy) and height (z) of the water: a few wave trains whose fronts wander, so no pattern repeats.
@@ -100,14 +169,18 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let dy = dpdy(in.uv);
     var uv = in.uv;
 
-    // leaves and cloth
-    let sway = textureSampleGrad(aux_map, aux_sampler, uv, dx, dy).b;
-    if (sway > 0.02) {
-        uv += wind_offset(uv * size, t, sway * m.weather.wind) * vec2(1.0, -1.0) / size;
+    // leaves, cloth, flames and what floats
+    var fire = false;
+    let much = textureSampleGrad(aux_map, aux_sampler, uv, dx, dy).b;
+    if (much > 0.02) {
+        let dims = vec2<f32>(textureDimensions(height_map));
+        let kind = textureLoad(height_map, clamp(vec2<i32>(uv * dims), vec2(0), vec2<i32>(dims) - 1), 0).b;
+        fire = is(kind, FLAME) || is(kind, AIR);
+        uv += stirred(kind, much, uv * size, t, m.weather) * vec2(1.0, -1.0) / size;
     }
     let s = surface(uv);
-    let water = is_water(s);
-    let world = world_at(m.frame, uv, stored_height(s));
+    let water = s.water > 0.5;
+    var world = world_at(m.frame, uv, s.height);
     let aux = textureSampleGrad(aux_map, aux_sampler, uv, dx, dy);
     let nxy = aux.rg * 2.0 - 1.0;
     // the map's +y is the world's -z
@@ -130,6 +203,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     var colour = textureSampleGrad(picture, picture_sampler, uv, dx, dy).rgb;
+    if (fire) {
+        // what is painted behind a flame stays where it is
+        let still = textureSampleGrad(picture, picture_sampler, in.uv, dx, dy).rgb;
+        let flame = max(burns(in.uv), burns(uv));
+        colour = mix(still, colour, flame);
+        if (m.counts.y > 0u) {
+            let ash = died(in.uv, size);
+            colour = mix(colour, ash.colour, ash.share * flame);
+            world = mix(world, ash.world, ash.share * flame);
+        }
+    }
     let base = colour;
 
     if (water) {
@@ -142,13 +226,12 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var breath = 0.0;
     for (var i = 0u; i < m.counts.x; i++) {
         let lamp = m.lamps[i];
-        let d = distance(lamp.xyz, world);
-        if (d < 6.0) {
-            let fire = lamp.w - 1.0;
-            let f = flame(t, f32(i) * 1.37, m.weather.flicker * (0.55 + fire * 0.9)) - 1.0;
-            breath += f / (1.0 + d * d * (0.55 - fire * 0.3));
-        }
+        let to = lamp.xyz - world;
+        let far = dot(to, to) * m.flames[i].w;
+        let near = max(1.0 - far / 12.0, 0.0);
+        breath += lamp.w * near * near / (1.0 + far);
     }
+    breath = max(breath, -0.45);   // the painting has other light than that of its lamps
     colour *= vec3(1.0 + breath * 1.05, 1.0 + breath * 0.9, 1.0 + breath * 0.6);
 
     // moving lights: a carried lantern, a spell
@@ -163,29 +246,20 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
-    // people: cast shadow, and the darkness right under their feet
+    // where the light went out it is dark and cold
+    let dark = darkness(world);
+    if (dark > 0.0) {
+        let l = light_of(colour);
+        colour = mix(colour, vec3(0.62, 0.74, 0.95) * l * 0.5 / (1.0 + 3.0 * l) + colour * 0.06, dark);
+    }
+
+    // shadows of people
     let view_z = (view.view_from_world * vec4(world, 1.0)).z;
     if (lights.n_directional_lights > 0u && !water) {
         let lit = fetch_directional_shadow(0u, vec4(world, 1.0), normal, view_z, in.position.xy);
         let edge = noise(world.xz * 7.0) * 0.16;
-        let shadow = (1.0 - smoothstep(0.18 + edge, 0.72 + edge, lit)) * m.key.w;
-        colour = mix(colour, colour * m.shade.rgb, shadow);
-    }
-    var contact = 0.0;
-    for (var i = 0u; i < m.counts.y; i++) {
-        let f = m.people[i];
-        let d = world - f.xyz;
-        if (abs(d.y) < 0.45) {
-            let r = length(d.xz) / f.w;
-            contact = max(contact, exp(-r * r * 1.8) * (1.0 - smoothstep(0.1, 0.45, abs(d.y))));
-        }
-    }
-    colour *= 1.0 - contact * select(0.62, 0.25, water);
-
-    // drops on stone and roofs
-    if (m.weather.rain > 0.0 && !water && normal.y > 0.6) {
-        let ring = drops(world.xz, t, 2.6, m.weather.rain * 0.55);
-        colour += (colour * 1.4 + vec3(0.03, 0.04, 0.05)) * ring.z * 0.55;
+        let shadow = (1.0 - smoothstep(0.18 + edge, 0.72 + edge, lit)) * m.key.w * (1.0 - s.leaves);
+        colour = mix(colour, mix(vec3(light_of(colour)), colour, 0.6) * m.shade.rgb, shadow);
     }
 
     let ring = stroke_round(world - m.pointed.xyz, m.pointed.w);

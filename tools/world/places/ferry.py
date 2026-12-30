@@ -7,6 +7,7 @@ ANCHORS = {
     "spawn": (3.6, -21.5, 90), "guide": (2.6, -17.4, 300), "story": (12.9, -14.2, 180), "spring": (-4.4, -18.6, 135), "chest": (-14.6, -15.6, 0),
     "event": (2.6, 10.9, 180), "market": (5.7, 17.2, 180), "exit": (14.9, 7.4, 0),
 }
+MOVED = {"guide": (2.6, -17.65, 300)}  # on the map, since the painting is done
 RIM, NORTH, SOUTH = 11.0, -1.5, -6.0  # river quay, and the two banks of the side canal
 
 

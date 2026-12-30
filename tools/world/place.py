@@ -237,7 +237,7 @@ def main():
         for mood in wanted: beauty(a.out, moods, mood, a.samples)
     if "data" in steps:
         data_passes(a.out)
-    json.dump({"size": place.SIZE, "centre": place.CENTRE, "scale": a.scale, "elevation": ELEV, "anchors": place.ANCHORS,
+    json.dump({"size": place.SIZE, "centre": place.CENTRE, "scale": a.scale, "elevation": ELEV, "anchors": {**place.ANCHORS, **getattr(place, "MOVED", {})},
                "lamps": sys.modules["kit"].LAMPS, "keys": {m: moods[m][0][0] for m in place.MOODS}, "objects": names}, open(os.path.join(a.out, "place.json"), "w"), indent=1)
     print("PLACE", a.place, len(names), "objects", sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"), "faces")
 

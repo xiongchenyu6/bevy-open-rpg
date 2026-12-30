@@ -4,17 +4,22 @@ use bevy::{
     asset::{AssetEventSystems, RenderAssetUsages},
     image::{ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster},
+    mesh::{Indices, PrimitiveTopology},
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
     transform::TransformSystems,
 };
 
-use super::{Person, PersonLook, Place, WorldSet, place::Frame};
+use super::{
+    Place, PlaceCamera, WorldSet, map_of,
+    place::{Frame, Lamp},
+    view,
+};
 
 const LAMPS: usize = 48;
-const PEOPLE: usize = 24;
 const GLOWS: usize = 8;
+const QUENCHES: usize = 4;
 
 /// Light and weather of one visit to a location.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,7 +39,10 @@ pub struct Mood {
     pub mist_top: f32,
     pub rain: f32,
     pub wind: f32,
+    /// How strongly lamps breathe.
     pub flicker: f32,
+    /// Whether the fires painted in it burn.
+    pub fires: bool,
     /// Exposure of people against the painting.
     pub people: f32,
 }
@@ -44,7 +52,7 @@ impl Mood {
         picture: "night",
         key: LinearRgba::rgb(0.42, 0.62, 1.0),
         key_strength: 0.42,
-        shade: LinearRgba::rgb(0.34, 0.38, 0.50),
+        shade: LinearRgba::rgb(0.33, 0.29, 0.40),
         lamp: LinearRgba::rgb(1.0, 0.56, 0.22),
         lamp_strength: 1.5,
         mist: LinearRgba::rgb(0.075, 0.12, 0.15),
@@ -53,6 +61,7 @@ impl Mood {
         rain: 0.0,
         wind: 0.7,
         flicker: 0.5,
+        fires: true,
         people: 2.3,
     };
 }
@@ -82,7 +91,7 @@ pub struct WeatherUniform {
     rain: f32,
     wind: f32,
     mist_top: f32,
-    flicker: f32,
+    fires: f32,
 }
 
 impl From<&Mood> for WeatherUniform {
@@ -92,7 +101,7 @@ impl From<&Mood> for WeatherUniform {
             rain: m.rain,
             wind: m.wind,
             mist_top: m.mist_top,
-            flicker: m.flicker,
+            fires: f32::from(m.fires),
         }
     }
 }
@@ -106,7 +115,9 @@ struct PaintingUniform {
     counts: UVec4,
     pointed: Vec4,
     lamps: [Vec4; LAMPS],
-    people: [Vec4; PEOPLE],
+    flames: [Vec4; LAMPS],
+    quenched: [Vec4; QUENCHES],
+    quench: Vec4,
     glow_at: [Vec4; GLOWS],
     glow_colour: [Vec4; GLOWS],
 }
@@ -148,9 +159,62 @@ pub struct Glow {
     pub reach: f32,
 }
 
+/// Takes the light out of the painting around a point of the ground: it gets dark and cold there, with a soft edge,
+/// lamps go out, and a flame that is painted there sinks and is gone.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Quench {
+    /// Metres on the ground.
+    pub reach: f32,
+    /// 0 leaves the light as it is painted, 1 takes all of it.
+    pub amount: f32,
+}
+
+impl Quench {
+    /// How much of the light at `p` is gone when this is at `at`. The same as `darkness` in painting.wgsl.
+    pub fn takes(&self, at: Vec3, p: Vec3) -> f32 {
+        let far = map_of(at).distance(map_of(p)) / self.reach;
+        let edge = ((far - 0.55) / 0.45).clamp(0.0, 1.0);
+        self.amount * (1.0 - edge * edge * (3.0 - 2.0 * edge))
+    }
+}
+
+/// How bright lamp number `number` of a place burns now, 1 as it is painted.
+pub fn burning<'a>(
+    number: usize,
+    lamp: &Lamp,
+    mood: &Mood,
+    t: f32,
+    quenches: impl Iterator<Item = (&'a Quench, &'a GlobalTransform)>,
+) -> f32 {
+    let restless = match lamp.fire {
+        true if !mood.fires => 0.0,
+        true => mood.flicker * 1.45,
+        false => mood.flicker * 0.55,
+    };
+    let gone = quenches
+        .map(|(quench, at)| quench.takes(at.translation(), lamp.position))
+        .fold(0.0, f32::max);
+    (1.0 + (wander(t * 1.3, number) * 0.65 + wander(t * 7.0, number + 512) * 0.35 - 0.5) * restless)
+        * (1.0 - gone)
+}
+
+/// Goes from one random height between 0 and 1 to the next with every whole step of `x`.
+fn wander(x: f32, lane: usize) -> f32 {
+    let height = |step: f32| {
+        ((step * 12.9898 + lane as f32 * 78.233).sin() * 43758.547)
+            .fract()
+            .abs()
+    };
+    let (step, f) = (x.floor(), x.fract());
+    height(step) + (height(step + 1.0) - height(step)) * f * f * (3.0 - 2.0 * f)
+}
+
 /// Somebody pointed at the ground: one stroke of the brush shows where.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct Pointed(pub Vec3);
+
+/// Metres that the light of a lamp goes.
+const LAMP_REACH: f32 = 7.0;
 
 /// Seconds until that stroke has dried up.
 const POINTED_SECS: f32 = 0.8;
@@ -210,6 +274,24 @@ pub fn picture_height(c: Color) -> f32 {
     (c.red * 65280.0 + c.green * 255.0) * 0.01 - 8.0
 }
 
+/// What `height.webp` holds where a point is drawn.
+pub fn stored(picture: &Image, frame: &Frame, p: Vec3) -> Option<Color> {
+    let size = picture.size();
+    let at = (frame.uv(p) * size.as_vec2())
+        .clamp(Vec2::ZERO, size.as_vec2() - 1.0)
+        .as_uvec2();
+    picture.get_color_at(at.x, at.y).ok()
+}
+
+/// Metres above the feet: what is lower never lies in front of anybody, as in people.wgsl.
+const KERB: f32 = 0.36;
+
+/// Whether the painting is in front of a point of somebody whose feet are this high.
+pub fn hides(picture: &Image, frame: &Frame, p: Vec3, feet: f32) -> bool {
+    let level = (p.y + 0.14).max(feet + KERB);
+    stored(picture, frame, p).is_some_and(|c| picture_height(c) > level)
+}
+
 /// The location without its pictures, for runs that nobody watches.
 pub fn load_ground(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
     Scenery::bare(
@@ -222,16 +304,18 @@ pub fn load_ground(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
 impl Scenery {
     /// Whether painted scenery is in front of a point.
     pub fn covers(&self, images: &Assets<Image>, place: &Place, p: Vec3) -> bool {
-        let Some(image) = images.get(&self.height) else {
-            return false;
-        };
-        let size = image.size();
-        let at = (place.frame.uv(p) * size.as_vec2())
-            .clamp(Vec2::ZERO, size.as_vec2() - 1.0)
-            .as_uvec2();
-        image
-            .get_color_at(at.x, at.y)
-            .is_ok_and(|c| picture_height(c) > p.y + 0.14)
+        let picture = images.get(&self.height);
+        picture
+            .and_then(|picture| stored(picture, &place.frame, p))
+            .is_some_and(|c| picture_height(c) > p.y + 0.14)
+    }
+
+    /// Whether the painting shows water at a point.
+    pub fn wet(&self, images: &Assets<Image>, place: &Place, p: Vec3) -> bool {
+        let picture = images.get(&self.height);
+        picture
+            .and_then(|picture| stored(picture, &place.frame, p))
+            .is_some_and(|c| (c.to_linear().blue - 128.0 / 255.0).abs() < 0.01)
     }
 
     pub fn bare(name: &str, mood: Mood, place: Handle<Place>) -> Self {
@@ -300,10 +384,6 @@ fn open(
     if let Some(mut picture) = images.get_mut(&scenery.picture) {
         add_mips(&mut picture);
     }
-    let mut lamps = [Vec4::ZERO; LAMPS];
-    for (slot, lamp) in lamps.iter_mut().zip(&place.lamps) {
-        *slot = lamp.position.extend(if lamp.fire { 2.0 } else { 1.0 });
-    }
     let m = &scenery.mood;
     let frame = place.frame;
     let material = materials.add(PaintingMaterial {
@@ -312,10 +392,12 @@ fn open(
             weather: m.into(),
             key: place.key(m.picture).extend(m.key_strength.sqrt()),
             shade: Vec4::new(m.shade.red, m.shade.green, m.shade.blue, 1.0),
-            counts: UVec4::new(place.lamps.len().min(LAMPS) as u32, 0, 0, 0),
+            counts: UVec4::ZERO,
             pointed: Vec4::W,
-            lamps,
-            people: [Vec4::ZERO; PEOPLE],
+            lamps: [Vec4::ZERO; LAMPS],
+            flames: [Vec4::ZERO; LAMPS],
+            quenched: [Vec4::ZERO; QUENCHES],
+            quench: Vec4::ZERO,
             glow_at: [Vec4::ZERO; GLOWS],
             glow_colour: [Vec4::ZERO; GLOWS],
         },
@@ -355,16 +437,22 @@ fn open(
     scenery.ready = true;
 }
 
-/// Moves people, lights, the fade and what somebody pointed at into the painting's shader.
+/// Moves lights, the fade and what somebody pointed at into the painting's shader.
+#[allow(clippy::too_many_arguments)]
 fn paint(
     time: Res<Time>,
     scenery: Res<Scenery>,
+    places: Res<Assets<Place>>,
     mut pointed: MessageReader<Pointed>,
     mut materials: ResMut<Assets<PaintingMaterial>>,
-    people: Query<(&Person, &PersonLook, &GlobalTransform)>,
     glows: Query<(&Glow, &GlobalTransform)>,
+    quenches: Query<(&Quench, &GlobalTransform)>,
+    cameras: Query<(&Camera, &GlobalTransform, &Projection), With<PlaceCamera>>,
 ) {
-    let Some(mut material) = materials.get_mut(&scenery.material) else {
+    let (Some(mut material), Some(place)) = (
+        materials.get_mut(&scenery.material),
+        places.get(&scenery.place),
+    ) else {
         return;
     };
     let u = &mut material.uniform;
@@ -374,15 +462,52 @@ fn paint(
     }
     u.weather = (&scenery.mood).into();
     u.shade.w = scenery.fade;
+    // the lamps whose light reaches what the camera shows
+    let shown = cameras.iter().next().map(|(camera, eye, projection)| {
+        let aspect = camera.logical_viewport_size().map_or(1.8, |s| s.x / s.y);
+        let high = view::visible_height(projection) / 2.0;
+        let middle = place.frame.plane(eye.translation());
+        Rect::from_center_half_size(middle, Vec2::new(high * aspect, high) + LAMP_REACH)
+    });
     let mut n = 0;
-    for (person, look, at) in people
+    for (number, lamp) in place.lamps.iter().enumerate() {
+        let at = place.frame.plane(lamp.position);
+        if n == LAMPS || shown.is_some_and(|shown| !shown.contains(at)) {
+            continue;
+        }
+        let bright = burning(
+            number,
+            lamp,
+            &scenery.mood,
+            time.elapsed_secs(),
+            quenches.iter(),
+        );
+        u.lamps[n] = lamp.position.extend(bright - 1.0);
+        let high = lamp.flame.map_or(0.0, |f| f.tip - f.foot);
+        let fall = if high > 1.5 {
+            0.10
+        } else if lamp.fire {
+            0.25
+        } else {
+            0.55
+        };
+        u.flames[n] = lamp.flame.map_or(Vec4::ZERO, |flame| {
+            let foot = lamp.position.with_y(flame.foot) + place.frame.right * flame.side;
+            let foot = place.frame.plane(foot);
+            foot.extend(high * place.frame.up.y).extend(0.0)
+        });
+        u.flames[n].w = fall;
+        n += 1;
+    }
+    u.counts.x = n as u32;
+    let mut n = 0;
+    for (quench, at) in quenches
         .iter()
-        .filter(|(_, look, _)| look.dissolve < 0.8 && look.shadow)
-        .take(PEOPLE)
+        .filter(|(q, _)| q.amount > 0.0)
+        .take(QUENCHES)
     {
-        u.people[n] = at
-            .translation()
-            .extend(person.girth * (1.0 - look.dissolve));
+        u.quenched[n] = at.translation().extend(quench.reach);
+        u.quench[n] = quench.amount;
         n += 1;
     }
     u.counts.y = n as u32;
@@ -398,6 +523,22 @@ fn paint(
         n += 1;
     }
     u.counts.z = n as u32;
+}
+
+/// `n` squares, one behind the other, for a shader that puts each in its place: corners from -1 to 1, and the number
+/// of the square on z.
+pub fn quads(n: usize) -> Mesh {
+    let corner = |i: usize| {
+        [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| [x, y, i as f32])
+    };
+    let points: Vec<[f32; 3]> = (0..n).flat_map(corner).collect();
+    let faces = (0..n as u32).flat_map(|i| [0, 1, 2, 0, 2, 3].map(|c| i * 4 + c));
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+    .with_inserted_indices(Indices::U32(faces.collect()))
 }
 
 /// Adds smaller versions of an 8-bit RGBA picture so it stays calm when drawn below full size.

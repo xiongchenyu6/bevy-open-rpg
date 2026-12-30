@@ -12,7 +12,7 @@
     shadows::fetch_directional_shadow,
 }
 #endif
-#import "shaders/place.wgsl"::{Frame, Weather, picture_uv, stored_height, noise, wind_offset, mist_amount, flame}
+#import "shaders/place.wgsl"::{Frame, Weather, LEAF, FLAME, AIR, is, light_of, picture_uv, stored_height, noise, stirred, mist_amount}
 
 struct Person {
     frame: Frame,
@@ -22,7 +22,7 @@ struct Person {
     key: vec4<f32>,        // towards the key light, w: strength
     key_colour: vec4<f32>, // w: strength of the light edge
     flash: vec4<f32>,      // colour laid over the skin, w: amount
-    look: vec4<f32>,       // x: opacity where scenery hides them, y: dissolve 0..1, z: seed, w: fade to black
+    look: vec4<f32>,       // x: opacity of the outline where scenery hides them, y: dissolve 0..1, z: seed, w: fade to black
     lamps: array<vec4<f32>, 8>,  // four nearest lights: position and reach, colour and strength
 };
 
@@ -32,6 +32,11 @@ struct Person {
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var height_map: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var aux_map: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(5) var aux_sampler: sampler;
+@group(#{MATERIAL_BIND_GROUP}) @binding(6) var picture: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(7) var picture_sampler: sampler;
+
+// Metres above the feet: what is lower never lies in front of anybody, so no kerb or step takes their feet.
+const STEP: f32 = 0.36;
 
 // What is left of somebody who dissolves, below 0 nothing, from 0.34 all of it: dry strokes wipe the figure off the
 // picture along the wind. Measured in the picture plane, so that a hole goes through the body and its outline alike.
@@ -81,26 +86,48 @@ fn vertex(v: Vertex) -> Out {
     return out;
 }
 
-// 1 where the person is in front of the painted scenery, smooth over one stored pixel.
+// How much of the figure shows in front of the painted scenery, 0..1. The edge runs smoothly between the stored
+// pixels and is as sharp as the screen; leaves and flames lie over the figure in the strokes they are painted with.
 fn in_front(world: vec3<f32>) -> f32 {
     if (m.ambient.w < 0.5) { return 1.0; }
     var uv = picture_uv(m.frame, world);
     let size = vec2(m.frame.right.w, m.frame.up.w);
-    let sway = textureSampleLevel(aux_map, aux_sampler, uv, 0.0).b;
-    if (sway > 0.02) {
-        uv += wind_offset(uv * size, globals.time, sway * m.weather.wind) * vec2(1.0, -1.0) / size;
-    }
     let dims = vec2<f32>(textureDimensions(height_map));
+    let much = textureSampleLevel(aux_map, aux_sampler, uv, 0.0).b;
+    if (much > 0.02) {
+        let kind = textureLoad(height_map, clamp(vec2<i32>(uv * dims), vec2(0), vec2<i32>(dims) - 1), 0).b;
+        uv += stirred(kind, much, uv * size, globals.time, m.weather) * vec2(1.0, -1.0) / size;
+    }
     let q = uv * dims - 0.5;
     let i = vec2<i32>(floor(q));
     let f = fract(q);
+    let g = 1.0 - f;
+    var across = array<vec2<f32>, 4>(g * g * g / 6.0, (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, (4.0 - 6.0 * g * g + 3.0 * g * g * g) / 6.0, f * f * f / 6.0);
     let top = vec2<i32>(dims) - 1;
-    var seen: array<f32, 4>;
-    for (var k = 0; k < 4; k++) {
-        let c = clamp(i + vec2(k & 1, k >> 1u), vec2(0), top);
-        seen[k] = f32(stored_height(textureLoad(height_map, c, 0)) < world.y + 0.14);
+    let level = max(world.y + 0.14, m.feet.y + STEP);
+    var solid = 0.0;
+    var leaves = 0.0;
+    var fire = 0.0;
+    for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+            let s = textureLoad(height_map, clamp(i + vec2(x, y) - 1, vec2(0), top), 0);
+            if (stored_height(s) < level || is(s.b, AIR)) { continue; }
+            let share = across[x].x * across[y].y;
+            if (is(s.b, LEAF)) { leaves += share; } else if (is(s.b, FLAME)) { fire += share * m.weather.fires; } else { solid += share; }
+        }
     }
-    return mix(mix(seen[0], seen[1], f.x), mix(seen[2], seen[3], f.x), f.y);
+    // stored pixels to one pixel of the screen; across an edge the sum above rises by two thirds in each of them
+    let pixel = 2.0 / (view.clip_from_view[1][1] * view.viewport.w) * dims.x / size.x;
+    let soft = min(0.45, 0.5 * pixel);
+    var hidden = smoothstep(0.5 - soft, 0.5 + soft, solid + leaves * 0.5);
+    if (leaves + fire > 0.0) {
+        let here = light_of(textureSampleLevel(picture, picture_sampler, uv, 0.0).rgb);
+        hidden = max(hidden, smoothstep(0.0, 0.5, fire) * smoothstep(0.12, 0.34, here) * 0.94);
+        let around = light_of(textureSampleLevel(picture, picture_sampler, uv, 5.0).rgb);
+        let stroke = 1.0 - smoothstep(0.55, 0.95, here / max(around, 0.001));
+        hidden = max(hidden, smoothstep(0.05, 0.6, leaves) * (0.25 + 0.75 * stroke));
+    }
+    return 1.0 - hidden;
 }
 
 @fragment
@@ -112,7 +139,11 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
 #ifdef OUTLINE
     let ink = vec3(0.012, 0.010, 0.016) + m.ambient.rgb * 0.02;
     let mist_line = mist_amount(m.weather, in.world, t);
-    return vec4(mix(mix(ink, m.flash.rgb * 0.12, m.flash.w), m.weather.mist.rgb, mist_line) * (1.0 - m.look.w), seen);
+    var line = mix(mix(ink, m.flash.rgb * 0.12, m.flash.w), m.weather.mist.rgb, mist_line);
+    // over what hides them the line goes on, thin; on dark scenery it is drawn in white
+    let under = light_of(textureSampleLevel(picture, picture_sampler, picture_uv(m.frame, in.world), 5.0).rgb);
+    line = mix(mix(vec3(0.42, 0.40, 0.34), ink, smoothstep(0.02, 0.07, under)), line, seen);
+    return vec4(line * (1.0 - m.look.w), mix(m.look.x, 1.0, seen));
 #else
     let painted = textureSample(skin_map, skin_sampler, in.uv);
     let skin = painted.rgb;
@@ -139,7 +170,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         let d = length(to);
         let fall = pow(clamp(1.0 - d / at.w, 0.0, 1.0), 1.5) / (1.0 + d * d * 0.22);
         let side = smoothstep(0.38, 0.62, dot(n, to / max(d, 0.01)) * 0.5 + 0.5 + brush);
-        light += colour.rgb * colour.w * fall * (0.22 + side) * flame(t, f32(i) + at.x, m.weather.flicker);
+        light += colour.rgb * colour.w * fall * (0.22 + side);
     }
     var colour = mix(skin * light, skin * (1.75 + 0.35 * sin(t * 2.3 + m.look.z)), glow);
 
@@ -148,15 +179,13 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     colour += (m.key_colour.rgb * 0.75 + m.ambient.rgb * 0.5) * edge * m.key_colour.w;
 
     // ink gathers along the edge of what is left, and behind it the figure pales
-    let pale = m.flash.rgb * (0.10 + 0.55 * dot(colour, vec3(0.30, 0.59, 0.11)));
+    let pale = m.flash.rgb * (0.10 + 0.55 * light_of(colour));
     colour = mix(pale, colour, smoothstep(0.10, 0.34, left)) * smoothstep(0.0, 0.09, left);
     // a glaze: it takes the brightness of what it covers, so ink in the drawing stays ink
-    let tone = 0.03 + dot(colour, vec3(0.30, 0.59, 0.11));
+    let tone = 0.03 + light_of(colour);
     colour = mix(colour, m.flash.rgb * tone, m.flash.w);
     colour = mix(colour, m.weather.mist.rgb, mist_amount(m.weather, in.world, t) * 0.9);
-    // behind scenery only a flat wash of the ambient light remains
-    let hidden = m.ambient.rgb * 1.6 + vec3(0.02, 0.05, 0.06);
-    return vec4(mix(hidden, colour, seen) * (1.0 - m.look.w), mix(m.look.x, 1.0, seen));
+    return vec4(colour * (1.0 - m.look.w), seen);
 #endif
 }
 #endif

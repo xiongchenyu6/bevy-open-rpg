@@ -88,7 +88,20 @@ impl Frame {
 pub struct Lamp {
     pub position: Vec3,
     pub fire: bool,
+    pub flame: Option<Flame>,
 }
+
+/// A painted flame: the heights of its foot and its tip, and how far to the right of the light it is painted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flame {
+    pub foot: f32,
+    pub tip: f32,
+    pub side: f32,
+}
+
+/// Metres above the ground up to which a flame burns people's clothes, and how far around its middle.
+const LOW_FIRE: f32 = 0.6;
+const SINGES: f32 = 0.45;
 
 /// A named spot: where to stand, which way to face (radians from +x), how close counts as there.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -118,6 +131,7 @@ struct Header {
     origin: [f32; 2],
     keys: HashMap<String, [f32; 3]>,
     lamps: Vec<(f32, f32, f32, String)>,
+    flames: Vec<(usize, f32, f32, f32)>,
     anchors: HashMap<String, Vec<f32>>,
 }
 
@@ -131,7 +145,14 @@ impl Place {
         let mut raw = Vec::new();
         std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(body), &mut raw)
             .map_err(|e| format!("place grid: {e}"))?;
-        let ground = Ground::new(h.grid, h.cell, h.origin.into(), &raw)?;
+        let mut ground = Ground::new(h.grid, h.cell, h.origin.into(), &raw)?;
+        for &(number, foot, ..) in &h.flames {
+            let (x, y, ..) = h.lamps[number];
+            let at = Vec2::new(x, y);
+            if foot - ground.height(at) < LOW_FIRE {
+                ground.keep_off(at, SINGES);
+            }
+        }
         let bevy = |v: [f32; 3]| world(Vec2::new(v[0], v[1]), v[2]);
         Ok(Self {
             frame: Frame::new(h.size.into(), bevy(h.centre), h.elevation),
@@ -144,9 +165,16 @@ impl Place {
             lamps: h
                 .lamps
                 .into_iter()
-                .map(|(x, y, z, kind)| Lamp {
+                .enumerate()
+                .filter(|(_, (.., kind))| kind != "cold")
+                .map(|(number, (x, y, z, kind))| Lamp {
                     position: bevy([x, y, z]),
                     fire: kind == "fire",
+                    flame: h
+                        .flames
+                        .iter()
+                        .find(|f| f.0 == number)
+                        .map(|&(_, foot, tip, side)| Flame { foot, tip, side }),
                 })
                 .collect(),
             anchors: h
