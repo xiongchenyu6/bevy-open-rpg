@@ -1,9 +1,11 @@
 // The painted location: a flat picture that knows the height, slope and surface of every pixel, so it can
 // take shadows, moving light, water, wind and rain.
 #import bevy_pbr::{
-    forward_io::VertexOutput,
+    forward_io::Vertex,
+    mesh_functions::{get_world_from_local, mesh_position_local_to_world},
     mesh_view_bindings::{view, globals, lights},
     shadows::fetch_directional_shadow,
+    view_transformations::position_world_to_clip,
 }
 #import "shaders/place.wgsl"::{Frame, Weather, LEAF, FLAME, AIR, WATER, is, light_of, world_at, stored_height, hash2, hash1, noise, stirred, mist_amount}
 
@@ -161,8 +163,31 @@ fn stroke_round(d: vec3<f32>, age: f32) -> vec2<f32> {
     return vec2(1.0 - smoothstep(wide * 0.55, wide, off), 1.0 - smoothstep(wide, wide + 0.035, off)) * bristles * drawn;
 }
 
+struct Out {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    // how much brighter or darker than painted the lamps make it: too smooth to be worked out for every pixel
+    @location(1) breath: f32,
+};
+
+@vertex
+fn vertex(v: Vertex) -> Out {
+    var out: Out;
+    out.position = position_world_to_clip(mesh_position_local_to_world(get_world_from_local(v.instance_index), vec4(v.position, 1.0)).xyz);
+    out.uv = v.uv;
+    let world = world_at(m.frame, v.uv, height_at(v.uv));
+    for (var i = 0u; i < m.counts.x; i++) {
+        let lamp = m.lamps[i];
+        let to = lamp.xyz - world;
+        let far = dot(to, to) * m.flames[i].w;
+        let near = max(1.0 - far / 12.0, 0.0);
+        out.breath += lamp.w * near * near / (1.0 + far);
+    }
+    return out;
+}
+
 @fragment
-fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
+fn fragment(in: Out) -> @location(0) vec4<f32> {
     let t = globals.time;
     let size = vec2(m.frame.right.w, m.frame.up.w);
     let dx = dpdx(in.uv);
@@ -223,15 +248,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     // breathing lamps: only the change is added, the light itself is painted
-    var breath = 0.0;
-    for (var i = 0u; i < m.counts.x; i++) {
-        let lamp = m.lamps[i];
-        let to = lamp.xyz - world;
-        let far = dot(to, to) * m.flames[i].w;
-        let near = max(1.0 - far / 12.0, 0.0);
-        breath += lamp.w * near * near / (1.0 + far);
-    }
-    breath = max(breath, -0.45);   // the painting has other light than that of its lamps
+    let breath = max(in.breath, -0.45);   // the painting has other light than that of its lamps
     colour *= vec3(1.0 + breath * 1.05, 1.0 + breath * 0.9, 1.0 + breath * 0.6);
 
     // moving lights: a carried lantern, a spell

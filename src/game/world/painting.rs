@@ -137,6 +137,10 @@ pub struct PaintingMaterial {
 }
 
 impl Material for PaintingMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/painting.wgsl".into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         "shaders/painting.wgsl".into()
     }
@@ -425,10 +429,13 @@ fn open(
         height: scenery.height.clone(),
         aux: scenery.aux.clone(),
     });
+    // fine enough for the light of a candle, which is worked out at its corners
+    let canvas = Plane3d::new(Vec3::Z, frame.size / 2.0);
+    let canvas = canvas.mesh().subdivisions(127).build();
     commands.spawn((
         SceneryPart,
         Name::new("painting"),
-        Mesh3d(meshes.add(Rectangle::from_size(frame.size))),
+        Mesh3d(meshes.add(canvas)),
         MeshMaterial3d(material.clone()),
         Transform::from_translation(frame.centre + frame.view * 60.0)
             .with_rotation(frame.rotation()),
