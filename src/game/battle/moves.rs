@@ -56,6 +56,8 @@ pub(super) struct Moves {
     /// How a boss stands in its true form, if not as before.
     pub true_form: Option<&'static str>,
     pub guard: &'static str,
+    /// The pose in that clip in which they wait behind their guard. The guard of a beast goes round by itself.
+    pub braced: Option<(f32, f32)>,
     pub hurt: &'static str,
     /// Hurt by a heavy blow.
     pub struck: &'static str,
@@ -86,6 +88,7 @@ const SWORD: Moves = Moves {
     poised: "sword_ready",
     true_form: None,
     guard: "guard",
+    braced: Some((0.28, 0.56)),
     hurt: "hit",
     struck: "hit_head",
     reeling: "dizzy",
@@ -202,6 +205,7 @@ const fn beast(pace: f32, lands: f32, approach: Approach, reach: [f32; 3]) -> Mo
         poised: "charge",
         true_form: None,
         guard: "guard",
+        braced: None,
         hurt: "hit",
         struck: "hit",
         reeling: "stagger",

@@ -1127,25 +1127,23 @@ const SETTINGS: Rect = Rect {
 };
 
 /// Where a label of this size stands for a point of the screen: over it, or at the edge of the
-/// screen on the side where it is, beside what always stands there.
+/// screen on the side where it is, and beside what stands there already.
 fn over_or_beside(point: Vec2, size: Vec2, canvas: Vec2, taken: &[Rect]) -> Vec2 {
     const EDGE: Vec2 = Vec2::splat(6.0);
+    const AIR: f32 = 4.0;
     let last = (canvas - size - EDGE).max(EDGE);
-    let mut at = (point - size * Vec2::new(0.5, 1.0)).clamp(EDGE, last);
-    for piece in taken {
-        if !piece
-            .intersect(Rect::from_corners(at, at + size))
-            .is_empty()
-        {
-            // under the vitals and the map, over the buttons
-            at.y = if piece.center().y < canvas.y * 0.5 {
-                piece.max.y + 4.0
-            } else {
-                piece.min.y - size.y - 4.0
-            };
-        }
-    }
-    at
+    let at = (point - size * Vec2::new(0.5, 1.0)).clamp(EDGE, last);
+    let label = |y: f32| Rect::from_corners(Vec2::new(at.x, y), Vec2::new(at.x, y) + size);
+    let free = |y: &f32| {
+        let apart = |piece: &Rect| piece.intersect(label(*y)).is_empty();
+        (EDGE.y..=last.y).contains(y) && taken.iter().all(apart)
+    };
+    let beside = |piece: &Rect| [piece.max.y + AIR, piece.min.y - size.y - AIR];
+    let y = std::iter::once(at.y)
+        .chain(taken.iter().flat_map(beside))
+        .filter(free)
+        .min_by(|a, b| (a - at.y).abs().total_cmp(&(b - at.y).abs()));
+    Vec2::new(at.x, y.unwrap_or(at.y))
 }
 
 /// Moves pinned labels to where the camera now draws their point.
@@ -1155,7 +1153,7 @@ pub(super) fn pin(
     canvas: Res<Canvas>,
     cameras: Query<(&Camera, &Transform, &Projection), With<PlaceCamera>>,
     fixed: Query<(&ComputedNode, &UiGlobalTransform), With<HudRoot>>,
-    mut labels: Query<(&Pinned, &mut Node, &ComputedNode), Without<HudRoot>>,
+    mut labels: Query<(&Pinned, &mut Node, &ComputedNode, Has<Badge>), Without<HudRoot>>,
 ) {
     let (Some(place), Ok((camera, transform, projection))) = (footing.place(), cameras.single())
     else {
@@ -1174,11 +1172,16 @@ pub(super) fn pin(
     let low = |y: f32| canvas.0.y - y;
     let (from, to) = (SETTINGS.min, SETTINGS.max);
     taken.push(Rect::new(from.x, low(to.y), to.x, low(from.y)));
-    for (pinned, mut node, computed) in &mut labels {
+    let mut badges = taken.clone();
+    for (pinned, mut node, computed, badge) in &mut labels {
         let point = lens.spot(pinned.at) - Vec2::Y * pinned.lift;
         let own = computed.size() * computed.inverse_scale_factor();
-        let at = over_or_beside(point, own, canvas.0, &taken);
+        let at = over_or_beside(point, own, canvas.0, if badge { &badges } else { &taken });
         (node.left, node.top) = (Val::Px(at.x), Val::Px(at.y));
+        // no badge hides another
+        if badge {
+            badges.push(Rect::from_corners(at, at + own));
+        }
     }
 }
 
@@ -1280,6 +1283,14 @@ mod tests {
             (Vec2::new(1230.0, 1500.0), Vec2::new(1207.0, 668.0)),
         ] {
             assert_eq!(over_or_beside(point, own, canvas, &[vitals, button]), at);
+        }
+        // the second of two for the same corner goes below the first, a third below both
+        let corner = Vec2::new(-300.0, -900.0);
+        let mut taken = vec![vitals, button];
+        for top in [132.0, 182.0, 232.0] {
+            let at = over_or_beside(corner, own, canvas, &taken);
+            assert_eq!(at, Vec2::new(6.0, top));
+            taken.push(Rect::from_corners(at, at + own));
         }
     }
 

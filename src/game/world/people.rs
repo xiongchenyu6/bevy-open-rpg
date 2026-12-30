@@ -82,6 +82,8 @@ pub struct Motion {
     pub idle: &'static str,
     /// Playback speed of the repeating clip.
     pub pace: f32,
+    /// Of the repeating clip only the pose between these two seconds, once it has been reached.
+    pub held: Option<(f32, f32)>,
     once: Option<(&'static str, f32)>,
     playing: Option<&'static str>,
     fade: f32,
@@ -97,6 +99,7 @@ impl Motion {
         Self {
             idle,
             pace: 1.0,
+            held: None,
             once: None,
             playing: None,
             fade: 0.22,
@@ -677,7 +680,8 @@ fn animate(
                 )
             });
             // everybody breathes and sets off in their own time
-            let own = (first || is_gait(clip)).then_some(dressed.seed.fract());
+            let own =
+                (first && motion.held.is_none() || is_gait(clip)).then_some(dressed.seed.fract());
             let phase = phase.or(own.filter(|_| repeat == RepeatAnimation::Forever));
             let active = transitions.play(&mut player, node, fade);
             active.set_repeat(repeat).set_speed(speed);
@@ -687,12 +691,37 @@ fn animate(
             motion.playing = Some(clip);
             motion.restart = false;
         }
-        let speed = if motion.frozen { 0.0 } else { speed };
-        if let Some(active) = player.animation_mut(node)
-            && active.speed() != speed
-        {
-            active.set_speed(speed);
+        if let Some(active) = player.animation_mut(node) {
+            let speed = match motion.held {
+                _ if motion.frozen => 0.0,
+                Some(pose) if motion.once.is_none() => {
+                    held_speed(pose, active.seek_time(), active.speed())
+                }
+                _ => speed,
+            };
+            if active.speed() != speed {
+                active.set_speed(speed);
+            }
         }
+    }
+}
+
+/// How fast a clip runs of which one pose is held: straight on to the pose, then slowly to and fro in it, like
+/// breathing.
+fn held_speed((from, to): (f32, f32), at: f32, speed: f32) -> f32 {
+    const BREATH: f32 = 0.2;
+    let back = speed < 0.0;
+    match at {
+        at if at >= to => -BREATH,
+        at if at > from => {
+            if back {
+                -BREATH
+            } else {
+                BREATH
+            }
+        }
+        _ if back => BREATH,
+        _ => 1.0,
     }
 }
 
@@ -821,4 +850,28 @@ fn sample(image: &Image, uv: Vec2) -> Vec3 {
     at(0, 0)
         .lerp(at(1, 0), f.x)
         .lerp(at(0, 1).lerp(at(1, 1), f.x), f.y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_pose_is_reached_at_once_and_then_only_breathes() {
+        const POSE: (f32, f32) = (0.28, 0.56);
+        for fps in [20.0, 60.0, 144.0] {
+            let (mut at, mut speed) = (0.0, 1.0);
+            let (mut least, mut most) = (f32::MAX, 0.0_f32);
+            for frame in 0..(20.0 * fps) as usize {
+                speed = held_speed(POSE, at, speed);
+                at += speed / fps;
+                if frame as f32 > 0.4 * fps {
+                    (least, most) = (least.min(at), most.max(at));
+                }
+            }
+            assert!(least > POSE.0 - 0.06, "{fps}: back to {least}");
+            assert!(most < POSE.1 + 0.06, "{fps}: on to {most}");
+            assert!(most - least > 0.2, "{fps}: {least} to {most} is no breath");
+        }
+    }
 }

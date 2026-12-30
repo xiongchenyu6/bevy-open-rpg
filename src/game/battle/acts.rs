@@ -819,6 +819,8 @@ pub(super) fn perform(
             } else {
                 (waiting(&state, &stats, fighter), 1.0)
             };
+            let guards = motion.idle == fighter.moves.guard;
+            motion.held = fighter.moves.braced.filter(|_| guards);
         }
         fighter.facing = turn(fighter.facing, facing.to_angle(), 14.0, dt);
 
