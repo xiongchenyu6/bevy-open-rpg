@@ -7,6 +7,7 @@ from props_dream import *
 SIZE, CENTRE, MOODS = (48, 30), (0, 0, 0), ("fate",)
 LIGHTS = {"fate": (((54, 0, -112), 2.6, (1.0, .74, .62)), ((.23, .22, .44), 1.0), .5)}
 ANCHORS = {"spawn": (-4.4, -5.6, 45), "boss": (1.6, 1.4, 225)}
+MOVED = {"boss": (-2.4, 5.3, 225)}  # on the map, since the painting is done
 X, Y, Z0, H = 0.0, -.8, -.22, .20
 
 
