@@ -2,11 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use bevy::{
-    asset::RenderAssetUsages,
-    image::{CompressedImageFormats, ImageSampler, ImageType},
-};
-
 use super::super::{
     cast::SITTING,
     event::RunDialogue,
@@ -24,22 +19,9 @@ struct Painted {
 }
 
 fn painted(name: &str) -> Painted {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("assets/places")
-        .join(name)
-        .join("height.webp");
-    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     Painted {
         place: Place::shipped(name),
-        picture: Image::from_buffer(
-            &bytes,
-            ImageType::Extension("webp"),
-            CompressedImageFormats::NONE,
-            false,
-            ImageSampler::default(),
-            RenderAssetUsages::default(),
-        )
-        .expect("the height picture"),
+        picture: Place::shipped_heights(name),
     }
 }
 

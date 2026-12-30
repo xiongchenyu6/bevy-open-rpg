@@ -16,6 +16,12 @@ use serde::Deserialize;
 
 use super::ground::Ground;
 
+#[cfg(test)]
+use bevy::{
+    asset::RenderAssetUsages,
+    image::{CompressedImageFormats, ImageSampler, ImageType},
+};
+
 /// Ground point and height to Bevy world position.
 pub fn world(map: Vec2, height: f32) -> Vec3 {
     Vec3::new(map.x, height, -map.y)
@@ -221,6 +227,26 @@ impl Place {
     pub fn stand(&self, at: Vec2) -> Vec3 {
         world(at, self.ground.height(at))
     }
+
+    /// The ground to stand on that is drawn at a point of the picture. Of all that lies on this line of sight it is
+    /// the highest, for that is in front. `None` where there is none, or where the picture shows the side of a quay
+    /// or of a bridge.
+    pub fn ground_at(&self, plane: Vec2) -> Option<Vec2> {
+        /// Metres of height from one look to the next.
+        const FINE: f32 = 0.02;
+        /// So high a side is still a step of what is on top of it.
+        const RISER: f32 = 0.3;
+        let (low, high) = self.ground.levels();
+        let looks = ((high - low) / FINE).ceil() as i32 + 2;
+        let heights = (0..looks).map(|look| high + FINE * (1 - look) as f32);
+        let mut met = heights.filter_map(|height| {
+            let spot = map_of(self.frame.at_height(plane, height));
+            let above = self.ground.height(spot) - height;
+            (above >= 0.0 && self.ground.clearance(spot) > 0.0).then_some((spot, above))
+        });
+        let (spot, above) = met.next()?;
+        (above < RISER).then_some(spot)
+    }
 }
 
 #[cfg(test)]
@@ -233,13 +259,50 @@ impl Place {
         Self::from_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"))
     }
 
+    /// Every location that the game brings.
+    pub fn all() -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+        let all = std::fs::read_dir(root).expect("locations");
+        let name = |dir: std::io::Result<std::fs::DirEntry>| dir.expect("a location").file_name();
+        let names = all.map(|dir| name(dir).to_string_lossy().into_owned());
+        names.collect()
+    }
+
+    /// How high everything is that the painting of a location shows.
+    pub fn shipped_heights(name: &str) -> Image {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/places");
+        let file = root.join(name).join("height.webp");
+        let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        Image::from_buffer(
+            &bytes,
+            ImageType::Extension("webp"),
+            CompressedImageFormats::NONE,
+            false,
+            ImageSampler::default(),
+            RenderAssetUsages::default(),
+        )
+        .expect("the height picture")
+    }
+
     /// Level ground 24 m square, dry except where `wet` says.
     pub fn sketch(anchors: &[(&str, Vec2)], wet: impl Fn(Vec2) -> bool) -> Self {
+        Self::terraced(anchors, wet, |_| 0.0)
+    }
+
+    /// The same, as high as `height` says.
+    pub fn terraced(
+        anchors: &[(&str, Vec2)],
+        wet: impl Fn(Vec2) -> bool,
+        height: impl Fn(Vec2) -> f32,
+    ) -> Self {
         const N: usize = 96;
         const CELL: f32 = 0.25;
         let spot = |i: usize| (Vec2::new((i % N) as f32, (i / N) as f32) + 0.5) * CELL;
         let blocked: Vec<Vec2> = (0..N * N).map(spot).filter(|p| wet(*p)).collect();
-        let mut raw: Vec<u8> = (0..N * N).flat_map(|_| 800u16.to_le_bytes()).collect();
+        let centimetres = |i: usize| ((height(spot(i)) + 8.0) * 100.0) as u16;
+        let mut raw: Vec<u8> = (0..N * N)
+            .flat_map(|i| centimetres(i).to_le_bytes())
+            .collect();
         raw.extend((0..N * N).map(|i| {
             let p = spot(i);
             let shore = blocked
@@ -326,6 +389,27 @@ mod tests {
         let up = f.ground_direction(Vec2::Y);
         let q = f.plane(world(up, 0.0));
         assert!(q.x.abs() < 1e-5 && q.y > 0.5, "{q}");
+    }
+
+    #[test]
+    fn the_ground_in_front_is_what_a_point_of_the_picture_shows() {
+        let ledge = |p: Vec2| (p.y - 8.0).abs() < 0.2;
+        let shown = |place: &Place, spot: Vec2, up: f32| {
+            place.ground_at(place.frame.plane(place.stand(spot) + Vec3::Y * up))
+        };
+        // a quay two metres high beside low ground, seen from its low side
+        let quay = Place::terraced(&[], ledge, |p| if p.y > 8.0 { 2.0 } else { 0.0 });
+        for spot in [Vec2::new(12.0, 4.0), Vec2::new(12.0, 12.0)] {
+            assert!(shown(&quay, spot, 0.0).unwrap().distance(spot) < 0.05);
+        }
+        // the wall between them is no ground, but its edge is
+        assert_eq!(shown(&quay, Vec2::new(12.0, 7.6), 1.0), None);
+        let edge = shown(&quay, Vec2::new(12.0, 8.4), -0.1).unwrap();
+        assert!((8.1..8.5).contains(&edge.y), "{edge}");
+        // from the other side the quay hides what lies behind it
+        let quay = Place::terraced(&[], ledge, |p| if p.y > 8.0 { 0.0 } else { 2.0 });
+        let seen = shown(&quay, Vec2::new(12.0, 8.6), 0.0).unwrap();
+        assert!(seen.y < 8.0 && quay.ground.height(seen) > 1.9, "{seen}");
     }
 
     #[test]
