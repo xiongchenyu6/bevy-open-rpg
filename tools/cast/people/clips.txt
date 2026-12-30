@@ -30,6 +30,7 @@ farm-plantseed=plant
 farm-watering=water
 farm-harvest=harvest
 fixing-kneeling=tend
+push=push
 drumming=drum
 singing=sing
 greeting=greet

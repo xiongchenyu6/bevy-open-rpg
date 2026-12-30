@@ -76,10 +76,14 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
   talk, and at the party around every fire: the painting hides nobody by more than a tenth, and nobody stands in a
   fire. When it fails, the spot in `ground.place` has to move (`MOVED` in `tools/world/places/<place>.py`).
 - **`cast.rs`** — puts the stage on the screen: location, hero, companions, locals, foes and finds, how they walk and
-  turn to each other, and the lights of the mechanism.
+  turn to each other, and the lights of the mechanism: those that come on (`Glow`) and painted ones that go out
+  (`Quench`).
 - **`staging.rs`** — how a stage is played to the audience: `frame_scene` keeps whoever talks in the part of the screen
   that the conversation leaves free, `Camp` gives everybody a seat around the painted fire, where the painting hides
   nobody, and something to do there.
+- **`gate.rs`** — the last gate is pushed shut while the story's last words are read. One clock moves the leaves, the
+  four who push, the light that goes out and the camera; each page says how far it may run (`UNTIL`), and it hurries
+  when the reader is ahead.
 - **`hud.rs`** — vitals, the next thing to do, the small map, names and hints next to people, the title of a location.
 - **`page.rs`**, **`event.rs`**, **`dialogue_ui.rs`** — a conversation: its pages and answers, what an answer does,
   and how it looks. Costs are checked before the dice; an answer is settled once. A line may name who speaks

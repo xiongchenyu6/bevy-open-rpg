@@ -13,15 +13,17 @@ use super::super::{
     state::AppState,
     world::{
         Gaze, Held, Motion, Person, PersonLook, Place, PlaceCamera, map_of,
-        painting::{self, Glow, Scenery, SceneryPart},
-        people, view,
+        painting::{self, Glow, Quench, Scenery, SceneryPart},
+        people,
+        place::Lamp,
+        view,
     },
 };
 use super::{
     RunState,
     event::RunDialogue,
     graph::NodeKind,
-    puzzle,
+    puzzle::{self, Light},
     scene::{Footing, Happening, RunSceneState, turn},
     stages::{FOX, goes_away, stage_at},
     staging::Camp,
@@ -29,16 +31,16 @@ use super::{
 };
 
 /// The clips somebody walks and runs with, and the metres a second at which their feet stay planted.
-struct Gait {
+pub(super) struct Gait {
     walk: (&'static str, f32),
     run: (&'static str, f32),
 }
 
-const HERO: Gait = Gait {
+pub(super) const HERO: Gait = Gait {
     walk: ("walk", 0.90),
     run: ("jog", 4.71),
 };
-const ROBED: Gait = Gait {
+pub(super) const ROBED: Gait = Gait {
     walk: ("walk_light", 0.99),
     run: ("run_light", 3.25),
 };
@@ -49,7 +51,7 @@ const FOE: Gait = Gait {
 
 impl Gait {
     /// Clip for a speed, and how fast to play it.
-    fn at(&self, speed: f32) -> (&'static str, f32) {
+    pub fn at(&self, speed: f32) -> (&'static str, f32) {
         if speed < 0.12 {
             return ("idle", 1.0);
         }
@@ -185,6 +187,14 @@ pub(super) struct Sleeper;
 /// Light of a mechanism's part.
 #[derive(Component)]
 pub(super) struct PartLight(usize);
+
+/// The same where the light is in the painting and can go out.
+#[derive(Component)]
+pub(super) struct PaintedLight {
+    part: usize,
+    /// Seconds until it burns again.
+    back: f32,
+}
 
 /// The light that rises when the story has been told.
 #[derive(Component)]
@@ -400,10 +410,31 @@ pub(super) fn enter(
         ));
     }
     if stage.puzzle {
+        let riddle = puzzle::riddle(scene.map);
         for (part, spot) in scene.parts.iter().enumerate() {
             // it stands before whoever stands on the spot
             let facing = puzzle::PARTS.get(part).and_then(|p| place.anchors.get(*p));
             let ahead = facing.map_or(Vec2::ZERO, |a| Vec2::from_angle(a.facing) * 1.2);
+            if riddle.light != Light::Kindled {
+                let near = place.stand(*spot + ahead);
+                let far = |lamp: &&Lamp| lamp.position.distance_squared(near);
+                let lamp = place.lamps.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+                commands.spawn((
+                    OnStage,
+                    PaintedLight { part, back: 0.0 },
+                    Quench {
+                        // the right one has a picture of what it leaves behind, and only its lamp goes out
+                        reach: if riddle.answer.contains(&part) {
+                            0.05
+                        } else {
+                            3.0
+                        },
+                        amount: 0.0,
+                    },
+                    Transform::from_translation(lamp.map_or(near, |lamp| lamp.position)),
+                ));
+                continue;
+            }
             commands.spawn((
                 OnStage,
                 PartLight(part),
@@ -842,7 +873,42 @@ fn story_told(scene: &RunSceneState, dialogue: &RunDialogue) -> bool {
     stories.any(|m| m.cleared) && (dialogue.resolved || !dialogue.active)
 }
 
-/// Lit parts of the mechanism glow, and the right ones once it is solved. Where one has to be put out, the others do.
+/// The right one of the painted lights goes out for good, and a wrong one, where it can, for a moment.
+pub(super) fn put_out(
+    time: Res<Time>,
+    scene: Option<Res<RunSceneState>>,
+    mut happenings: MessageReader<Happening>,
+    mut scenery: ResMut<Scenery>,
+    mut lights: Query<(&mut PaintedLight, &mut Quench)>,
+) {
+    let Some(scene) = scene else { return };
+    let riddle = puzzle::riddle(scene.map);
+    let mut wrong = None;
+    for happening in happenings.read() {
+        match happening {
+            Happening::Broke(part) if riddle.light == Light::Relit => wrong = Some(*part),
+            _ => {}
+        }
+    }
+    let solved = scene
+        .markers
+        .iter()
+        .any(|m| m.kind == NodeKind::Puzzle && m.cleared);
+    for (mut light, mut quench) in &mut lights {
+        light.back -= time.delta_secs();
+        if wrong == Some(light.part) {
+            light.back = 0.9;
+        }
+        let out = light.back > 0.0 || solved && riddle.answer.contains(&light.part);
+        let goal = f32::from(u8::from(out));
+        quench.amount += (goal - quench.amount) * (1.0 - (-7.0 * time.delta_secs()).exp());
+        if solved && out {
+            scenery.later += (1.0 - scenery.later) * (1.0 - (-3.0 * time.delta_secs()).exp());
+        }
+    }
+}
+
+/// Lit parts of the mechanism glow, and the right ones once it is solved.
 pub(super) fn light_parts(
     time: Res<Time>,
     scene: Option<Res<RunSceneState>>,
@@ -858,8 +924,7 @@ pub(super) fn light_parts(
     let riddle = puzzle::riddle(scene.map);
     for (part, mut glow) in &mut lights {
         let lit = part.map_or(told, |PartLight(part)| {
-            let right = scene.touched.contains(part) || solved && riddle.answer.contains(part);
-            right != riddle.quench
+            scene.touched.contains(part) || solved && riddle.answer.contains(part)
         });
         let goal = match part {
             None if lit => 1.5 + (time.elapsed_secs() * 2.1).sin() * 0.15,
@@ -868,5 +933,66 @@ pub(super) fn light_parts(
             Some(_) => 0.0,
         };
         glow.strength += (goal - glow.strength) * (1.0 - (-5.0 * time.delta_secs()).exp());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bevy::time::TimeUpdateStrategy;
+
+    use super::{
+        super::{MapKind, scene::SceneMarker},
+        *,
+    };
+
+    /// How dark each of the painted lights is some time after this has happened.
+    fn darkness(map: MapKind, happening: Happening, seconds: f32) -> Vec<f32> {
+        let mut scene = RunSceneState::new(map, vec![SceneMarker::new(NodeKind::Puzzle, "", 1)]);
+        scene.markers[0].cleared = happening == Happening::Solved;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                20,
+            )))
+            .insert_resource(scene)
+            .insert_resource(Scenery::bare("", stage_at(0, 0).mood, Handle::default()))
+            .add_message::<Happening>()
+            .add_systems(Update, put_out);
+        let mut world = app.world_mut();
+        let lights = [0, 1, 2].map(|part| {
+            let quench = Quench {
+                reach: 3.0,
+                amount: 0.0,
+            };
+            world.spawn((PaintedLight { part, back: 0.0 }, quench)).id()
+        });
+        world.write_message(happening);
+        for _ in 0..(seconds / 0.02) as u32 {
+            app.update();
+        }
+        world = app.world_mut();
+        let dark = lights.map(|light| world.get::<Quench>(light).expect("a light").amount);
+        dark.into()
+    }
+
+    #[test]
+    fn the_right_light_stays_out_and_a_wrong_one_comes_back() {
+        let right = darkness(MapKind::MansionMirrorGallery, Happening::Solved, 2.0);
+        assert!(
+            right[1] > 0.95 && right[0] + right[2] == 0.0,
+            "mirrors {right:?}"
+        );
+        let wrong = |after| darkness(MapKind::DreamWaterway, Happening::Broke(0), after);
+        assert!(wrong(0.8)[0] > 0.95, "it does not go out: {:?}", wrong(0.8));
+        assert!(
+            wrong(2.0)[0] < 0.05,
+            "it does not come back: {:?}",
+            wrong(2.0)
+        );
+        // a mirror that does not turn leaves its light as it is
+        let still = darkness(MapKind::MansionMirrorGallery, Happening::Broke(0), 0.8);
+        assert_eq!(still, [0.0; 3]);
     }
 }

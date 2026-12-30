@@ -21,6 +21,61 @@ const LAMPS: usize = 48;
 const GLOWS: usize = 8;
 const QUENCHES: usize = 4;
 
+/// A part of a painting that comes to look different: a second picture of it lies next to the painting. Where that
+/// one is transparent nothing changes.
+struct Later {
+    place: &'static str,
+    painting: &'static str,
+    picture: &'static str,
+    /// What it shows of the painting: left upper corner and size, in parts of the painting.
+    at: Vec4,
+    /// Two leaves that slide together over an opening, where the picture does not just come up: the mask of the
+    /// opening, its middle, and the width of a leaf in parts of the picture.
+    leaves: Option<(&'static str, Vec2)>,
+}
+
+/// The upper left corner and the size of a part of a painting, in its pixels.
+const fn part(x: f32, y: f32, size: f32) -> Vec4 {
+    Vec4::new(x / 4608.0, y / 2880.0, size / 4608.0, size / 2880.0)
+}
+
+const LATER: [Later; 3] = [
+    Later {
+        place: "mirror_gallery",
+        painting: "reflections",
+        picture: "mirror.turned.webp",
+        at: part(2110.0, 838.0, 768.0),
+        leaves: None,
+    },
+    Later {
+        place: "nuwa_altar",
+        painting: "mirror",
+        picture: "pearl.out.webp",
+        at: part(2386.0, 1426.0, 448.0),
+        leaves: None,
+    },
+    Later {
+        place: "final_pool",
+        painting: "fate",
+        picture: "gate.shut.webp",
+        at: part(1725.0, 0.0, 1152.0),
+        leaves: Some(("gate.mask.webp", Vec2::new(0.5029, 0.3115))),
+    },
+];
+
+fn later(place: &str, painting: &str) -> Option<&'static Later> {
+    LATER
+        .iter()
+        .find(|later| later.place == place && later.painting == painting)
+}
+
+/// The pictures this painting needs beside itself.
+pub fn later_files(place: &str, painting: &str) -> impl Iterator<Item = &'static str> {
+    later(place, painting)
+        .into_iter()
+        .flat_map(|later| std::iter::once(later.picture).chain(later.leaves.map(|(mask, _)| mask)))
+}
+
 /// Light and weather of one visit to a location.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mood {
@@ -120,6 +175,8 @@ struct PaintingUniform {
     quench: Vec4,
     glow_at: [Vec4; GLOWS],
     glow_colour: [Vec4; GLOWS],
+    later_at: Vec4,
+    later: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -134,6 +191,11 @@ pub struct PaintingMaterial {
     #[texture(4)]
     #[sampler(5)]
     aux: Handle<Image>,
+    #[texture(6)]
+    #[sampler(7)]
+    later: Option<Handle<Image>>,
+    #[texture(8)]
+    leaves: Option<Handle<Image>>,
 }
 
 impl Material for PaintingMaterial {
@@ -237,6 +299,10 @@ pub struct Scenery {
     pub ready: bool,
     /// 0 shows everything, 1 is black.
     pub fade: f32,
+    /// The pictures of the part that can change.
+    changes: Vec<Handle<Image>>,
+    /// How far it has changed: 0 as it is painted, 1 all the way.
+    pub later: f32,
 }
 
 /// Everything spawned for the current location.
@@ -267,6 +333,17 @@ pub fn load(assets: &AssetServer, name: &str, mood: Mood) -> Scenery {
         material: Handle::default(),
         ready: false,
         fade: 0.0,
+        changes: later_files(name, mood.picture)
+            .enumerate()
+            .map(|(n, file)| {
+                let file = format!("{dir}/{file}");
+                match n {
+                    0 => assets.load(file),
+                    _ => assets.load_builder().with_settings(linear).load(file),
+                }
+            })
+            .collect(),
+        later: 0.0,
     }
 }
 
@@ -354,6 +431,8 @@ impl Scenery {
             material: Handle::default(),
             ready: false,
             fade: 0.0,
+            changes: Vec::new(),
+            later: 0.0,
         }
     }
 }
@@ -393,22 +472,30 @@ fn open(
     if scenery.ready || scenery.picture == Handle::default() {
         return;
     }
-    let files = [
+    let is_loaded = [
         &scenery.picture,
         &scenery.height,
         &scenery.aux,
         &scenery.light,
-    ];
-    if !files.iter().all(|h| assets.is_loaded_with_dependencies(*h)) {
+    ]
+    .into_iter()
+    .chain(&scenery.changes)
+    .all(|file| assets.is_loaded_with_dependencies(file));
+    if !is_loaded {
         return;
     }
     let Some(place) = places.get(&scenery.place) else {
         return;
     };
-    if let Some(mut picture) = images.get_mut(&scenery.picture) {
-        add_mips(&mut picture);
+    let changed = scenery.changes.first().cloned();
+    for picture in std::iter::once(&scenery.picture).chain(&changed) {
+        if let Some(mut picture) = images.get_mut(picture) {
+            add_mips(&mut picture);
+        }
     }
     let m = &scenery.mood;
+    let part = later(&scenery.name, m.picture);
+    let leaves = part.and_then(|later| later.leaves);
     let frame = place.frame;
     let material = materials.add(PaintingMaterial {
         uniform: PaintingUniform {
@@ -424,10 +511,14 @@ fn open(
             quench: Vec4::ZERO,
             glow_at: [Vec4::ZERO; GLOWS],
             glow_colour: [Vec4::ZERO; GLOWS],
+            later_at: part.map_or(Vec4::ZERO, |later| later.at),
+            later: leaves.map_or(Vec4::ZERO, |(_, leaves)| leaves.extend(0.0).extend(0.0)),
         },
         picture: scenery.picture.clone(),
         height: scenery.height.clone(),
         aux: scenery.aux.clone(),
+        later: changed,
+        leaves: scenery.changes.get(1).cloned(),
     });
     // fine enough for the light of a candle, which is worked out at its corners
     let canvas = Plane3d::new(Vec3::Z, frame.size / 2.0);
@@ -489,6 +580,11 @@ fn paint(
     }
     u.weather = (&scenery.mood).into();
     u.shade.w = scenery.fade;
+    u.later.z = if scenery.changes.is_empty() {
+        0.0
+    } else {
+        scenery.later
+    };
     // the lamps whose light reaches what the camera shows
     let shown = cameras.iter().next().map(|(camera, eye, projection)| {
         let aspect = camera.logical_viewport_size().map_or(1.8, |s| s.x / s.y);

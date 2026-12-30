@@ -14,6 +14,17 @@ use super::{
 /// The location's spots at which the parts stand, as many of them as the riddle has parts.
 pub const PARTS: [&str; 4] = ["puzzle1", "puzzle2", "puzzle3", "puzzle4"];
 
+/// What the light of a part does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Light {
+    /// Comes on at a right touch, and goes out with the others at a wrong one.
+    Kindled,
+    /// Is painted burning; the right one goes out.
+    PutOut,
+    /// The same, and a wrong one goes out for a moment and is back by itself.
+    Relit,
+}
+
 pub struct Riddle {
     pub title: &'static str,
     /// Read when the first part is reached.
@@ -25,8 +36,7 @@ pub struct Riddle {
     pub verb: &'static str,
     /// Parts to touch, in order.
     pub answer: &'static [usize],
-    /// All parts are alight, and the right one is put out.
-    pub quench: bool,
+    pub light: Light,
     /// Said at the first mistake, and what helps at every further one.
     pub hints: [&'static str; 2],
     pub solved: &'static str,
@@ -53,7 +63,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["弯弯的月盘", "半圆的月盘", "将圆的月盘", "正圆的月盘"],
             verb: "踏上",
             answer: &[3],
-            quench: false,
+            light: Light::Kindled,
             hints: [
                 "月盘往下一沉，又弹了回来。",
                 "月盘往下一沉，又弹了回来。缺了一块的月亮，潮水不认。",
@@ -70,7 +80,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["朔月晶石", "半月晶石", "满月晶石"],
             verb: "触碰",
             answer: &[0, 1, 2],
-            quench: false,
+            light: Light::Kindled,
             hints: [
                 "三枚晶石一齐暗了。次序不对。",
                 "三枚晶石一齐暗了。月光该是一点一点亮起来的，先碰最暗的那枚。",
@@ -87,7 +97,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["上游的河灯", "中间的河灯", "下游的河灯"],
             verb: "扶正",
             answer: &[1],
-            quench: false,
+            light: Light::Kindled,
             hints: [
                 "火苗晃了晃，又歪了回去。这一盏本来就没有错。",
                 "火苗晃了晃，又歪了回去。逆着水的，是中间那盏。",
@@ -104,7 +114,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["井边的铃", "村门的铃", "祠堂的铃"],
             verb: "敲响",
             answer: &[0, 1, 2],
-            quench: false,
+            light: Light::Kindled,
             hints: [
                 "铃声闷在铃里，没有传出去。次序不对。",
                 "铃声闷在铃里，没有传出去。瘴气从井里来，病人睡在祠堂里。",
@@ -121,7 +131,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["左镜", "正中的镜子", "右镜"],
             verb: "转动",
             answer: &[1],
-            quench: false,
+            light: Light::PutOut,
             hints: [
                 "镜子纹丝不动，镜前的烛火烤得手背发烫。",
                 "镜子纹丝不动。看石板上的光，找发青的那一支。",
@@ -138,7 +148,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["风鼓", "云鼓", "誓鼓"],
             verb: "击响",
             answer: &[0, 1, 2],
-            quench: false,
+            light: Light::Kindled,
             hints: [
                 "鼓面闷响一声，散了。次序不对。",
                 "鼓面闷响一声，散了。先是风，再是云，最后才轮到誓。",
@@ -155,7 +165,7 @@ pub fn riddle(map: MapKind) -> Riddle {
             parts: &["小船灯", "书页灯", "冷珠灯"],
             verb: "熄灭",
             answer: &[2],
-            quench: true,
+            light: Light::Relit,
             hints: [
                 "灯灭了一下，又自己亮起来，灯影照旧在动。",
                 "灯灭了一下，又自己亮起来。三盏灯里，有两盏的影子在动。",

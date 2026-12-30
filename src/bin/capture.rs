@@ -236,6 +236,10 @@ const PRESETS: &[(&str, &str)] = &[
     ("rogue-told-story", "the story of a stage"),
     ("rogue-told-event", "whom or what one meets on a stage"),
     ("rogue-told-riddle", "the clues of a mechanism"),
+    (
+        "rogue-told-solved",
+        "the last right touch at a mechanism, or with CAPTURE_PAGE=1.. only a touch at that part",
+    ),
     ("rogue-told-market", "a merchant"),
     (
         "rogue-folk",
@@ -1495,7 +1499,7 @@ fn open_told(app: &mut App, what: &str) {
     let (kind, usual) = match what {
         "card" | "opening" => (NodeKind::Guide, 5),
         "event" => (NodeKind::Event, 26),
-        "riddle" => (NodeKind::Puzzle, 33),
+        "riddle" | "solved" => (NodeKind::Puzzle, 33),
         "market" => (NodeKind::Market, 0),
         "after" => (NodeKind::Boss, 4),
         "cord" => (NodeKind::Elite, 37),
@@ -1538,6 +1542,9 @@ fn open_told(app: &mut App, what: &str) {
         app.update();
     }
     clear_intent(app);
+    if what == "solved" {
+        return solve(app);
+    }
     if matches!(what, "after" | "cord") {
         stand_before(app, 0);
         app.world_mut().resource_mut::<RunDialogue>().shot = None;
@@ -1556,6 +1563,26 @@ fn open_told(app: &mut App, what: &str) {
         return;
     }
     dialogue.idx = page.min(dialogue.pages.len() - 1);
+}
+
+/// Touches the parts of the mechanism in their order, or only the one that is asked for. Its clues have just been read.
+fn solve(app: &mut App) {
+    use love_rpg::game::roguelike::{event::RunDialogue, puzzle};
+    app.world_mut().resource_mut::<RunDialogue>().active = false;
+    let answer = puzzle::riddle(app.world().resource::<RunSceneState>().map).answer;
+    let parts = asked_page()
+        .checked_sub(1)
+        .map_or(answer.to_vec(), |part| vec![part]);
+    for part in parts {
+        // the companions catch up
+        for f in 0..120 {
+            let mut scene = app.world_mut().resource_mut::<RunSceneState>();
+            scene.at = Some(scene.parts[part]);
+            app.world_mut().resource_mut::<Intent>().confirm = f == 119;
+            app.update();
+            clear_intent(app);
+        }
+    }
 }
 
 fn asked_page() -> usize {
@@ -1626,6 +1653,18 @@ fn open_screen(app: &mut App, preset: &str) {
         return;
     }
     (stats.hp, stats.atk) = (87, 9999);
+    if ending {
+        live(app, preset == "rogue-polish-ending");
+        let mut run = app.world_mut().resource_mut::<RunState>();
+        (run.daoxin, run.qingyuan) = match preset {
+            "rogue-ending-resolve" => (34, 14),
+            "rogue-ending-both" => (25, 27),
+            _ => (13, 36),
+        };
+        play_until(app, AppState::Ending);
+        clear_intent(app);
+        return;
+    }
     play_until(app, AppState::Reward);
     let offers = match preset {
         "rogue-reward-relic" => vec![
@@ -1649,22 +1688,10 @@ fn open_screen(app: &mut App, preset: &str) {
             Offer::Hex(HexMark::BloodRage),
             Offer::Skill(SkillId::ThunderPrison),
         ],
-        // what is taken before an ending leaves the heart as it is
-        _ if ending => vec![Offer::Gold(45)],
         _ => vec![],
     };
     if !offers.is_empty() {
         app.world_mut().resource_mut::<RewardChoices>().options = offers;
-    }
-    if ending {
-        live(app, preset == "rogue-polish-ending");
-        let mut run = app.world_mut().resource_mut::<RunState>();
-        (run.daoxin, run.qingyuan) = match preset {
-            "rogue-ending-resolve" => (34, 14),
-            "rogue-ending-both" => (25, 27),
-            _ => (13, 36),
-        };
-        play_until(app, AppState::Ending);
     }
     clear_intent(app);
 }

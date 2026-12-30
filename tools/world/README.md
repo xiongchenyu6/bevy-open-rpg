@@ -13,6 +13,12 @@ what hides them, where water is and what the wind moves. The picture is painted 
     thumbs.py              paintings -> assets/places/<place>/<mood>.small.webp, what the atlas shows of them; run it after every new painting
     ../sound/surfaces.py   what feet meet there -> src/game/sound/ground.txt; run it whenever a place was rebuilt
 
+Three places have a part that comes to look different (`LATER` in `painting.rs`, `changed()` in `painting.wgsl`): the
+middle mirror of `mirror_gallery` turns round (`mirror.turned.webp`), the pearl of `nuwa_altar` goes out
+(`pearl.out.webp`), the gate of `final_pool` shuts (`gate.shut.webp`, and `gate.mask.webp` where a leaf can be seen:
+inside the ring and not behind a dragon). Such a picture is a cut of the painting, repainted by klein, its colours fitted
+to the painting, and transparent wherever nothing changes.
+
 ## Space
 
 Metres, Z up. The camera is orthographic, looks from +X -Y towards -X +Y, elevation 36 degrees. On screen:

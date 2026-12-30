@@ -16,7 +16,7 @@ use super::{
     stages::{STAGES, event_actor, guide_actor, map_zone, stage_at},
     standing::freed,
 };
-use crate::game::{battle, core::Rng};
+use crate::game::{battle, core::Rng, world::painting};
 
 /// The journey on one of its stages, with everybody in the party who can be.
 fn run_at(chapter: usize, stage: usize) -> RunState {
@@ -137,6 +137,8 @@ fn stage_files() -> String {
                 format!("{dir}/{picture}.webp"),
                 format!("{dir}/{picture}.light.webp"),
             ];
+            let later = painting::later_files(stage.place, picture);
+            shown.extend(later.map(|file| format!("{dir}/{file}")));
             for who in people_of(chapter, index) {
                 shown.extend(["glb", "webp"].map(|kind| format!("people/{who}.{kind}")));
             }

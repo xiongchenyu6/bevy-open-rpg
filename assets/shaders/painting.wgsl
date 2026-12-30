@@ -25,6 +25,8 @@ struct Painting {
     quench: vec4<f32>,                    // how much of the light is gone at each of them
     glow_at: array<vec4<f32>, GLOWS>,   // moving lights: position, w: reach
     glow_colour: array<vec4<f32>, GLOWS>,
+    later_at: vec4<f32>,  // the part that can change: left upper corner, size
+    later: vec4<f32>,     // where it is a gate: middle of its opening, width of a leaf; z: how far it has changed
 };
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> m: Painting;
@@ -33,6 +35,9 @@ struct Painting {
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var height_map: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var aux_map: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(5) var aux_sampler: sampler;
+@group(#{MATERIAL_BIND_GROUP}) @binding(6) var later_picture: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(7) var later_sampler: sampler;
+@group(#{MATERIAL_BIND_GROUP}) @binding(8) var leaves_mask: texture_2d<f32>;   // r: the opening, g: its image in the water
 
 struct Surface {
     height: f32,
@@ -109,6 +114,34 @@ fn died(uv: vec2<f32>, size: vec2<f32>) -> Ash {
             world_at(m.frame, uv, min(height_at(left), height_at(right))));
     }
     return Ash(vec3(0.0), 0.0, vec3(0.0));
+}
+
+// The part that can change, as far as it has: the second picture comes up. A gate shuts: its two leaves slide together over
+// the light in the opening, and around it, and on the water, the light goes with them. Lengths are pixels of that picture.
+fn changed(now: vec3<f32>, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
+    let p = (uv - m.later_at.xy) / m.later_at.zw;
+    if (m.later.z <= 0.0 || any(abs(p - 0.5) >= vec2(0.5))) { return now; }
+    let size = vec2<f32>(textureDimensions(later_picture));
+    let px = dx / m.later_at.zw;
+    let py = dy / m.later_at.zw;
+    let after = textureSampleGrad(later_picture, later_sampler, p, px, py);
+    if (m.later.y == 0.0) { return mix(now, after.rgb, after.a * m.later.z); }
+
+    let mask = textureSampleGrad(leaves_mask, later_sampler, p, px, py).rg;
+    let gap = (1.0 - m.later.z) * m.later.y * size.x;
+    let side = (p.x - m.later.x) * size.x;
+    let past = abs(side) - gap;    // how far from the edge of its leaf, below 0 in the light
+    let leaf = textureSampleGrad(later_picture, later_sampler, p - vec2(sign(side) * gap / size.x, 0.0), px, py).rgb;
+    let pixel = max(length(vec2(px.x, py.x)) * size.x, 1.0);
+    let stone = clamp(past / pixel + 0.5, 0.0, 1.0) * mask.r;
+
+    let wave = 4.0 * sin(p.y * size.y * 0.16) + 3.0 * sin(p.y * size.y * 0.37 + 1.0);
+    let water = smoothstep(0.0, 1.0, (past + wave) / 70.0 + 0.2 + m.later.z * 0.6);
+    let gone = after.a * (1.0 - mask.r) * mix(m.later.z, water, mask.g);
+    // the leaves throw a little shadow into the light beside them, and it catches their edges
+    let light = now * (1.0 - 0.55 * exp(min(past, 0.0) / 14.0) * mask.r);
+    let edge = exp(-max(past, 0.0) / 16.0) * min(1.0, gap / 24.0);
+    return mix(mix(light, after.rgb, gone), mix(leaf, vec3(1.0, 0.402, 0.305), edge * 0.4), stone);
 }
 
 // Slope (xy) and height (z) of the water: a few wave trains whose fronts wander, so no pattern repeats.
@@ -239,6 +272,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
             world = mix(world, ash.world, ash.share * flame);
         }
     }
+    colour = changed(colour, uv, dx, dy);
     let base = colour;
 
     if (water) {

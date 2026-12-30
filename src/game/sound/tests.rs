@@ -361,10 +361,13 @@ fn the_atlas_unrolls_turns_and_points() {
 fn what_happens_on_a_stage_is_heard() {
     for (happening, heard) in [
         (Happening::Touched(0), vec!["token"]),
-        (Happening::Broke, vec!["failed"]),
+        (Happening::Broke(0), vec!["failed"]),
         (Happening::Solved, vec!["solved"]),
         (Happening::Opened(0), vec!["chest"]),
         (Happening::Drank(0), vec!["drink"]),
+        (Happening::GateComes, vec!["gate"]),
+        (Happening::GateGives, vec!["cast_earth"]),
+        (Happening::GateShuts, vec!["gate"]),
         (Happening::Spotted(0), vec!["alert", "cry_serpent"]),
     ] {
         let mut app = on_stage();

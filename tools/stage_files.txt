@@ -148,6 +148,8 @@
 7.11 places/final_pool/aux.webp
 7.11 places/final_pool/fate.light.webp
 7.11 places/final_pool/fate.webp
+7.11 places/final_pool/gate.mask.webp
+7.11 places/final_pool/gate.shut.webp
 7.11 places/final_pool/ground.place
 7.11 places/final_pool/height.webp
 7.10 places/final_steps/ascent.light.webp
@@ -193,6 +195,7 @@
 5.3 places/mirror_gallery/aux.webp
 5.3 places/mirror_gallery/ground.place
 5.3 places/mirror_gallery/height.webp
+5.3 places/mirror_gallery/mirror.turned.webp
 5.3 places/mirror_gallery/reflections.light.webp
 5.3 places/mirror_gallery/reflections.webp
 1.4,2.4 places/moon_cave/aux.webp
@@ -226,6 +229,7 @@
 7.8 places/nuwa_altar/lifeline.webp
 7.4 places/nuwa_altar/mirror.light.webp
 7.4 places/nuwa_altar/mirror.webp
+7.4 places/nuwa_altar/pearl.out.webp
 7.5,7.9 places/old_palace/aux.webp
 7.5,7.9 places/old_palace/ground.place
 7.9 places/old_palace/hearts.light.webp

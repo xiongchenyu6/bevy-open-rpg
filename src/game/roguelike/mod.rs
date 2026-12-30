@@ -17,6 +17,7 @@ pub mod content;
 pub mod dialogue_ui;
 pub mod ending;
 pub mod event;
+mod gate;
 pub mod graph;
 pub mod hex;
 pub mod hud;
@@ -1148,9 +1149,9 @@ pub const CHAPTER_CLEAR_REWARDS: [ChapterClearReward; CHAPTER_COUNT] = [
             "#gate 水影散了，门却还开着，光一圈一圈往外漾。四个人腕上的红绳忽然绷直，一截接着一截，连成了一圈。",
             "#gate @linger 「碑上要的是一个人。」她把手按上门沿，「我们来了四个。」",
             "#gate 南瑶抡起鼓槌，在门框上重重敲了一声。门里学来的那些声音，一下子全乱了。",
-            "#gate 门一寸一寸往回合。只剩一道缝的时候，里头还有人喊你，是婶婶的声音：「臭小子。」",
-            "#gate @hero 「灶上留了什么菜？」",
-            "#gate 里头没有人答。你把最后一道缝推上了。",
+            "门一寸一寸往回合。只剩一道缝的时候，里头还有人喊你，是婶婶的声音：「臭小子。」",
+            "@hero 「灶上留了什么菜？」",
+            "里头没有人答。你把最后一道缝推上了。",
         ],
         line: "水门合上了，六条水路里的黑水一点点清了。旧城墙上的名字一个接一个淡下去，水里再没有人喊你。",
         hp: 0,
@@ -2379,7 +2380,9 @@ impl Plugin for RoguelikePlugin {
                         cast::make_room,
                         cast::look_up,
                         cast::light_parts,
+                        cast::put_out,
                         staging::frame_scene,
+                        gate::close,
                     )
                         .chain(),
                     (

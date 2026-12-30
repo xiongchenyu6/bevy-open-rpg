@@ -30,7 +30,10 @@ def build():
     for i, d in enumerate((8.9, 9.9, 10.9, 11.9)):
         b = Build("gate_step")
         with b.at(*S(.25 * math.sin(i * 2.3) - .5, d), 0, Q / 2 + .05 * math.sin(i * 3)): b.box(-1.5 + .1 * i, -.42, -1.2, 1.5 - .12 * i, .42, -.04 - .02 * i, "marble")
-        b.done()
+        b.done(walk=True, block=False)
+    b = Build("gate_joints")  # what a foot finds between them
+    with b.at(*S(-.5, 10.4), 0, Q / 2): b.box(-1.1, -1.9, -1.0, 1.1, 1.9, -.12, "marble")
+    b.done(walk=True, block=False)["ghost"] = True
     for u, d, h, br in ((-7.6, 13.4, 6.2, False), (7.6, 13.4, 6.2, False), (-10.6, 10.2, 4.0, True), (10.6, 10.0, 4.6, True)): snake_pillar(*S(u, d), Z0 - .4, h, .46, material="marble", snake="jade", broken=br, seed=int(u + d))
 
     # what the journey left behind, half-sunk and adrift: the inn, the bridge, the ferry, the city wall, the palace bell, the pagoda

@@ -523,7 +523,7 @@ fn happenings(
                 let lit = scene.touched.len().max(1) as f32;
                 sound.play("token").pitch(0.94 + 0.08 * lit);
             }
-            Happening::Broke => {
+            Happening::Broke(_) => {
                 sound.play("failed");
             }
             Happening::Solved => {
@@ -539,6 +539,16 @@ fn happenings(
             }
             Happening::Drank(_) => {
                 sound.play("drink");
+            }
+            Happening::GateComes => {
+                sound.play("gate").gain(0.8);
+            }
+            Happening::GateGives => {
+                sound.play("cast_earth").pitch(0.7).gain(0.45);
+            }
+            // its gong is heard when stone meets stone
+            Happening::GateShuts => {
+                sound.play("gate").pitch(0.9);
             }
         }
     }

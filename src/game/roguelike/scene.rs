@@ -410,11 +410,16 @@ impl Notice {
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub enum Happening {
     Touched(usize),
-    Broke,
+    /// The part that was the wrong one.
+    Broke(usize),
     Solved,
     Spotted(usize),
     Opened(usize),
     Drank(usize),
+    /// The last gate sets off by itself, gives a little to those who push, and is shut a moment later.
+    GateComes,
+    GateGives,
+    GateShuts,
 }
 
 /// Rolls what the next stage holds.
@@ -1010,7 +1015,7 @@ fn touch_part(scene: &mut RunSceneState, marker: usize, part: usize, journey: &m
             }
             let hint = riddle.hints[scene.mistakes.min(1)];
             scene.mistakes += 1;
-            journey.happenings.write(Happening::Broke);
+            journey.happenings.write(Happening::Broke(part));
             journey
                 .notices
                 .write(Notice::new(hint, at, crate::game::ui::CORAL));
