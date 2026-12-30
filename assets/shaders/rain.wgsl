@@ -1,5 +1,7 @@
 // Rain in strokes of the brush: a few long ones close to the viewer, thinner ones that come down somewhere in the
-// picture, and where they land a splash and a ring. Every second square of the mesh is the splash of the one before.
+// picture, and where they land a splash and a ring. All of it is measured in metres of the place, so it keeps its
+// proportion to the people on every screen; whoever sees more of the place sees more drops. Every second square of
+// the mesh is the splash of the one before.
 #import bevy_pbr::{forward_io::Vertex, mesh_view_bindings::{globals, view}, view_transformations::position_world_to_clip}
 #import "shaders/place.wgsl"::{Frame, Weather, WATER, is, light_of, world_at, stored_height, hash1, hash2, noise}
 
@@ -19,6 +21,8 @@ struct Rain {
 // Share of a drop's time that it falls, and that its splash lasts.
 const FALL: f32 = 0.36;
 const SPLASH: f32 = 0.56;
+// Drops on their way to a square metre of the picture when it pours.
+const DENSE: f32 = 1.15;
 
 struct Out {
     @builtin(position) position: vec4<f32>,
@@ -36,16 +40,16 @@ fn vertex(v: Vertex) -> Out {
     let splash = number % 2u == 1u;
     let own = hash2(vec2(drop, 3.7));
     let near = own.x < 0.22;
-    if (drop >= m.fade.y * m.weather.rain || near && splash) { return out; }
+    // the drops fill a field that repeats: it does not follow the camera, and grows in steps with what that sees
+    let half = vec2(1.0 / view.clip_from_view[0][0], 1.0 / view.clip_from_view[1][1]);
+    let field = exp2(ceil(log2(half * 2.0 + vec2(2.0, 5.0)) * 4.0) / 4.0);
+    let many = min(field.x * field.y * DENSE, m.fade.y) * m.weather.rain;
+    if (drop >= many || near && splash) { return out; }
 
     let clock = globals.time / mix(0.80, 1.25, own.y) + own.x * 37.0;
     let phase = fract(clock);
     let chance = hash2(vec2(drop * 1.31, floor(clock) % 512.0));
 
-    // the drops fill a field that repeats: it does not follow the camera, and grows in steps with what it sees
-    let half = vec2(1.0 / view.clip_from_view[0][0], 1.0 / view.clip_from_view[1][1]);
-    let size = exp2(ceil(log2(half * 2.0 / vec2(17.0, 9.6))));
-    let field = vec2(19.0, 12.0) * size;
     let d = view.world_position.xyz - m.frame.centre.xyz;
     let eye = vec2(dot(d, m.frame.right.xyz), dot(d, m.frame.up.xyz));
     let plane = eye + (fract(chance - eye / field) - 0.5) * field;
@@ -62,20 +66,19 @@ fn vertex(v: Vertex) -> Out {
 
     let right = m.frame.right.xyz;
     let up = m.frame.up.xyz;
-    let grown = size.y;
     if (splash) {
         let age = (phase - FALL) / SPLASH;
         let n = textureSampleLevel(aux_map, aux_sampler, uv, 0.0).rg * 2.0 - 1.0;
         if (age < 0.0 || age > 1.0 || (!wet && dot(n, n) > 0.55)) { return out; }
-        let reach = select(0.24, 0.46, wet) * sqrt(grown);
+        let reach = select(0.24, 0.46, wet);
         out.at = v.position.xy;
         out.kind = vec4(1.0, chance.x * 40.0, 0.90, age);
         out.position = position_world_to_clip(ground + (right * v.position.x + up * v.position.y) * reach - m.frame.view.xyz * 0.05);
         return out;
     }
     // lengths in metres above the place where it lands
-    let far = select(4.4, 9.0, near) * grown;
-    let long = mix(0.8, 1.7, chance.x) * select(1.0, 2.6, near) * grown;
+    let far = select(4.4, 9.0, near);
+    let long = mix(0.8, 1.7, chance.x) * select(1.0, 2.6, near);
     let gone = phase / select(FALL, 0.55, near);
     if (gone > 1.0) { return out; }
     let head = far - gone * (far + long);
@@ -84,7 +87,7 @@ fn vertex(v: Vertex) -> Out {
     let wind = 0.10 + 0.16 * m.weather.wind + (own.y - 0.5) * 0.05;
     let along = vec3(0.0, 1.0, 0.0) + right * wind;
     let across = normalize(cross(m.frame.view.xyz, along));
-    let wide = select(0.016, 0.030, near) * grown;
+    let wide = select(0.016, 0.030, near);
     let base = select(ground, ground - m.frame.view.xyz * 30.0, near);
     let part = v.position.y * 0.5 + 0.5;
     out.at = vec2(v.position.x, part);
