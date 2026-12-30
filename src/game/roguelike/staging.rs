@@ -7,24 +7,68 @@ use super::super::{
     journey::Companion,
     state::AppState,
     ui::Canvas,
-    world::{self, Place, PlaceCamera, map_of, view},
+    world::{self, Place, PlaceCamera, Seat, view, world},
 };
 use super::{
     RunCampTactic, RunState,
     cast::{Cast, SetFree},
     dialogue_ui::{self, Above},
     event::{DialogueSource, RunDialogue},
-    scene::{Footing, RunSceneState},
+    scene::{BODY, Footing, RunSceneState},
     stages::stage_at,
 };
 
 /// A night at a fire: everybody sits around it, and then does what was chosen.
 pub(super) struct Camp {
     pub fire: Vec2,
-    /// Where the hero sits.
-    pub seat: Vec2,
+    /// The hero's place, then those of the companions.
+    pub spots: Vec<Spot>,
     chosen: Option<RunCampTactic>,
 }
+
+/// Somebody's place at the fire.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Spot {
+    pub seat: Seat,
+    /// Where they stand before they sit down, and when they have got up.
+    pub beside: Vec2,
+}
+
+impl Spot {
+    /// Metres from the ground to who sits in the clip "perch", and from there to the feet.
+    const PERCH: f32 = 0.42;
+    const SHINS: f32 = 0.45;
+
+    fn new(seat: Seat, fire: Vec2, place: &Place) -> Option<Self> {
+        let mut spot = Self {
+            seat,
+            beside: seat.at,
+        };
+        if spot.is_perch() {
+            spot.beside += (fire - seat.at).normalize_or_zero() * Self::SHINS;
+        }
+        spot.beside = place.ground.nearest_open(spot.beside, BODY)?;
+        Some(spot)
+    }
+
+    /// Whether it is as high as a log. On anything lower they sit cross-legged.
+    fn is_perch(&self) -> bool {
+        self.seat.height > 0.2
+    }
+
+    /// Where the feet of the model are when somebody who stands at `at` has sat down this far, 0..1.
+    pub fn body(&self, place: &Place, at: Vec2, down: f32) -> Vec3 {
+        let sunk = if self.is_perch() { Self::PERCH } else { 0.0 };
+        let ground = place.ground.height(self.beside);
+        let seated = world(self.seat.at, ground + self.seat.height - sunk);
+        place
+            .stand(at)
+            .lerp(seated, EaseFunction::SmoothStep.sample_clamped(down))
+    }
+}
+
+/// The clips in which people sit.
+pub(super) const SEATED: [&str; 3] = ["perch", "fireside", "meditate"];
 
 impl Camp {
     pub fn of(
@@ -36,64 +80,16 @@ impl Camp {
         if !dialogue.active || dialogue.source != DialogueSource::Rest {
             return None;
         }
-        let seat = scene.partner()?;
-        Some(Self {
-            fire: Self::fire_at(place, seat),
-            seat,
+        let rest = scene.position_of(scene.used?);
+        let near = place.fires_at(rest).filter(|f| f.distance(rest) < 3.0);
+        let fire = near.min_by(|a, b| a.distance(rest).total_cmp(&b.distance(rest)))?;
+        let seats = place.seats.iter();
+        let spots: Vec<Spot> = seats.filter_map(|s| Spot::new(*s, fire, place)).collect();
+        (!spots.is_empty()).then_some(Self {
+            fire,
+            spots,
             chosen: run.active_camp_tactic.filter(|_| dialogue.resolved),
         })
-    }
-
-    /// The painted fire that belongs to a seat.
-    fn fire_at(place: &Place, seat: Vec2) -> Vec2 {
-        let near = place.fires_at(seat).filter(|f| f.distance(seat) < 3.0);
-        near.min_by(|a, b| a.distance(seat).total_cmp(&b.distance(seat)))
-            .unwrap_or(seat)
-    }
-
-    /// Seats for `party` around the fire: open ground as high as the hero's, clear of the others who are there, and
-    /// where the audience sees them. The sword sister has the fire between herself and the hero.
-    pub fn seats(
-        &self,
-        place: &Place,
-        others: &[Vec2],
-        party: &[Companion],
-        is_seen: impl Fn(Vec2) -> bool,
-    ) -> Vec<Vec2> {
-        const FAR: [f32; 3] = [1.4, 1.9, 2.4];
-        let behind = map_of(place.frame.view).normalize_or(Vec2::Y);
-        let mut taken = vec![self.seat];
-        taken.extend(others);
-        let across = (self.fire - self.seat).normalize_or(behind);
-        let level = place.ground.height(self.seat);
-        let mut seats = Vec::new();
-        for who in party {
-            let worth = |seat: &Vec2| {
-                let crowd = taken.iter().map(|other| other.distance(*seat));
-                let alone = crowd.fold(1.6, f32::min);
-                let out = (*seat - self.fire).normalize_or_zero();
-                let faces = if *who == Companion::SwordSister {
-                    out.dot(across)
-                } else {
-                    0.0
-                };
-                let hidden = if is_seen(*seat) { 0.0 } else { 9.0 };
-                let far = seat.distance(self.fire) * 0.5;
-                alone * 2.0 + out.dot(behind) * 0.5 + faces - far - hidden
-            };
-            let at = |turn: i32| Vec2::from_angle(turn as f32 * 0.36).rotate(behind);
-            let rings = FAR
-                .iter()
-                .flat_map(|far| (-7..=7).map(move |turn| self.fire + at(turn) * *far));
-            let cool = |p: Vec2| place.fires_at(p).all(|fire| fire.distance(p) > 0.9);
-            let even = |p: Vec2| (place.ground.height(p) - level).abs() < 0.4;
-            let open = rings.filter(|p| place.ground.fits(*p, 0.3) && even(*p) && cool(*p));
-            let seat = open.max_by(|a, b| worth(a).total_cmp(&worth(b)));
-            let seat = seat.unwrap_or(self.seat);
-            taken.push(seat);
-            seats.push(seat);
-        }
-        seats
     }
 
     /// Where they look from there.
@@ -104,19 +100,18 @@ impl Camp {
         }
     }
 
-    /// What the hero or a companion does.
-    pub fn does(&self, who: Option<Companion>) -> &'static str {
+    /// What the hero or a companion does at their place.
+    pub fn does(&self, who: Option<Companion>, spot: &Spot) -> &'static str {
         use Companion::*;
         use RunCampTactic::*;
         match (self.chosen, who) {
-            (Some(Breath), _) | (Some(SpiritFocus), None | Some(Linger | SwordSister)) => {
-                "meditate"
-            }
             (Some(SpiritFocus), Some(SpiritWitch)) => "drum",
             (Some(SwordGuard), None) => "slash_combo",
             (Some(SwordGuard), Some(SwordSister)) => "sword_ready",
             (Some(LingerWard), Some(Linger)) => "cast_hold",
-            _ => "sit",
+            _ if spot.is_perch() => "perch",
+            (Some(Breath | SpiritFocus), _) => "meditate",
+            _ => "fireside",
         }
     }
 
@@ -294,15 +289,17 @@ pub(super) fn frame_scene(
         const NEAR: f32 = 2.6;
         // a creature that comes free is seen up to where it looks back
         let freed = free.iter().flat_map(|it| it.last_seen(place));
-        let fire = camp.as_ref().map(|camp| camp.fire);
-        let pair = std::iter::once(scene.stands().unwrap_or(at)).chain(scene.partner());
-        let pair = pair.chain(fire).chain(freed);
-        let pair: Vec<Vec2> = pair.collect();
-        let others: Vec<Vec2> = match (&camp, &cast) {
-            (Some(_), Some(cast)) => cast.seats.clone(),
-            (None, Some(cast)) => cast.party().filter(|p| p.distance(at) < NEAR).collect(),
-            (_, None) => Vec::new(),
+        let party: Vec<Vec2> = cast.iter().flat_map(|cast| cast.party()).collect();
+        let (mut pair, others): (Vec<Vec2>, Vec<Vec2>) = if let Some(camp) = &camp {
+            let mut seats = camp.spots.iter().map(|spot| spot.seat.at);
+            let pair = seats.next().into_iter().chain([camp.fire]).collect();
+            (pair, seats.take(party.len()).collect())
+        } else {
+            let pair = std::iter::once(scene.stands().unwrap_or(at)).chain(scene.partner());
+            let near = party.into_iter().filter(|p| p.distance(at) < NEAR);
+            (pair.collect(), near.collect())
         };
+        pair.extend(freed);
         dialogue.shot = Some(Shot {
             night,
             ..shot(place, &pair, &others, &canvas, &dialogue)

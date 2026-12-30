@@ -4,5 +4,13 @@
   "look": "Looking steeply down at night into a deep poisoned pool ringed by colossal roots: dim cold teal night light on wet mud and roots against dark wine-red shadows; dark wine-red water with slow oily ripples and a crimson sheen, glossy translucent red bubbles glowing from inside; the fiery orange heart of the great tree is mirrored in the pool before it, broken by the ripples. Gnarled dark brown roots with thin glowing crimson sap in their furrows. The arena is a flat floor of big square slabs of old plain grey stone in a middle tone, stained with brown mud and moss, with a ring of wedge-shaped stones and a carved lotus in the middle; orange fire in the iron bowls; half-sunk stone railings and a bronze incense burner in the mud. Everything stays readable.",
   "detail": "gnarled fibrous bark and rootlets, chipped paving slabs with mud and moss in the joints, flaking lacquer, wet mud with small roots and puddles, small dark leaves, glossy highlights, slow oily ripples",
   "materials": "gnarled fibrous root bark, wet dark mud with rootlets and puddles, dark thorny brambles, ochre toadstools, big flat slabs of old grey stone with mossy joints, splintered columns with flaking red lacquer, green bronze, glossy red bubbles, dark wine-red water with oily ripples"
- }
+ },
+  "ground": {
+    "closed": [
+      [[-12.0, -12.5], [-12.5, -12.3], [-12.9, -12.5], [-13.1, -12.9], [-13.7, -13.0], [-13.6, -13.3], [-13.3, -13.5], [-13.3, -13.7], [-13.3, -14.1], [-13.7, -14.7], [-13.4, -15.5], [-13.1, -15.4], [-12.8, -14.5], [-12.0, -14.2], [-12.2, -13.3], [-11.7, -13.1]],
+      [[-12.3, -18.0], [-11.4, -18.2], [-11.1, -17.4], [-10.3, -17.8], [-10.3, -17.4], [-10.6, -16.6], [-10.4, -16.2], [-10.0, -16.4], [-10.1, -15.9], [-10.4, -15.8], [-10.7, -15.4], [-11.0, -15.4], [-11.1, -16.0], [-11.6, -16.1], [-11.5, -16.4], [-12.5, -15.6], [-13.1, -15.6], [-13.3, -16.2], [-13.1, -16.6], [-12.6, -17.2]],
+      [[26.5, 0.7], [27.1, 0.4], [27.7, 0.7], [28.0, 0.9], [27.9, 1.5], [27.2, 1.7], [27.0, 1.5], [26.4, 1.5], [26.3, 1.2]],
+      [[-0.9, -29.1], [-0.5, -29.2], [0.3, -29.2], [0.5, -28.9], [0.3, -28.5], [-0.9, -28.1], [-0.9, -28.2], [-1.1, -28.2], [-1.2, -28.3]]
+    ]
+  }
 }

@@ -4,5 +4,10 @@
   "look": "Cool overcast dawn at an old Suzhou canal ferry, the air clear and every corner of the picture fully readable: silver blue-grey light without hard shadows, damp whitewashed plaster and wet slate-dark tiles, cool grey paving, soft greenish grey river with fine ripples drawn over all of it. Warm amber glow from paper windows, red-gold hanging lanterns and the small floating lotus lanterns, mirrored in the ripples.",
   "detail": "worn roof tiles with moss, whitewash with damp stains and patches, wood grain and lattice windows, worn paving slabs with moss in the joints, slime on the quay wall at the waterline, nets, ropes and planks, soft ripples and reflections",
   "materials": "weathered grey roof tiles, stained white plaster, aged timber, worn grey stone paving and quay walls with moss in the joints, straw thatch on the open shed by the landing, a round stone well with a timber windlass, dark boat timber with bamboo mat hoods, softly rippled river water"
- }
+ },
+  "ground": {
+    "closed": [
+      [[-2.0, -30.1], [0.4, -30.5], [0.4, -29.4], [-2.0, -29.1]]
+    ]
+  }
 }

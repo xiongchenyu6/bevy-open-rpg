@@ -6,6 +6,9 @@ what hides them, where water is and what the wind moves. The picture is painted 
     places/<place>.py      the scene: SIZE, CENTRE, MOODS, ANCHORS, build(), optional LIGHTS
     places/<place>.json    {"<mood>": {"seed": 1, "look": "...", "materials": "...", "detail": "..."}}  words for the painter; `materials`
                            replaces "weathered grey roof tiles, aged timber, stained white plaster, worn stone": name what is there
+                           "ground": {"closed": [outline], "open": [outline], "raised": [[metres, outline]]}, for what only the
+                           painter put there (see export.py): people walk around it, through it, over it; "seats": [[x, y, height]],
+                           what the party sits on at the fire of a camp: a log, a flat stone, the ground, where no flame reaches them
     kit.py, props_*.py     buildings, ground, water, plants, props
     place.py               runs in Blender: beauty.<mood>.png, data.npz, walk.npz, place.json
     export.py              geometry -> assets/places/<place>/{height,aux}.webp, ground.place; picture -> <mood>.webp

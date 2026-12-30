@@ -10,5 +10,11 @@
     "look": "Deep night inside a dream: a wide round pool of warm amber light on grey stone paving under every standing lamp, midnight-blue only in the shadows between them, countless tiny golden flames each with a small warm halo on the paving, amber windows and red palace lamps, a clean white glow behind the ajar stone door, glossy blue-black water doubling every light, hushed and intimate, shadows still readable, colour painted fully to every edge and corner of the picture.",
     "materials": "worn grey stone paving slabs, dark slate roof tiles, vermilion lacquered columns with glowing paper lattice windows, bare broken roof timbers, faded red garden walls, tall tiered bronze candelabra with gilded dishes, a flame in every dish, pale marble column stumps, cracked polished bronze mirror, dark basalt door leaves, glossy blue-black water",
     "detail": "worn grey paving with fine joints and hairline cracks, lacquer flaking from red columns, lattice windows, individual roof tiles with worn rims, bronze patina, cracked mirror glass, candle flames with small halos"
+  },
+  "ground": {
+    "closed": [
+      [[8.2, 10.4], [7.8, 10.5], [7.3, 10.3], [7.1, 10.3], [7.1, 9.5], [7.7, 8.8], [8.1, 8.7], [8.3, 9.7]],
+      [[19.2, -1.8], [19.9, -2.1], [20.2, -2.0], [20.4, -1.7], [20.3, -1.2], [19.8, -0.8], [19.4, -0.8], [18.9, -1.1]]
+    ]
   }
 }

@@ -10,5 +10,12 @@
     "look": "The same vast cavern at night when the sacred spring returns: deep blue-green darkness under the roof, clear jade-green light welling up from the depths of the pools and shimmering along the undersides of the rock ledges, the lines of the stone circle and the crystals burning bright jade-white, dark teal shadows, white falls catching the glow, warm light only in the stone lanterns and at the one burning campfire on the left.",
     "materials": "wet dark faceted limestone, fluted dripstone and stalagmites, smooth grey ledges with patches of moss, deep clear jade-green water, carved pale stone, a few broken stone columns and fallen column drums in the low water, broken pale paving slabs with flat moon discs let into them, pale dry flagstones on the mossy islands, a small campfire in a ring of stones beside four round brown clay jars, clumps of small white night flowers with narrow dark leaves, translucent crystal, green glazed roof tiles on red posts only on the one small pavilion",
     "detail": "natural texture of wet rock and plain worn stone, soft moss, gentle highlights on rock edges, smooth calm water"
+  },
+  "ground": {
+    "closed": [
+      [[-4.7, -13.4], [-5.0, -13.5], [-4.8, -14.3], [-4.4, -14.7], [-3.8, -14.8], [-3.7, -14.7], [-3.9, -13.7], [-4.3, -13.4]],
+      [[-4.5, 2.2], [-3.7, 2.0], [-3.4, 1.4], [-2.9, 1.1], [-2.0, 1.9], [-2.4, 2.6], [-2.3, 2.7], [-2.6, 3.2], [-3.1, 3.4], [-3.5, 3.4], [-3.5, 3.1], [-3.8, 3.0], [-3.7, 2.8], [-4.3, 3.0], [-4.6, 2.6]]
+    ],
+    "seats": [[-8.47, -16.53, 0.0], [-6.67, -15.38, 0.0]]
   }
 }

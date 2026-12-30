@@ -382,7 +382,7 @@ struct InkMaterial {
     #[texture(1)]
     #[sampler(2)]
     skin: Handle<Image>,
-    #[texture(3)]
+    #[texture(3, visibility(vertex, fragment))]
     height: Handle<Image>,
     #[texture(4)]
     #[sampler(5)]

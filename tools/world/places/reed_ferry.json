@@ -10,5 +10,19 @@
   "look": "Clear deep night in a reed bay: blue-teal moonlight on tall reed beds, grass and weeping willows with thin drooping twigs, deep blue water with slow ripples drawn over all of it, and many warm golden lotus lanterns that glow on the banks and float on the river, each with a soft amber halo and a bright reflection; three big golden lotus lanterns stand on round stone feet beside the path, and out of each rises one tall flame bent sideways. Warm lamplight on the plank walks and huts, an orange campfire beside the open shed, a small clear spring basin beside the huts, ringed by pale rocks.",
   "detail": "single reed stalks with feathery plumes, blades of grass, trodden mud on the path, worn grey boards with nail heads and gaps, straw bundles on the roofs, crisp folds of paper, thin ripples and reflections on the water",
   "materials": "golden and grey-green reeds with feathery plumes, weeping willow twigs with small leaves, straw thatch, worn grey planks, a plain grey cloth awning over the peddler's boat, trodden mud and short grass, dark wet shore rocks, paper lotus lanterns, still river water"
- }
+ },
+  "ground": {
+    "closed": [
+      [[-24.0, 7.7], [-24.1, 7.5], [-24.0, 6.9], [-23.3, 6.7], [-23.1, 6.0], [-22.8, 5.9], [-22.7, 6.1], [-22.8, 6.6], [-23.1, 7.3], [-23.5, 7.7]],
+      [[-12.2, 14.3], [-11.9, 11.9], [-11.4, 11.7], [-11.3, 11.1], [-10.5, 10.6], [-10.3, 10.1], [-10.0, 10.1], [-9.4, 10.5], [-9.5, 10.9], [-9.7, 11.1], [-9.5, 11.9], [-9.6, 12.4], [-10.3, 12.6], [-10.6, 13.0], [-10.8, 13.1], [-11.3, 13.9]],
+      [[-19.9, -7.6], [-20.3, -8.0], [-20.3, -8.5], [-20.2, -8.6], [-19.8, -8.7], [-19.3, -9.2], [-18.9, -9.4], [-18.8, -9.2], [-19.1, -8.1], [-19.5, -7.7]],
+      [[-19.1, -12.4], [-18.8, -13.2], [-17.5, -14.3], [-18.4, -14.0], [-18.3, -14.4], [-17.3, -15.3], [-17.0, -15.4], [-16.6, -15.1], [-16.0, -15.2], [-16.1, -14.8], [-16.8, -14.5], [-17.3, -13.6], [-17.7, -13.2], [-18.8, -12.5]],
+      [[-15.5, -11.8], [-15.8, -11.8], [-16.1, -12.6], [-15.7, -13.7], [-15.5, -13.9], [-15.0, -13.9], [-15.0, -13.4], [-14.7, -13.3], [-15.0, -12.7]],
+      [[-7.5, -6.6], [-7.6, -6.7], [-8.1, -6.7], [-8.1, -7.1], [-8.0, -7.6], [-7.3, -8.5], [-7.0, -8.5], [-6.9, -8.1], [-6.6, -8.2], [-6.8, -7.2], [-7.2, -6.7]],
+      [[10.9, -8.1], [10.9, -8.8], [11.1, -9.4], [11.7, -9.8], [12.2, -9.8], [12.2, -9.4], [12.0, -9.2], [11.8, -9.1], [11.7, -8.8], [11.2, -8.2]],
+      [[-12.2, 14.3], [-11.9, 12.9], [-12.0, 12.2], [-11.8, 11.2], [-12.0, 11.0], [-12.5, 10.9], [-12.4, 10.6], [-11.3, 10.2], [-11.1, 10.0], [-11.0, 9.6], [-10.6, 9.5], [-9.8, 10.4], [-9.9, 10.7], [-10.1, 10.9], [-9.9, 11.7], [-9.6, 12.1], [-9.7, 12.4], [-10.3, 12.6], [-10.6, 13.0], [-10.8, 13.1], [-11.3, 13.9]],
+      [[-19.7, -7.9], [-20.1, -7.8], [-20.7, -8.4], [-20.7, -8.8], [-20.1, -9.3], [-19.6, -9.4], [-19.1, -9.0], [-19.2, -8.3]]
+    ],
+    "seats": [[-6.67, 5.38, 0.28], [-8.76, 3.57, 0.0]]
+  }
 }

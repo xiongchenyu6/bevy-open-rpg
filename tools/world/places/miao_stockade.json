@@ -4,5 +4,15 @@
   "look": "Dusk in an old mountain stockade: the huge bonfire throws strong warm orange light across the round square and long shadows outward, the far roofs and the forest sink into soft violet and indigo, paper windows and lanterns glow amber, soft violet cloud below the cliff.",
   "materials": "dark fir-plank houses on stilts, fir-bark slab roofs held down with stones and poles, dark grey roof tiles on the tiered drum tower and on the large houses, grey dry-stone walls and grey stone steps, grey cobbles laid in rings, sharpened log palisade, a torn straw rope with blank yellow paper streamers on the two gate posts, indigo cloth with white batik flowers, tall carved ceremonial poles, one long red drum, clay jars with red lids, trodden earth, grass, grey cliff rock",
   "detail": "round cobbles in concentric rings, fir bark slabs, plank grain, grey roof tiles with worn rims, embers and sparks, dry-stone walls, trampled earth with ash and straw"
- }
+ },
+  "ground": {
+    "closed": [
+      [[-6.1, -16.2], [-7.2, -16.1], [-7.1, -16.3], [-7.3, -16.4], [-7.0, -17.1], [-6.4, -17.4], [-6.1, -17.3], [-5.9, -16.8]],
+      [[-6.7, -19.5], [-6.7, -20.0], [-6.4, -20.1], [-6.5, -20.2], [-6.3, -20.7], [-5.8, -20.9], [-5.8, -21.3], [-5.5, -21.4], [-5.5, -21.2], [-5.1, -21.3], [-5.1, -20.7], [-5.3, -20.6], [-5.5, -20.1]],
+      [[-6.0, -22.2], [-5.6, -22.3], [-5.4, -22.6], [-5.1, -22.6], [-4.9, -22.5], [-4.3, -22.7], [-3.9, -22.4], [-3.6, -22.5], [-3.8, -21.3], [-4.1, -21.2], [-4.1, -21.6], [-4.3, -21.5], [-4.5, -21.7], [-4.9, -21.5], [-4.9, -21.8], [-5.7, -21.6], [-6.0, -21.9]],
+      [[-4.0, -23.9], [-3.6, -24.7], [-3.0, -25.1], [-2.5, -25.6], [-0.8, -26.8], [-0.8, -26.3], [-2.7, -24.4], [-3.1, -24.2]],
+      [[2.7, -22.2], [2.7, -22.6], [2.9, -22.7], [2.6, -22.8], [2.6, -23.0], [2.9, -23.2], [2.9, -23.4], [3.5, -23.1], [3.2, -22.3], [3.2, -21.7], [3.2, -21.4], [3.2, -21.8]],
+      [[22.8, -9.0], [22.5, -8.9], [22.5, -9.2], [22.3, -9.8], [22.4, -10.7], [22.7, -10.7], [23.5, -10.3], [23.3, -9.8]]
+    ]
+  }
 }

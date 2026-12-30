@@ -4,5 +4,10 @@
   "look": "Late dim golden light under a green-bronze sky: olive and teal shadows, honey-gold light spreading softly without hard edges over white walls, paving and bronze mirrors, one mirror and its candle cold blue-white; dark jade pond water edged with pale rounded boulders, a small white spring falling into it over mossy ochre rocks; all paving is dry matt grey stone; still air.",
   "materials": "dark grey roof tiles, red lacquered posts and railings, stained white plaster, polished bronze mirrors in red lacquered stands, dry grey paving, a garden path of dark and pale pebbles laid in a four-petal pattern, pale grey Taihu garden stones eaten through with round holes",
   "detail": "only the surface texture of what is already there, such as fine joints and worn edges of paving stones, a little moss in the joints, worn rims of the roof tiles, wood grain, smooth polished bronze, smooth weathered rock"
- }
+ },
+  "ground": {
+    "closed": [
+      [[20.9, -9.9], [21.1, -10.1], [22.2, -10.2], [22.4, -9.6], [22.2, -9.0], [21.7, -8.6], [21.1, -8.5], [20.9, -8.6], [20.6, -8.9]]
+    ]
+  }
 }

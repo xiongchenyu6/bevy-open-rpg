@@ -4,5 +4,12 @@
   "look": "Storm light on a high mountain summit: cold blue-white light from the left, slate-blue wet rock, deep indigo shadows, bright cyan light shining up out of the narrow grooves of the great stone wheel and out of the sunburst in its middle, spilling softly over the stones beside them, thin cyan light on the carved poles, a thin violet glow in the crack of the split tree and in the small lightning signs cut into the stone, dark blue-grey storm cloud far below the cliffs, lit from inside by lightning in a few places.",
   "materials": "tall split buttresses of wet grey rock with lichen, cracked flat bedrock slabs, one great empty wheel of grey stone slabs lying flat in the floor with a rim of plain pale stone blocks, one narrow ring of green-patinated bronze and a round bronze sunburst disc in the middle, gravel, short olive-green mountain grass, tall carved ceremonial poles, short broken pole stumps, four short broken iron chains at the rim of the wheel, charred splintered wood, blank yellow paper streamers beside the path, small dark fir trees",
   "detail": "fractured wet bedrock, chisel marks and worn edges on the wheel's stone blocks, green patina on bronze, wood grain, vertical splits and thin strata in the rock buttresses, lichen and gravel, charred bark and splintered wood, short mountain grass"
- }
+ },
+  "ground": {
+    "closed": [
+      [[-16.8, -7.3], [-16.7, -7.6], [-16.6, -7.8], [-16.5, -8.6], [-16.1, -9.1], [-15.7, -9.1], [-15.5, -8.7], [-15.6, -8.2], [-16.2, -7.8], [-16.4, -7.4]],
+      [[-9.0, -11.9], [-8.8, -12.5], [-9.1, -13.1], [-9.0, -13.5], [-8.5, -14.0], [-8.2, -14.0], [-8.0, -13.8], [-7.2, -14.2], [-6.8, -13.8], [-6.5, -13.8], [-6.6, -13.5], [-7.0, -13.1], [-7.3, -13.0], [-7.8, -13.3], [-8.0, -13.1], [-8.2, -12.7], [-8.7, -11.9]],
+      [[-9.9, -17.7], [-10.6, -17.8], [-10.2, -18.9], [-9.5, -19.5], [-9.2, -19.6], [-9.0, -19.9], [-8.8, -19.9], [-8.4, -19.7], [-8.4, -19.4], [-9.2, -19.2], [-9.6, -17.7]]
+    ]
+  }
 }

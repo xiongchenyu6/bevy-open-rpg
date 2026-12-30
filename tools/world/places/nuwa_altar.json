@@ -10,5 +10,14 @@
     "look": "Late dusk with a last ember-red sun from the right: warm red-gold light burning in three clean rings with short bars, dots and moon phases and touching the marble, deep plum and slate shadows, dark wine-coloured mirror water with soft lamp reflections, a tall dark stele with a white marble relief of a robed goddess before a full moon disc, a glowing stone in her hands, her green serpent tail coiled below the hem, silk red cords, one cold white pearl over a small basin on the right, warm firelight on the lower right, smouldering quiet warmth, readable shadows, colour painted fully to every edge and corner of the picture.",
     "materials": "veined marble paving and railings, green-grey jade kerbs, small carved jade dragons coiled round the pillars, dark basalt foundations, tall fissured limestone pillars, pine bark and needles, red silk cord, on its stand a small whole wooden boat with a round woven awning and a hanging paper lantern at the bow, oxidised bronze, dark mirror-still water, dark slate tiles only on the stone gate and on the one small pavilion, and one market stall of plain boards under a blue cotton cloth",
     "detail": "veined marble slabs with chipped edges and fine joints, carved lotus posts, jade kerbs, moss in joints, weathered limestone faces with ink-brush cracks, dark still water with soft reflections"
+  },
+  "ground": {
+    "closed": [
+      [[3.7, 2.2], [3.4, 3.1], [2.8, 4.0], [2.1, 4.8], [1.2, 5.3], [0.2, 5.7], [0.3, 6.1], [1.4, 5.7], [2.3, 5.1], [3.1, 4.3], [3.7, 3.3], [4.1, 2.3]],
+      [[-2.1, 5.7], [-3.1, 5.3], [-4.0, 4.8], [-4.7, 4.0], [-5.3, 3.1], [-5.7, 2.2], [-6.1, 2.3], [-5.7, 3.3], [-5.1, 4.3], [-4.3, 5.1], [-3.3, 5.7], [-2.2, 6.1]],
+      [[-5.7, -0.2], [-5.3, -1.2], [-4.7, -2.1], [-4.0, -2.8], [-3.1, -3.4], [-2.1, -3.7], [-2.2, -4.1], [-3.3, -3.7], [-4.3, -3.1], [-5.1, -2.3], [-5.7, -1.4], [-6.1, -0.3]],
+      [[0.2, -3.7], [1.2, -3.4], [2.1, -2.8], [2.8, -2.1], [3.4, -1.2], [3.7, -0.2], [4.1, -0.3], [3.7, -1.4], [3.1, -2.3], [2.3, -3.1], [1.4, -3.7], [0.3, -4.1]]
+    ],
+    "seats": [[18.03, 1.86, 0.3], [15.13, 1.37, 0.29], [16.0, -0.2, 0.0], [17.9, 0.45, 0.0]]
   }
 }

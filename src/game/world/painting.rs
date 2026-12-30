@@ -364,7 +364,8 @@ pub fn stored(picture: &Image, frame: &Frame, p: Vec3) -> Option<Color> {
     picture.get_color_at(at.x, at.y).ok()
 }
 
-/// Metres above the feet: what is lower never lies in front of anybody, as in people.wgsl.
+/// Metres above the feet: what is lower lies in front of nobody, as in people.wgsl. Only plants cover the feet there, and
+/// that hides nobody.
 const KERB: f32 = 0.36;
 
 /// Whether the painting is in front of a point of somebody whose feet are this high.

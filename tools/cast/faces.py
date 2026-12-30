@@ -21,6 +21,7 @@ def wash(img):
     h, w = img.shape[:2]; f = img.astype(np.float32); pale = ((f.min(2) > 118) & (f.max(2) - f.min(2) < 62)).astype(np.uint8)
     pale = cv2.morphologyEx(pale, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); n, label = cv2.connectedComponents(pale)
     edge = set(label[: h * 3 // 4, :6].ravel()) | set(label[: h * 3 // 4, -6:].ravel()) | set(label[:6].ravel()) | set(label[-30:, :6].ravel()) | set(label[-30:, -6:].ravel())
+    small = np.bincount(label.ravel()) < h * w / 200; edge |= {i for i in np.r_[label[:, :6].ravel(), label[:, -6:].ravel()] if small[i]}  # lower down it may be a pale sleeve
     bare = np.isin(label, [i for i in edge if i]).astype(np.uint8)
     if bare.sum() < 200: return img
     bare = cv2.dilate(bare, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))

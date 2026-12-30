@@ -811,7 +811,7 @@ pub fn walk(
     if journey.dialogue.active || inventory.0 || atlas.is_open() {
         let run = journey.run.as_deref();
         let camp = run.and_then(|run| Camp::of(run, scene, &journey.dialogue, place));
-        let seat = camp.map(|camp| (camp.seat, camp.fire));
+        let seat = camp.map(|camp| (camp.spots[0].beside, camp.fire));
         if let Some((spot, before)) = seat.or(scene.aside) {
             take_place(scene, place, spot, before, time.delta_secs());
         } else {

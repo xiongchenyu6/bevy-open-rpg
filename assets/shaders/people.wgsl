@@ -37,6 +37,8 @@ struct Person {
 
 // Metres above the feet: what is lower never lies in front of anybody, so no kerb or step takes their feet.
 const STEP: f32 = 0.36;
+// Pixels that the outline is wide at least where scenery covers them: there it is all there is to see.
+const LINE: f32 = 1.7;
 
 // What is left of somebody who dissolves, below 0 nothing, from 0.34 all of it: dry strokes wipe the figure off the
 // picture along the wind. Measured in the picture plane, so that a hole goes through the body and its outline alike.
@@ -77,7 +79,7 @@ fn vertex(v: Vertex) -> Out {
 #ifdef OUTLINE
     // a brush line swells and thins
     let brush = 0.55 + 0.9 * noise(v.position.xy * 9.0 + v.position.z * 5.0 + m.look.z);
-    out.world += out.normal * m.feet.w * brush;
+    out.world += out.normal * select(m.feet.w, max(m.feet.w, LINE * pixel()), covered(out.world)) * brush;
 #endif
     out.position = position_world_to_clip(out.world);
 #ifdef OUTLINE
@@ -86,10 +88,28 @@ fn vertex(v: Vertex) -> Out {
     return out;
 }
 
-// How much of the figure shows in front of the painted scenery, 0..1. The edge runs smoothly between the stored
-// pixels and is as sharp as the screen; leaves and flames lie over the figure in the strokes they are painted with.
-fn in_front(world: vec3<f32>) -> f32 {
-    if (m.ambient.w < 0.5) { return 1.0; }
+// Metres that one pixel of the screen shows.
+fn pixel() -> f32 { return 2.0 / (view.clip_from_view[1][1] * view.viewport.w); }
+
+// Lower than this at the picture's place of a point the scenery does not hide it.
+fn hides_from(world: vec3<f32>) -> f32 { return max(world.y + 0.14, m.feet.y + STEP); }
+
+fn covered(world: vec3<f32>) -> bool {
+    let s = textureLoad(height_map, vec2<i32>(picture_uv(m.frame, world) * vec2<f32>(textureDimensions(height_map))), 0);
+    return m.ambient.w > 0.5 && stored_height(s) > hides_from(world) && !is(s.b, AIR) && !is(s.b, FLAME);
+}
+
+// Whoever walks through ferns and grass stands in them, not on them: what grows no higher than a step hides the feet.
+fn wades(world: vec3<f32>, s: vec4<f32>) -> bool {
+    let high = stored_height(s);
+    return is(s.b, LEAF) && high > world.y + 0.05 && high < m.feet.y + STEP;
+}
+
+// How much of the figure shows in front of the painted scenery, 0..1, and how much of it stands in low plants. The edge
+// runs smoothly between the stored pixels and is as sharp as the screen; leaves and flames lie over the figure in the
+// strokes they are painted with.
+fn in_front(world: vec3<f32>) -> vec2<f32> {
+    if (m.ambient.w < 0.5) { return vec2(1.0, 0.0); }
     var uv = picture_uv(m.frame, world);
     let size = vec2(m.frame.right.w, m.frame.up.w);
     let dims = vec2<f32>(textureDimensions(height_map));
@@ -104,22 +124,23 @@ fn in_front(world: vec3<f32>) -> f32 {
     let g = 1.0 - f;
     var across = array<vec2<f32>, 4>(g * g * g / 6.0, (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, (4.0 - 6.0 * g * g + 3.0 * g * g * g) / 6.0, f * f * f / 6.0);
     let top = vec2<i32>(dims) - 1;
-    let level = max(world.y + 0.14, m.feet.y + STEP);
+    let level = hides_from(world);
     var solid = 0.0;
+    var plants = 0.0;
     var leaves = 0.0;
     var fire = 0.0;
     for (var y = 0; y < 4; y++) {
         for (var x = 0; x < 4; x++) {
             let s = textureLoad(height_map, clamp(i + vec2(x, y) - 1, vec2(0), top), 0);
-            if (stored_height(s) < level || is(s.b, AIR)) { continue; }
             let share = across[x].x * across[y].y;
+            if (wades(world, s)) { plants += share; continue; }
+            if (stored_height(s) < level || is(s.b, AIR)) { continue; }
             if (is(s.b, LEAF)) { leaves += share; } else if (is(s.b, FLAME)) { fire += share * m.weather.fires; } else { solid += share; }
         }
     }
     // stored pixels to one pixel of the screen; across an edge the sum above rises by two thirds in each of them
-    let pixel = 2.0 / (view.clip_from_view[1][1] * view.viewport.w) * dims.x / size.x;
-    let soft = min(0.45, 0.5 * pixel);
-    var hidden = smoothstep(0.5 - soft, 0.5 + soft, solid + leaves * 0.5);
+    let soft = min(0.45, 0.5 * pixel() * dims.x / size.x);
+    var hidden = smoothstep(0.5 - soft, 0.5 + soft, solid + plants + leaves * 0.5);
     if (leaves + fire > 0.0) {
         let here = light_of(textureSampleLevel(picture, picture_sampler, uv, 0.0).rgb);
         hidden = max(hidden, smoothstep(0.0, 0.5, fire) * smoothstep(0.12, 0.34, here) * 0.94);
@@ -127,23 +148,26 @@ fn in_front(world: vec3<f32>) -> f32 {
         let stroke = 1.0 - smoothstep(0.55, 0.95, here / max(around, 0.001));
         hidden = max(hidden, smoothstep(0.05, 0.6, leaves) * (0.25 + 0.75 * stroke));
     }
-    return 1.0 - hidden;
+    return vec2(1.0 - hidden, smoothstep(0.0, 0.5, plants));
 }
 
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     let t = globals.time;
-    let seen = in_front(in.world);
+    let front = in_front(in.world);
+    let seen = front.x;
     let left = left_of(in.world);
     if (left < 0.0) { discard; }
 #ifdef OUTLINE
     let ink = vec3(0.012, 0.010, 0.016) + m.ambient.rgb * 0.02;
     let mist_line = mist_amount(m.weather, in.world, t);
     var line = mix(mix(ink, m.flash.rgb * 0.12, m.flash.w), m.weather.mist.rgb, mist_line);
-    // over what hides them the line goes on, thin; on dark scenery it is drawn in white
+    // over what hides them, though not over grass at their feet, the line goes on: pale, and paler the lighter the
+    // scenery is, in ink on what is bright
     let under = light_of(textureSampleLevel(picture, picture_sampler, picture_uv(m.frame, in.world), 5.0).rgb);
-    line = mix(mix(vec3(0.42, 0.40, 0.34), ink, smoothstep(0.02, 0.07, under)), line, seen);
-    return vec4(line * (1.0 - m.look.w), mix(m.look.x, 1.0, seen));
+    let pale = vec3(1.0, 0.95, 0.82) * min(0.20 + 3.6 * under, 0.80);
+    line = mix(mix(pale, ink, smoothstep(0.17, 0.24, under)), line, seen);
+    return vec4(line * (1.0 - m.look.w), mix(m.look.x * (1.0 - front.y), 1.0, seen));
 #else
     let painted = textureSample(skin_map, skin_sampler, in.uv);
     let skin = painted.rgb;

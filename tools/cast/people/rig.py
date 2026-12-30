@@ -1,10 +1,11 @@
 """Rig a humanoid GLB (A-pose, facing any side) on the shared Mesh2Motion skeleton.
 
-blender -b -P rig.py -- in.glb out.glb [--sheet front.png] [--height 1.75] [--faces 20000] [--tex 1024] [--dbg dir] [--cape .10] [--sleeves]
+blender -b -P rig.py -- in.glb out.glb [--sheet front.png] [--height 1.75] [--faces 20000] [--tex 1024] [--dbg dir] [--cape .10] [--sleeves] [--front 0] [--blades]
 The skeleton comes from a checkout of Mesh2Motion (CC0) in $GAMES_ART/anim/mesh2motion-app.
 Writes out.glb (skinned mesh without material) and out.webp (its texture). With --sheet the front is repainted from the sheet.
 --cape: arms move nothing that is further from their bones than this (metres), so that a cape hangs from the shoulders. --sleeves: what hangs from the
-arms in the model hangs like that in `idle` too, instead of turning with the arm. Both are "rig" in cast.json.
+arms in the model hangs like that in `idle` too, instead of turning with the arm. --front: the side of the model that is its front (0, 90, 180 or 270
+degrees), for a head in which no face is found. --blades: the arms end in blades, which move with the hands. All four are "rig" in cast.json.
 The output rests in the library's T-pose with identical bone axes, so every clip of the shared
 animation library plays on it unchanged; only bone lengths differ.
 """
@@ -14,7 +15,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__)); GA = os.environ.get("GAMES_ART", os.path.expanduser("~/.cache/games-art")); SRC = GA + "/anim/mesh2motion-app/static/assets/human/skeleton.glb"; LIBRARY = HERE + "/../../../assets/people/human.glb"
 ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out"); ap.add_argument("--height", type=float, default=1.75)
-ap.add_argument("--sheet"); ap.add_argument("--faces", type=int, default=20000); ap.add_argument("--tex", type=int, default=1024); ap.add_argument("--dbg", default="/tmp"); ap.add_argument("--cape", type=float, default=0); ap.add_argument("--sleeves", action="store_true")
+ap.add_argument("--sheet"); ap.add_argument("--faces", type=int, default=20000); ap.add_argument("--tex", type=int, default=1024); ap.add_argument("--dbg", default="/tmp"); ap.add_argument("--cape", type=float, default=0); ap.add_argument("--sleeves", action="store_true"); ap.add_argument("--front", type=int); ap.add_argument("--blades", action="store_true")
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:]); os.makedirs(a.dbg, exist_ok=True)
 sc = bpy.context.scene
 
@@ -75,7 +76,7 @@ plain(lambda nt: tex(nt, skin).outputs[0])
 # the generator lets some people look to the side or to the back: the front is where a face is seen between shoulders that are far apart, the left one on the right of the picture
 SIDES = (0, 90, 180, 270); shots = [os.path.join(a.dbg, f"side{d}.png") for d in SIDES]
 for d, path in zip(SIDES, shots): r = math.radians(d); cam.location = (10 * math.sin(r), -10 * math.cos(r), a.height / 2); cam.rotation_euler = (math.pi / 2, 0, r); shoot(path)
-facing = [float((k[5, 0] - k[6, 0]) / W * s[:5].mean()) for k, s in landmarks(os.path.join(a.dbg, "sides.json"), *shots)]; side = SIDES[int(np.argmax(facing))]; print("FACES", side, "degrees", [round(f, 3) for f in facing])
+facing = [float((k[5, 0] - k[6, 0]) / W * s[:5].mean()) for k, s in landmarks(os.path.join(a.dbg, "sides.json"), *shots)]; side = SIDES[int(np.argmax(facing))] if a.front is None else a.front; print("FACES", side, "degrees", [round(f, 3) for f in facing])
 r = math.radians(-side); co = co @ np.array([[math.cos(r), math.sin(r), 0], [-math.sin(r), math.cos(r), 0], [0, 0, 1]]); me.vertices.foreach_set("co", co.astype(np.float32).ravel()); me.update()
 cam.location = (0, -10, a.height / 2); cam.rotation_euler = (math.pi / 2, 0, 0); front, joints = os.path.join(a.dbg, "front.png"), os.path.join(a.dbg, "joints.json"); shoot(front); KP, SCORE = landmarks(joints, front, *([a.sheet] if a.sheet else []))[0]
 if a.sheet:
@@ -234,13 +235,23 @@ core = np.min([np.linalg.norm(co - J[p] - np.clip((co - J[p]) @ (J[q] - J[p]) / 
 for s in "lr":  # an arm does not drag chest, back and flanks along: what is nearer to the spine than to the arm stays with the trunk, and so does a cape
     i = [BONES.index(n) for n in ARM[s][:3]]; far = on_arm(s)[1]; near = far / (far + core); own = np.ones((len(co), 1)) if a.sleeves else (1 - fade(near, .42, .58)) * (1 - fade(near, .34, .48) * (1 - fade(abs(co[:, 0] / J["upperarm_" + s][0]), 1, 1.35))); own = own * (1 - fade(far, a.cape * u, a.cape * 1.6 * u)) if a.cape else own
     lost = (WT[:, i] * (1 - own)).sum(1, keepdims=True); WT[:, i] *= own; WT[:, [BONES.index(n) for n in TRUNK[:4]]] += lost * by
-part = np.arange(tri.max() + 1)  # crumbs that hang on nothing go with the skin next to them, or they would fly beside the body
-while True:
-    low = part.copy(); np.minimum.at(low, tri.ravel(), np.repeat(part[tri].min(1), 3)); low = low[low]
-    if (low == part).all(): break
-    part = low
+
+
+def pieces(tri):
+    """for every point the first one of all that hang together with it"""
+    part = np.arange(len(first))
+    while True:
+        low = part.copy(); np.minimum.at(low, tri.ravel(), np.repeat(part[tri].min(1), 3)); low = low[low]
+        if (low == part).all(): return part
+        part = low
+
+
+part = pieces(tri)  # crumbs that hang on nothing go with the skin next to them, or they would fly beside the body
 V = co[first]; size = np.bincount(part[tri[:, 0]], np.linalg.norm(np.cross(V[tri[:, 1]] - V[tri[:, 0]], V[tri[:, 2]] - V[tri[:, 0]]), axis=1) / 2, len(part)); large = size[part] > .004 * u * u; crumbs = np.unique(part[tri[:, 0]][~large[tri[:, 0]]]); big = np.nonzero(large)[0]; full = WT[first]; print("CRUMBS", len(crumbs))
 for c in crumbs: i = part == c; j = big[np.linalg.norm(V[big] - V[i].mean(0), axis=1).argmin()]; full[i] = full[j]
+for s in "lr" if a.blades else ():  # a blade that grows out of an arm turns with the hand, and does not bend
+    wrist, tip = J["hand_" + s], J["knuckle_" + s]; beyond = (V - wrist) @ (tip - wrist) / np.linalg.norm(tip - wrist); part = pieces(tri[(beyond > 0)[tri].all(1)])
+    own = part == part[np.where(beyond > 0, np.linalg.norm(V - tip, axis=1), 9).argmin()]; k = own[:, None] * fade(beyond, 0, .03 * u); full = full * (1 - k) + k * (np.arange(len(BONES)) == BONES.index("hand_" + s)); print("BLADE", s, int(own.sum()), "points from", V[own].min(0).round(2), "to", V[own].max(0).round(2))
 WT = full[back]
 keep = np.argsort(-WT, 1)[:, :4]; Z = np.zeros_like(WT); np.put_along_axis(Z, keep, np.take_along_axis(WT, keep, 1), 1); WT = Z / Z.sum(1, keepdims=True)
 

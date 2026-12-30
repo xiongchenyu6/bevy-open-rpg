@@ -12,8 +12,8 @@ use super::{
     painting::{FrameUniform, Scenery, SceneryPart, WeatherUniform, quads},
 };
 
-/// Drops on their way when it pours.
-const DROPS: usize = 260;
+/// Drops on their way when it pours and the camera shows as much of a place as it ever does.
+const DROPS: usize = 2000;
 
 #[derive(Clone, Debug, ShaderType)]
 struct RainUniform {
