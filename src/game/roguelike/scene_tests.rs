@@ -10,12 +10,13 @@ use bevy::{
 
 use super::super::{
     atlas::Atlas,
-    event, save,
+    event, hud, save,
     stages::{STAGES, Stage},
     staging, standing,
 };
 use super::*;
 use crate::game::{
+    InteractiveInputState,
     core::GameFont,
     ui::Canvas,
     world::{
@@ -885,4 +886,23 @@ fn the_red_cord_is_taken_once_where_its_guard_fell() {
     assert_eq!(hear(&mut app).len(), content::RED_CORD.len());
     assert_eq!(hear(&mut app), Vec::<String>::new());
     assert_eq!(hear(&mut reopened(&app)), Vec::<String>::new());
+}
+
+/// A phone has no space bar.
+#[test]
+fn the_prompt_at_a_foe_names_its_key_only_to_who_has_keys() {
+    let mut app = one(NodeKind::Fight);
+    app.add_systems(Update, hud::point_out);
+    let key = app
+        .world_mut()
+        .spawn((hud::PromptKey, Node::default()))
+        .id();
+    stand(&mut app, SPOT);
+    let mut shown = |hand: InteractiveInputState| {
+        app.insert_resource(hand);
+        app.update();
+        app.world().get::<Node>(key).unwrap().display != Display::None
+    };
+    assert!(shown(InteractiveInputState::default()));
+    assert!(!shown(InteractiveInputState::of_a_finger()));
 }
