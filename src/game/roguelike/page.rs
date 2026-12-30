@@ -1,12 +1,16 @@
 //! What a conversation is made of: pages someone speaks, and choices with their terms.
 //!
-//! Authored lines carry their speaker in front: `@linger 灵儿轻声：「…」`, or with another name on
-//! the screen `@final_oracle=白衣人 …`. A line without a mark is narration.
+//! Authored lines carry their speaker in front: `@linger 灵儿轻声：「…」`, with what the face shows
+//! `@linger:sad …`, or with another name on the screen `@final_oracle=白衣人 …`. A line without a mark
+//! is narration.
 
-use super::narrative::{Gain, Terms};
+use super::{
+    event::portrait,
+    narrative::{Gain, Terms},
+};
 
 /// Everyone who can speak: the portrait in `assets/faces` and the name.
-pub const FACES: [(&str, &str); 39] = [
+pub const FACES: [(&str, &str); 41] = [
     ("hero", "李逍遥"),
     ("linger", "赵灵儿"),
     ("yueheng", "林月衡"),
@@ -35,6 +39,8 @@ pub const FACES: [(&str, &str); 39] = [
     ("city_lady", "京城女子"),
     ("city_man", "京城商人"),
     ("guard", "府中护卫"),
+    ("scholar", "书生"),
+    ("monk", "和尚"),
     ("tribal_woman", "苗家姑娘"),
     ("tanuki", "狸猫"),
     ("old_dragon", "老蛟"),
@@ -48,6 +54,10 @@ pub const FACES: [(&str, &str); 39] = [
     ("thunder_qilin", "雷麟"),
 ];
 
+/// What a face can show besides calm: joy, worry or grief, anger or resolve, fright or hurt.
+#[cfg(test)]
+pub const MOODS: [&str; 4] = ["glad", "sad", "firm", "hurt"];
+
 pub fn name_of(face: &str) -> &'static str {
     FACES
         .iter()
@@ -60,44 +70,45 @@ pub fn name_of(face: &str) -> &'static str {
 pub struct Page {
     /// Speaker and the name to show, nobody for narration.
     pub who: Option<(String, String)>,
+    /// What the speaker's face shows, nothing while it is calm.
+    pub mood: Option<String>,
     pub text: String,
     pub gains: Vec<Gain>,
+}
+
+/// A mark, and what it adds behind `sign`.
+fn added(mark: &str, sign: char) -> (&str, Option<&str>) {
+    mark.split_once(sign)
+        .map_or((mark, None), |(mark, more)| (mark, Some(more)))
 }
 
 impl Page {
     pub fn new(line: impl AsRef<str>) -> Self {
         let line = line.as_ref();
-        let Some((mark, text)) = line
-            .strip_prefix('@')
-            .and_then(|marked| marked.split_once(' '))
-        else {
+        let marked = line.strip_prefix('@').and_then(|rest| rest.split_once(' '));
+        let Some((mark, text)) = marked else {
             return Self {
                 text: line.into(),
                 ..Default::default()
             };
         };
-        let (face, name) = mark.split_once('=').unwrap_or((mark, name_of(mark)));
+        let (face, name) = added(mark, '=');
+        let (face, mood) = added(face, ':');
         Self {
-            who: Some((face.into(), name.into())),
+            who: Some((face.into(), name.unwrap_or(name_of(face)).into())),
+            mood: mood.map(Into::into),
             text: text.into(),
             gains: Vec::new(),
         }
     }
 
-    /// A line written as `赵灵儿：……`.
-    pub fn script(line: &str) -> Self {
-        let spoken = line.split_once('：').and_then(|(name, text)| {
-            let (face, _) = FACES.iter().find(|(_, known)| *known == name)?;
-            Some((face, name, text))
-        });
-        match spoken {
-            Some((face, name, text)) => Self {
-                who: Some((face.to_string(), name.into())),
-                text: format!("「{text}」"),
-                gains: Vec::new(),
-            },
-            None => Self::new(line),
-        }
+    /// The speaker's portrait, with the face that goes with the words.
+    pub fn portrait(&self) -> Option<String> {
+        let (face, _) = self.who.as_ref()?;
+        Some(match &self.mood {
+            Some(mood) => portrait(&format!("{face}_{mood}")),
+            None => portrait(face),
+        })
     }
 
     pub fn with(self, gains: Vec<Gain>) -> Self {
@@ -161,16 +172,46 @@ mod tests {
     }
 
     #[test]
-    fn everyone_who_speaks_has_a_portrait() {
-        let source = include_str!("content.rs");
-        let speakers: Vec<&str> = source
-            .split("\"@")
-            .skip(1)
-            .filter_map(|rest| rest.split([' ', '=']).next())
+    fn a_mark_can_change_the_face() {
+        let page = Page::new("@linger:sad=送药的少女 「搭把手。」");
+        assert_eq!(page.who, Some(("linger".into(), "送药的少女".into())));
+        assert_eq!(page.portrait().as_deref(), Some("faces/linger_sad.webp"));
+        assert_eq!(page.text, "「搭把手。」");
+        let calm = Page::new("@linger 好。").portrait();
+        assert_eq!(calm.as_deref(), Some("faces/linger.webp"));
+        let told = Page::new("雨下得很急。");
+        assert_eq!(
+            (told.portrait(), told.text.as_str()),
+            (None, "雨下得很急。")
+        );
+    }
+
+    #[test]
+    fn every_face_that_a_line_names_is_there() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let sources = [
+            include_str!("content.rs"),
+            include_str!("event.rs"),
+            include_str!("mod.rs"),
+            include_str!("puzzle.rs"),
+            include_str!("stages.rs"),
+        ];
+        let literals = sources.iter().flat_map(|source| source.split('"'));
+        let lines: Vec<Page> = literals
+            .filter(|text| text.starts_with('@'))
+            .map(Page::new)
             .collect();
-        assert!(speakers.len() > 90);
-        for who in speakers {
-            assert!(!name_of(who).is_empty(), "{who} is not in FACES");
+        assert!(lines.len() > 200, "{}", lines.len());
+        for page in lines {
+            if let Some((who, _)) = &page.who {
+                assert!(!name_of(who).is_empty(), "{who} is not in FACES");
+            }
+            if let Some(mood) = &page.mood {
+                assert!(MOODS.contains(&mood.as_str()), "no face is {mood}");
+            }
+            if let Some(file) = page.portrait() {
+                assert!(assets.join(&file).is_file(), "{file} is missing");
+            }
         }
     }
 
@@ -179,8 +220,9 @@ mod tests {
         let mut quiet = Vec::new();
         let mut look = |lines: &[&'static str]| {
             for line in lines {
-                let spoken = line.starts_with('「') || line.contains("：「");
-                if spoken && !line.starts_with('@') {
+                let page = Page::new(line);
+                let spoken = page.text.starts_with('「') || page.text.contains("：「");
+                if spoken && page.who.is_none() {
                     quiet.push(*line);
                 }
             }

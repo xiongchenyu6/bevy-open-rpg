@@ -2020,6 +2020,227 @@
    "size": "768x768",
    "prompt": "Sketch: Repaint this rough drawing as one finished painted portrait with the same composition, the same tall golden crown, black hood, dark robe, bronze shoulder armour, pose and light: he wears an ancient ceremonial mask cast of thick bronze, smooth hard metal planes with green patina, worn shining edges and a few scratches; its raised brows and its blank eyes are inlaid with polished gold, the rectangular mouth shows cast golden teeth and two small tusks; a thick bronze rim with rivets runs all round the mask and stands clear of the black hood, with deep shadow behind it; no skin and no ears can be seen.",
    "seeds": 1
+  },
+  "faces/hero": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same person, face, look, hair, pose and frame, the same bold black ink outlines and hatching. Correct his clothes: he wears an old Chinese cross-collar robe of cream-white linen. A broad dark red band of cloth runs round his neck and down both sides and crosses flat on his chest, under it shows a narrow dark blue band. There is no shirt collar with points, no white collar, no button. His clothes are those of the second reference image. Paint the colours richer, thick painterly brushwork, soft warm lantern light from the lower left on the cheek, the jaw and the shoulder, cool moonlit blue light along the right edge, natural warm skin, the background one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": [
+    "refs/face_hero.1",
+    "refs/hero_clothes.1"
+   ],
+   "quality": 80
+  },
+  "refs/face_hero": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "The hero of ending/love, painted as a portrait: his face, but with a pointed white collar.",
+   "seeds": 1
+  },
+  "refs/hero_clothes": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "The hero's robe: the part 480x480+500+110 of ending/love.1.",
+   "seeds": 1
+  },
+  "faces/hero_glad": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: he smiles: an open friendly boyish smile, a little cheeky, that shows a little of his upper teeth; his eyes are open and bright, his brows relaxed. His skin stays as smooth and young and his cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "faces/hero.4",
+   "quality": 80
+  },
+  "faces/hero_sad": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: he is worried: the inner ends of his brows are raised a little, his eyes look down, his closed lips have lost their smile. His skin stays as smooth and young and his cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "faces/hero.4",
+   "quality": 80
+  },
+  "faces/hero_firm": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: he has made up his mind: his brows are drawn a little down and together, his eyes look ahead steady and clear, his lips are closed firmly. His skin stays as smooth and young and his cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "faces/hero.4",
+   "quality": 80
+  },
+  "faces/hero_hurt": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: he is startled: his brows are raised, his eyes are a little wider open than before, his lips are parted. His skin stays as smooth and young and his cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "faces/hero.4",
+   "quality": 80
+  },
+  "faces/linger": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same person, face, look, hair, pose and frame, the same bold black ink outlines and hatching. Paint the colours richer, like the second reference image: thick painterly brushwork, soft warm lantern light from the lower left on the cheek, the jaw and the shoulder, cool moonlit blue light along the right edge, natural warm skin, the background one plain very dark blue-green ink wash that covers the whole picture to all four edges, no text, no border, no frame.",
+   "seeds": 5,
+   "pick": 3,
+   "over": [
+    "refs/face_linger.1",
+    "refs/face_linger_light.1"
+   ],
+   "quality": 80
+  },
+  "refs/face_linger": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Linger of ending/love, painted as a portrait: her face, but in flat light.",
+   "seeds": 1
+  },
+  "refs/face_linger_light": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "An earlier portrait of linger, for its light and brushwork only.",
+   "seeds": 1
+  },
+  "faces/linger_glad": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she smiles happily: a warm open smile that shows a little of her upper teeth; her eyes are open, bright and shining, her brows soft. Her skin stays as smooth and young and her cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 1,
+   "over": "faces/linger.3",
+   "quality": 80
+  },
+  "faces/linger_hurt": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she is startled: her brows are raised, her eyes are a little wider open than before, her lips are parted in a small gasp. Her skin stays as smooth and young and her cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 1,
+   "over": "faces/linger.3",
+   "quality": 80
+  },
+  "faces/yueheng_glad": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she smiles: a small warm smile with closed lips, one corner of the mouth higher than the other; her eyes are soft and amused. Her skin stays as smooth and young and her cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "faces/yueheng.4",
+   "quality": 80
+  },
+  "faces/yueheng_sad": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she hides a grief: her eyelids are lowered, her eyes look down to the side, the inner ends of her brows are raised a little, her closed lips are soft. Her skin stays as smooth and young and her cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "faces/yueheng.4",
+   "quality": 80
+  },
+  "faces/yueheng_firm": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she is angry: her brows are drawn down and together, her eyes look ahead cold and piercing, her lips are closed firmly. Her skin stays as smooth and young and her cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "faces/yueheng.4",
+   "quality": 80
+  },
+  "faces/yueheng_hurt": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she is startled: her brows are raised, her eyes are a little wider open than before, her lips are parted; one strand of hair has fallen over her cheek. Her skin stays as smooth and young and her cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 4,
+   "over": "faces/yueheng.4",
+   "quality": 80
+  },
+  "faces/nanyao_glad": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she is glad and moved: a gentle warm smile that shows a little of her upper teeth; her eyes are open and shine. Her skin stays as smooth and young and her cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "refs/face_nanyao.1",
+   "quality": 80
+  },
+  "faces/nanyao_sad": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she grieves: the inner ends of her brows are raised a little, her eyes look down and shine wet, her lips are closed; no tear runs down. Her skin stays as smooth and young and her cheeks stay as pale as they are, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 5,
+   "over": "refs/face_nanyao.1",
+   "quality": 80
+  },
+  "refs/face_nanyao": {
+   "kind": "draft",
+   "drawn": true,
+   "size": "768x768",
+   "prompt": "Portrait of nanyao (assets/faces).",
+   "seeds": 1
+  },
+  "faces/linger_sad": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she is worried about somebody: the inner ends of her brows are raised and drawn together, her eyes look down, the corners of her closed lips point down a little, she does not smile. Her skin stays as smooth and young and her cheeks stay as pale as they are, dry and clean, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 3,
+   "over": "faces/linger.3",
+   "quality": 80
+  },
+  "faces/linger_firm": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she will not give way: her brows are drawn down and together, her eyes look ahead sharp and steady, her chin is raised, her lips are pressed together, she does not smile. Her skin stays as smooth and young and her cheeks stay as pale as they are, dry and clean, without wrinkles. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 3,
+   "over": "faces/linger.3",
+   "quality": 80
+  },
+  "faces/nanyao_firm": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, headdress, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she will not give way: her brows are drawn down and together, her eyes look ahead sharp and burning, her chin is raised, her lips are pressed together. Her eyes are dark brown. The skin of her face, also below the eyes and on the forehead, stays as smooth and young as it is, without wrinkles and shadows. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 2,
+   "over": "refs/face_nanyao.1",
+   "quality": 80
+  },
+  "faces/nanyao_hurt": {
+   "kind": "card",
+   "size": "768x768",
+   "out": [512, 512],
+   "prompt": "Keep this portrait as it is: exactly the same young person, the same hair, headdress, clothes, pose, frame, soft light, colours and background, the same bold ink outlines, hatching and painterly brushwork. Change only the look on the face, natural and restrained as in a fine film: she is struck by something she did not expect: her brows are lifted, her eyes are a little wider open than before, her lips are parted as if she caught her breath. Her eyes are dark brown. The skin of her face, also below the eyes and on the forehead, stays as smooth and young as it is, without wrinkles and shadows. No text, no border, no frame.",
+   "seeds": 5,
+   "pick": 2,
+   "over": "refs/face_nanyao.1",
+   "quality": 80
   }
  }
 }

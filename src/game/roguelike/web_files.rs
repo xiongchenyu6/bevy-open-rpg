@@ -8,7 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     NodeKind, RunState,
     cast::{companion_model, freed},
+    content,
     narrative::{NarrativeKind, NarrativeRecord},
+    page::{self, Page},
+    puzzle,
     scene::stage_markers,
     stages::{STAGES, event_actor, guide_actor, map_zone, stage_at},
 };
@@ -69,6 +72,58 @@ fn people_of(chapter: usize, index: usize) -> BTreeSet<&'static str> {
     people
 }
 
+/// Everything that may be told on a stage, as far as it has faces of its own.
+fn told_on(chapter: usize, index: usize) -> Vec<Page> {
+    let (stage, mut run) = (stage_at(chapter, index), run_at(chapter, index));
+    let mut lines = vec![run.journey_intro().party_line];
+    if (chapter, index) == content::CORD_STAGE {
+        lines.extend(content::RED_CORD);
+    }
+    if run.is_boss_stage() {
+        let before = |boss| [true, false].map(|heart| content::boss_taunt(boss, heart).1);
+        lines.extend(
+            run.chapter_def()
+                .bosses
+                .iter()
+                .copied()
+                .flat_map(before)
+                .flatten(),
+        );
+        lines.extend(run.chapter_clear_reward().after);
+        return lines.iter().map(Page::new).collect();
+    }
+    let holds = |index, kind| run_at(chapter, index).journey_marker_plan().contains(&kind);
+    if holds(index, NodeKind::Story) {
+        // a chapter tells its stories in order
+        let before = (0..index).filter(|index| holds(*index, NodeKind::Story));
+        let story = content::pick_story(chapter, before.count());
+        lines.extend(story.lines);
+        lines.push(story.prompt);
+        lines.extend(story.options.iter().flat_map(|option| option.outcome.lines));
+    }
+    if holds(index, NodeKind::Event) {
+        let met = stage.events.iter().copied().chain(side_stories(chapter));
+        for event in met.map(content::event) {
+            lines.extend(event.lines);
+            let outcomes = event
+                .options
+                .iter()
+                .flat_map(|o| [Some(o.success), o.failure]);
+            lines.extend(outcomes.flatten().flat_map(|outcome| outcome.lines));
+        }
+    }
+    if holds(index, NodeKind::Rest) {
+        for fox in [0, 1] {
+            run.fox_kind = fox;
+            lines.extend(run.camp_lines());
+        }
+    }
+    if stage.puzzle {
+        lines.extend(puzzle::riddle(run.journey_map()).clues);
+    }
+    lines.iter().map(Page::new).collect()
+}
+
 fn stage_files() -> String {
     let mut files: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (chapter, stages) in STAGES.iter().enumerate() {
@@ -84,7 +139,11 @@ fn stage_files() -> String {
             for who in people_of(chapter, index) {
                 shown.extend(["glb", "webp"].map(|kind| format!("people/{who}.{kind}")));
             }
-            for file in shown {
+            for page in told_on(chapter, index) {
+                // calm faces look out of many screens and belong to every stage
+                shown.extend(page.portrait().filter(|_| page.mood.is_some()));
+            }
+            for file in shown.into_iter().collect::<BTreeSet<_>>() {
                 let stages = files.entry(file).or_default();
                 stages.push(format!("{}.{}", chapter + 1, index + 1));
             }
@@ -165,6 +224,20 @@ fn nobody_is_shipped_whom_no_stage_shows() {
             .any(|held| who.starts_with(held));
         let known = held || shown.contains(who) || file.extension().is_some_and(|e| e == "txt");
         assert!(known, "nobody meets {who}");
+    }
+}
+
+#[test]
+fn every_face_is_seen_on_some_stage() {
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let files = stage_files();
+    for file in std::fs::read_dir(assets.join("faces")).expect("faces") {
+        let name = file.expect("a file").file_name();
+        let path = format!("faces/{}", name.to_str().expect("a plain name"));
+        let own = |mood: &&str| path.ends_with(&format!("_{mood}.webp"));
+        if page::MOODS.iter().any(|mood| own(&mood)) {
+            assert!(files.contains(&path), "nobody sees {path}");
+        }
     }
 }
 

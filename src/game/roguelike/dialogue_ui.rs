@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 
 use super::{
-    event::{Aside, DialogueSource, RunDialogue, portrait},
+    event::{Aside, DialogueSource, RunDialogue},
     narrative::{Gain, Terms},
     page::{Choice, Page},
     skill,
@@ -167,7 +167,7 @@ pub struct Painted {
     open: bool,
     canvas: Canvas,
     page: usize,
-    picture: Option<(String, bool)>,
+    picture: Option<String>,
     answers: bool,
     side: Side,
     /// Height of the ink, more than usual where the painting ends early.
@@ -297,14 +297,7 @@ pub fn update(
         open: page.is_some(),
         canvas: *canvas,
         page: dialogue.pages.len() * 1000 + dialogue.idx,
-        picture: page.and_then(|page| match &page.who {
-            Some((face, _)) => Some((portrait(face), true)),
-            // someone who only listens stands in the shade, a painted scene does not
-            None => dialogue
-                .scene
-                .clone()
-                .map(|scene| (scene.clone(), !scene.starts_with("faces/"))),
-        }),
+        picture: page.and_then(|page| page.portrait().or_else(|| dialogue.scene.clone())),
         answers: dialogue.in_choice(),
         side: dialogue.shot.map(|shot| shot.side).unwrap_or_default(),
         ink: dialogue.shot.map_or(0.0, |shot| shot.covered) * canvas.0.y,
@@ -369,11 +362,11 @@ pub fn update(
                         ..default()
                     };
                     // answers need the room on a narrow screen
-                    if let Some((path, lit)) = &now.picture
+                    if let Some(path) = &now.picture
                         && !(canvas.narrow() && now.answers)
                     {
                         let fade = fresh || now.picture != painted.picture;
-                        paint_picture(parent, &mut kit, path, *lit, fade, wait);
+                        paint_picture(parent, &mut kit, path, fade, wait);
                     }
                 }
                 Part::Words => {
@@ -482,7 +475,6 @@ fn paint_picture(
     parent: &mut ChildSpawnerCommands,
     kit: &mut Kit,
     path: &str,
-    lit: bool,
     fade: bool,
     wait: f32,
 ) {
@@ -492,9 +484,8 @@ fn paint_picture(
         height: Val::Percent(100.0),
         ..default()
     };
-    let shade = if lit { 1.0 } else { 0.24 };
     let picture = kit.picture(Brush::Blot, kit.assets.load(path.to_string()));
-    let mut entity = parent.spawn((full, picture, Tone(Color::linear_rgb(shade, shade, shade))));
+    let mut entity = parent.spawn((full, picture));
     if fade {
         entity.insert(Drawn::after(wait * 0.5, 0.38));
     }

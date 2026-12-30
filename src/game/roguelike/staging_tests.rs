@@ -125,7 +125,7 @@ fn the_party_is_seen_when_a_stage_opens() {
             let party = usize::from((chapter, index) > (0, 0)) + chapter.saturating_sub(2).min(2);
             let people: Vec<Vec2> = (0..party).map(|i| way[in_line(i)]).collect();
             let mut dialogue = RunDialogue::default();
-            dialogue.open("", vec![Page::new("@linger 「走吧。」")], None);
+            dialogue.open("", vec![Page::new("@linger 「走吧。」")]);
             for screen in [(1280.0, 720.0), (844.0, 390.0), (390.0, 844.0)] {
                 let canvas = Canvas::fit(Vec2::from(screen)).0;
                 let all: Vec<Vec2> = std::iter::once(hero).chain(people.clone()).collect();

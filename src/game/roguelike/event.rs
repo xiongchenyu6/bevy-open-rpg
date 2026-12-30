@@ -46,7 +46,7 @@ pub struct RunDialogue {
     pub source: DialogueSource,
     /// Nothing is left to choose; the remaining pages only have to be read.
     pub resolved: bool,
-    /// What is shown while nobody speaks: a portrait or a picture.
+    /// The picture of what this is about, shown while nobody speaks.
     pub scene: Option<String>,
     /// The words that open a stage: while nobody speaks, the camera shows what they tell about.
     pub opens: bool,
@@ -89,26 +89,18 @@ impl RunDialogue {
     }
 
     /// How a stage begins.
-    pub fn open(&mut self, title: &str, pages: Vec<Page>, scene: Option<String>) {
-        self.tell(title, pages, scene);
+    pub fn open(&mut self, title: &str, pages: Vec<Page>) {
+        self.tell(title, pages, None);
         self.opens = true;
     }
 
-    fn ask(
-        &mut self,
-        title: &str,
-        pages: Vec<Page>,
-        choices: Vec<Choice>,
-        source: DialogueSource,
-        scene: String,
-    ) {
+    fn ask(&mut self, title: &str, pages: Vec<Page>, choices: Vec<Choice>, source: DialogueSource) {
         *self = Self {
             active: true,
             title: title.into(),
             pages,
             choices,
             source,
-            scene: Some(scene),
             ..default()
         };
     }
@@ -125,7 +117,6 @@ impl RunDialogue {
     }
 
     pub fn open_errand(&mut self, map: MapKind, target: NodeKind, run: &RunState) {
-        let face = super::stages::guide_actor(map);
         let reward = narrative::promise(commission::reward(map));
         let [taken, refused] = commission::answers(run, target);
         let choices = vec![
@@ -143,7 +134,6 @@ impl RunDialogue {
             commission::request(run, map, target),
             choices,
             DialogueSource::Errand { map, target },
-            portrait(face),
         );
     }
 
@@ -178,8 +168,8 @@ impl RunDialogue {
             page::pages(event.lines),
             choices,
             DialogueSource::Event(id),
-            format!("events/{id:02}.webp"),
         );
+        self.scene = Some(format!("events/{id:02}.webp"));
     }
 
     pub fn open_story(&mut self, chapter: usize, roll: usize) {
@@ -196,7 +186,6 @@ impl RunDialogue {
             pages,
             choices,
             DialogueSource::Story { chapter, roll },
-            portrait(content::story_partner(chapter, roll)),
         );
     }
 
@@ -222,12 +211,7 @@ impl RunDialogue {
             })
             .collect();
         let pages = page::pages(run.camp_lines());
-        let partner = pages
-            .iter()
-            .find_map(|page| page.who.as_ref())
-            .map_or("hero", |(face, _)| face.as_str());
-        let scene = portrait(partner);
-        self.ask("营地", pages, choices, DialogueSource::Rest, scene);
+        self.ask("营地", pages, choices, DialogueSource::Rest);
     }
 
     pub fn open_market(&mut self, run: &RunState) {
@@ -236,7 +220,6 @@ impl RunDialogue {
             vec![Page::new(content::market_intro(run.chapter, run.stage))],
             on_the_stall(run),
             DialogueSource::Market,
-            portrait("merchant"),
         );
         // whoever only meant to talk has bought nothing
         self.selected = self.choices.len() - 1;

@@ -56,7 +56,7 @@ def cut(img, ground):
 
 
 def make(raw, name, a):
-    img = cv2.imread(f"{raw}/{name}.{a['pick']}.png"); kind = a["kind"]; quality = 88
+    img = cv2.imread(f"{raw}/{name}.{a['pick']}.png"); kind = a["kind"]; quality = a.get("quality", 88)
     if kind == "card":  # the painter sometimes leaves the edge of the paper bare
         y, x = (round(a.get("inset", 0.035) * side) for side in img.shape[:2]); img = img[y:img.shape[0] - y, x:img.shape[1] - x]
     elif kind == "icon":

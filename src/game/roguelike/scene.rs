@@ -21,7 +21,7 @@ use super::{
     CHAPTER_COUNT, FightRank, RunState, battle_mods_for,
     book::InventoryOpen,
     commission, content, encounter_kind_for,
-    event::{self, RunDialogue},
+    event::RunDialogue,
     graph::NodeKind,
     narrative,
     page::{self, Page},
@@ -461,15 +461,14 @@ pub fn open_journey_intro(
     if run.stage == 0 && !run.card_shown {
         run.card_shown = true;
         let card = page::pages(content::CHAPTER_CARDS[run.chapter]);
-        dialogue.open(run.chapter_def().title, card, None);
+        dialogue.open(run.chapter_def().title, card);
         return;
     }
     scene.intro_shown = true;
     let beat = run.journey_beat();
     let intro = run.journey_intro();
-    let said = Page::script(intro.party_line);
-    let partner = said.who.as_ref().map(|(face, _)| event::portrait(face));
-    dialogue.open(beat.title, vec![Page::new(intro.scene_line), said], partner);
+    let told = [intro.scene_line, intro.party_line].map(Page::new);
+    dialogue.open(beat.title, told.into());
 }
 
 /// The altar at dusk: whoever kept the party from the red cord has fallen, and it is taken along.
@@ -770,10 +769,7 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
                 return;
             }
             let (title, lines) = content::boss_taunt(run.boss, run.heart_leads());
-            let face = battle::boss_face(run.boss);
-            journey
-                .dialogue
-                .tell(title, page::pages(lines), Some(event::portrait(face)));
+            journey.dialogue.tell(title, page::pages(lines), None);
             journey.dialogue.boss_battle_after = true;
             return;
         }
@@ -807,12 +803,7 @@ fn use_target(scene: &mut RunSceneState, target: Target, journey: &mut Journey) 
             run.see_event(marker.content);
             dialogue.open_event(marker.content, run);
         }
-        NodeKind::Story => {
-            dialogue.open_story(run.chapter, marker.content);
-            if let Some((teller, _)) = stage_at(run.chapter, run.stage).teller {
-                dialogue.scene = Some(event::portrait(teller));
-            }
-        }
+        NodeKind::Story => dialogue.open_story(run.chapter, marker.content),
         NodeKind::Rest => dialogue.open_rest(run),
         NodeKind::Market => dialogue.open_market(run),
         NodeKind::Guide => talk_to_guide(scene, run, dialogue),
@@ -869,27 +860,21 @@ fn chat(scene: &mut RunSceneState, who: usize, journey: &mut Journey) {
         scene.facing = (who.at - at).to_angle();
     }
     scene.velocity = Vec2::ZERO;
-    let Some((face, name)) = &who.says.who else {
+    let Some((_, name)) = &who.says.who else {
         return;
     };
-    let picture = event::portrait(face);
-    journey
-        .dialogue
-        .tell(name, vec![who.says.clone()], Some(picture));
+    journey.dialogue.tell(name, vec![who.says.clone()], None);
 }
 
 fn talk_to_guide(scene: &RunSceneState, run: &RunState, dialogue: &mut RunDialogue) {
     let free = run.errand_taken().is_none() && !run.is_route_commission_completed();
     match commission::route_commission_target(scene).filter(|_| free) {
         Some(target) => dialogue.open_errand(scene.map, target, run),
-        None => {
-            let face = guide_actor(scene.map);
-            dialogue.tell(
-                page::name_of(face),
-                commission::small_talk(run, scene.map),
-                Some(event::portrait(face)),
-            );
-        }
+        None => dialogue.tell(
+            page::name_of(guide_actor(scene.map)),
+            commission::small_talk(run, scene.map),
+            None,
+        ),
     }
 }
 

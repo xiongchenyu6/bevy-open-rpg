@@ -69,7 +69,8 @@ A new location needs its Blender scene, a line in `stages.rs`, one in `sound.rs`
 - **`hud.rs`** — vitals, the next thing to do, the small map, names and hints next to people, the title of a location.
 - **`page.rs`**, **`event.rs`**, **`dialogue_ui.rs`** — a conversation: its pages and answers, what an answer does,
   and how it looks. Costs are checked before the dice; an answer is settled once. A line may name who speaks
-  (`@linger …`, or `@final_oracle=白衣人 …` for another name on the screen).
+  (`@linger …`, or `@final_oracle=白衣人 …` for another name on the screen) and what the face shows
+  (`@linger:sad …`; the moods are `glad`, `sad`, `firm` and `hurt`). A page that nobody speaks has no portrait.
 - **`narrative.rs`** — `Cost`, what an answer promises and gives, compensation for what the hero already has, and
   `RunState::narrative_log`, the ledger of every settled decision from which journal and endings are written.
 - **`puzzle.rs`** — the mechanisms: parts to touch in order, with a clue; a wrong touch costs nothing but time.
