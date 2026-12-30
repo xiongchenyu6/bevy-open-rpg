@@ -27,6 +27,29 @@ fn talk(kind: NodeKind, content: usize, run: &RunState) -> Option<RunDialogue> {
     Some(dialogue)
 }
 
+/// The same talk while it is read, while it waits for an answer, and when each of the answers has brought its gifts.
+fn moments(dialogue: &RunDialogue) -> Vec<RunDialogue> {
+    let mut all = vec![dialogue.clone()];
+    if !dialogue.choices.is_empty() {
+        let mut asks = dialogue.clone();
+        asks.idx = asks.pages.len() - 1;
+        all.push(asks);
+    }
+    for choice in &dialogue.choices {
+        let mut told = dialogue.clone();
+        let gains = choice.terms.gains.clone();
+        told.pages.push(Page {
+            gains,
+            ..Page::new("「多谢。」")
+        });
+        told.idx = told.pages.len() - 1;
+        told.resolved = true;
+        told.choices.clear();
+        all.push(told);
+    }
+    all
+}
+
 #[test]
 fn whoever_talks_is_seen_on_every_screen() {
     let mut hidden = Vec::new();
@@ -50,16 +73,23 @@ fn whoever_talks_is_seen_on_every_screen() {
                     };
                     for screen in [(1280.0, 720.0), (844.0, 390.0), (390.0, 844.0)] {
                         let canvas = Canvas::fit(Vec2::from(screen)).0;
-                        let shot = shot(&place, &[hero, marker.at], &[], &canvas, &dialogue);
-                        told += 1;
-                        if shot.seen < 0.9 {
-                            hidden.push(format!(
-                                "{}.{} {:?} from {turn} on {screen:?}: {:.2}",
-                                chapter + 1,
-                                index + 1,
-                                marker.kind,
-                                shot.seen
-                            ));
+                        let mut last = None;
+                        for mut now in moments(&dialogue) {
+                            now.shot = last;
+                            let shot = shot(&place, &[hero, marker.at], &[], &canvas, &now);
+                            assert!(last.is_none_or(|last: Shot| last.side == shot.side));
+                            last = Some(shot);
+                            told += 1;
+                            if shot.seen < 0.9 {
+                                hidden.push(format!(
+                                    "{}.{} {:?} from {turn} on {screen:?}, {:?}: {:.2}",
+                                    chapter + 1,
+                                    index + 1,
+                                    marker.kind,
+                                    shot.above,
+                                    shot.seen
+                                ));
+                            }
                         }
                     }
                 }
@@ -72,6 +102,55 @@ fn whoever_talks_is_seen_on_every_screen() {
         "{} of {told}:\n{}",
         hidden.len(),
         hidden.join("\n")
+    );
+}
+
+/// Nobody is pushed into a corner for answers that nobody has asked for yet.
+#[test]
+fn people_stand_in_the_middle_until_answers_come() {
+    let mut aside = Vec::new();
+    let mut told = 0;
+    for (chapter, stages) in STAGES.iter().enumerate() {
+        for (index, stage) in stages.iter().enumerate() {
+            let place = Place::shipped(stage.place);
+            let mut run = RunState::new(&mut Rng(7));
+            (run.chapter, run.stage) = (chapter, index);
+            let markers = stage_markers(&mut run, stage, &mut Rng(7));
+            let mut scene = RunSceneState::new(run.journey_map(), markers);
+            scene.place(&place);
+            for marker in &scene.markers {
+                let Some(dialogue) = talk(marker.kind, marker.content, &run) else {
+                    continue;
+                };
+                let hero = place.ground.nearest_open(marker.at + Vec2::Y * 1.5, 0.35);
+                let pair = [hero.expect("ground to talk on"), marker.at];
+                let canvas = Canvas::fit(Vec2::new(1280.0, 720.0)).0;
+                let shot = shot(&place, &pair, &[], &canvas, &dialogue);
+                if shot.above != Above::Nothing {
+                    continue;
+                }
+                told += 1;
+                let across = view::height_of(16.0 / 9.0) * 16.0 / 9.0 / shot.zoom;
+                let spot = (outline(&place, &pair).center().x - shot.eye.x) / across + 0.5;
+                if !(0.3..0.7).contains(&spot) {
+                    aside.push(format!(
+                        "{}.{} {} {:?}: {spot:.2}",
+                        chapter + 1,
+                        index + 1,
+                        stage.place,
+                        marker.kind
+                    ));
+                }
+            }
+        }
+    }
+    assert!(told > 40, "{told}");
+    // where a painting ends, the camera ends too
+    assert!(
+        aside.len() * 8 < told,
+        "{} of {told}:\n{}",
+        aside.len(),
+        aside.join("\n")
     );
 }
 

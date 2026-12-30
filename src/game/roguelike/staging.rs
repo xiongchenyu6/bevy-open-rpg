@@ -12,7 +12,7 @@ use super::super::{
 use super::{
     RunCampTactic, RunState,
     cast::{Cast, SetFree},
-    dialogue_ui,
+    dialogue_ui::{self, Above},
     event::{DialogueSource, RunDialogue},
     scene::{Footing, RunSceneState},
     stages::stage_at,
@@ -135,11 +135,12 @@ pub enum Side {
     Right,
 }
 
-/// What the camera shows for the whole of a conversation.
+/// What the camera shows of a conversation while nothing else comes on the screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
-    /// The screen it was chosen for.
+    /// The screen it was chosen for, and what stands there above the words.
     canvas: Canvas,
+    above: Above,
     pub side: Side,
     /// Point of the picture in its middle, in metres from the middle of the painting.
     eye: Vec2,
@@ -179,62 +180,87 @@ pub(super) fn shot(
     let pair = outline(place, pair);
     let all = others.iter().map(|at| outline(place, &[*at]));
     let all = all.fold(pair, |all, one| all.union(one));
-    let everybody = shot_of(place, all, canvas, dialogue);
+    let to_come = Above::to_come(canvas, dialogue);
+    let known = dialogue.shot.filter(|shot| shot.canvas == *canvas);
+    // the portrait stays where it is while the talk goes on, so its side has to suit all that will be shown
+    let side = known.map(|shot| shot.side).unwrap_or_else(|| {
+        let worst = |side| {
+            let seen = to_come
+                .iter()
+                .map(|above| best(place, pair, canvas, *above, side).seen);
+            seen.fold(1.0, f32::min)
+        };
+        if worst(Side::Right) > worst(Side::Left) + 0.02 {
+            Side::Right
+        } else {
+            Side::Left
+        }
+    });
+    let above = Above::now(canvas, dialogue);
+    let everybody = best(place, all, canvas, above, side);
     if everybody.seen > 0.97 {
         everybody
     } else {
-        shot_of(place, pair, canvas, dialogue)
+        best(place, pair, canvas, above, side)
     }
 }
 
-/// As close as the room allows. The portrait changes sides where the painting ends before the camera gets there.
-fn shot_of(place: &Place, people: Rect, canvas: &Canvas, dialogue: &RunDialogue) -> Shot {
+/// The room in which the people are seen best, and among equals the one in the middle of the screen.
+fn best(place: &Place, people: Rect, canvas: &Canvas, above: Above, side: Side) -> Shot {
+    let worth = |room: &Rect| {
+        let shot = shot_of(place, people, canvas, above, side, *room);
+        let aside = (room.center().x / canvas.0.x - 0.5).abs();
+        (shot, shot.seen.min(0.98) * 8.0 + shot.zoom - aside * 0.5)
+    };
+    let shots = dialogue_ui::rooms(canvas, above, side);
+    let shots = shots.iter().map(worth);
+    let best = shots.max_by(|a, b| a.1.total_cmp(&b.1));
+    best.expect("every conversation leaves some room").0
+}
+
+/// As close as the room allows.
+fn shot_of(
+    place: &Place,
+    people: Rect,
+    canvas: &Canvas,
+    above: Above,
+    side: Side,
+    room: Rect,
+) -> Shot {
     const NEAR: f32 = 1.22;
     /// On a tall screen everybody is small.
     const NEAR_ON_A_PHONE: f32 = 1.45;
     const FAR: f32 = 0.85;
     let aspect = canvas.0.x / canvas.0.y;
     let whole = Vec2::new(aspect, 1.0) * view::height_of(aspect);
-    let from = |side| {
-        let room = dialogue_ui::room(canvas, dialogue, side);
-        let room = Rect::from_corners(room.min / canvas.0, room.max / canvas.0);
-        let near = if canvas.narrow() {
-            NEAR_ON_A_PHONE
-        } else {
-            NEAR
-        };
-        let fits = (room.size() * whole / people.size()).min_element();
-        let zoom = near.min(fits * 0.95).max(FAR);
-        let shown = whole / zoom;
-        // the picture counts upwards, the screen downwards
-        let aside = (room.center() - 0.5) * shown * Vec2::new(1.0, -1.0);
-        let goal = people.center() - aside;
-        let (size, half) = (place.frame.size, shown / 2.0);
-        // whoever stands at the lower rim of a painting has to be lifted above what covers it
-        let covered = dialogue_ui::covered(canvas).max(view::ends(size, half, goal.y));
-        let eye = view::within(size, half, covered, goal);
-        let spot = |p: Vec2| (p - eye) * Vec2::new(1.0, -1.0) / shown + 0.5;
-        let there = Rect::from_corners(spot(people.min), spot(people.max));
-        let free = there.intersect(room).size();
-        Shot {
-            canvas: *canvas,
-            side,
-            eye,
-            zoom,
-            covered,
-            seen: free.element_product() / there.size().element_product(),
-            night: false,
-        }
-    };
-    if let Some(shot) = dialogue.shot.filter(|shot| shot.canvas == *canvas) {
-        // the portrait stays where it is while the talk goes on
-        return from(shot.side);
-    }
-    let (left, right) = (from(Side::Left), from(Side::Right));
-    if right.seen > left.seen + 0.02 {
-        right
+    let room = Rect::from_corners(room.min / canvas.0, room.max / canvas.0);
+    let near = if canvas.narrow() {
+        NEAR_ON_A_PHONE
     } else {
-        left
+        NEAR
+    };
+    let fits = (room.size() * whole / people.size()).min_element();
+    let zoom = near.min(fits * 0.95).max(FAR);
+    let shown = whole / zoom;
+    // the picture counts upwards, the screen downwards
+    let aside = (room.center() - 0.5) * shown * Vec2::new(1.0, -1.0);
+    let goal = people.center() - aside;
+    let (size, half) = (place.frame.size, shown / 2.0);
+    // whoever stands at the lower rim of a painting has to be lifted above what covers it
+    let covered = dialogue_ui::covered(canvas).max(view::ends(size, half, goal.y));
+    let eye = view::within(size, half, covered, goal);
+    let spot = |p: Vec2| (p - eye) * Vec2::new(1.0, -1.0) / shown + 0.5;
+    let there = Rect::from_corners(spot(people.min), spot(people.max));
+    let free = there.intersect(room).size();
+    Shot {
+        canvas: *canvas,
+        above,
+        side,
+        eye,
+        zoom,
+        covered,
+        seen: free.element_product() / there.size().element_product(),
+        night: false,
     }
 }
 
@@ -262,7 +288,8 @@ pub(super) fn frame_scene(
     let covered = dialogue_ui::covered(&canvas);
     let camp = Camp::of(&run, &scene, &dialogue, place);
     let night = camp.as_ref().is_some_and(|camp| camp.chosen.is_some());
-    let holds = |shot: Shot| shot.canvas == *canvas && shot.night == night;
+    let above = Above::now(&canvas, &dialogue);
+    let holds = |shot: Shot| shot.canvas == *canvas && shot.above == above && shot.night == night;
     if dialogue.active && !dialogue.shot.is_some_and(holds) {
         const NEAR: f32 = 2.6;
         // a creature that comes free is seen up to where it looks back
@@ -299,7 +326,8 @@ pub(super) fn frame_scene(
         if let Some(shot) = dialogue.shot.filter(|_| dialogue.active) {
             camera.target = on(shot.eye);
             (camera.zoom, camera.covered) = (shot.zoom, shot.covered);
-            if dialogue.opens {
+            // it leans in to a talk, and only shifts a little when answers come
+            if dialogue.opens || dialogue.idx > 0 {
                 camera.glide = 0.7;
             }
             continue;

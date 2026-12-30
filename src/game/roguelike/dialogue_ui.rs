@@ -234,47 +234,115 @@ pub(super) fn above(canvas: &Canvas) -> f32 {
     canvas.0.y - layout(canvas, Side::Left).band
 }
 
-/// What a conversation leaves free of the screen for the people, with the portrait on this side of the words.
-/// Answers and gifts that are still to come count, so that nobody has to move when they appear.
-pub(super) fn room(canvas: &Canvas, dialogue: &RunDialogue, side: Side) -> Rect {
+/// What stands above the words.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Above {
+    #[default]
+    Nothing,
+    Answers {
+        /// Lines, one below the other.
+        lines: usize,
+        /// Pictures, side by side.
+        scrolls: usize,
+    },
+    Gifts(usize),
+}
+
+impl Above {
+    /// What stands there at the moment.
+    pub fn now(canvas: &Canvas, dialogue: &RunDialogue) -> Self {
+        if dialogue.in_choice() {
+            Self::answers(canvas, dialogue)
+        } else {
+            Self::gifts(dialogue.page().map_or(&[], |page| &page.gains))
+        }
+    }
+
+    /// Everything that may stand there until the conversation is over.
+    pub fn to_come(canvas: &Canvas, dialogue: &RunDialogue) -> Vec<Self> {
+        let pages = dialogue.pages.iter().skip(dialogue.idx);
+        let mut all: Vec<Self> = pages.map(|page| Self::gifts(&page.gains)).collect();
+        if !dialogue.resolved && !dialogue.choices.is_empty() {
+            all.push(Self::answers(canvas, dialogue));
+            // what becomes of an answer is told too
+            all.push(Self::Nothing);
+            all.extend(dialogue.choices.iter().map(|c| Self::gifts(&c.terms.gains)));
+        }
+        all
+    }
+
+    fn answers(canvas: &Canvas, dialogue: &RunDialogue) -> Self {
+        let scrolls = scrolls(canvas, dialogue);
+        Self::Answers {
+            lines: dialogue.choices.len() - scrolls,
+            scrolls,
+        }
+    }
+
+    fn gifts(gains: &[Gain]) -> Self {
+        match gains.iter().filter(|gain| prize(**gain).is_some()).count() {
+            0 => Self::Nothing,
+            count => Self::Gifts(count),
+        }
+    }
+}
+
+/// The parts of the screen that a conversation leaves to the people, with the portrait on this side of the words.
+pub(super) fn rooms(canvas: &Canvas, above: Above, side: Side) -> Vec<Rect> {
     let at = layout(canvas, Side::Left);
     let (wide, left, bottom) = at.picture;
     let (floor, head) = (canvas.0.y - at.band, canvas.0.y - bottom - wide);
-    let answers = dialogue.choices.len();
-    let cards = scrolls(canvas, dialogue);
-    let promised = dialogue.choices.iter().flat_map(|c| &c.terms.gains);
-    let given = dialogue.pages.iter().flat_map(|page| &page.gains);
-    let gifts = promised.chain(given).any(|gain| prize(*gain).is_some());
+    let below = |right: f32, low: f32| Rect::new(0.0, 0.0, right, low);
+    let beside = |from: f32, low: f32| Rect::new(from, 0.0, canvas.0.x, low);
     if canvas.narrow() {
-        let mut free = if answers == 0 { head } else { floor };
-        if cards > 0 {
-            let size = scroll_size(canvas, &at, cards, answers - cards);
-            let across = ((canvas.0.x - 16.0) / (size.x + 6.0)).floor().max(1.0);
-            free -= (cards as f32 / across).ceil() * (size.y + 4.0) + 14.0;
-        } else {
-            free -= answers as f32 * (ROW + GAP);
-        }
-        if gifts {
-            free = free.min(floor - gift_size(canvas, &at, 1).y - 14.0);
-        }
-        return Rect::new(0.0, 0.0, canvas.0.x, free);
+        return vec![match above {
+            Above::Nothing => below(canvas.0.x, head),
+            Above::Answers { lines, scrolls: 0 } => {
+                below(canvas.0.x, floor - lines as f32 * (ROW + GAP))
+            }
+            Above::Answers { lines, scrolls } => {
+                let size = scroll_size(canvas, &at, scrolls, lines);
+                let across = ((canvas.0.x - 16.0) / (size.x + 6.0)).floor().max(1.0);
+                let rows = (scrolls as f32 / across).ceil();
+                below(canvas.0.x, floor - rows * (size.y + 4.0) - 14.0)
+            }
+            Above::Gifts(1) => below(
+                canvas.0.x,
+                head.min(floor - gift_size(canvas, &at, 1).y - 14.0),
+            ),
+            Above::Gifts(_) => below(left + wide, head),
+        }];
     }
-    let free = if cards > 0 || gifts {
-        Rect::new(0.0, 0.0, at.words.0 - 20.0, head)
-    } else if answers > 0 {
-        Rect::new(0.0, 0.0, canvas.0.x - EDGE - ANSWERS, head)
-    } else {
-        Rect::new(left + wide, 0.0, canvas.0.x, floor)
+    let words = at.words.0 - 20.0;
+    // where a row of pictures ends that begins with the words
+    let end = |scrolls: usize, lines: usize, size: Vec2| {
+        let row = scrolls as f32 * (size.x + 6.0) + lines as f32 * (LEAVE + 6.0);
+        words + row.min(canvas.0.x - words)
     };
-    match side {
-        Side::Left => free,
-        Side::Right => Rect::new(
-            canvas.0.x - free.max.x,
-            free.min.y,
-            canvas.0.x - free.min.x,
-            free.max.y,
-        ),
+    let mut rooms = match above {
+        Above::Nothing => vec![beside(left + wide, floor)],
+        Above::Answers { lines, scrolls: 0 } => vec![
+            below(canvas.0.x - EDGE - ANSWERS, head),
+            beside(left + wide, floor - lines as f32 * (ROW + 2.0 * GAP) - 14.0),
+        ],
+        Above::Answers { lines, scrolls } => {
+            let size = scroll_size(canvas, &at, scrolls, lines);
+            vec![below(words, head), beside(end(scrolls, lines, size), floor)]
+        }
+        Above::Gifts(count) => {
+            let size = gift_size(canvas, &at, count);
+            vec![below(words, head), beside(end(count, 0, size), floor)]
+        }
+    };
+    // nobody fits into less
+    rooms.retain(|room| room.width() > 230.0 && room.height() > 170.0);
+    if side == Side::Right {
+        for room in &mut rooms {
+            let (low, high) = (canvas.0.x - room.max.x, canvas.0.x - room.min.x);
+            (room.min.x, room.max.x) = (low, high);
+        }
     }
+    rooms
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -985,10 +1053,6 @@ mod tests {
 
     #[test]
     fn people_stand_beside_the_answers_or_above_them() {
-        let app = app(false);
-        let dialogue = app.world().resource::<RunDialogue>();
-        let count = dialogue.choices.len() as f32;
-        assert!(count >= 2.0);
         for screen in [
             (1280.0, 720.0),
             (1920.0, 1080.0),
@@ -996,19 +1060,54 @@ mod tests {
             (390.0, 844.0),
         ] {
             let canvas = Canvas::fit(Vec2::from(screen)).0;
-            let band = layout(&canvas, Side::Left).band;
-            for side in [Side::Left, Side::Right] {
-                let room = room(&canvas, dialogue, side);
-                assert!(room.width() > 230.0 && room.height() > 200.0, "{screen:?}");
-                if canvas.narrow() {
-                    assert!(room.max.y <= canvas.0.y - band - count * ROW, "{screen:?}");
-                    continue;
+            let at = layout(&canvas, Side::Left);
+            for lines in 2..=3 {
+                let above = Above::Answers { lines, scrolls: 0 };
+                let high = canvas.0.y - at.band - lines as f32 * ROW;
+                for side in [Side::Left, Side::Right] {
+                    let rooms = rooms(&canvas, above, side);
+                    assert!(!rooms.is_empty(), "{screen:?}");
+                    for room in rooms {
+                        assert!(room.width() > 230.0 && room.height() > 170.0, "{screen:?}");
+                        let clear = match side {
+                            Side::Left => room.max.x <= canvas.0.x - EDGE - ANSWERS,
+                            Side::Right => room.min.x >= EDGE + ANSWERS,
+                        };
+                        assert!(room.max.y <= high || clear, "{screen:?} {room:?}");
+                    }
                 }
-                assert!(room.max.y <= canvas.0.y - band, "{screen:?}");
-                let answers = canvas.0.x - EDGE - ANSWERS;
-                match side {
-                    Side::Left => assert!(room.max.x <= answers, "{screen:?}"),
-                    Side::Right => assert!(room.min.x >= canvas.0.x - answers, "{screen:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn people_stand_clear_of_pictures_and_gifts() {
+        let screens = [(1280.0, 720.0), (844.0, 390.0), (390.0, 844.0)];
+        for screen in screens {
+            let canvas = Canvas::fit(Vec2::from(screen)).0;
+            let at = layout(&canvas, Side::Left);
+            for count in 1..=3 {
+                let size = gift_size(&canvas, &at, count);
+                let from = if canvas.narrow() {
+                    at.picture.0 + EDGE_ON_A_PHONE
+                } else {
+                    at.words.0 - 20.0
+                };
+                let (columns, rows) = if canvas.narrow() {
+                    (1, count)
+                } else {
+                    (count, 1)
+                };
+                let to = from + columns as f32 * (size.x + 6.0);
+                let top = canvas.0.y - at.band - rows as f32 * size.y - 14.0;
+                let rooms = rooms(&canvas, Above::Gifts(count), Side::Left);
+                assert!(!rooms.is_empty(), "{count} on {screen:?}");
+                for room in rooms {
+                    let clear = room.max.x <= from || room.min.x >= to - 1.0;
+                    assert!(
+                        clear || room.max.y <= top + 1.0,
+                        "{count} on {screen:?} {room:?}"
+                    );
                 }
             }
         }

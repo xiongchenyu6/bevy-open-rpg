@@ -34,7 +34,7 @@ pub enum DialogueSource {
     },
 }
 
-#[derive(Resource, Default)]
+#[derive(Resource, Clone, Default)]
 pub struct RunDialogue {
     pub active: bool,
     pub title: String,
