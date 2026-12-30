@@ -28,6 +28,8 @@ use crate::game::{
 const TYPING: f32 = 44.0;
 const COMMA: f32 = 5.0;
 const STOP: f32 = 11.0;
+/// Seconds for which a page is seen when the reader runs through them.
+const FLEETING: f32 = 0.12;
 
 #[derive(Component)]
 pub struct DialogueRoot;
@@ -55,9 +57,19 @@ pub struct Typing {
     wait: f32,
 }
 
+impl Typing {
+    fn goes_on(&self) -> bool {
+        self.shown < self.text.len()
+    }
+}
+
 /// Bobs while the reader is waited for.
 #[derive(Component)]
 pub struct Cue(f32);
+
+/// Shows that the words run past.
+#[derive(Component)]
+pub struct Rush;
 
 /// The line below the words.
 #[derive(Component)]
@@ -96,22 +108,37 @@ pub fn spawn(commands: &mut Commands, scope: impl Bundle) {
         });
 }
 
-/// Pointer, number keys, and finishing the line that is being typed.
+/// Pointer, number keys, finishing the line that is being typed, and running through the lines.
+#[allow(clippy::too_many_arguments)]
 pub fn pointer_input(
+    time: Res<Time>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mut dialogue: ResMut<RunDialogue>,
     mut intent: ResMut<Intent>,
     interactive: Option<Res<InteractiveInputState>>,
     buttons: Query<(&Action, &Interaction), Changed<Interaction>>,
     mut typing: Query<&mut Typing>,
+    mut seen: Local<f32>,
 ) {
     if !dialogue.active {
         return;
+    }
+    // whoever holds on gets to the next question, but never answers it
+    let rushes = interactive.as_ref().is_some_and(|hand| hand.rushes());
+    *seen = if rushes {
+        *seen + time.delta_secs()
+    } else {
+        0.0
+    };
+    if *seen >= FLEETING && !dialogue.in_choice() {
+        *seen = 0.0;
+        intent.confirm = true;
     }
     let hover_allowed = interactive
         .as_ref()
         .is_none_or(|hand| hand.pointer_active());
     let finger = interactive.is_some_and(|hand| hand.finger);
+    let writing = typing.iter().any(Typing::goes_on);
     let mut answered = false;
     for (action, interaction) in &buttons {
         let pressed = *interaction == Interaction::Pressed;
@@ -120,16 +147,18 @@ pub fn pointer_input(
         }
         match *action {
             Action::Answer(index) if dialogue.in_choice() && index < dialogue.choices.len() => {
-                let known = dialogue.selected == index;
+                let known = dialogue.selected == Some(index);
                 if !known {
-                    dialogue.selected = index;
+                    dialogue.selected = Some(index);
                     dialogue.refusal = None;
                 }
                 // a finger brings a picture forward before it takes it
                 let picture = dialogue.choices[index].card.is_some();
                 answered |= pressed && (known || !finger || !picture);
             }
-            Action::ReadOn if pressed && !dialogue.in_choice() => intent.confirm = true,
+            Action::ReadOn if pressed && (writing || !dialogue.in_choice()) => {
+                intent.confirm = true
+            }
             _ => {}
         }
     }
@@ -143,21 +172,18 @@ pub fn pointer_input(
         && let Some(index) = keys.and_then(|k| digits.iter().position(|d| k.just_pressed(*d)))
         && index < dialogue.choices.len()
     {
-        dialogue.selected = index;
+        dialogue.selected = Some(index);
         dialogue.refusal = None;
         answered = true;
     }
     if answered {
         dialogue.choice_guard_secs = 0.0;
         intent.confirm = true;
-    }
-    // the first press shows the whole line, the next one goes on
-    if intent.confirm && !dialogue.in_choice() {
+    } else if intent.confirm && writing {
+        // the first press shows the whole line, the next one goes on or answers
+        intent.confirm = false;
         for mut line in &mut typing {
-            if line.shown < line.text.len() {
-                line.shown = line.text.len();
-                intent.confirm = false;
-            }
+            line.shown = line.text.len();
         }
     }
 }
@@ -188,12 +214,16 @@ struct Layout {
     text: f32,
 }
 
+/// Width of the words on a wide screen, and what is left free beside them where it is not that wide.
+const WIDE: f32 = 860.0;
+const MARGIN: f32 = 96.0;
+
 fn layout(canvas: &Canvas, side: Side) -> Layout {
     let mut at = if canvas.narrow() {
         Layout {
             side,
             band: 356.0,
-            written: 252.0,
+            written: 270.0,
             picture: (212.0, 12.0, 312.0),
             words: (32.0, 32.0),
             text: 23.0,
@@ -202,18 +232,20 @@ fn layout(canvas: &Canvas, side: Side) -> Layout {
         Layout {
             side,
             band: 206.0,
-            written: 169.0,
+            written: 182.0,
             picture: (232.0, 24.0, 6.0),
             words: (274.0, 72.0),
-            text: 23.0,
+            text: 21.0,
         }
     } else {
+        // where the rows are shorter, the words take one more
+        let row = if canvas.0.x < 1200.0 { 36.0 } else { 0.0 };
         Layout {
             side,
-            band: 250.0,
-            written: 205.0,
+            band: 250.0 + row,
+            written: 205.0 + row,
             picture: (332.0, 32.0, 8.0),
-            words: (384.0, ((canvas.0.x - 384.0 - 860.0).max(96.0))),
+            words: (384.0, (canvas.0.x - 384.0 - WIDE).max(MARGIN)),
             text: 25.0,
         }
     };
@@ -223,6 +255,15 @@ fn layout(canvas: &Canvas, side: Side) -> Layout {
         at.words = (at.words.1, at.words.0);
     }
     at
+}
+
+/// What stays free below the words: at the foot of a phone lies a bar of its own.
+fn below_words(canvas: &Canvas) -> f32 {
+    if canvas.short() || canvas.narrow() {
+        20.0
+    } else {
+        12.0
+    }
 }
 
 /// Share of the screen that the words cover from below.
@@ -405,11 +446,10 @@ pub fn update(
         let mut at = layout(&canvas, now.side);
         if now.picture.is_none() {
             // nobody stands beside the words
-            let side = match page {
-                Some(page) if is_painted(page) && canvas.short() => 96.0,
-                _ => (at.words.0 + at.words.1) * 0.5,
-            };
-            at.words = (side, side);
+            if !canvas.narrow() {
+                let side = ((canvas.0.x - WIDE) * 0.5).max(MARGIN);
+                at.words = (side, side);
+            }
         }
         let on_ink = on_ink(&dialogue);
         if on_ink && !canvas.narrow() {
@@ -470,13 +510,13 @@ pub fn update(
                         left: Val::Px(left),
                         right: Val::Px(right),
                         bottom: Val::Px(0.0),
-                        height: Val::Px(at.written.max(asked)),
-                        padding: UiRect::bottom(Val::Px(16.0)),
+                        // what does not fit grows upwards
+                        min_height: Val::Px(at.written.max(asked)),
+                        padding: UiRect::bottom(Val::Px(below_words(&canvas))),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(4.0),
                         ..default()
                     };
-                    let typed = interactive.is_some();
                     // at a stall one counts what is left
                     let trades = dialogue.source == DialogueSource::Market;
                     let purse = stats.as_ref().filter(|_| trades).map(|s| s.gold);
@@ -492,8 +532,9 @@ pub fn update(
                         &dialogue,
                         page,
                         (at.text, canvas.0.x - left - right, cue),
+                        canvas.short(),
                         purse,
-                        typed,
+                        interactive.as_deref(),
                         wait,
                     );
                 }
@@ -547,7 +588,8 @@ pub fn update(
                 Aside::About(about) => (*about, MUTED),
             };
             commands.entity(words).with_children(|line| {
-                line.spawn((Below, kit.words(text, 21.0, colour)));
+                let size = if canvas.short() { 18.0 } else { 21.0 };
+                line.spawn((Below, kit.words(text, size, colour)));
             });
         }
         *told = aside;
@@ -588,19 +630,28 @@ fn paint_picture(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_words(
     parent: &mut ChildSpawnerCommands,
     kit: &mut Kit,
     dialogue: &RunDialogue,
     page: &Page,
     (size, room, cue): (f32, f32, f32),
+    low: bool,
     purse: Option<u32>,
-    typed: bool,
+    reader: Option<&InteractiveInputState>,
     wait: f32,
 ) {
     let name = match &page.who {
         Some((_, name)) => kit.title(name.clone(), 34.0, GOLD),
         None => kit.title(dialogue.title.clone(), 28.0, MUTED),
+    };
+    let small = page.gains.iter().filter(|gain| prize(**gain).is_none());
+    let small: Vec<Gain> = small.copied().collect();
+    let tags = |line: &mut ChildSpawnerCommands, kit: &mut Kit| {
+        for gain in &small {
+            pieces::gain_tag(line, kit, Ground::Ink, *gain);
+        }
     };
     parent
         .spawn(Node {
@@ -622,8 +673,14 @@ fn write_words(
                     about,
                 );
             }
+            // a low screen has no row to spare for them
+            if low {
+                tags(line, kit);
+            }
         });
     let text: Vec<char> = page.text.chars().collect();
+    let rushes = reader.is_some_and(|hand| hand.rushes());
+    let typed = reader.is_some() && !rushes;
     let shown = if typed { 0 } else { text.len() };
     parent
         .spawn((
@@ -642,13 +699,7 @@ fn write_words(
             TextColor(Color::NONE),
         ))
         .insert(Typing { text, shown, wait });
-    let small: Vec<Gain> = page
-        .gains
-        .iter()
-        .copied()
-        .filter(|gain| prize(*gain).is_none())
-        .collect();
-    if !small.is_empty() {
+    if !low && !small.is_empty() {
         parent
             .spawn(Node {
                 margin: UiRect::top(Val::Px(6.0)),
@@ -657,11 +708,7 @@ fn write_words(
                 row_gap: Val::Px(6.0),
                 ..default()
             })
-            .with_children(|tags| {
-                for gain in small {
-                    pieces::gain_tag(tags, kit, Ground::Ink, gain);
-                }
-            });
+            .with_children(|line| tags(line, kit));
     }
     if !dialogue.in_choice() {
         parent.spawn((
@@ -676,7 +723,24 @@ fn write_words(
                 ..default()
             },
         ));
+        const SIGN: f32 = 34.0;
+        parent.spawn((
+            Rush,
+            ImageNode::new(kit.assets.load("ui/icons/rush.webp")).with_color(rush_colour(rushes)),
+            Node {
+                position_type: PositionType::Absolute,
+                right: Val::Px(cue + (22.0 - SIGN) / 2.0),
+                bottom: Val::Px(20.0),
+                width: Val::Px(SIGN),
+                height: Val::Px(SIGN),
+                ..default()
+            },
+        ));
     }
+}
+
+fn rush_colour(rushes: bool) -> Color {
+    GOLD.with_alpha(if rushes { 1.0 } else { 0.0 })
 }
 
 /// What deserves a scroll of its own when it is received: picture, name and what it does.
@@ -768,14 +832,14 @@ fn on_ink(dialogue: &RunDialogue) -> bool {
 fn on_ink_node(canvas: &Canvas, at: &Layout, dialogue: &RunDialogue) -> Node {
     let wide = answer_width(canvas, true);
     let high = strokes_high(wide, &dialogue.choices);
-    let (bottom, right, height) = if canvas.narrow() {
-        (FOOT, FOOT, high)
+    let (right, height) = if canvas.narrow() {
+        (FOOT, high)
     } else {
-        (0.0, EDGE, at.written.max(high + 8.0))
+        (EDGE, high.max(at.written - FOOT))
     };
     Node {
         position_type: PositionType::Absolute,
-        bottom: Val::Px(bottom),
+        bottom: Val::Px(FOOT),
         right: Val::Px(right),
         width: Val::Px(wide),
         height: Val::Px(height),
@@ -786,7 +850,7 @@ fn on_ink_node(canvas: &Canvas, at: &Layout, dialogue: &RunDialogue) -> Node {
     }
 }
 
-/// Room below answers that lie on the ink of an upright screen, and what the name of a question needs above it.
+/// Room below answers that lie on the ink, and what the name of a question needs above it.
 const FOOT: f32 = 14.0;
 const NAME: f32 = 45.0;
 
@@ -824,7 +888,7 @@ fn strokes_high(wide: f32, choices: &[Choice]) -> f32 {
 }
 
 fn answer_colour(dialogue: &RunDialogue, index: usize) -> Color {
-    let chosen = index == dialogue.selected;
+    let chosen = dialogue.selected == Some(index);
     if !chosen && on_ink(dialogue) {
         Color::srgb(0.17, 0.22, 0.23)
     } else {
@@ -1106,15 +1170,18 @@ fn show_prizes(
     }
 }
 
-/// Writes on, bobs the cue once the line is there, and brings the chosen card forward.
+/// Writes on, bobs the cue once the line is there, shows that the words run past, and brings the chosen card forward.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn animate(
     time: Res<Time>,
+    interactive: Option<Res<InteractiveInputState>>,
     mut lines: Query<(&mut Typing, &mut Text, &Children)>,
     mut rest: Query<&mut TextSpan>,
     mut cues: Query<(&mut Cue, &mut ImageNode, &mut Node)>,
+    mut signs: Query<&mut ImageNode, (With<Rush>, Without<Cue>)>,
     dialogue: Res<RunDialogue>,
     stats: Res<PlayerStats>,
-    mut cards: Query<(&Lifted, &mut UiTransform, &mut ImageNode), Without<Cue>>,
+    mut cards: Query<(&Lifted, &mut UiTransform, &mut ImageNode), (Without<Cue>, Without<Rush>)>,
 ) {
     let dt = time.delta_secs();
     let pace = web_runtime::writing_pace();
@@ -1131,7 +1198,7 @@ pub fn animate(
                 _ => 1.0,
             } / TYPING;
         }
-        writing |= line.shown < line.text.len();
+        writing |= line.goes_on();
         let written = text.0.chars().count();
         if line.shown != before || written != line.shown {
             text.0 = line.text[..line.shown].iter().collect();
@@ -1142,14 +1209,18 @@ pub fn animate(
             }
         }
     }
+    let rushes = interactive.is_some_and(|hand| hand.rushes());
+    for mut sign in &mut signs {
+        sign.color = rush_colour(rushes);
+    }
     for (mut cue, mut image, mut node) in &mut cues {
-        cue.0 = if writing { 0.0 } else { cue.0 + dt };
+        cue.0 = if writing || rushes { 0.0 } else { cue.0 + dt };
         let there = (cue.0 * 4.0).min(1.0);
         image.color = VERMILION.with_alpha(there);
         node.bottom = Val::Px(24.0 + 4.0 * (cue.0 * 4.2).sin());
     }
     for (card, mut at, mut sheet) in &mut cards {
-        let chosen = card.0 == dialogue.selected;
+        let chosen = dialogue.selected == Some(card.0);
         let goal = if chosen { -12.0 } else { 0.0 };
         let now = match at.translation.y {
             Val::Px(y) => y,
@@ -1163,7 +1234,7 @@ pub fn animate(
         let light = match cost {
             // out of reach
             Some(Gain::Gold(price)) if stats.gold as i32 + price < 0 => 0.42,
-            _ if chosen => 1.0,
+            _ if chosen || dialogue.selected.is_none() => 1.0,
             _ => 0.72,
         };
         let colour = Color::srgb(light, light, light);
@@ -1175,9 +1246,102 @@ pub fn animate(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{CHAPTERS, RunState, content};
+    use std::collections::HashSet;
+
+    use super::super::{
+        CHAPTERS, JOURNEY_MARKER_PLANS, RunState, commission, content,
+        event::resolve_choice,
+        graph::NodeKind,
+        page, puzzle,
+        stages::stage_at,
+        web_files::{run_at, side_stories},
+    };
     use super::*;
-    use crate::game::core::Rng;
+    use crate::game::{
+        core::Rng,
+        ui::trial::{self, SHAPES},
+    };
+
+    /// The conversation as it is laid out on a screen.
+    fn on_screen(screen: Vec2) -> App {
+        let mut app = trial::app(screen);
+        app.init_resource::<RunDialogue>()
+            .init_resource::<PlayerStats>()
+            .add_systems(Update, (update, animate).chain());
+        spawn(&mut app.world_mut().commands(), ());
+        app.update();
+        app
+    }
+
+    /// Everything that is said and asked on a stage, and what every answer leads to.
+    fn talks(chapter: usize, stage: usize) -> Vec<RunDialogue> {
+        let run = run_at(chapter, stage);
+        let (own, map) = (stage_at(chapter, stage), run.journey_map());
+        let mut talks = Vec::new();
+        let mut tell = |title: &str, pages: Vec<Page>| {
+            let mut talk = RunDialogue::default();
+            talk.tell(title, pages, None);
+            talks.push(talk);
+        };
+        let (beat, intro) = (run.journey_beat(), run.journey_intro());
+        let arrival = [intro.scene_line, intro.party_line].map(Page::new);
+        tell(beat.title, arrival.into());
+        if stage == 0 {
+            let card = content::CHAPTER_CARDS[chapter];
+            tell(run.chapter_def().title, page::pages(card));
+        }
+        if run.is_boss_stage() {
+            for boss in run.chapter_def().bosses {
+                for heart in [true, false] {
+                    let (title, lines) = content::boss_taunt(*boss, heart);
+                    tell(title, page::pages(lines));
+                }
+            }
+            tell(beat.title, page::pages(run.chapter_clear_reward().after));
+            return talks;
+        }
+        if own.puzzle {
+            let riddle = puzzle::riddle(map);
+            tell(riddle.title, riddle.clues.iter().map(Page::new).collect());
+            tell(riddle.title, vec![Page::new(riddle.solved)]);
+        }
+        tell("", commission::small_talk(&run, map));
+        let plan = JOURNEY_MARKER_PLANS[chapter][stage];
+        let mut ask = |open: &dyn Fn(&mut RunDialogue, &RunState)| {
+            let mut asked = RunDialogue::default();
+            open(&mut asked, &run);
+            // whatever luck has to do with it
+            for (pick, seed) in (0..asked.choices.len()).flat_map(|n| (1..6).map(move |s| (n, s))) {
+                let (mut talk, mut run) = (asked.clone(), run_at(chapter, stage));
+                let mut stats = PlayerStats {
+                    gold: 999,
+                    potions: 9,
+                    ..default()
+                };
+                resolve_choice(&mut talk, pick, &mut stats, &mut run, &mut Rng(seed * 977));
+                talks.push(talk);
+            }
+            talks.push(asked);
+        };
+        for target in commission::ERRANDS {
+            ask(&|talk, run| talk.open_errand(map, target, run));
+        }
+        for event in own.events.iter().copied().chain(side_stories(chapter)) {
+            ask(&|talk, run| talk.open_event(event, run));
+        }
+        if plan.contains(&NodeKind::Rest) {
+            ask(&|talk, run| talk.open_rest(run));
+        }
+        if plan.contains(&NodeKind::Market) {
+            ask(&|talk, run| talk.open_market(run));
+        }
+        if stage == 0 {
+            for roll in 0..content::story_count(chapter) {
+                ask(&|talk, _| talk.open_story(chapter, roll));
+            }
+        }
+        talks
+    }
 
     fn app(choosing: bool) -> App {
         let mut app = App::new();
@@ -1191,11 +1355,23 @@ mod tests {
         };
         app.insert_resource(dialogue)
             .insert_resource(Intent::default())
+            .init_resource::<Time>()
             .add_systems(Update, pointer_input);
         app
     }
 
-    fn selected(app: &App) -> usize {
+    /// Whether the reader got on within a second of holding a key, the mouse or a finger.
+    fn holds(app: &mut App, secs: f32) -> bool {
+        app.insert_resource(InteractiveInputState::held_for(secs));
+        (0..20).any(|_| {
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(std::time::Duration::from_millis(50));
+            app.update();
+            std::mem::take(&mut app.world_mut().resource_mut::<Intent>().confirm)
+        })
+    }
+
+    fn selected(app: &App) -> Option<usize> {
         app.world().resource::<RunDialogue>().selected
     }
 
@@ -1278,7 +1454,7 @@ mod tests {
                 } else {
                     assert_eq!(below, 0.0, "{title}");
                     assert!(
-                        high + 8.0 <= at.band - 16.0,
+                        FOOT + high <= at.band - 8.0,
                         "{title} on {screen:?}: {high}"
                     );
                 }
@@ -1358,16 +1534,16 @@ mod tests {
             .spawn((Button, Action::Answer(1), Interaction::Hovered))
             .id();
         app.update();
-        assert_eq!((selected(&app), confirmed(&app)), (1, false));
+        assert_eq!((selected(&app), confirmed(&app)), (Some(1), false));
         app.world_mut().entity_mut(button).insert(Interaction::None);
-        app.world_mut().resource_mut::<RunDialogue>().selected = 0;
+        app.world_mut().resource_mut::<RunDialogue>().selected = Some(0);
         app.update();
-        assert_eq!(selected(&app), 0);
+        assert_eq!(selected(&app), Some(0));
         app.world_mut()
             .entity_mut(button)
             .insert(Interaction::Pressed);
         app.update();
-        assert_eq!((selected(&app), confirmed(&app)), (1, true));
+        assert_eq!((selected(&app), confirmed(&app)), (Some(1), true));
     }
 
     #[test]
@@ -1388,9 +1564,9 @@ mod tests {
         let mut dialogue = stall.world_mut().resource_mut::<RunDialogue>();
         dialogue.open_market(&run);
         let goodbye = dialogue.choices.len() - 1;
-        assert_eq!(dialogue.selected, goodbye, "nothing is bought by accident");
+        assert_eq!(dialogue.selected, None);
         assert!(!touch(&mut stall, 0));
-        assert_eq!(selected(&stall), 0);
+        assert_eq!(selected(&stall), Some(0));
         assert!(touch(&mut stall, 0));
         assert!(touch(&mut stall, goodbye));
     }
@@ -1421,17 +1597,101 @@ mod tests {
     }
 
     #[test]
-    fn the_first_press_finishes_the_line_and_the_second_goes_on() {
-        let mut app = app(false);
-        app.world_mut().spawn(Typing {
-            text: "半山腰竟有一间酒肆".chars().collect(),
-            shown: 2,
-            wait: 0.0,
+    fn whoever_holds_on_runs_through_the_lines_but_never_answers() {
+        assert!(holds(&mut app(false), 1.0));
+        assert!(!holds(&mut app(false), 0.3));
+        assert!(!holds(&mut app(true), 5.0));
+    }
+
+    #[test]
+    fn the_first_press_finishes_the_line_and_the_second_goes_on_or_answers() {
+        for choosing in [false, true] {
+            let mut app = app(choosing);
+            app.world_mut().spawn(Typing {
+                text: "半山腰竟有一间酒肆".chars().collect(),
+                shown: 2,
+                wait: 0.0,
+            });
+            for expected in [false, true] {
+                app.world_mut().resource_mut::<Intent>().confirm = true;
+                app.update();
+                assert_eq!(confirmed(&app), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn below_the_last_line_there_is_room_for_the_bar_of_a_phone() {
+        let stages = (0..CHAPTERS.len()).flat_map(|chapter| {
+            (0..JOURNEY_MARKER_PLANS[chapter].len()).map(move |n| (chapter, n))
         });
-        for expected in [false, true] {
-            app.world_mut().resource_mut::<Intent>().confirm = true;
-            app.update();
-            assert_eq!(confirmed(&app), expected);
+        let talks: Vec<RunDialogue> = stages.flat_map(|(c, n)| talks(c, n)).collect();
+        let low = Vec2::new(854.0, 480.0);
+        let mut tight = Vec::new();
+        for screen in SHAPES.into_iter().chain([low]) {
+            let mut app = on_screen(screen);
+            let canvas = Canvas(screen);
+            let mut seen = HashSet::new();
+            for talk in &talks {
+                let picks = (0..talk.pages.len())
+                    .flat_map(|idx| (0..talk.choices.len().max(1)).map(move |pick| (idx, pick)));
+                for (idx, pick) in picks {
+                    let mut now = talk.clone();
+                    (now.idx, now.selected) = (idx, Some(pick));
+                    let (page, about) = (&talk.pages[idx], now.in_choice().then(|| now.aside()));
+                    if !seen.insert(format!("{page:?} {about:?}")) {
+                        continue;
+                    }
+                    app.insert_resource(now);
+                    app.update();
+                    app.update();
+                    trial::assert_fits(&mut app, &page.text);
+                    let left = screen.y - trial::lowest(&mut app);
+                    if left < below_words(&canvas) {
+                        tight.push(format!("{screen} {left:.0} {about:?} {}", page.text));
+                    }
+                }
+            }
+            assert!(seen.len() > 600, "{}", seen.len());
+        }
+        assert!(tight.is_empty(), "{}: {tight:#?}", tight.len());
+    }
+
+    #[test]
+    fn the_goods_stay_where_they_are_when_one_is_bought() {
+        let goods = |app: &mut App| -> Vec<Vec2> {
+            trial::wait(app, 0.6);
+            let of = |index| move |it: &Action| matches!(it, Action::Answer(i) if *i == index);
+            let places = (0..4).flat_map(|index| trial::places(app, of(index)));
+            places.map(|place| place.center()).collect()
+        };
+        // the second stall sells a treasure too, and something else takes its place
+        for (screen, (chapter, stage)) in SHAPES
+            .into_iter()
+            .flat_map(|screen| [(0, 0), (1, 2)].map(|stage| (screen, stage)))
+        {
+            for ware in 0..3 {
+                let (mut run, mut rng) = (run_at(chapter, stage), Rng(5));
+                let mut stats = PlayerStats {
+                    gold: 999,
+                    ..default()
+                };
+                let mut app = on_screen(screen);
+                let mut stall = RunDialogue::default();
+                stall.open_market(&run);
+                stall.selected = Some(ware);
+                app.insert_resource(stall.clone());
+                let before = goods(&mut app);
+                assert_eq!(before.len(), 4);
+                resolve_choice(&mut stall, ware, &mut stats, &mut run, &mut rng);
+                assert!(stats.gold < 999);
+                stall.selected = Some(ware);
+                app.insert_resource(stall);
+                let after = goods(&mut app);
+                let moved = before.iter().zip(&after).map(|(a, b)| a.distance(*b));
+                let far = moved.fold(0.0, f32::max);
+                assert!(after.len() == 4 && far < 0.5, "{ware} on {screen}: {far}");
+            }
         }
     }
 

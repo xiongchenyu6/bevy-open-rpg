@@ -1201,13 +1201,11 @@ impl RunCampTactic {
 
     pub fn battle_line(self) -> &'static str {
         match self {
-            RunCampTactic::Breath => {
-                "开场回 8 点气血、4 点灵力；出手伤害多 1 点，受击少受 1 点伤。"
-            }
-            RunCampTactic::SwordGuard => "出剑伤害多 3 点，绝技多 4 点；受击少受 1 点伤。",
-            RunCampTactic::LingerWard => "开场回 10 点气血；每次受击少受 3 点伤。",
+            RunCampTactic::Breath => "开场回 8 点气血、4 点灵力；出手多伤 1 点，受击少受 1 点。",
+            RunCampTactic::SwordGuard => "出剑多伤 3 点，绝技 4 点；受击少受 1 点。",
+            RunCampTactic::LingerWard => "开场回 10 点气血；每次受击少受 3 点。",
             RunCampTactic::SpiritFocus => {
-                "开场回 8 点灵力；仙术伤害多 3 点，绝技多 4 点；御守多回 2 点灵力。"
+                "开场回 8 点灵力；仙术多伤 3 点，绝技 4 点；御守多回 2 点。"
             }
         }
     }

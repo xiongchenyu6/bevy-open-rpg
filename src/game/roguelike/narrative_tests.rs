@@ -232,6 +232,36 @@ fn narrative_market_commission_completes_only_after_goodbye() {
 }
 
 #[test]
+fn a_press_too_many_at_a_stall_neither_buys_nor_leaves() {
+    let (mut stall, stats, run, rng) = setup();
+    stall.open_market(&run);
+    let mut app = App::new();
+    app.insert_resource(stall)
+        .insert_resource(stats)
+        .insert_resource(run)
+        .insert_resource(rng)
+        .init_resource::<Intent>()
+        .add_systems(Update, run_dialogue_input);
+    let mut press = |key: fn(&mut Intent)| {
+        key(&mut app.world_mut().resource_mut::<Intent>());
+        app.update();
+        let (stall, stats) = (
+            app.world().resource::<RunDialogue>(),
+            app.world().resource::<PlayerStats>(),
+        );
+        (stall.selected, stall.resolved, stats.gold)
+    };
+    let confirm = |intent: &mut Intent| intent.confirm = true;
+    assert_eq!(press(confirm), (None, false, 100));
+    assert_eq!(press(|intent| intent.right = true), (Some(0), false, 100));
+    assert_eq!(press(confirm), (Some(0), false, 60));
+    for _ in 0..3 {
+        press(|intent| intent.right = true);
+    }
+    assert_eq!(press(confirm), (Some(3), true, 60));
+}
+
+#[test]
 fn a_treasure_is_sold_once_and_makes_room_for_something_plain() {
     let (mut d, mut stats, mut run, mut rng) = setup();
     (run.chapter, run.stage, stats.gold) = (1, 2, 200);

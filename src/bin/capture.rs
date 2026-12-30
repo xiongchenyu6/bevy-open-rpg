@@ -234,6 +234,10 @@ const PRESETS: &[(&str, &str)] = &[
         "the words that open a stage; at frame 60 a companion speaks",
     ),
     ("rogue-told-story", "the story of a stage"),
+    (
+        "rogue-told-answer",
+        "what is said to the answer CAPTURE_PAGE=0.. to that, page by page, and who comes with it",
+    ),
     ("rogue-told-event", "whom or what one meets on a stage"),
     (
         "rogue-told-answered",
@@ -302,6 +306,11 @@ const PRESETS: &[(&str, &str)] = &[
 fn presses(preset: &str) -> Option<&'static [(u32, KeyCode)]> {
     Some(match preset {
         "rogue-told-opening" => &[(60, KeyCode::Enter)],
+        "rogue-told-answer" => &[
+            (180, KeyCode::Enter),
+            (330, KeyCode::Enter),
+            (480, KeyCode::Enter),
+        ],
         "rogue-told-night" => &[(40, KeyCode::Enter)],
         "rogue-title-sure" => &[(30, KeyCode::ArrowDown), (36, KeyCode::Enter)],
         "rogue-reward-taken" => &[(40, KeyCode::ArrowRight), (60, KeyCode::Enter)],
@@ -1507,6 +1516,7 @@ fn open_told(app: &mut App, what: &str) {
     let (kind, usual) = match what {
         "card" | "opening" => (NodeKind::Guide, 5),
         "event" | "answered" => (NodeKind::Event, 26),
+        "answer" => (NodeKind::Story, 0),
         "riddle" | "solved" => (NodeKind::Puzzle, 33),
         "market" => (NodeKind::Market, 0),
         "boss" | "after" => (NodeKind::Boss, 4),
@@ -1566,10 +1576,11 @@ fn open_told(app: &mut App, what: &str) {
     }
     let page = asked_page();
     let mut dialogue = app.world_mut().resource_mut::<RunDialogue>();
-    if what == "answered" {
-        (dialogue.idx, dialogue.selected) = (dialogue.pages.len() - 1, page);
+    if matches!(what, "answered" | "answer") {
+        (dialogue.idx, dialogue.selected) = (dialogue.pages.len() - 1, Some(page));
         for f in 0.. {
-            if !app.world().resource::<RunDialogue>().active {
+            let dialogue = app.world().resource::<RunDialogue>();
+            if !dialogue.active || what == "answer" && dialogue.resolved {
                 break;
             }
             app.world_mut().resource_mut::<Intent>().confirm = f % 18 == 12;
@@ -1578,7 +1589,7 @@ fn open_told(app: &mut App, what: &str) {
         return clear_intent(app);
     }
     if what == "night" {
-        (dialogue.idx, dialogue.selected) = (dialogue.pages.len() - 1, page);
+        (dialogue.idx, dialogue.selected) = (dialogue.pages.len() - 1, Some(page));
         return;
     }
     dialogue.idx = page.min(dialogue.pages.len() - 1);
@@ -2296,7 +2307,9 @@ impl Listener {
             }
         }
         if choosing {
-            let answer = dialogue.choices.get(dialogue.selected);
+            let answer = dialogue
+                .selected
+                .and_then(|index| dialogue.choices.get(index));
             self.answer = answer.map(|choice| choice.label.to_string());
         }
         let scene = world.get_resource::<RunSceneState>();
@@ -2564,7 +2577,7 @@ fn run_full_audit(app: &mut App, max_frames: u32, out: &str, image: &Handle<Imag
             DialogueSource::Rest => "Rest".into(),
             DialogueSource::Market => "Market".into(),
         };
-        writeln!(report, "final_dialogue=active:{} source:{} resolved:{} selected:{} idx:{}/{} options:{} error:{:?}",
+        writeln!(report, "final_dialogue=active:{} source:{} resolved:{} selected:{:?} idx:{}/{} options:{} error:{:?}",
             d.active, source, d.resolved, d.selected, d.idx, d.pages.len(), d.choices.len(), d.refusal).unwrap();
         writeln!(report, "final_dialogue_title={}", d.title).unwrap();
         writeln!(
@@ -3042,9 +3055,9 @@ fn set_intent(app: &mut App, f: u32) {
                 if let Some((choosing, selected, desired)) = action {
                     let mut intent = app.world_mut().resource_mut::<Intent>();
                     intent.clear();
-                    if !choosing || selected == desired {
+                    if !choosing || selected == Some(desired) {
                         intent.confirm = true;
-                    } else if selected < desired {
+                    } else if selected.is_some_and(|index| index < desired) {
                         intent.down = true;
                     } else {
                         intent.up = true;

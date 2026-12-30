@@ -42,7 +42,8 @@ pub struct RunDialogue {
     pub idx: usize,
     /// Offered with the last page.
     pub choices: Vec<Choice>,
-    pub selected: usize,
+    /// None at first where a press too many would cost something.
+    pub selected: Option<usize>,
     pub source: DialogueSource,
     /// Nothing is left to choose; the remaining pages only have to be read.
     pub resolved: bool,
@@ -100,6 +101,7 @@ impl RunDialogue {
             title: title.into(),
             pages,
             choices,
+            selected: Some(0),
             source,
             ..default()
         };
@@ -221,8 +223,9 @@ impl RunDialogue {
             on_the_stall(run),
             DialogueSource::Market,
         );
-        // whoever only meant to talk has bought nothing
-        self.selected = self.choices.len() - 1;
+        self.selected = None;
+        // the seller stays beside the words, also while it is told what becomes of the goods
+        self.scene = Some(portrait("merchant"));
     }
 
     /// What stands below the words: why the last answer was not accepted, or else what the chosen card is good for.
@@ -230,8 +233,14 @@ impl RunDialogue {
         if let Some(reason) = &self.refusal {
             return Some(Aside::Refusal(reason.clone()));
         }
-        let chosen = self.choices.get(self.selected).filter(|_| self.in_choice());
-        chosen?.about.map(Aside::About)
+        if !self.in_choice() {
+            return None;
+        }
+        let about = match self.selected {
+            Some(index) => self.choices.get(index)?.about,
+            None => Some("挑中一样，再按一下便买下"),
+        };
+        about.map(Aside::About)
     }
 
     /// The overlay is waiting for an answer (every page read, unresolved).
@@ -371,21 +380,27 @@ pub fn run_dialogue_input(
 
     if dialogue.in_choice() {
         let step = (intent.down || intent.right) as i32 - (intent.up || intent.left) as i32;
-        let next = dialogue.selected as i32 + step;
-        if step != 0 && (0..dialogue.choices.len() as i32).contains(&next) {
-            dialogue.selected = next as usize;
+        let count = dialogue.choices.len() as i32;
+        let next = match dialogue.selected {
+            Some(index) => index as i32 + step,
+            None if step > 0 => 0,
+            None => count - 1,
+        };
+        if step != 0 && (0..count).contains(&next) {
+            dialogue.selected = Some(next as usize);
             dialogue.refusal = None;
             dialogue.choice_guard_secs = 0.0;
         }
-        if intent.confirm && dialogue.choice_guard_secs <= 0.0 {
-            let pick = dialogue.selected;
+        if intent.confirm
+            && dialogue.choice_guard_secs <= 0.0
+            && let Some(pick) = dialogue.selected
+        {
             resolve_choice(&mut dialogue, pick, &mut stats, &mut run, &mut rng);
         }
     } else if intent.confirm {
         if dialogue.idx + 1 < dialogue.pages.len() {
             dialogue.idx += 1;
             if interactive.is_some() && dialogue.in_choice() {
-                dialogue.selected = 0;
                 dialogue.choice_guard_secs = 0.24;
             }
         } else {
@@ -541,6 +556,10 @@ fn trade(
             dialogue.pages.push(Page::new(ware.sold).with(gains));
             dialogue.idx = dialogue.pages.len() - 1;
             dialogue.choices = on_the_stall(run);
+            if dialogue.choices[pick].label != ware.name {
+                // something else lies there now
+                dialogue.selected = None;
+            }
         }
     }
 }
